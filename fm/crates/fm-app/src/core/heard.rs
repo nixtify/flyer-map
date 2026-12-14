@@ -15,7 +15,7 @@ pub enum Heard {
     Update,
     /// Words of the app itself.
     Said(String),
-    /// Something done that went well: said quietly (Plan 064 U9), not as a message.
+    /// Something done that went well: said quietly (FEATURES.md U9), not as a message.
     Done(String),
 }
 

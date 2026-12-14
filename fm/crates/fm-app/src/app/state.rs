@@ -28,7 +28,7 @@ impl Tool {
 }
 
 /// What kind of screen. A phone and a tablet (up to iPad size) share the mobile layout: the map, the search on top, which is also the way to
-/// the places, each a page of its own (owner, 2026-11-29: a tablet is used like a phone; Plan 064 N). A desktop has a rail, a list beside the map and
+/// the places, each a page of its own (owner, 2026-11-29: a tablet is used like a phone; FEATURES.md N). A desktop has a rail, a list beside the map and
 /// details in a column at the end.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Form {
@@ -69,18 +69,18 @@ pub enum Place {
     Notes(GebietId),
     /// The window of a Gruppe (P2).
     Gruppe(fm_domain::GruppeId),
-    /// The page of a Lauf (Plan 064 P6).
+    /// The page of a Lauf (FEATURES.md P6).
     Lauf(fm_domain::LaufId),
     House(GebietId, Key),
     Settings,
     Help,
-    /// What the app knows about itself (Plan 064 P1, as v5).
+    /// What the app knows about itself (FEATURES.md P1, as v5).
     Diagnose,
     /// Invite someone: role, place, then the code (P5; a window of its own, design manifest §3).
     Invite,
     /// Name and Gruppe of a Gebiet just drawn.
     SaveDrawing,
-    /// Start a Lauf in a Gebiet; `then_mark`: and go marking in it at once, out with it (the marker button, Plan 064 N5).
+    /// Start a Lauf in a Gebiet; `then_mark`: and go marking in it at once, out with it (the marker button, FEATURES.md N5).
     StartLauf {
         gebiet: GebietId,
         then_mark: bool,
@@ -125,7 +125,7 @@ pub struct Flash {
     pub seq: u32,
     pub text: String,
     pub status: Option<Status>,
-    /// Something that went well (a note while working, Plan 064 U9): light, with a check.
+    /// Something that went well (a note while working, FEATURES.md U9): light, with a check.
     pub quiet: bool,
 }
 
@@ -175,13 +175,13 @@ pub struct Ui {
     pub search: RwSignal<String>,
     pub searching: RwSignal<bool>,
     pub camera: RwSignal<Option<Camera>>,
-    /// The map is turned away from north: only then is there a compass (Plan 064 N6).
+    /// The map is turned away from north: only then is there a compass (FEATURES.md N6).
     pub rotated: RwSignal<bool>,
     /// Everything floating is put away: a tap on an empty spot of the map gives the screen to the map, the next one brings it back (N7).
     pub bare: RwSignal<bool>,
-    /// The card of the marker button is open (which Gebiet, which Lauf; Plan 064 N5).
+    /// The card of the marker button is open (which Gebiet, which Lauf; FEATURES.md N5).
     pub choosing: RwSignal<bool>,
-    /// The words that filter the list on show (Plan 064 U11); empty: all of it.
+    /// The words that filter the list on show (FEATURES.md U11); empty: all of it.
     pub filter: RwSignal<String>,
     /// The marking bar is unfolded into the statuses or the tools.
     pub picker: RwSignal<Option<Picker>>,
@@ -242,7 +242,7 @@ impl Ui {
         self.snack.set(Some(Snack::say(text)));
     }
 
-    /// Something went well: a small light bubble that leaves by itself, or, while working, a word over the bench (Plan 064 U9: messages
+    /// Something went well: a small light bubble that leaves by itself, or, while working, a word over the bench (FEATURES.md U9: messages
     /// only for errors and what can be taken back).
     pub fn note(self, text: impl Into<String>) {
         let text = text.into();

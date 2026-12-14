@@ -16,7 +16,7 @@ const HOLD_SLOP_PX: f64 = 6.0;
 /// One finger draws a stroke while a stroke tool is in the hand; a second finger gives the map back (pinch and pan).
 ///
 /// A finger comes as touch events: on a phone the browser ends the pointer of a touch after its first move (`pointercancel`) and only the
-/// touch events go on, so a stroke made of pointer events stopped at its first point (Plan 064, found on the owner's phone 2026-11-29).
+/// touch events go on, so a stroke made of pointer events stopped at its first point (FEATURES.md, found on the owner's phone 2026-11-29).
 /// Mouse and pen come as pointer events and draw at once (the mouse does not move the map while a stroke tool is in the hand, `view.rs`).
 /// A finger draws after resting a moment, as in v5; a finger that moves at once moves the map.
 pub fn wire(map: &MlMap, ui: Ui, stroke: RwSignal<Vec<LngLat>>, on_stroke: Callback<Vec<LngLat>>) {

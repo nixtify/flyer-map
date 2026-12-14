@@ -1,0 +1,33 @@
+---
+name: deploy
+description: Liefert Flyer Map auf die Testinstanz flyer-map-7 aus (GitHub Actions) und prüft, dass die neue Version läuft. Nur auf ausdrücklichen Wunsch des Eigentümers starten.
+disable-model-invocation: true
+---
+
+# Ausliefern auf flyer-map-7
+
+Normalerweise nicht nötig: jeder Merge in `latest` liefert von selbst aus (`.github/workflows/fm7-deploy.yml`). Dieser Ablauf ist für ein
+erneutes Ausliefern von Hand.
+
+Ziel ist immer und nur die Instanz `flyer-map-7` (Worker `flyer-map-7`, D1 `flyer-map-7-db`, KV `flyer-map-7-pieces`). Produktion und alte
+Instanzen werden nie berührt (`docs/MANIFEST-TECHNIK.md` §6).
+
+## Ablauf
+
+1. Sicherstellen, dass `latest` grün ist (letzter Lauf des Workflows, oder Skill `pruefen` auf `origin/latest`).
+2. Auslösen (aus der Cloud-Sandbox geht wrangler nicht, nur über GitHub Actions):
+   ```bash
+   gh api repos/madebycli/flyer-map/actions/workflows/fm7-deploy.yml/dispatches -f ref=latest
+   ```
+3. Lauf verfolgen, bis er fertig ist:
+   ```bash
+   gh api 'repos/madebycli/flyer-map/actions/runs?branch=latest&per_page=3' --jq '.workflow_runs[] | "\(.run_number) \(.status) \(.conclusion) \(.html_url)"'
+   ```
+   Schlägt er fehl: Log lesen (`gh api repos/madebycli/flyer-map/actions/runs/<id>/jobs`), Ursache benennen, nicht einfach neu starten.
+4. Dem Eigentümer die Nummer des Laufs nennen: die App zeigt sie in Einstellungen → Diagnose als Version. Dazu, was er testen soll.
+
+## Geheimnisse
+
+Die zwei Secrets des Workers (`SEAL_KEY`, `SETUP_KEY_SHA256`) setzt nur der Eigentümer auf seinem Rechner
+(`SETUP_KEY_FILE=… SECRETS=only scripts/fm-edge-deploy.sh`). Der Einrichtungsschlüssel geht nie durch einen Runner, ein Log oder diese
+Sitzung.

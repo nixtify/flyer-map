@@ -1,4 +1,4 @@
-//! Sonder-Marker (Plan 064 P8, as v5): something to fetch at a house, with a title, a hint and how it stands (open, collected, again,
+//! Sonder-Marker (FEATURES.md P8, as v5): something to fetch at a house, with a title, a hint and how it stands (open, collected, again,
 //! not there). It rides on a note of the house and never counts as progress. Set in a window; a tap on one opens its window: its status as a
 //! list, and delete.
 use crate::{app::state::Ui, core::Core, map::layers::pin_color, model::words, ui::*};

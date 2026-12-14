@@ -1,4 +1,4 @@
-//! The choices of the tools (Plan 064 P10, as in v5): how wide Wischen draws, whether a street takes its houses along, whether streets
+//! The choices of the tools (FEATURES.md P10, as in v5): how wide Wischen draws, whether a street takes its houses along, whether streets
 //! without houses are left out. Kept on the device.
 
 /// How wide Wischen draws (v5: 26, 44, 72 px across): the same on every zoom, so what is under the stroke is what is marked.
@@ -45,7 +45,7 @@ impl Brush {
     }
 }
 
-/// The choices of the tools (Plan 064 P10, as in v5), kept on the device: the width of Wischen, whether a street takes its houses along,
+/// The choices of the tools (FEATURES.md P10, as in v5), kept on the device: the width of Wischen, whether a street takes its houses along,
 /// whether streets without houses are left out (and not shown).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Marking {

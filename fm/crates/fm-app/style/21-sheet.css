@@ -55,7 +55,7 @@
 }
 .snackbar.open { opacity: 1; transform: none; pointer-events: auto; }
 .snackbar .btn { --bg: transparent; --ink: var(--inverse-primary); }
-/* The note: a quiet word about something that went well (Plan 064 U9). Small and light, it takes no taps and leaves by itself. */
+/* The note: a quiet word about something that went well (FEATURES.md U9). Small and light, it takes no taps and leaves by itself. */
 .note {
   position: fixed; z-index: 69; left: 50%; bottom: calc(1rem + var(--safe-bottom) + var(--snack-lift, 0px)); max-width: min(24rem, calc(100vw - 2rem));
   width: max-content; padding: 0.5rem 1rem; border-radius: var(--shape-full); background: var(--secondary-container); color: var(--on-secondary-container);

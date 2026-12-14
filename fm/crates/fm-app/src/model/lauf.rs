@@ -1,4 +1,4 @@
-//! A Lauf as its page shows it (Plan 064 P6): who set how many houses in it. A mark counts for a Lauf when it was set in its Gebiet while
+//! A Lauf as its page shows it (FEATURES.md P6): who set how many houses in it. A mark counts for a Lauf when it was set in its Gebiet while
 //! the Lauf ran (from its start to its end, or until now), by the time stamp of the mark; it counts for whoever set it last.
 use fm_domain::{EntityKind, Lauf, Sheet, Status};
 

@@ -1,4 +1,4 @@
-//! The protocol between a device and the server of an Aktion (Plan 062 §4.3). One ordered channel carries commands one way and answers, entries
+//! The protocol between a device and the server of an Aktion (ARCHITEKTUR.md §4.3). One ordered channel carries commands one way and answers, entries
 //! and what is passing (who is there, how far a Gebiet is) the other; the same messages go over HTTP where a network lets no WebSocket through.
 //!
 //! Every frame says which version it speaks. New fields are added with a default, so a device and a server one step apart still understand

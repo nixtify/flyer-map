@@ -98,7 +98,7 @@ async function emptySpot(page) {
   });
 }
 
-/** A new Gebiet from the map: the last line of the marker's card (Plan 064 N5: there is no second button for it). */
+/** A new Gebiet from the map: the last line of the marker's card (FEATURES.md N5: there is no second button for it). */
 async function drawNew(page) {
   await page.getByRole('button', { name: 'Markieren' }).click();
   await page.locator('.marker-card').getByRole('button', { name: 'Neues Gebiet zeichnen' }).click();
@@ -210,7 +210,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   for (const [x, y] of loop.slice(1, 12)) await page.mouse.move(x, y);
   await page.waitForTimeout(250);
   ok(await page.locator('.bench.away').count() === 1, `${w}: the bench steps away while a finger draws`);
-  // the loop is filled, as in v5, on a canvas of its own over the map (a map fill tears a loop that crosses itself, Plan 064 B2): inside
+  // the loop is filled, as in v5, on a canvas of its own over the map (a map fill tears a loop that crosses itself, FEATURES.md B2): inside
   // the loop the canvas is tinted, the map's ink layer holds nothing
   const ink = await page.evaluate(([x, y]) => {
     const el = document.querySelector('.map canvas.fm-ink'); if (!el) return null;
@@ -296,7 +296,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 10. the way around on a phone (Plan 064 N1-N4): no bar and no button at the bottom for it. The search bar unfolds into the start panel
+// 10. the way around on a phone (FEATURES.md N1-N4): no bar and no button at the bottom for it. The search bar unfolds into the start panel
 //     (the places, who is out, the Gebiete); a place opens as a page whose head is the bar, and its field filters the list; who is out is
 //     a dot in the bar, so the map buttons sit right under it; nothing floats over a page
 {
@@ -354,7 +354,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await filter.fill('');
   await page.waitForTimeout(300);
   await shot(page, 'way-page');
-  // a new Gruppe shows at once, also before it has a Gebiet (Plan 064 B8)
+  // a new Gruppe shows at once, also before it has a Gebiet (FEATURES.md B8)
   await page.getByRole('button', { name: 'Neue Gruppe' }).click();
   await page.getByLabel('Name').fill('Westend');
   await page.getByRole('button', { name: 'Anlegen' }).click();
@@ -403,7 +403,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const snack = await rect(page, '.snackbar');
   ok(!meets(snack, await rect(page, '.marker-btn')), `way: a message does not cover the button at the bottom (${Math.round(snack.b)} px)`);
   await page.evaluate(() => document.querySelector('.snackbar').classList.remove('open'));
-  // and so does a note (what went well, Plan 064 U9): small, light, above the button
+  // and so does a note (what went well, FEATURES.md U9): small, light, above the button
   await page.evaluate(() => { const n = document.querySelector('.note'); n.classList.add('open'); n.textContent = 'Einladung erstellt'; });
   await page.waitForTimeout(500);
   const note = await rect(page, '.note');
@@ -418,7 +418,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 11. the marker (Plan 064 N5): one button at the bottom. It asks which Gebiet and how (with the Lauf under way, a new Lauf, without one),
+// 11. the marker (FEATURES.md N5): one button at the bottom. It asks which Gebiet and how (with the Lauf under way, a new Lauf, without one),
 //     then the bench takes its place, and "Fertig" brings it back. Being out with a Lauf is what the others see ("gerade online" in it).
 {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
@@ -500,7 +500,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 12. the map's buttons and the map on request (Plan 064 N6, N7): closer, farther, all Gebiete, where I am; the compass only while the
+// 12. the map's buttons and the map on request (FEATURES.md N6, N7): closer, farther, all Gebiete, where I am; the compass only while the
 //     map is turned.
 //     A tap on an empty spot puts everything floating away and the next one brings it back; a finger dragging the map lets the buttons step
 //     back until it lets go.
@@ -572,7 +572,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 
 // 13. fingers on a phone (found on the owner's phone, 2026-11-29): touch events, not a mouse. The browser ends the pointer of a touch after
 //     its first move, so the tools must follow the touch itself. As in v5: a finger that rests a moment is taken by the tool (a ring shows
-//     it) and draws, the map stays; Lasso and Wischen set houses, Wischen is a wide see-through stroke (Plan 064 B4); a finger that moves
+//     it) and draws, the map stays; Lasso and Wischen set houses, Wischen is a wide see-through stroke (FEATURES.md B4); a finger that moves
 //     at once moves the map, and so do two fingers.
 {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
@@ -667,7 +667,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 14. Strecke (as in v5, Plan 064 P10): street pieces tapped one after another, the way between them along the streets shown with its houses
+// 14. Strecke (as in v5, FEATURES.md P10): street pieces tapped one after another, the way between them along the streets shown with its houses
 //     before anything is set; a line over the bench says how many houses and metres; "Setzen" sets it all in one step (taken back
 //     as one); the same piece again takes it back, Escape lets the Strecke go.
 {
@@ -777,7 +777,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 15. the choices of the tools (Plan 064 P10, as in v5): over the unfolded tools; a tap on a street takes the whole street between two
+// 15. the choices of the tools (FEATURES.md P10, as in v5): over the unfolded tools; a tap on a street takes the whole street between two
 //     crossings with its houses ("+ Häuser"), or only the street; "Nur mit Häusern" leaves streets without houses out and does not draw
 //     them; the width of Wischen; Wischen shows what it takes while the finger is on the map, and the stroke fades after; kept on reload.
 {
@@ -888,7 +888,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 16. the page of a Lauf (Plan 064 P6, U12): a Lauf under way opens its page, not the map: where, since when, how many houses and people,
+// 16. the page of a Lauf (FEATURES.md P6, U12): a Lauf under way opens its page, not the map: where, since when, how many houses and people,
 //     who set how many. The Leitung counts people, chooses who may join, hands on a link to join, and ends it.
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
@@ -959,7 +959,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 17. inviting (Plan 064 P5, design manifest §2, §3): the team page lists people and open invitations; its plus opens a window: the roles
+// 17. inviting (FEATURES.md P5, design manifest §2, §3): the team page lists people and open invitations; its plus opens a window: the roles
 //     one may hand out as a list, then where (a list, only where the role fits), then the code in the same window to share or copy.
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
@@ -1036,7 +1036,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await lead.context.close();
 }
 
-// 18. diagnostics (Plan 064 P1, as v5): from the settings; what is wrong in words first; the parts (engine, sync, network, map, marking)
+// 18. diagnostics (FEATURES.md P1, as v5): from the settings; what is wrong in words first; the parts (engine, sync, network, map, marking)
 //     with timings and counters; the log with filters and the previous session; a report to copy that holds no places, names or ids;
 //     diagnose mode shows a readout on the map.
 {
@@ -1108,7 +1108,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await d.close();
 }
 
-// 19. settings as v5 (Plan 064 P1): an accent colour (also one's own) that the app takes on and keeps; the screen stays on while marking.
+// 19. settings as v5 (FEATURES.md P1): an accent colour (also one's own) that the app takes on and keeps; the screen stays on while marking.
 {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
   // count what is asked of the screen
@@ -1149,7 +1149,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 20. Gruppen (Plan 064 P2, U7, as v5): a Gruppe's heading on the page of the Gebiete opens its window: name, colour (also one of one's
+// 20. Gruppen (FEATURES.md P2, U7, as v5): a Gruppe's heading on the page of the Gebiete opens its window: name, colour (also one of one's
 //     own), its Gebiete (a tap hands one over or takes it back), delete once it holds none.
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
@@ -1203,7 +1203,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 21. managing a Gebiet (Plan 064 P4, U7, as v5): from its sheet, a list: rename, its Gruppe (chosen from a list), a new outline (its
+// 21. managing a Gebiet (FEATURES.md P4, U7, as v5): from its sheet, a list: rename, its Gruppe (chosen from a list), a new outline (its
 //     corners go into the drawing, it can be drawn anew, "Fertig" saves it and its houses are found again), delete.
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
@@ -1272,7 +1272,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 22. hints and notes (Plan 064 P8, as v5): on a house as a list of switches and a note; the house gets a ring on the map; all of a Gebiet
+// 22. hints and notes (FEATURES.md P8, as v5): on a house as a list of switches and a note; the house gets a ring on the map; all of a Gebiet
 //     in one window, by kind, a tap shows the house; "Nochmal" is a task that is ticked off; a note on the whole Gebiet.
 {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
@@ -1324,7 +1324,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 23. what the team did (Plan 064 P7, as v5): on the team page, per person how many houses today, and the latest changes.
+// 23. what the team did (FEATURES.md P7, as v5): on the team page, per person how many houses today, and the latest changes.
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
   // the others of the try-out mark now and then: wait for some of it
@@ -1341,7 +1341,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 24. Abholen (Plan 064 P9, as v5): a collecting area lists its parts and offers to draw one (the drawing then is a part of it: no choice of
+// 24. Abholen (FEATURES.md P9, as v5): a collecting area lists its parts and offers to draw one (the drawing then is a part of it: no choice of
 //     kind); a helper takes a part over, says it is done (every house of it done in one step) and gives it back.
 {
   const { context, page, errors } = await open(390, 844, 'Helfer');
@@ -1385,7 +1385,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await lead.context.close();
 }
 
-// 25. Sonder-Marker (Plan 064 P8, as v5): at a house, set in a window (what is fetched, a hint); a point on the map in the colour of its
+// 25. Sonder-Marker (FEATURES.md P8, as v5): at a house, set in a window (what is fetched, a hint); a point on the map in the colour of its
 //     status; a tap opens its window, the status chosen from a list; in the list of the Gebiet as its own kind; deleted from its window.
 {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
@@ -1454,7 +1454,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 26. Vorlagen (Plan 064 P11, as v5): who manages the Aktion saves its map as a file and loads one; loading shows the plan as a list first;
+// 26. Vorlagen (FEATURES.md P11, as v5): who manages the Aktion saves its map as a file and loads one; loading shows the plan as a list first;
 //     the same file again plans nothing; a new Gruppe and a new Gebiet from a file are made; a foreign file is refused.
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
@@ -1553,7 +1553,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('button', { name: 'Fertig' }).click();
   await page.getByLabel('Name des Gebiets').fill('Probeviertel');
   await page.getByRole('button', { name: 'Speichern' }).click();
-  // what went well is said quietly (Plan 064 U9): working in the new Gebiet, a light word over the bench, never as a message (that is
+  // what went well is said quietly (FEATURES.md U9): working in the new Gebiet, a light word over the bench, never as a message (that is
   // for what went wrong); and no note stands on it
   const said = await page.waitForFunction(() => {
     const t = document.querySelector('.note.open, .bench-flash.quiet')?.textContent ?? '';
@@ -1699,7 +1699,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 9. drawing a Gebiet next to another (Plan 064 B1, B3): a corner that would cross the outline is not set; corners near a neighbour's
+// 9. drawing a Gebiet next to another (FEATURES.md B1, B3): a corner that would cross the outline is not set; corners near a neighbour's
 //    border snap onto it, so the new Gebiet shares that border instead of overlapping it, and can be saved
 {
   const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion');
@@ -1736,7 +1736,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 9b. round a neighbour's corner (Plan 064 B1): from the west side of the Südviertel out and round its south-west corner back onto its
+// 9b. round a neighbour's corner (FEATURES.md B1): from the west side of the Südviertel out and round its south-west corner back onto its
 //     south side. A straight closing line would cut the corner off the neighbour (refused); the new Gebiet takes the neighbour's border
 //     between its two ends, corner included, and is saved
 {

@@ -2,7 +2,7 @@
 name = "fm-maps"
 version.workspace = true
 edition.workspace = true
-description = "Map data as cells (Plan 062 §5): what to fetch for a cell, deriving its houses and streets with the street engine, the bytes of a piece and their name, and the houses of a Gebiet from its pieces. Pure; the device fetches and stores."
+description = "Map data as cells (ARCHITEKTUR.md §5): what to fetch for a cell, deriving its houses and streets with the street engine, the bytes of a piece and their name, and the houses of a Gebiet from its pieces. Pure; the device fetches and stores."
 publish.workspace = true
 
 [dependencies]

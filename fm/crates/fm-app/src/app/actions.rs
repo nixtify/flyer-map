@@ -185,14 +185,14 @@ pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
         }
         Some(_) => {}
         // an empty spot: an open sheet closes; with nothing open and nothing being worked on, the floating things go away or come back
-        // (Plan 064 N7: the map has the whole screen on request)
+        // (FEATURES.md N7: the map has the whole screen on request)
         None if ui.place.with_untracked(Option::is_some) || ui.working.with_untracked(Option::is_some) => ui.close(),
         None => ui.bare.update(|b| *b = !*b),
     }
 }
 
 /// A corner of a Gebiet being drawn. Near the border of another Gebiet it snaps onto it (a corner there first), so neighbours share their
-/// border instead of overlapping; a corner that would make the outline cross itself is not set (Plan 064 B1, B3).
+/// border instead of overlapping; a corner that would make the outline cross itself is not set (FEATURES.md B1, B3).
 fn draw_corner(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
     let others = crate::app::reshape::others(core, ui);
     let snapped = fm_area::snap(at, &others, tools::SNAP_REACH_PX * m_per_px, tools::SNAP_CORNER_PX * m_per_px).point;

@@ -1,5 +1,5 @@
 //! What to ask the map source (Overpass) for: the box around an outline with a margin, and the query for it. Which cells a Gebiet needs is
-//! `fm_domain::map` (the grid of Plan 062 §5).
+//! `fm_domain::map` (the grid of ARCHITEKTUR.md §5).
 use crate::js::to_fixed;
 
 pub type LngLat = [f64; 2];

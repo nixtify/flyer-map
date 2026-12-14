@@ -1,5 +1,5 @@
 //! A Gebiet while it is drawn: an open path of corners, one tap at a time. A corner that would make the path cross itself is refused at
-//! the tap, so the drawing never shows a torn outline and never ends in one (Plan 064 B3).
+//! the tap, so the drawing never shows a torn outline and never ends in one (FEATURES.md B3).
 use crate::{frame::Frame, ring::crosses, LngLat};
 
 /// Would the segment from the last corner of `path` to `next` cross the path drawn so far? The segment just before it shares a corner and

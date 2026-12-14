@@ -3,7 +3,7 @@
   "private": true,
   "version": "7.0.0",
   "type": "module",
-  "description": "Flyer Map 7: the Rust workspace in fm/ (Plan 062). Node is only the tooling around it: MapLibre GL JS for the app, wrangler for Cloudflare.",
+  "description": "Flyer Map: the Rust workspace in fm/ (docs/ARCHITEKTUR.md). Node is only the tooling around it: MapLibre GL JS for the app, wrangler for Cloudflare.",
   "scripts": {
     "check": "scripts/rs-check.sh fm",
     "build": "scripts/fm-web-build.sh --release",

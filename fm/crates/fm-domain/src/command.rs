@@ -122,7 +122,7 @@ pub enum Body {
     RunEnd {
         id: LaufId,
     },
-    /// Go on with an ended Lauf (Plan 064 D1, "nachtragen"): it runs again, and what was marked since its end counts with it. Only within a day
+    /// Go on with an ended Lauf (FEATURES.md D1, "nachtragen"): it runs again, and what was marked since its end counts with it. Only within a day
     /// of its end, and only while no other Lauf runs in its Gebiet.
     RunResume {
         id: LaufId,

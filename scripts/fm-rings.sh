@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The ring rule of Flyer Map 7 (Plan 062 §6, fm/Cargo.toml): every crate of the workspace has a ring in fm/rings.txt; what it is built from
+# The ring rule of Flyer Map 7 (ARCHITEKTUR.md §6, fm/Cargo.toml): every crate of the workspace has a ring in fm/rings.txt; what it is built from
 # (dev-dependencies do not count) may not contain a crate of a later ring, and below ring 2 nothing that reaches a platform.
 set -euo pipefail
 cd "$(dirname "$0")/../fm"

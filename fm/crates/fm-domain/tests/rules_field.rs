@@ -167,7 +167,7 @@ fn a_lauf_counts_the_houses_done_in_its_window_from_the_marks() {
     assert_eq!(b.ok(&lead(), run_start("l2", "a1")), (1, 0), "the Gebiet is free for the next Lauf");
 }
 
-/// Going on with an ended Lauf (Plan 064 D1, "nachtragen"): within a day of its end, while no other runs in its Gebiet, by who may start one;
+/// Going on with an ended Lauf (FEATURES.md D1, "nachtragen"): within a day of its end, while no other runs in its Gebiet, by who may start one;
 /// what was marked since its end counts with it.
 #[test]
 fn an_ended_lauf_is_gone_on_with_and_what_was_marked_since_counts() {
@@ -258,7 +258,7 @@ fn marks_handed_to_another_gebiet_keep_their_stamp_and_author() {
 }
 
 /// Who may be in a Lauf (and tell the others so while marking): whoever may mark in its Gebiet, while it is under way; a closed one is its
-/// opener's alone (Plan 064 N5). The server asks before it tells the others, a device before it offers "Mitmachen".
+/// opener's alone (FEATURES.md N5). The server asks before it tells the others, a device before it offers "Mitmachen".
 #[test]
 fn who_may_be_in_a_lauf() {
     use fm_domain::{judge::may_join, Ctx, Join};

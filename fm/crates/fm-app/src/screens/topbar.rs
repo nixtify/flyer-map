@@ -1,5 +1,5 @@
 //! The top of the screen: the search bar, which is also where commands are given and, on a phone or tablet, the way to every place (the
-//! start panel under it, Plan 064 N1), with who is out now.
+//! start panel under it, FEATURES.md N1), with who is out now.
 use crate::{
     app::{
         actions,
@@ -158,7 +158,7 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
             }
         })
     });
-    // a phone or tablet shows the start panel under the empty bar (Plan 064 N1); typing makes it the search
+    // a phone or tablet shows the start panel under the empty bar (FEATURES.md N1); typing makes it the search
     let start = Signal::derive(move || phone.get() && ui.search.with(|q| q.trim().is_empty()));
     let runs = live::runs(core);
     let me = Memo::new(move |_| core.read(|i| i.device.me().principal.clone()).unwrap_or_default());

@@ -1,4 +1,4 @@
-//! The one button at the bottom (Plan 064 N5): the marker, in the shape of the marking button of v5. A tap opens a small card over it: which
+//! The one button at the bottom (FEATURES.md N5): the marker, in the shape of the marking button of v5. A tap opens a small card over it: which
 //! Gebiet (only when there are several), then how: with the Lauf under way ("Mitmachen"), a new Lauf ("Lauf starten") or without one ("Ohne
 //! Lauf"). Then the button gives way to the bench, and "Fertig" on the bench brings it back. Drawing a new Gebiet is the last line of the
 //! card for those who may (and is on the page of the Gebiete and among the commands); there is no second button.

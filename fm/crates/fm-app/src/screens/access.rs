@@ -1,4 +1,4 @@
-//! Inviting (Plan 064 P5, design manifest §2, §3): the open invitations are a section of the team list; a new one is made in a window of
+//! Inviting (FEATURES.md P5, design manifest §2, §3): the open invitations are a section of the team list; a new one is made in a window of
 //! its own (the plus of the team page): first the role, then where (only places the role fits, as a list), then the code in the same
 //! window, to share as a link or copy. Only what `fm_rights::may_grant` allows is offered; the directory decides.
 use crate::{

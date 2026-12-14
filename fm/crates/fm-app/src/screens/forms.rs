@@ -41,7 +41,7 @@ pub fn SaveDrawing(core: Core, ui: Ui) -> impl IntoView {
     let art = RwSignal::new(if part_of.is_some() { Art::Abholen } else { Art::Austeilen });
     let parent = part_of.clone();
     let tail = crate::core::now();
-    // the Gebiete already there: a drawing that begins and ends on one of them takes its border in between (Plan 064 B1)
+    // the Gebiete already there: a drawing that begins and ends on one of them takes its border in between (FEATURES.md B1)
     let others = Memo::new(move |_| {
         core.read(|i| i.device.world().gebiete.values().filter(|h| !h.deleted).map(|h| h.value.ring.clone()).collect::<Vec<_>>()).unwrap_or_default()
     });
@@ -87,7 +87,7 @@ pub fn SaveDrawing(core: Core, ui: Ui) -> impl IntoView {
         ui.drawing.set(None);
         ui.close();
         // this device makes the map once; every other one loads it. The houses show on the map as they come; when all are there it is said
-        // quietly over the bench (Plan 064 U9)
+        // quietly over the bench (FEATURES.md U9)
         core.prepare_map(&id, move |done: Result<u32, fm_domain::Reason>| match done {
             Ok(houses) => ui.note(format!("Gebiet angelegt · {}", words::houses(houses))),
             Err(reason) => ui.say(format!("Gebiet angelegt, die Häuser noch nicht: {}", words::reason(&reason))),

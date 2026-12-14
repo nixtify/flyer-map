@@ -1,4 +1,4 @@
-//! Hand-made drawing cases (Plan 057 §6.1): a square Gebiet of about 700 m × 1100 m and strokes around it.
+//! Hand-made drawing cases: a square Gebiet of about 700 m × 1100 m and strokes around it.
 use fm_area::{area_m2, check, close, connect, open, snap, split, BorderPoint, DrawError, Mode, Ring};
 
 fn square(w: f64, s: f64, e: f64, n: f64) -> Ring {
@@ -123,7 +123,7 @@ fn snapping_reaches_only_so_far() {
     assert_eq!(edge.point[0], 13.01);
 }
 
-/// Plan 064 B1: corners drawn from one side of a neighbour round its corner to the other side make a Gebiet that takes the neighbour's
+/// FEATURES.md B1: corners drawn from one side of a neighbour round its corner to the other side make a Gebiet that takes the neighbour's
 /// border between them, corner included; the straight line would have cut across the neighbour.
 #[test]
 fn a_drawing_from_a_neighbours_border_to_its_border_takes_that_border() {

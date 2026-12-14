@@ -1,4 +1,4 @@
-//! The window of a Gruppe (Plan 064 P2, U7, as v5): its name, its colour (twelve to choose from, or one of one's own), its Gebiete (a list
+//! The window of a Gruppe (FEATURES.md P2, U7, as v5): its name, its colour (twelve to choose from, or one of one's own), its Gebiete (a list
 //! of every Gebiet that can belong to a Gruppe: a tap hands one to this Gruppe or takes it back), and deleting it (once no Gebiet is left
 //! in it). What may be done is asked of the rules on the device first (`Core::check`); the server decides.
 use crate::{

@@ -1,4 +1,4 @@
-//! A new outline for a Gebiet (Plan 064 P4, as v5): its corners go into the drawing mode; one takes corners back, sets new ones (they snap
+//! A new outline for a Gebiet (FEATURES.md P4, as v5): its corners go into the drawing mode; one takes corners back, sets new ones (they snap
 //! onto neighbours as for a new Gebiet), or starts over; "Fertig" saves it. A Gebiet with a new outline holds other houses: its map is made
 //! again on this device. Whether the outline may be (no overlap, its Abholen parts still inside) is the rules' to say (`judge::gebiet`).
 use super::state::{Camera, Ui};

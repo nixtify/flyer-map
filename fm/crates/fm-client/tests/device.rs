@@ -244,7 +244,7 @@ fn an_edit_answered_while_the_copy_is_not_yet_written_survives_a_kill_between_th
     assert!(rig.disk.0.settling.is_empty(), "and the outbox no longer holds what the copy has");
 }
 
-/// "Mitmachen" (Plan 064 N5): the device says which Lauf the person is out with, and the others see it; after the connection dropped it is
+/// "Mitmachen" (FEATURES.md N5): the device says which Lauf the person is out with, and the others see it; after the connection dropped it is
 /// said again by itself; once the Lauf has ended nobody is in it.
 #[test]
 fn the_lauf_one_is_out_with_is_told_and_told_again_after_a_reconnect() {

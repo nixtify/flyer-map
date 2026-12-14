@@ -1,4 +1,4 @@
-//! What the team did (Plan 064 P7, as v5): per person how many houses since a moment (today) and when last, and the latest changes. From
+//! What the team did (FEATURES.md P7, as v5): per person how many houses since a moment (today) and when last, and the latest changes. From
 //! the marks the device holds, by the time stamp of each mark; a mark counts for whoever set it last. Pure, tested without a browser.
 use fm_domain::{EntityKind, GebietId, Key, Sheet, Status};
 use std::collections::BTreeMap;

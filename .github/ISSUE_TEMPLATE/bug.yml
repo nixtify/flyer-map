@@ -1,5 +1,5 @@
 name: Bug melden
-description: Ein reproduzierbares Problem in Verteil-Flyer melden
+description: Ein reproduzierbares Problem in Flyer Map melden
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -35,3 +35,14 @@ body:
     attributes:
       label: Schritte zum Reproduzieren
       placeholder: "1. ...\n2. ...\n3. ..."
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Einstellungen → Diagnose, ganz oben
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnose-Bericht
+      description: Einstellungen → Diagnose → „Bericht kopieren“ und hier einfügen. Er enthält keine Namen, Orte oder Adressen.
+      render: json

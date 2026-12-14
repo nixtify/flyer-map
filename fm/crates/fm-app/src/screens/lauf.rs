@@ -1,4 +1,4 @@
-//! The page of a Lauf (Plan 064 P6, U12): which Gebiet, since when and how long, how many houses and people, who set how many. Who may
+//! The page of a Lauf (FEATURES.md P6, U12): which Gebiet, since when and how long, how many houses and people, who set how many. Who may
 //! run it changes how many are counted and who may join, hands on a link to join (an invitation as a member of this Gebiet), and ends it.
 //! Every offer is a hint from the rights; what happens is the server's to decide.
 use crate::{

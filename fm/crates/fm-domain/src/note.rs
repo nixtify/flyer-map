@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 pub const NOTE_TEXT_MAX: usize = 500;
 pub const PIN_TITLE_MAX: usize = 160;
 
-/// A Sonder-Marker (Plan 064 P8, as v5): something to fetch at a house or a street piece, with a title and how it stands. It rides on a note
+/// A Sonder-Marker (FEATURES.md P8, as v5): something to fetch at a house or a street piece, with a title and how it stands. It rides on a note
 /// (whose text is its hint) and never counts as progress.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pin {

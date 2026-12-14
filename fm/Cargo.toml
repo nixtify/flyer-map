@@ -1,4 +1,4 @@
-# Flyer Map 7 (Plan 062). Three rings; a crate may only depend on crates of its own ring or of a ring before it, and only the hosts (ring 2) may
+# Flyer Map (docs/ARCHITEKTUR.md §6). Three rings; a crate may only depend on crates of its own ring or of a ring before it, and only the hosts (ring 2) may
 # touch a platform. `rings.txt` says which crate is in which ring, `scripts/fm-rings.sh` checks it.
 #
 #   ring 0  pure values and rules: no I/O, no clock, no randomness of their own

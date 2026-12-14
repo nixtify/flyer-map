@@ -1,0 +1,129 @@
+# Funktionen Flyer Map
+
+Was die App kann und was noch kommt. Die Kürzel (`B1`, `N5`, `P8`, …) stehen auch im Code und in den Tests. Ob der Eigentümer eine Funktion
+auf dem Telefon abgenommen hat, steht im GitHub-Issue #133 („Flyer Map 8: Abhakliste“), nicht hier.
+
+Pflege: Wer etwas fertig baut, streicht es im selben Pull Request aus den offenen Abschnitten und trägt es in A ein. Nur die eigene Zeile
+ändern, nichts umsortieren (sonst Konflikte mit anderen Pull Requests).
+
+Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch `v5`), neu gedacht auf dieser Architektur.
+
+## A. Was die App kann
+
+**Navigation (Telefon und Tablet; der Desktop hat Seitenleiste, Liste und Details rechts, N8)**
+- N1 Startfeld: die leere Suchleiste klappt Orte (Gebiete, Läufe, Team, Einladen), „Gerade unterwegs“ und die eigenen Gebiete auf; Tippen
+  macht die Suche daraus (Straßen, Häuser, Gebiete, Personen, Befehle; Umlaute und Groß/Klein egal, ein Tippfehler verziehen).
+- N2 Seiten aus der Leiste: Gebiete, Läufe, Team als Vollbild, die Leiste wird Kopf mit Zurück und Filter. U11: Suche in allen langen Listen.
+- N3 Avatar: Einstellungen mit Konto und Hilfe. N4: „X unterwegs“ als Punkt mit Zahl in der Leiste.
+- N5 Marker: der eine Knopf unten. Wählt das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird
+  zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
+- N6 Kartenknöpfe: Näher, Weiter weg, Mein Standort, Alle Gebiete zeigen; Kompass nur bei gedrehter Karte. Mein Standort verlässt das Gerät nie.
+- N7 Karte auf Zuruf: Tipp auf leere Karte blendet alles Schwebende aus; beim Ziehen treten die Knöpfe zurück.
+- U3 die Suchleiste bleibt im Markiermodus. U9 leise Rückmeldungen: Meldungen nur für Fehler, Gelungenes als kleine helle Notiz.
+- U12 ein Eintrag öffnet seine Details, „Auf der Karte“ ist ein Knopf darin.
+
+**Markieren**
+- Werkbank: Fortschritt, Status, Werkzeug, Zurück, Fertig; klappt an Ort und Stelle auf, auch als Geste (drücken, ziehen, loslassen).
+- Vier Status: Erledigt, Später, Geht nicht, Offen (B7, Radierer). Rückgängig für jeden Schritt.
+- Werkzeuge: Tippen, Wischen (B4 breiter Markerstrich), Lasso (B2 gefüllt, nur Häuser des Gebiets, jedes einmal; U10 in der Akzentfarbe),
+  Strecke (Weg entlang der Straßen zwischen angetippten Stücken, mit Häusern). Finger auf dem Telefon: ruhen gehört dem Werkzeug, sofort
+  ziehen schiebt die Karte, zwei Finger schieben immer.
+- P10 Optionen: Strichbreite Fein/Mittel/Breit, „+ Häuser“ (eine Straße nimmt ihre Häuser mit), „Nur mit Häusern“.
+- Ton und Vibration als Wahl; Bildschirm bleibt beim Markieren an.
+
+**Gebiete**
+- Zeichnen mit Einrasten und Andocken an Nachbarn (B1), keine kreuzenden Ecken (B3). U6: Zeichnen ist ein Stift-Symbol.
+- P4 bearbeiten: umbenennen, Gruppe, neuer Umriss, löschen mit Rückfrage.
+- Karte des Gebiets: vom Gerät bei Overpass (fünf Server nacheinander), Fortschritt je Gebiet unter der Suchleiste, „Ohne Karte“ mit
+  „Kartendaten laden“, Diagnose-Befund, wenn die Quelle nicht erreichbar ist.
+- Fortschritt in Häusern (Erledigt durch alle minus Geht nicht).
+
+**Gruppen und Aktion**
+- P2 Gruppen: Fenster aus der Überschrift, umbenennen, Farbe (auch eigene), löschen wenn leer, Gebiete zuweisen. U7: Gruppenwahl als Liste
+  mit Suche. B8: Gruppen ohne Gebiet stehen in der Liste.
+- P3 Aktion umbenennen, neue Aktion anlegen.
+- P11 Vorlagen: Karte der Aktion als Datei speichern und laden (v5-Format), Plan als Liste vor dem Übernehmen.
+
+**Läufe**
+- P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen, beenden. B10: Mitglieder starten Läufe.
+- D1 Fortsetzen: ein beendeter Lauf lässt sich einen Tag lang fortsetzen; was seitdem markiert wurde, zählt mit.
+- B11 Läufe erscheinen ohne Neuladen. B15: Listen zeigen nachkommende Zahlen.
+
+**Team und Zugang**
+- P5 Einladen: Fenster über das Plus der Team-Seite, Rolle und Ort als Listen, Name, ändern, teilen, zurückziehen. B9: Beigetretene
+  erscheinen sofort.
+- P7 Aktivität: je Person „heute N Häuser“ und wann zuletzt, die letzten Änderungen.
+- Anmelden mit Passwort oder Passkey; Beitreten per Code oder Link (`#code=…`).
+
+**Notizen und Abholen**
+- P8 Hinweise am Haus als Schalter und Notiz, Ring auf der Karte; alle Hinweise eines Gebiets als Liste mit Filter; „Nochmal“ zum Abhaken;
+  Notiz zum Gebiet. Sonder-Marker am Haus oder Straßenstück: Titel, Hinweis, Status, Punkt auf der Karte.
+- P9 Abholen: Sammelgebiet mit Teilgebieten, „Teilgebiet zeichnen“, übernehmen, „Gebiet erledigt“, zurückgeben.
+
+**Einstellungen und Diagnose**
+- P1 Akzentfarbe (sieben und eine eigene), Design Hell/Dunkel/Wie Gerät, Straßenkarte ein/aus, Jetzt abgleichen, Version.
+- P1 Diagnose wie v5: Befunde in Worten, dann Engine, Sync, Netz, Karte (fps), Markieren, Log; Bericht kopieren oder herunterladen, ohne
+  Namen, Orte oder Adressen. Diagnose-Modus mit `?diag=1`.
+
+**Offline**
+- Start ohne Netz aus dem Service Worker, Weiterarbeiten in der zuletzt geöffneten Aktion; Änderungen im Ausgang, nachgeliefert beim
+  Wiederverbinden. Abmelden räumt das Gerät.
+
+**Ausprobieren**
+- Probe-Aktion ganz im Gerät, mit erfundener Stadt und Personen je Rolle.
+
+## O. Offen in Version 8
+
+- B6 Werkbank ruckelt beim Auf- und Zuklappen: im Browser nicht nachgestellt; auf dem Telefon mit Diagnose → Karte (fps) messen.
+- U8 Abstände und Eingabefelder in Formularen: teilweise; einzelne Blätter fehlen noch in `design-check.mjs`.
+- Erste Einrichtung ohne Skript: die erste Organisation entsteht heute nur mit dem Einrichtungsschlüssel über die API.
+- Prüfen, ob es Passwort ändern und Aktion archivieren in der App gibt; Fehlendes nachziehen.
+
+## I. Infrastruktur und Messen
+
+- Rechenzeit über 10 ms auf einigen Anfragen (Aktion anlegen, `GET /v6/me`, Anmelden). Klären: Kaltstart gegen Arbeit je Anfrage;
+  PBKDF2 über die Kryptografie der Plattform.
+- Auf echten Telefonen messen: Antippen bis Farbe, Ableiten einer dichten Zelle, Overpass aus dem Browser (CORS), Offline-Start auf iOS.
+  Danach entscheiden, ob Kopie und Sync einen eigenen Kern-Worker brauchen (`docs/ARCHITEKTUR.md` §3).
+- Ein Schreiber je Gerät: Web Lock, damit zwei Tabs nicht dieselbe Geräte-Id benutzen; zweiter Tab zeigt „hier übernehmen“.
+- `fm-host` teilen: Traits (Ring 1) und D1-/Worker-Seite (Ring 2); heute sieht die native Ringprüfung die Plattformseite nicht.
+- Pfade `/v6/...` und `/v7/pieces` zu einem Schema vereinheitlichen; Protokollversion nicht mehr „v6“ nennen.
+- Die Migrationen des Verzeichnisses zu einem Anfangsschema zusammenfassen.
+- Testdaten aus der Instanz `flyer-map-7` entfernen; den Rand-Flow gegen die echte Instanz wiederholbar machen.
+- `measure.mjs`: die Blockade-Grenze von 150 ms ist in Headless-Chromium (WebGL in Software) nicht stabil; eine Messung finden, die App-Arbeit
+  von Zeichenarbeit trennt.
+- GitHub Actions auf Node 24 heben; beim nächsten Rust-Update `result_unit_err` in `fm-app/src/core/directory.rs` mit eigenem Fehlertyp lösen.
+
+## R. Umbau nach dem Technik-Manifest
+
+- **Texte nach Fluent**: Katalog `fm/crates/fm-app/i18n/de/` (eine Datei je Bildschirm), Laden in der App, alle festen Texte der Ansichten
+  und `fm-app/src/model/words.rs` umziehen; dazu einen Skill `texte` (Skill `skills-pflegen`). Danach Weblate anbinden.
+- **JS nach Rust** (neu entworfen, nicht übersetzt; `docs/MANIFEST-TECHNIK.md` §1):
+  - `js/store.js` (IndexedDB): typisierte Schlüssel und Fehler; am wichtigsten, weil Ausgang und Kopie daran hängen.
+  - `js/derive.js`: Auftragsliste zum Hintergrund-Thread; das Nachrichtenformat wird ein Rust-Typ, `derive-worker.js` bleibt nur Start.
+  - `js/passkey.js`: Base64url aus `fm-identity`, WebAuthn über `web-sys`.
+  - `js/share.js`, `js/sound.js`, `js/wake.js`, `js/locate.js`, `js/diag.js`: Browser-APIs über `web-sys`; was dort fehlt (Wake Lock,
+    `navigator.connection`, `deviceMemory`), über eine kleine Rust-Hülle.
+- **Zu lange Dateien teilen** (über 300 Zeilen): `fm-app/src/core/mod.rs`, `fm-app/src/map/layers.rs`, `fm-app/src/screens/start.rs`,
+  `fm-app/src/map/view.rs`, `fm-client/src/device.rs`, `fm-client/tests/device.rs`.
+- **Prüfung auf jedem Pull Request** in GitHub Actions (`scripts/rs-check.sh`, Bau, Bench-Flow, Design-Check).
+- Die Engine aus der Byte-Gleichheit mit v5 lösen (camelCase, JS-Zahlenformat); die Testvektoren in `fm-pack` bleiben als Verhaltensprüfung.
+- Kommentare und Namen bereinigen, die noch „aus 6“ oder „v5 request“ sagen.
+
+## V. Aus v5, noch nicht in Version 8
+
+Vor dem Bauen im Branch `v5` nachsehen, ob und wie es dort war (Skill `v5-feature-neu-denken`); hier steht nur, was dort gefunden wurde.
+
+- Installationshilfe für die PWA (`src/pwa/InstallGuide.tsx`) und Hinweis auf eine neue Version (`src/pwa/update.ts`).
+- Hilfe als Fragen und Antworten je Rolle, mit Suche (`src/v5/app/help.tsx`).
+- Auswertung nach der Aktion: Countdown bis zum Ende der Aktion, Zahlen je Gruppe (Läufe, Zeit, Personenstunden, Häuser) für die
+  Nachbesprechung und die Planung (`src/v5/app/roomsLogic.ts`).
+- Große Gebiete: die Teile nahe der zuletzt angesehenen Stelle zuerst laden (`src/v5/app/lastView.ts`).
+- „Mehr“-Menü im Kopf eines Blatts für seltene und zerstörende Aktionen (`src/v5/app/overflowMenu.tsx`).
+- Brainrot-Modus: Menüknopf fünf Sekunden halten öffnet ein stummes Video in einem kleinen verschiebbaren Fenster (`src/v5/app/focusVideo.tsx`).
+- Bedienhand links/rechts: in 8 bewusst weggelassen (die Werkbank sitzt rechts unter dem Daumen); nur wieder aufnehmen, wenn der Eigentümer es will.
+
+## S. Später, nach Version 8
+
+- Standorte der anderen im Lauf teilen (nur mit Zustimmung), Standort-Verlauf eines Laufs.
+- Statistik mit Verlauf, Diagramm und Kilometern.

@@ -66,7 +66,7 @@ pub fn apply(theme: Theme) -> bool {
     dark
 }
 
-/// The accent colour (Plan 064 P1, as v5): a hue, or the green of Flyer Map. Kept on the device.
+/// The accent colour (FEATURES.md P1, as v5): a hue, or the green of Flyer Map. Kept on the device.
 pub const ACCENT_KEY: &str = "fm-accent";
 
 /// The hues offered (name, hue); the first is the green of Flyer Map itself.

@@ -168,7 +168,7 @@ fn the_maps_of_6_are_gone() {
     }
 }
 
-/// Renaming an Aktion (Plan 064 P3): whoever manages it may; a viewer of it may not; a stranger does not find it; the list shows the new
+/// Renaming an Aktion (FEATURES.md P3): whoever manages it may; a viewer of it may not; a stranger does not find it; the list shows the new
 /// name and the audit says who did it.
 #[test]
 fn an_aktion_is_renamed_by_who_manages_it() {

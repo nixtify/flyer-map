@@ -1,5 +1,5 @@
 //! The app once it runs, in the layout of its screen (`Form`): a phone or tablet has the map, the search bar on top as the way to every
-//! place (each a page of its own, Plan 064 N) and one button at the bottom; a desktop a navigation rail, a list panel that stays, the map,
+//! place (each a page of its own, FEATURES.md N) and one button at the bottom; a desktop a navigation rail, a list panel that stays, the map,
 //! and details in a column at the end. One sheet at a time, at the object it is about.
 use super::{
     bench::{Bench, DrawBench},
@@ -75,7 +75,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     });
     Effect::new(move |_| {
         if let Some((_, heard)) = core.heard.get() {
-            // what went well is said quietly; a message is for what went wrong (Plan 064 U9)
+            // what went well is said quietly; a message is for what went wrong (FEATURES.md U9)
             match heard {
                 Heard::Done(text) => ui.note(text),
                 other => ui.snack.set(Some(snack_of(&other))),

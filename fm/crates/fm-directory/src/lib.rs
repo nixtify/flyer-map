@@ -1,4 +1,4 @@
-//! The directory of Flyer Map (Plan 061, moved from the server of 6 for Plan 062): people, sign-in (password, passkeys, a second factor,
+//! The directory of Flyer Map: people, sign-in (password, passkeys, a second factor,
 //! recovery), sessions, invitations, grants and the audit, under `/v6`, over the D1 database; and the way to the Aktion of each Aktion.
 //!
 //! `akteur` (directory → Aktion: the link that says who asks, the kick that ends connections), `directory` (queries on the database, one

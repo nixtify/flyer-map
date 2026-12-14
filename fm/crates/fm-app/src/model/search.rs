@@ -1,4 +1,4 @@
-//! The search that is also the command line (Plan 061 §6): Gebiete, Läufe, streets and house numbers, people, and what the app can do, found
+//! The search that is also the command line: Gebiete, Läufe, streets and house numbers, people, and what the app can do, found
 //! by any word or the start of one, with umlauts and case not mattering and one slip of the finger forgiven.
 use fm_domain::{GebietId, Key};
 
@@ -173,7 +173,7 @@ pub fn natural(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 /// The query fits the text the way the search finds things: every word of the query fits some word of the text. A list filtered by a field
-/// (Plan 064 U11) keeps what fits; an empty query keeps everything.
+/// (FEATURES.md U11) keeps what fits; an empty query keeps everything.
 pub fn fits(text: &str, query: &str) -> bool {
     let have = fold(text);
     let have: Vec<&str> = have.split_whitespace().collect();

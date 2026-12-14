@@ -131,7 +131,7 @@ fn a_house_without_a_street_keeps_its_own_address_and_a_walk_from_it_takes_only_
     assert_eq!(part.houses[0].street, None);
 }
 
-/// Strecke (Plan 064, as in v5): the pieces between tapped pieces along the streets, through every tapped piece in order, each piece once.
+/// Strecke (FEATURES.md, as in v5): the pieces between tapped pieces along the streets, through every tapped piece in order, each piece once.
 #[test]
 fn a_strecke_runs_along_the_streets_through_the_tapped_pieces() {
     let field = town::around(13.0, 51.2, 13.008, 51.204);

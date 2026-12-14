@@ -1,4 +1,4 @@
-//! Abholen (Plan 064 P9, as v5): a collecting area is cut into parts; a helper takes a part over, collects it and says it is done (every house
+//! Abholen (FEATURES.md P9, as v5): a collecting area is cut into parts; a helper takes a part over, collects it and says it is done (every house
 //! of it set to done in one step), then gives it back. The rules decide who may draw a part, take one over and give it back (`judge`).
 use crate::{
     app::state::{Place, Ui},
