@@ -38,8 +38,8 @@ Personen arbeiten gleichzeitig am selben Stand, auch mit schlechtem Netz und off
 
 - Alles Eigene ist Rust; das einzige fremde Bauteil der App ist MapLibre GL JS (`docs/MANIFEST-TECHNIK.md` §1).
 - Läuft auf Cloudflare im **kostenlosen Tarif** (§5a). Daraus folgen viele Formen unten.
-- `main` läuft als eigene Instanz `flyer-map-8`; die Produktion (Version 5) und Version 7 (`flyer-map-7`) werden von hier aus nie
-  angefasst. Der Code von Version 5 liegt zum Nachschlagen auf `referenz/v5`.
+- `main` wird als eigene Instanz `flyer-map-8` ausgeliefert, sobald der Token hinterlegt ist; die Produktion (Version 5) und Version 7
+  (`flyer-map-7`) werden von hier aus nie angefasst. Der Code von Version 5 liegt zum Nachschlagen auf `referenz/v5`.
 - Anmelden mit Passwort, Passkey, zweitem Faktor (TOTP) und Wiederherstellungscodes; Beitreten per Einladungscode.
 
 ## 2. Leitsätze

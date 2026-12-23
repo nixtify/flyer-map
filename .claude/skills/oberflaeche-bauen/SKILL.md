@@ -25,12 +25,13 @@ die Gestaltung, nicht GTK oder der Aufbau als Desktop-Programm.
 
 ## 2. Skizzen zur Auswahl
 
-Für Handy- und PC-Aufbau, Suche, Einladen und Markieren ist gewählt: dort gelten die UI-Vorgaben, neue Skizzen nur auf Wunsch. Bei jeder
-anderen neuen oder umgebauten Ansicht zuerst zwei bis drei Skizzen, die sich in der Anordnung unterscheiden, nicht nur in Farben. Jede auf
-360 px und auf dem Desktop, mit echten deutschen Texten und einer langen Liste. Dazu ein Satz, was sie gut kann und was sie kostet, und eine
-Empfehlung. Skizzen sind HTML auf der Projektseite (`AGENTS.md`) und werden nie in die App kopiert. Dort zuerst nachsehen, ob es für diese Ansicht
-schon Skizzen oder eine Wahl gibt. Der Eigentümer wählt, dann wird gebaut.
-Kleine Korrekturen an einer bestehenden Ansicht brauchen keine Skizze.
+Für Handy- und PC-Aufbau, Suche, Einladen und Markieren ist die Richtung gewählt: dort gelten die UI-Vorgaben, geändert durch
+`docs/MANIFEST-DESIGN.md` §0a. Die Anordnung ist noch nicht abgenommen: erst den Prototyp auf der Projektseite überarbeiten und bestätigen
+lassen, dann bauen. Bei jeder anderen neuen oder umgebauten Ansicht zuerst zwei bis drei Skizzen, die sich in der Anordnung unterscheiden,
+nicht nur in Farben. Jede auf 360 px und auf dem Desktop, mit echten deutschen Texten und einer langen Liste. Dazu ein Satz, was sie gut
+kann und was sie kostet, und eine Empfehlung. Skizzen sind HTML auf der Projektseite (`AGENTS.md`) und werden nie in die App kopiert. Dort
+zuerst nachsehen, ob es für diese Ansicht schon Skizzen oder eine Wahl gibt. Der Eigentümer wählt, dann wird gebaut. Kleine Korrekturen an
+einer bestehenden Ansicht brauchen keine Skizze.
 
 ## 3. Bauen
 
