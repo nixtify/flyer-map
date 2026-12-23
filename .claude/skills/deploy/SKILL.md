@@ -32,5 +32,8 @@ Der Workflow braucht das Repo-Secret `FM8_CLOUDFLARE_API_TOKEN` (Cloudflare: Wor
 nichts aus und sagt das als Warnung im Lauf. Setzen kann es nur der Eigentümer: GitHub, Settings, Secrets and variables, Actions.
 
 Die zwei Secrets des Workers (`SEAL_KEY`, `SETUP_KEY_SHA256`) setzt nur der Eigentümer auf seinem Rechner
-(`SETUP_KEY_FILE=… SECRETS=only scripts/fm-edge-deploy.sh`). Der Einrichtungsschlüssel geht nie durch einen Runner, ein Log oder diese
+(`SETUP_KEY_FILE=… SECRETS=only scripts/fm-edge-deploy.sh`), einmal nach der ersten Auslieferung. Der Einrichtungsschlüssel geht nie durch einen Runner, ein Log oder diese
 Sitzung.
+
+`FM7_CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_API_TOKEN` hier nie anlegen: die alten Workflows auf `stable/v7.0` und `referenz/v5` lesen sie und
+würden damit Version 7 oder die Produktion treffen.

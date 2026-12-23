@@ -96,15 +96,20 @@ id = "$KV_ID"
 TOML
 
 cd "$CRATE"
-# the schema of the directory: wrangler keeps in the database which files it has applied and runs only the new ones
-"$W" d1 migrations apply "$DB" -c "$CONF" --remote
+# the schema of the directory: wrangler keeps in the database which files it has applied and runs only the new ones (no terminal, no question:
+# a "no" there would ship without the schema)
+"$W" d1 migrations apply "$DB" -c "$CONF" --remote < /dev/null
 [ "$SECRETS" = only ] || "$W" deploy -c "$CONF"
-# the secrets, once
-if [ "$SECRETS" != skip ] && ! "$W" secret list -c "$CONF" 2>/dev/null | grep -q SEAL_KEY; then
-  node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))" | "$W" secret put SEAL_KEY -c "$CONF" > /dev/null
-  umask 077
-  node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))" > "$SETUP_KEY_FILE"
-  printf '%s' "$(cat "$SETUP_KEY_FILE")" | sha256sum | cut -d' ' -f1 | "$W" secret put SETUP_KEY_SHA256 -c "$CONF" > /dev/null
-  echo "setup key written to $SETUP_KEY_FILE"
+# the secrets, each made once: a second SEAL_KEY would make every sealed second factor unreadable, so an unreadable list stops here
+if [ "$SECRETS" != skip ]; then
+  HAVE="$("$W" secret list -c "$CONF")" || { echo "stopped: cannot read the secrets of $NAME (deploy it once before SECRETS=only)"; exit 1; }
+  if ! grep -q SEAL_KEY <<< "$HAVE"; then
+    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))" | "$W" secret put SEAL_KEY -c "$CONF" > /dev/null
+  fi
+  if ! grep -q SETUP_KEY_SHA256 <<< "$HAVE"; then
+    (umask 077; node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))" > "$SETUP_KEY_FILE")
+    printf '%s' "$(cat "$SETUP_KEY_FILE")" | sha256sum | cut -d' ' -f1 | "$W" secret put SETUP_KEY_SHA256 -c "$CONF" > /dev/null
+    echo "setup key written to $SETUP_KEY_FILE"
+  fi
 fi
-echo "deployed: https://$HOST"
+[ "$SECRETS" = only ] || echo "deployed: https://$HOST"
