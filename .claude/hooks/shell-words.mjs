@@ -69,9 +69,19 @@ function withoutHereDocuments(source) {
   return kept.join('\n');
 }
 
-// what may stand before the program: braces, keywords, assignments, and programs that only run another one
+// programs that only run another one, with those of their options that take a word of their own
+const RUNNERS = { time: [], command: [], exec: ['-a'], nohup: [], env: ['-u', '--unset', '-C', '--chdir'], sudo: ['-u', '-g'], npx: ['-p', '--package'], timeout: ['-s', '--signal', '-k', '--kill-after'] };
+
+// what may stand before the program: braces, keywords, assignments and the runners above
 function withoutPrefix(words) {
   let at = 0;
-  while (at < words.length && (/^[A-Za-z_]\w*=/.test(words[at]) || /^(\{|\}|!|if|then|else|do|while|until|time|command|exec|env|sudo|nohup|npx)$/.test(words[at]))) at++;
+  while (at < words.length) {
+    const word = words[at];
+    if (/^[A-Za-z_]\w*=/.test(word) || /^(\{|\}|!|if|then|else|do|while|until)$/.test(word)) at++;
+    else if (Object.hasOwn(RUNNERS, word)) {
+      for (at++; words[at]?.startsWith('-'); at++) if (RUNNERS[word].includes(words[at])) at++;
+      if (word === 'timeout') at++; // how long
+    } else break;
+  }
   return words.slice(at);
 }

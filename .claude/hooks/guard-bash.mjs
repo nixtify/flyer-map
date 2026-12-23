@@ -27,24 +27,31 @@ check(String(input?.tool_input?.command ?? ''), input?.cwd || process.cwd());
 
 function check(line, start) {
   let dir = start;
+  const switched = new Map(); // folder -> the branch an earlier command of this line went to (the hook runs before any of them)
   for (const [program, ...args] of commands(line)) {
     const name = basename(program);
     if (name === 'cd') dir = resolve(dir, (args.find((a) => !a.startsWith('-')) ?? '~').replace(/^~/, homedir()));
-    else if (name === 'git') checkGit(args, dir);
+    else if (name === 'git') checkGit(args, dir, switched);
     else if (name === 'gh') checkGh(args, dir);
     else if (/^(ba|z)?sh$/.test(name) && args.some((a) => /^-\w*c$/.test(a))) check(args[args.findIndex((a) => /^-\w*c$/.test(a)) + 1] ?? '', dir);
-    if ([program, ...args].some((w) => /(^|\/)(wrangler|fm-edge-deploy\.sh)$/.test(w))) checkWrangler(args, dir);
+    const script = /^(ba|z)?sh$/.test(name) ? basename(args.find((a) => !a.startsWith('-')) ?? '') : name;
+    if (name === 'wrangler' || script === 'fm-edge-deploy.sh') checkWrangler(args, dir);
   }
 }
 
-function checkGit(args, start) {
+function checkGit(args, start, switched) {
   let dir = start;
   let at = 0;
   for (; at < args.length && args[at].startsWith('-'); at++) {
     if (args[at] === '-C') dir = resolve(dir, args[++at] ?? '.');
     else if (/^(-c|--git-dir|--work-tree|--namespace)$/.test(args[at])) at++;
   }
+  if (args[at] === 'switch' || args[at] === 'checkout') {
+    const branch = goesTo(args.slice(at + 1), dir);
+    if (branch !== null) switched.set(dir, branch);
+  }
   if (args[at] !== 'push') return;
+  const current = () => switched.get(dir) ?? currentBranch(dir);
 
   let remote = null;
   const plain = [];
@@ -59,11 +66,31 @@ function checkGit(args, start) {
   // with --repo git still takes the first plain word as the remote if there is one; looking at every word is the safe reading
   const refs = remote === null ? plain.slice(1) : plain;
   remote ??= plain[0] ?? 'origin';
+  if (!refs.length && args.includes('--tags')) return; // tags alone
   for (const ref of refs.length ? refs : ['HEAD']) {
     const target = ref.replace(/^\+/, '').split(':').pop();
     if (target === '' || target.includes('*')) block('dieser Push trifft mehrere Branches auf einmal. Den eigenen Branch beim Namen nennen (Skill pull-request).');
-    protect(target === 'HEAD' || target === '@' ? currentBranch(dir) : target, dir, remote);
+    // a target worked out by the shell is nearly always the current branch
+    protect(target === 'HEAD' || target === '@' || target.startsWith('$') ? current() : target, dir, remote);
   }
+}
+
+// the branch a switch or checkout ends on; null when it stays (checkout of files)
+function goesTo(args, dir) {
+  const made = args.findIndex((a) => /^(-c|-C|-b|-B|--create|--force-create|--orphan)$/.test(a));
+  if (made >= 0) return args[made + 1] ?? null;
+  if (args.includes('--')) return null;
+  if (args.includes('--detach') || args.includes('-d')) return '';
+  const name = args.find((a) => !a.startsWith('-'));
+  const known = (ref) => {
+    try {
+      execFileSync('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', ref], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return name && (known(`refs/heads/${name}`) || known(`refs/remotes/origin/${name}`)) ? name : null;
 }
 
 // writing a ref through GitHub's API is a push by another way
