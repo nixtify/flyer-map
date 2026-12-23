@@ -36,13 +36,14 @@ const stopped = [
   'git push origin referenz/v5', 'git push origin main:stable/v1', `cd ${onMain} && git push`, `git -C ${onMain} push`,
   'gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=1', 'gh api --method=DELETE repos/o/r/git/refs/heads/referenz/v5',
   'wrangler deploy --name flyer-map', 'npx wrangler deploy --name=flyer-map-unstable', 'node_modules/.bin/wrangler d1 execute flyer-map-db', 'npx --yes wrangler deploy --name flyer-map',
+  'wrangler deploy --name flyer-map-7', 'wrangler d1 execute flyer-map-7-db --remote', 'wrangler kv namespace delete --title=flyer-map-7-pieces',
   `wrangler deploy --config=${root}/old.jsonc`, `wrangler deploy -c ${root}/old.jsonc`, `cd ${root}/old && wrangler deploy`,
 ];
 const passed = [
   'git push', 'git push -u origin ui/suche', 'git push origin HEAD', 'git push --force-with-lease origin ui/suche 2>&1 | tail -3', 'git push origin main:refs/heads/stable/v2',
   'git fetch origin main && git rebase origin/main', 'git commit -m "nie git push origin main; oder doch"', "cat > notiz <<'E'\ngit push origin main\nE",
   'gh api repos/o/r/git/refs/heads/main', 'gh api -X PUT repos/o/r/pulls/1/merge -f sha=1', 'gh api -X DELETE repos/o/r/git/refs/heads/ui/suche',
-  'wrangler deploy --name flyer-map-7', 'grep -rn flyer-map-db docs', 'grep -n flyer-map-db scripts/fm-edge-deploy.sh', 'git checkout main -- README.md && git push',
+  'wrangler deploy --name flyer-map-8', 'wrangler d1 migrations apply flyer-map-8-db', 'grep -rn flyer-map-db docs', 'grep -n flyer-map-db scripts/fm-edge-deploy.sh', 'git checkout main -- README.md && git push',
 ];
 for (const c of stopped) test(`stops: ${c}`, () => assert.equal(runs(c, onBranch), 2));
 for (const c of passed) test(`lets through: ${c}`, () => assert.equal(runs(c, onBranch), 0));

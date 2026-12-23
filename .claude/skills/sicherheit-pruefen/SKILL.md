@@ -5,7 +5,7 @@ description: Prüft und verbessert Sicherheit und Datenschutz von Flyer Map mit 
 
 # Sicherheit prüfen
 
-Angriffe laufen nur gegen die lokale Instanz (`scripts/fm-edge-local.sh`), nie gegen Produktion oder `flyer-map-7`, außer der Eigentümer
+Angriffe laufen nur gegen die lokale Instanz (`scripts/fm-edge-local.sh`), nie gegen Produktion, Version 7 oder `flyer-map-8`, außer der Eigentümer
 beauftragt genau das.
 
 ## Wo entschieden wird

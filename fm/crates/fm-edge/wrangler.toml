@@ -1,6 +1,6 @@
-# Local runs of Flyer Map 7 on workerd (scripts/fm-edge-local.sh). Not a deployment: production stays untouched (AGENTS.md), and Unstable
+# Local runs of Flyer Map on workerd (scripts/fm-edge-local.sh). Not a deployment: production stays untouched (AGENTS.md), and Unstable
 # gets its own configuration when the owner says so.
-name = "flyer-map-7-local"
+name = "flyer-map-local"
 main = "build/index.js"
 compatibility_date = "2025-09-01"
 
@@ -23,7 +23,7 @@ new_sqlite_classes = ["AktionObject"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "flyer-map-7-local"
+database_name = "flyer-map-local"
 database_id = "00000000-0000-0000-0000-000000000007"
 migrations_dir = "../fm-directory/migrations"
 

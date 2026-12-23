@@ -1,9 +1,9 @@
-# Deploys Flyer Map 7 as its own instance (`flyer-map-7`, D1 `flyer-map-7-db`, KV `flyer-map-7-pieces`) with scripts/fm-edge-deploy.sh.
-# Runs on every push to `main` (every merged pull request), or by hand. It uses its own secret FM7_CLOUDFLARE_API_TOKEN (an
-# API token of the owner's Cloudflare account: Workers Scripts, D1, Workers KV Storage edit); the secrets of production are never read here.
+# Deploys `main` as its own instance (`flyer-map-8`, D1 `flyer-map-8-db`, KV `flyer-map-8-pieces`) with scripts/fm-edge-deploy.sh.
+# Runs on every push to `main` (every merged pull request), or by hand. It uses its own secret FM8_CLOUDFLARE_API_TOKEN (an
+# API token of the owner's Cloudflare account: Workers Scripts, D1, Workers KV Storage edit); the secrets of production and version 7 are never read here.
 # The two secrets of the Worker (SEAL_KEY, SETUP_KEY_SHA256) are not set here: the setup key must not pass through a runner or a log. They are
 # set once from where the key is kept (SECRETS=only scripts/fm-edge-deploy.sh).
-name: Flyer Map 7 deploy
+name: Ausliefern
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fm7-deploy
+  group: deploy
   cancel-in-progress: false
 
 jobs:
@@ -27,10 +27,10 @@ jobs:
     steps:
       - id: look
         env:
-          TOKEN: ${{ secrets.FM7_CLOUDFLARE_API_TOKEN }}
+          TOKEN: ${{ secrets.FM8_CLOUDFLARE_API_TOKEN }}
         run: |
           if [ -n "$TOKEN" ]; then echo "there=yes" >> "$GITHUB_OUTPUT"
-          else echo "::warning::not deployed: the repository secret FM7_CLOUDFLARE_API_TOKEN is missing"; fi
+          else echo "::warning::not deployed: the repository secret FM8_CLOUDFLARE_API_TOKEN is missing"; fi
 
   deploy:
     needs: token
@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.FM7_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.FM8_CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,8 +52,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             fm/target
-          key: fm7-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock') }}
-          restore-keys: fm7-${{ runner.os }}-
+          key: deploy-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock') }}
+          restore-keys: deploy-${{ runner.os }}-
       - name: Tools
         run: |
           npm ci --no-audit --no-fund

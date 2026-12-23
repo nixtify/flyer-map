@@ -1,6 +1,6 @@
 // PreToolUse hook for Bash: blocks what AGENTS.md forbids, so it does not depend on remembering it.
 //   1. changing main (only pull requests do), referenz/* or a stable/* that exists already (a new one may be made), by git push or gh api;
-//   2. wrangler (or the deploy script) aimed at production or an old instance: only flyer-map-7 may be touched.
+//   2. wrangler (or the deploy script) aimed at production or an old instance: only flyer-map-8 may be touched.
 // Exit 2 blocks the command; stderr is what Claude is told. It guards against slips, not against intent: a command hidden in a script or
 // a variable passes. Tests: node --test '.claude/hooks/*.test.mjs'
 import { execFileSync } from 'node:child_process';
@@ -9,8 +9,8 @@ import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { commands } from './shell-words.mjs';
 
-// production and every old instance; flyer-map-7 and its -db/-pieces are the only names this app may use
-const FORBIDDEN = (name) => name === 'flyer-map' || name === 'flyer-map-db' || /^flyer-map-(unstable|beta|staging|admin-)/.test(name);
+// production and every old instance, version 7 included; flyer-map-8 and its -db/-pieces are the only names this app may use
+const FORBIDDEN = (name) => name === 'flyer-map' || name === 'flyer-map-db' || /^flyer-map-(7(-|$)|unstable|beta|staging|admin-)/.test(name);
 
 function block(why) {
   process.stderr.write(`Blockiert: ${why}\n`);
@@ -131,7 +131,7 @@ function onRemote(dir, remote, branch) {
 
 function checkWrangler(args, dir) {
   for (const part of args.flatMap((a) => a.split(/[=,]/))) {
-    if (FORBIDDEN(part)) block(`„${part}“ ist Produktion oder eine alte Instanz. Diese App läuft nur als flyer-map-7 (AGENTS.md).`);
+    if (FORBIDDEN(part)) block(`„${part}“ ist Produktion oder eine alte Instanz. Diese App läuft nur als flyer-map-8 (AGENTS.md).`);
   }
   // the config wrangler would read: the one named, else a wrangler file in the working directory
   const at = args.findIndex((a) => /^(-c|--config)(=|$)/.test(a));
@@ -140,6 +140,6 @@ function checkWrangler(args, dir) {
   const config = files.map((f) => resolve(dir, f)).find((f) => existsSync(f));
   if (!config) return;
   for (const match of readFileSync(config, 'utf8').matchAll(/"?(?:name|database_name|script_name)"?\s*[:=]\s*["']([^"']+)["']/g)) {
-    if (FORBIDDEN(match[1])) block(`${config} nennt „${match[1]}“, das ist Produktion oder eine alte Instanz. Nur flyer-map-7.`);
+    if (FORBIDDEN(match[1])) block(`${config} nennt „${match[1]}“, das ist Produktion oder eine alte Instanz. Nur flyer-map-8.`);
   }
 }
