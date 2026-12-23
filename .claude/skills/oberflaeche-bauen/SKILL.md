@@ -34,6 +34,9 @@ Kleine Korrekturen an einer bestehenden Ansicht brauchen keine Skizze.
 
 ## 3. Bauen
 
+Woran der Eigentümer jede Ansicht misst (`docs/MANIFEST-DESIGN.md` §0a): Karte hat Vorrang, wenige Handgriffe, keine gestapelten Knöpfe, keine
+Werbe- oder Erklärtexte, auf dem Handy Kachelmenü statt Reiter.
+
 - **Nur Ansicht.** Was angeboten wird, sagen `Device::may`/`Device::check` (`fm-client/src/view.rs`); eine neue Regel gehört in den Kern
   (Skill `feature-bauen`), nie in die Ansicht.
 - **Bausteine aus `src/ui/` benutzen.** Fehlt einer, ihn dort als Baustein anlegen und in `?baukasten` zeigen, keine Einzelanfertigung.

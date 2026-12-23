@@ -8,21 +8,21 @@ Grundlage ist Material 3 Expressive, kombiniert mit der Ruhe der Noctalia-Werkze
 kommen Farbrollen hell und dunkel, Formskala, Federn und Tippziele. Aus Noctalia kommen ein einziger Akzent je Ansicht für das, was jetzt zählt,
 Ebenen durch fein abgestufte Flächen und dünne Linien statt Schatten, dichte und trotzdem ruhige Anordnung. Der Eigentümer hat die Skizzen
 am 23.12.2026 gewählt; das Bedienkonzept daraus sind die [UI-Vorgaben](https://claude.ai/artifact/AJFxXzrRsTztPBLei27qaS). Sie legen Aufbau,
-Zustände und Abläufe fest, dieses Dokument die Regeln für alles darin. Widersprechen sie sich, gelten die UI-Vorgaben. Was dort unter
-„Annahmen“ steht (etwa die Grenze von 840 px), hat der Eigentümer noch nicht bestätigt. Die Werte stehen in
-`fm/crates/fm-app/style/00-tokens.css`, die Bausteine in `fm/crates/fm-app/src/ui/`; zu sehen sind alle unter `?baukasten`.
+Zustände und Abläufe fest, dieses Dokument die Regeln für alles darin. Widersprechen sie sich, gelten die UI-Vorgaben. Der Eigentümer hat
+sie samt Prototyp am 24.12.2026 als grobe Grundlage angenommen; wo seine Rückmeldung davon abweicht, gilt die Rückmeldung (§0a).
+Die Werte stehen in `fm/crates/fm-app/style/00-tokens.css`, die Bausteine in `fm/crates/fm-app/src/ui/`; zu sehen sind alle unter `?baukasten`.
 Technische Regeln (Rust, Texte, Dateien) stehen in `docs/MANIFEST-TECHNIK.md`.
 
 **Heute und nach dem Umbau.** Die heutige App folgt den UI-Vorgaben noch nicht, umgebaut wird in Etappe 4 des Entwicklungsplans. Bis eine
-Ansicht umgebaut ist, behält sie bei Korrekturen ihren Aufbau. Für sie gelten §0.3, §0.4, §3, §7.1, §7.2 und der letzte Satz von §0.1 samt ihren
-Punkten in der Checkliste noch nicht, alles andere schon. Der Umbau passt `bench-flow.mjs` und `design-check.mjs` im selben Pull Request an.
+Ansicht umgebaut ist, behält sie bei Korrekturen ihren Aufbau. Für sie gelten §0.3, §0.4, §0a.2 bis §0a.4, §3, §7.1, §7.2 und
+der letzte Satz von §0.1 samt ihren Punkten in der Checkliste noch nicht, alles andere schon. Der Umbau passt `bench-flow.mjs` und `design-check.mjs` im selben Pull Request an.
 
 ## 0. Leitbild
 
 1. **Die Karte ist alles.** Wie bei Google Maps schwimmen wenige, klare Bedienelemente über der Karte. Im Arbeitsmodus gehört der
    Bildschirm der Karte (§7). Sie verschiebt sich nie, wenn sich etwas öffnet, und über ihr liegt höchstens **eine** Fläche.
 2. **Symbol statt Wort**, wo das Symbol eindeutig ist (Gebiet zeichnen ist ein Stift, nicht „Gebiet zeichnen“).
-3. **Unter 840 px gilt der Aufbau vom Handy**, wie eine installierte App: Kacheln als Schnellmenü, ein Blatt von unten für den Inhalt.
+3. **Unter 840 px gilt der Aufbau vom Handy**, wie eine installierte App: Kacheln als Menü, ein Blatt von unten für den Inhalt, keine Reiter (§0a).
    Ab 840 px schwebt links **eine** Insel, in der sich Liste, Details, Suche und Einladen ablösen. Rechts klappt nichts auf.
 4. **Zurück führt genau einen Schritt zurück**, gleich ob Pfeil, Android-Geste oder Escape. Einen Dialog auf einem Blatt gibt es nicht:
    auch eine Bestätigungsfrage löst den Inhalt in derselben Fläche ab.
@@ -38,6 +38,19 @@ Punkten in der Checkliste noch nicht, alles andere schon. Der Umbau passt `bench
    steht fest, was am häufigsten gebraucht wird: das ist die eine gefüllte Hauptaktion und bekommt den besten Platz.
    Seltenes kommt eine Ebene tiefer, Zerstörendes weg vom Daumen.
 9. **Menüs so einfach wie möglich**: wenige Einträge, klare Gruppen, höchstens eine Ebene auf einmal.
+
+## 0a. Rückmeldung des Eigentümers zum Prototyp (24.12.2026)
+
+1. **Schnell, flüssig, nicht im Weg.** Die Karte hat Vorrang, jeder Ablauf braucht so wenige Handgriffe wie möglich. Oben liegt höchstens eine
+   schmale Zeile: der Fortschritt im Prototyp war zu dick. Beim Markieren bleibt am meisten Karte frei, weil es um kleine Punkte geht.
+2. **Handy: Kachelmenü statt Reiter.** Eine Kachel öffnet genau ihr Thema (Läufe, Team), Reiter daneben wären doppelt. Das Menü darf
+   weitere Kacheln bekommen, auch für die Verwaltung. Nur wer etwas darf, sieht die Kachel.
+3. **Den Platz auf dem Handy nutzen.** Ein Blatt zum Bearbeiten (Einladen, Gruppe) öffnet groß, nichts quetscht sich oder verrutscht.
+4. **Die Suchleiste geht über die ganze Breite und bleibt beim Öffnen an ihrem Platz.** Der Zurück-Pfeil ersetzt das Suchsymbol an derselben
+   Stelle.
+5. **Knöpfe nie untereinander stapeln.** Zusammengehörige Aktionen sind zum Beispiel drei Symbole unten rechts in der Ecke.
+6. **Keine Werbe- oder Erklärtexte** in der Oberfläche. Wie etwas geht, steht auf einer eigenen Hilfeseite.
+7. Gefallen haben Aussehen der Knöpfe, Farben, Kachelmenü und die Leiste beim Markieren. Noch nicht gut ist die Anordnung.
 
 ## 1. Platz bestimmt das Layout, nicht der Zufall
 
@@ -137,6 +150,7 @@ Von Hand, mit Bildschirmfotos auf 360 px (hell und dunkel), für jede geänderte
 - [ ] Passt jede Reihe in eine Reihe? Ist etwas allein in eine zweite Reihe gerutscht?
 - [ ] Sind Auswahlen mit mehr als vier Einträgen Listen? Gibt es ein Kreuzprodukt?
 - [ ] Löst Neues die Liste im selben Platz ab, ohne zweite Fläche darüber?
+- [ ] Geht der häufigste Ablauf mit weniger Handgriffen? Bleibt genug Karte frei (§0a)?
 - [ ] Hat der Bildschirm genau eine gefüllte Hauptaktion, und führt Zurück genau einen Schritt zurück?
 - [ ] Steht irgendwo ein Erklärsatz, den man streichen kann? Streichen.
 - [ ] Stimmen die Abstände (Raster 4, Abschnitte 24, Überschrift näher am eigenen Inhalt)?
