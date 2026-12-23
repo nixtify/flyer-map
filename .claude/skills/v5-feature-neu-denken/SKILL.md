@@ -35,8 +35,8 @@ Kurz, für den Eigentümer lesbar, bevor etwas gebaut wird:
 
 - **Wo lebt es heute?** Regel und Recht im Kern (`fm-domain`, `fm-rights`), gemeinsame Daten im Protokoll der Aktion, reine Gerätesachen
   (Aussehen, Ton) als Einstellung auf dem Gerät, Ansicht in `fm-app`. Die Ringe gelten (`docs/MANIFEST-TECHNIK.md` §2).
-- **Besser machen**: was passt zur heutigen Bedienung (Marker, Werkbank, Seiten und Fenster,
-  `docs/MANIFEST-DESIGN.md`)? Was ist heute einfacher, weil der Kern geteilt ist (das Gerät weiß vorab, was der Server erlaubt)?
+- **Besser machen**: was passt zur heutigen Bedienung (`docs/MANIFEST-DESIGN.md` und die dort verlinkten
+  UI-Vorgaben)? Was ist heute einfacher, weil der Kern geteilt ist (das Gerät weiß vorab, was der Server erlaubt)?
 - **Abweichungen von v5 nennen**, mit Grund. Fällt etwas weg oder ändert sich die Bedienung spürbar, fragt Claude den Eigentümer.
 - Was zum Gratis-Tarif passen muss (`docs/ARCHITEKTUR.md` §5a), vorher durchrechnen.
 
