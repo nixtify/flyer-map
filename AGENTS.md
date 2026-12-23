@@ -60,6 +60,9 @@ Auf der [Projektseite](https://claude.ai/artifact/HsUG15zTpcyeHfnuKESCSt) stehen
 eingibt, weckt niemanden: vor Arbeit an der Oberfläche seine Wahl und Nachrichten lesen, nach fertiger Arbeit den eigenen Stand
 eintragen. Wie, steht im Projekt unter `/mnt/project-files/projektseite/ANLEITUNG.md`.
 
+Der [Entwicklungsplan](https://claude.ai/artifact/JQiSb4s52X8eebsSfRwCjT) ordnet die Arbeit in acht Etappen. Eine neue beginnt erst, wenn das
+Tor der vorigen bestanden ist, außer dem, was dort unter „Was parallel läuft“ steht.
+
 ## Befehle
 
 ```bash

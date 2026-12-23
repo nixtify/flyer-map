@@ -3,7 +3,7 @@
 Eine mobile Web-App (PWA), mit der eine Gruppe Flyer verteilt: Gebiete auf der Karte, Häuser und Straßen darin, wer wo schon war. Mehrere
 Personen arbeiten gleichzeitig am selben Stand, auch mit schlechtem Netz.
 
-`main` wird als eigene Instanz `flyer-map-8` ausgeliefert. Version 7 läuft unverändert weiter: https://flyer-map-7.flyer-map.workers.dev
+`main` wird als eigene Instanz `flyer-map-8` auf Cloudflare ausgeliefert, sobald der Token dafür hinterlegt ist (Skill `deploy`).
 
 ## Wo was steht
 

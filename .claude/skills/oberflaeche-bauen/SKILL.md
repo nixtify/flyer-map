@@ -10,7 +10,9 @@ nicht nur Hell/Dunkel, sondern Farbthemen, OLED-Schwarz, eigene Farbe, Kontrast,
 
 ## 1. Sammeln, bevor gebaut wird
 
-1. `docs/MANIFEST-DESIGN.md` ganz lesen. Seine Regeln gelten ohne Ausnahme.
+1. `docs/MANIFEST-DESIGN.md` ganz lesen, dazu die [UI-Vorgaben](https://claude.ai/artifact/AJFxXzrRsTztPBLei27qaS): das Bedienkonzept aus den
+   Skizzen, die der Eigentümer gewählt hat (`read` der Claude-Docs-Werkzeuge). Was bis zum Umbau einer Ansicht gilt, steht in der
+   Einleitung des Manifests. Sind die UI-Vorgaben nicht erreichbar, das sagen und nicht aus dem Gedächtnis bauen.
 2. Den heutigen Stand lesen: die Ansicht in `fm/crates/fm-app/src/screens/`, ihren Zustand in `src/app/state.rs`, ihr CSS in
    `fm/crates/fm-app/style/`, die Bausteine in `src/ui/` (Knopf, Feld, Blatt, Fläche, Rückmeldung, Symbole).
 3. Den heutigen Stand **ansehen**: bauen und Bildschirmfotos machen (Abschnitt 4), 360 px hell und dunkel. Erst sehen, dann urteilen.
@@ -23,13 +25,18 @@ die Gestaltung, nicht GTK oder der Aufbau als Desktop-Programm.
 
 ## 2. Skizzen zur Auswahl
 
-Bei einer neuen oder umgebauten Ansicht zuerst zwei bis drei Skizzen, die sich in der Anordnung unterscheiden, nicht nur in Farben. Jede auf
-360 px und auf dem Desktop, mit echten deutschen Texten und einer langen Liste. Dazu ein Satz, was sie gut kann und was sie kostet, und eine
-Empfehlung. Skizzen sind HTML auf der Projektseite (`AGENTS.md`) und werden nie in die App kopiert. Dort zuerst nachsehen, ob es für diese Ansicht
-schon Skizzen oder eine Wahl gibt. Der Eigentümer wählt, dann wird gebaut.
-Kleine Korrekturen an einer bestehenden Ansicht brauchen keine Skizze.
+Für Handy- und PC-Aufbau, Suche, Einladen und Markieren ist die Richtung gewählt: dort gelten die UI-Vorgaben, geändert durch
+`docs/MANIFEST-DESIGN.md` §0a. Die Anordnung ist noch nicht abgenommen: erst den Prototyp auf der Projektseite überarbeiten und bestätigen
+lassen, dann bauen. Bei jeder anderen neuen oder umgebauten Ansicht zuerst zwei bis drei Skizzen, die sich in der Anordnung unterscheiden,
+nicht nur in Farben. Jede auf 360 px und auf dem Desktop, mit echten deutschen Texten und einer langen Liste. Dazu ein Satz, was sie gut
+kann und was sie kostet, und eine Empfehlung. Skizzen sind HTML auf der Projektseite (`AGENTS.md`) und werden nie in die App kopiert. Dort
+zuerst nachsehen, ob es für diese Ansicht schon Skizzen oder eine Wahl gibt. Der Eigentümer wählt, dann wird gebaut. Kleine Korrekturen an
+einer bestehenden Ansicht brauchen keine Skizze.
 
 ## 3. Bauen
+
+Woran der Eigentümer jede Ansicht misst (`docs/MANIFEST-DESIGN.md` §0a): Karte hat Vorrang, wenige Handgriffe, keine gestapelten Knöpfe, keine
+Werbe- oder Erklärtexte, auf dem Handy Kachelmenü statt Reiter.
 
 - **Nur Ansicht.** Was angeboten wird, sagen `Device::may`/`Device::check` (`fm-client/src/view.rs`); eine neue Regel gehört in den Kern
   (Skill `feature-bauen`), nie in die Ansicht.
@@ -55,6 +62,7 @@ treffen? Was nicht stimmt, beheben und neu ansehen.
 ## 5. Prüfen und abschließen
 
 1. `design-check.mjs` und `bench-flow.mjs` grün, dann die Checkliste aus `docs/MANIFEST-DESIGN.md` §8 Punkt für Punkt.
-2. Den Agenten `design-pruefer` mit den geänderten Ansichten und der gewählten Skizze beauftragen; Befunde beheben oder begründet ablehnen.
+2. Den Agenten `design-pruefer` mit den geänderten Ansichten, der gewählten Skizze und dem passenden
+   Abschnitt der UI-Vorgaben im Wortlaut beauftragen; Befunde beheben oder begründet ablehnen.
 3. Weiter mit Skill `pruefen` (ganze Prüfkette) und Skill `pull-request`. Im Pull Request die Bildschirmfotos der 360-px-Ansicht nennen
    und was nur auf einem echten Telefon zu sehen ist (Vibration, Daumenreichweite, iOS-Safari).
