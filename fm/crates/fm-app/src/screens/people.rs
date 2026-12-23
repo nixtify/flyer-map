@@ -34,7 +34,7 @@ pub(crate) fn gruppe_namer(core: Core) -> impl Fn(&str) -> Option<String> {
 }
 
 /// The people and invitations as the core has them, kept up to date: on the real Aktion the directory answers later, and someone may join
-/// while the list is open (Plan 064 B9: a person who joined by invitation was missing until the app was loaded again). Opening the list asks
+/// while the list is open (FEATURES.md B9: a person who joined by invitation was missing until the app was loaded again). Opening the list asks
 /// the directory again; so does somebody coming online who is not in it.
 pub(crate) fn follow(core: Core, list: RwSignal<Vec<Person>>, invites: RwSignal<Vec<fm_protocol::Invite>>) {
     core.refresh_people();
@@ -123,7 +123,7 @@ pub fn People(core: Core, ui: Ui) -> impl IntoView {
     let me2 = StoredValue::new(me.clone());
     let taking = RwSignal::new(None::<(String, String, Grant)>);
     let namer = StoredValue::new_local(gruppe_namer(core));
-    // the field over the list filters it by name and role (Plan 064 U11)
+    // the field over the list filters it by name and role (FEATURES.md U11)
     let shown = move || {
         let q = ui.filter.get();
         list.get()

@@ -1,4 +1,4 @@
-//! What an Aktion is (Plan 062 §4.1): its things, the events that change them, and what each event means.
+//! What an Aktion is (ARCHITEKTUR.md §4.1): its things, the events that change them, and what each event means.
 //!
 //! - [`World`]: the small part (Gruppen, Gebiete, Läufe), always held whole.
 //! - [`Sheet`]: the marks and notes of one Gebiet, held only while the Gebiet is in use.

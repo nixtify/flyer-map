@@ -1,4 +1,4 @@
-//! Diagnostics in the browser (as v5, Plan 064 P1): one recorder from `fm-diag` for the whole page (ring buffers of events and steps,
+//! Diagnostics in the browser (as v5, FEATURES.md P1): one recorder from `fm-diag` for the whole page (ring buffers of events and steps,
 //! counters, timings), probes that describe the parts on demand (sync, engine, map, store), plain-German findings, and a report that only
 //! leaves the device when the person copies or downloads it. Text is redacted when it is recorded (`fm_diag::redact`): no positions,
 //! names, ids, addresses or tokens.

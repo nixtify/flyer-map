@@ -53,7 +53,7 @@ pub fn running(world: &World) -> Vec<&Lauf> {
     v
 }
 
-/// The Lauf of a Gebiet that ended last, if it ended within a day of `now` (it can be gone on with, Plan 064 D1).
+/// The Lauf of a Gebiet that ended last, if it ended within a day of `now` (it can be gone on with, FEATURES.md D1).
 pub fn resumable<'w>(world: &'w World, gebiet: &GebietId, now: u64) -> Option<&'w Lauf> {
     world
         .laeufe

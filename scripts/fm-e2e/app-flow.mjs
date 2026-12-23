@@ -70,7 +70,7 @@ const lea = await device(1440, 900);
 await lea.page.getByLabel('Name').fill('lea');
 await lea.page.getByLabel('Passwort').fill('correct horse battery');
 await lea.page.locator('.start-card .btn.filled').first().click();
-// a new Aktion, from the start page (Plan 064 P3): for who may make one
+// a new Aktion, from the start page (FEATURES.md P3): for who may make one
 await lea.page.locator('.start').getByRole('button', { name: 'Neue Aktion' }).click();
 await lea.page.locator('.dialog.open input').fill('Sommer');
 await lea.page.locator('.dialog.open').getByRole('button', { name: 'Anlegen' }).click();
@@ -100,7 +100,7 @@ ok(target, 'an open house on screen');
 await lea.page.mouse.click(target.x, target.y);
 await lea.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, target.key);
 ok(true, 'marked at once on her device');
-// her list of people stays open beside the map while somebody joins (Plan 064 B9)
+// her list of people stays open beside the map while somebody joins (FEATURES.md B9)
 await lea.page.getByRole('button', { name: 'Team', exact: true }).click();
 await lea.page.waitForSelector('.panel .list-item');
 ok(!(await lea.page.locator('.panel .list-headline').allTextContents()).some((h) => h.startsWith('Mio')), 'Mio is not in the list yet');
@@ -187,7 +187,7 @@ ok(cached.app && cached.wasm && cached.index, `the app is kept on the device (${
 ok(cached.piece, 'the piece of map seen is kept on the device');
 const last = await mio.page.evaluate(() => JSON.parse(localStorage.getItem('fm7/last') ?? 'null'));
 ok(last?.aktion?.name === 'Frühjahr', 'the device remembers the Aktion to go on in without network');
-// a Lauf started elsewhere shows on the phone without a reload, and goes when it ends (Plan 064 B11: Läufe came late or after a reload)
+// a Lauf started elsewhere shows on the phone without a reload, and goes when it ends (FEATURES.md B11: Läufe came late or after a reload)
 const lauf = { id: `lauf-${Date.now().toString(36)}`, gebiet: 'nordstadt', persons: 2, join: 'team' };
 const started = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'run-start', run: lauf })] } });
 ok(started.json.answers?.[0]?.verdict?.t === 'accepted', 'a Lauf is started on another device');
@@ -196,7 +196,7 @@ ok(shown, 'the phone shows somebody out at once (the dot in the bar), without a 
 await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'run-end', id: lauf.id })] } });
 const gone = await mio.page.waitForFunction(() => !document.querySelector('.top .searchbar .live-pill'), null, { timeout: 20000 }).then(() => true, () => false);
 ok(gone, 'and nobody once it has ended');
-// the diagnostics of a real Aktion (Plan 064 P1): "Jetzt abgleichen" opens the live channel anew; the network part times each route as a
+// the diagnostics of a real Aktion (FEATURES.md P1): "Jetzt abgleichen" opens the live channel anew; the network part times each route as a
 // template, with no id of the Aktion in it
 await mio.page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
 await mio.page.getByRole('button', { name: 'Jetzt abgleichen' }).click();
@@ -212,7 +212,7 @@ ok(/net\.(GET|POST|PUT) \/v\d+\/[a-z]+\/:id/.test(netText) && !netText.includes(
 await mio.page.keyboard.press('Escape');
 await mio.page.waitForTimeout(300);
 
-// renaming the Aktion, from the settings (Plan 064 P3), and back
+// renaming the Aktion, from the settings (FEATURES.md P3), and back
 const renameTo = async (name) => {
   await lea.page.getByRole('button', { name: 'Einstellungen' }).first().click();
   await lea.page.locator('.sheet.open ul[aria-label="Aktion"]').getByRole('button').click();
@@ -228,7 +228,7 @@ const listed = (await call('GET', '/v6/aktionen', { cookie: owner })).json.aktio
 ok(listed === 'Frühling', `and the directory has the new name (${listed})`);
 await renameTo('Frühjahr');
 
-// an invitation renamed from the team list (Plan 064 P5): the directory keeps the new name
+// an invitation renamed from the team list (FEATURES.md P5): the directory keeps the new name
 const named = await call('POST', '/v6/invites', { body: { role: 'viewer', scope: { kind: 'gruppe', org, aktion, gruppe: 'nord' }, label: 'Flur' }, cookie: owner });
 if (await lea.page.locator('.panel').count()) await lea.page.getByRole('button', { name: 'Team', exact: true }).click();
 await lea.page.getByRole('button', { name: 'Team', exact: true }).click();

@@ -1,0 +1,226 @@
+# Architektur Flyer Map
+
+Wie das System gebaut ist und warum. Gilt für `main`. Code und Tests sind die Wahrheit; wo dieses Dokument und der Code
+auseinanderlaufen, wird das Dokument im selben Pull Request korrigiert. Regeln für das Schreiben von Code: `docs/MANIFEST-TECHNIK.md`.
+
+## 0. Glossar
+
+Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
+
+| Begriff | Bedeutung |
+| --- | --- |
+| Organisation | Wer die App betreibt (ein Verein, eine Partei vor Ort). Hat Personen und Aktionen. |
+| Aktion | Eine Verteilkampagne. Ihr Zustand ist ein Protokoll (§4). |
+| Gruppe | Ein Team in einer Aktion, mit Farbe. Hat Gebiete. |
+| Gebiet | Eine Fläche zum Verteilen, mit Umriss. Darin Häuser und Straßenstücke. |
+| Sammelgebiet, Teilgebiet | Abholen: ein Sammelgebiet ist in Teilgebiete geschnitten, die Helfer übernehmen und abarbeiten. |
+| Lauf | Ein Einsatz in einem Gebiet mit Zeitfenster; Personen machen mit. |
+| Markierung, Status | Der Stand eines Hauses oder Straßenstücks: Offen, Erledigt, Später, Geht nicht. |
+| Hinweis, Notiz, Sonder-Marker | Schalter und Text an einem Haus oder Gebiet; ein Sonder-Marker ist eine Notiz mit Titel und eigenem Status (etwas abzuholen). |
+| Rollen | Inhaber (Organisation), Leitung der Aktion, Gruppenleitung, Mitglied, Helfer (nur Abholen), Zuschauen. |
+| Welt | Gruppen, Gebiete, Läufe, Kartenverweise einer Aktion: klein, ganz im Speicher. |
+| Blatt | Die Markierungen und Notizen eines Gebiets: der große Teil, geladen nach Bedarf. |
+| Takt | Der Schlag, zu dem Geräte senden und der Server eine Schreibgruppe speichert (Anfangswert 4 s). |
+| Ausgang | Die eigenen Änderungen eines Geräts, die der Server noch nicht bestätigt hat. |
+| Kopie | Der bestätigte Stand einer Aktion auf dem Gerät. |
+| Zelle, Stück | Die Welt ist in ein festes Raster geschnitten; ein Stück ist die abgeleitete Karte einer Zelle, benannt nach seinem SHA-256. |
+| Akteur | Der Server einer Aktion: ein Durable Object mit eigenem SQLite (`fm-aktion` im Wirt `fm-edge`). |
+| Rand, Verzeichnis | Der zustandslose Worker vorn; das Verzeichnis (D1) kennt Personen, Sitzungen, Einladungen, Grants. |
+| Werkbank | Die eine Leiste unten im Arbeitsmodus (Fortschritt, Status, Werkzeug, Zurück, Fertig), klappt an Ort und Stelle auf. |
+| Marker | Der eine Knopf unten außerhalb des Arbeitsmodus: wählt Gebiet und Lauf, wird dann zur Werkbank. |
+| Startfeld | Was die leere Suchleiste auf Telefon und Tablet aufklappt: Orte, laufende Läufe, eigene Gebiete. |
+| Ausprobieren, Probe-Aktion | Eine Aktion ganz im Gerät (`fm-local`) mit erfundener Stadt und erfundenen Personen; ohne Server. |
+
+## 1. Ziel und Rahmen
+
+Eine mobile Web-App (PWA), mit der eine Gruppe Flyer verteilt: Gebiete auf der Karte, Häuser und Straßen darin, wer wo schon war. Mehrere
+Personen arbeiten gleichzeitig am selben Stand, auch mit schlechtem Netz und offline.
+
+- Alles Eigene ist Rust; das einzige fremde Bauteil der App ist MapLibre GL JS (`docs/MANIFEST-TECHNIK.md` §1).
+- Läuft auf Cloudflare im **kostenlosen Tarif** (§5a). Daraus folgen viele Formen unten.
+- Diese App ist die Testinstanz `flyer-map-7`; die Produktionsinstanz von Version 5 wird von hier aus nie
+  angefasst. Der Code von Version 5 liegt zum Nachschlagen auf `referenz/v5`.
+- Anmelden mit Passwort, Passkey, zweitem Faktor (TOTP) und Wiederherstellungscodes; Beitreten per Einladungscode.
+
+## 2. Leitsätze
+
+1. **Eine Aktion ist ein Protokoll.** Ihr Zustand ist allein die Folge ihrer nummerierten Ereignisse. Der Server ordnet sie, jedes Gerät ist
+   eine Kopie, die dieselben Ereignisse in derselben Reihenfolge anwendet.
+2. **Eine Logik, zwei Wirte.** Regeln (`decide`, `judge`, `apply`) sind reine Funktionen in einem geteilten Kern. Server und Gerät rufen
+   denselben Code; was das Gerät vorab zeigt, ist genau das, was der Server entscheiden wird.
+3. **Kerne ohne Ein-/Ausgabe, dünne Wirte.** Jede Zustandsmaschine (Akteur, Live-Kanal, Gerät) bekommt Ereignisse und gibt Anweisungen
+   zurück. Uhr, Zufall, Netz und Speicher kommen von außen. Nur die Wirte kennen Cloudflare oder den Browser, und sie entscheiden nichts.
+4. **Das ganze System ist im Test ein Programm.** Viele Geräte, der Akteur und ein fehlerhaftes Netz laufen in einem deterministischen
+   Prozess mit Startwert (`fm-sim`). Fehler sind wiederholbar, nicht „manchmal“.
+5. **Die Oberfläche ist nur Ansicht.** Nichts Schweres blockiert je eine Geste. Schweres (Ableiten, Zusammensetzen der Stücke) läuft im
+   Hintergrund-Thread (`fm-derive`).
+6. **Abgeleitetes wird einmal abgeleitet und nach Inhalt benannt.** Kartendaten sind unveränderliche Stücke; welche Stücke ein Gebiet
+   benutzt, steht im Protokoll, damit alle dieselben Häuser sehen.
+7. **Rechte, die aus dem Zustand folgen, sind Regeln, keine Datensätze.** Wer ein Teilgebiet übernommen hat, darf darin markieren, weil
+   `decide` das am Zustand sieht.
+8. **Sparsam aus Prinzip.** Eine Zeile je Takt statt mehrerer je Markierung, Schweres auf dem Gerät, Weiterarbeiten, wenn ein Tageslimit
+   erreicht ist.
+
+## 3. Laufzeitbild
+
+```
+Gerät (Browser)                                       Cloudflare
+┌──────────── Haupt-Thread ─────────────────┐         ┌──────── Rand-Worker (ohne Zustand, fm-edge) ────────┐
+│ fm-app: Leptos-Oberfläche, MapLibre       │         │ App ausliefern · Anmelden · Verzeichnis (D1)        │
+│ core: fm-client (Kopie, Ausgang, Sync)    │  HTTP   │ Kartenstücke (KV) · Tor zum Akteur                  │
+│ Speicher: Ausgang localStorage,           │◄───────►└───────────────────────┬─────────────────────────────┘
+│           Kopie IndexedDB                 │                                 │
+└──────────┬────────────────────────────────┘  ein WebSocket je Aktion  ┌─────▼──── Akteur (Durable Object) ──┐
+           │ Aufträge                       ◄──────────────────────────►│ fm-aktion: Protokoll, Blätter,      │
+┌──────────▼──── Hintergrund-Thread ────────┐                           │ Live-Kanal; SQLite im Objekt        │
+│ fm-derive: Stück ableiten, Gebiet aus     │                           └─────────────────────────────────────┘
+│ Stücken zusammensetzen                    │
+└───────────────────────────────────────────┘
+```
+
+- Der Rand prüft jede Anfrage gegen das Verzeichnis. Das Durable Object ist von außen nicht erreichbar; es bekommt vom Rand, wer anfragt
+  und mit welchen Grants.
+- Kopie und Sync laufen heute im Haupt-Thread (`fm-app/src/core`). Ein eigener Kern-Worker dafür war geplant und ist nicht gebaut; ob er
+  nötig ist, entscheidet eine Messung auf echten Telefonen (`docs/FEATURES.md`, Abschnitt I).
+- Ein Service Worker hält die Dateien der App (ein Zwischenspeicher je Build) und jedes gesehene Kartenstück; ohne Netz startet die App aus
+  dem Gerät und arbeitet in der zuletzt geöffneten Aktion weiter.
+
+## 4. Daten und Sync
+
+### 4.1 Der geteilte Kern
+
+- **Welt**: `judge(welt, zugriff, befehl) -> Ereignisse | Grund` und `apply(welt, ereignis)` sind rein und auf beiden Seiten derselbe Code.
+- **Markierungen und Notizen**: jede ist ein Register „neuester Stempel gewinnt“ (HLC: Zeit, Zähler, Gerät), gesammelt je Gebiet in einem
+  Blatt. Ein Entfernen bekommt je Eintrag den Stempel, der genau ihn schlägt.
+- **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
+  Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
+  Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
+  Binärformat erst nach Messung.
+- **Ein Blatt ist zugleich die Seite für das Gerät**: wer ein Gebiet lesen darf, bekommt dessen Blatt-Teile unverändert und die Ereignisse
+  danach.
+- **Rechte**: `decide(zugriff, handlung, ressource)` in `fm-rights` ist die einzige Stelle. Die Ressource trägt, was der Zustand dazu sagt
+  (wer ein Teilgebiet übernommen hat, ob ein Lauf läuft).
+
+### 4.2 Das Gerät als Kopie
+
+`Ansicht = Bestätigt ⊕ Ausstehend`
+
+- **Bestätigt**: Welt und Markierungen bis zur Protokollnummer `n`, so wie der Server sie diesem Gerät zeigt.
+- **Ausstehend** (Ausgang): eigene Befehle mit Befehls-Id; derselbe Befehl zweimal geschieht einmal. Ein Befehl, den der neue Stand nicht
+  mehr erlaubt, fällt sichtbar heraus, mit Grund.
+- Ein Befehl verlässt den Ausgang erst, wenn die Antwort da ist **und** die Kopie deren Protokollnummer erreicht hat.
+- **Speichern**: der Ausgang sofort in `localStorage`; die Kopie gesammelt in IndexedDB (höchstens einmal je Sekunde, sofort beim
+  Verlassen). Regel `StoredOutbox::keeping`: der gespeicherte Ausgang gibt keine quittierte Änderung her, bevor die gespeicherte Kopie sie
+  hält. Ein Abbruch an beliebiger Stelle kostet nichts, was als gespeichert gezeigt wurde.
+- **Ein Schreiber je Gerät**: der Stempel enthält die Geräte-Id; zwei Tabs mit derselben Id würden gleiche Stempel für verschiedene
+  Änderungen erzeugen. Eine Sperre dagegen (Web Lock, „hier übernehmen“) ist noch nicht gebaut (`docs/FEATURES.md`, Abschnitt I).
+- Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
+
+### 4.3 Der Weg zum Server
+
+- **Ein geordneter Kanal je Aktion** (WebSocket mit Hibernation): Befehle hin, Antworten und Ereignisse zurück, dazu Flüchtiges
+  (Anwesenheit, Fortschritt je Gebiet). HTTP für Start, Schnappschuss, Blätter, Stücke und als Ausweichweg.
+- **Takt**: Geräte sammeln bis zum nächsten Schlag; der Akteur nimmt, was eintrifft, als eine Schreibgruppe an und antwortet danach. Den
+  Takt gibt der Server beim Verbinden vor. Die Farbe auf dem eigenen Gerät wartet nie darauf. Lesen wartet nicht auf den Takt: ein offener
+  Takt wird bei einer Leseanfrage sofort gespeichert.
+- **Aufholen** ab Nummer `n`; liegt `n` hinter der verdichteten Stelle, kommt ein billiges `Resync` (Welt und Blätter der sichtbaren Gebiete).
+- **Rechtewechsel**: jedes Gerät, dessen Sicht sich ändert, startet neu; Rechte, die sich in Abwesenheit geändert haben, sagt der Server beim
+  Verbinden.
+- **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.
+- **Format**: JSON über serde, Protokollversion in jedem Rahmen; neue Felder sind verträglich, weil ein gespeicherter Ausgang auch die nächste
+  App-Version überstehen muss.
+
+## 5. Karte
+
+- **Zellen**: ein festes Raster (0,03° × 0,02°, `fm_domain::map`). Ein Gebiet braucht jede Zelle, mit der sein Umriss Fläche teilt.
+- **Abgeleitet auf dem Gerät dessen, der das Gebiet anlegt**: das Gerät holt die Rohdaten der Zelle bei Overpass (mehrere Server
+  nacheinander, `fm-app/src/core/source.rs`), leitet im Hintergrund-Thread Straßennetz und Häuser ab (`fm-maps` mit `fm-engine`) und lädt
+  das Stück einmal hoch. Alle anderen laden nur Fertiges. Dieselben Rohdaten ergeben dieselben Bytes.
+- **Workers KV, nach Inhalt benannt** (R2 bräuchte eine Zahlungskarte). Ein Stück ist unter seinem SHA-256 unveränderlich und für immer
+  cachebar. Der Rand prüft beim Hochladen Recht, Größe, Namen und den Kopf `{"v":1,` (`fm_maps::looks_like_piece`), nicht den ganzen Inhalt;
+  jedes Gerät liest ein Stück beim Laden ganz.
+- **Im Protokoll angeheftet**: welche Stücke ein Gebiet benutzt, ist ein Ereignis (`MapPin`). Anheften darf, wer das Gebiet zeichnen darf,
+  und nur, was in dieser Aktion hochgeladen wurde. Ein neuer Umriss löst die Anheftung.
+- Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.
+- **Quelle austauschbar**: heute Overpass vom Gerät; später ein vorab verarbeiteter Länderauszug, ohne dass sich am Rest etwas ändert.
+
+## 5a. Die Grenzen des kostenlosen Cloudflare-Tarifs
+
+Stand der Cloudflare-Dokumentation vom 15.11.2026 (KV vom 28.11.2026). Tageslimits gelten für das ganze Konto, Rücksetzung 00:00 UTC; wer
+sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die davon abhängt, die aktuelle Dokumentation prüfen.
+
+| Grenze (je Tag) | Wert | Antwort der Architektur |
+| --- | --- | --- |
+| Zeilen geschrieben, Durable Objects | 100 000 | eine Zeile je Takt, keine Indexe, Sichern in wenigen Blöcken |
+| Zeilen gelesen, Durable Objects | 5 Mio. | Blöcke statt Zeilen |
+| Wache Zeit, Durable Objects | 13 000 GB-s (rund 28 h bei 128 MB) | WebSocket-Hibernation, Takt statt Dauerbetrieb, keine Timer, die wach halten |
+| Anfragen, Worker und Durable Objects | je 100 000 | Sync über den WebSocket (20 Nachrichten zählen als eine Anfrage), App als statische Dateien |
+| Rechenzeit je Anfrage | 10 ms | Ableiten auf dem Gerät, schlanker Rand ohne Engine |
+| Zeilen geschrieben, D1 | 100 000 | keine Schreibzugriffe im Normalbetrieb einer Sitzung |
+| Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |
+| Größe des Workers | 3 MB gepackt | wird beim Bau gemessen |
+
+Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei Personen ist eine Zeile; ein Aufwachen mitten in der Arbeit
+liest drei Zeilen. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
+
+## 6. Crates und Ringe
+
+Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
+
+| Ring | Crate | Aufgabe |
+| --- | --- | --- |
+| 0 | `fm-domain` | Ids, Schlüssel, Status, HLC, Welt, Blatt, `judge`, `apply`, Grenzen, Kartenraster |
+| 0 | `fm-rights` | `decide`, Rollen, Bereiche, Grants |
+| 0 | `fm-protocol` | Befehle, Ereignisse, Antworten, Rahmen, Seiten |
+| 0 | `fm-area` | Gebiete zeichnen: Einrasten, verbundenes Zeichnen, Teilen, Prüfen |
+| 0 | `fm-field` | Häuser und Straßenstücke eines Gebiets; was ein Werkzeug trifft; Weg entlang der Straßen |
+| 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen |
+| 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
+| 1 | `fm-aktion` | der Akteur: Takte, Log, Blätter, Sichern, Live-Kanal; über `Journal` |
+| 1 | `fm-client` | das Gerät: Kopie, Ausgang, Sync, Speicherplan |
+| 1 | `fm-directory` | Personen, Anmeldung, Sitzungen, Einladungen, Grants, Audit; über `Db` |
+| 1 | `fm-identity` | Einladungscodes, Tokens, TOTP, Passkeys, Wiederherstellung |
+| 1 | `fm-maps`, `fm-engine`, `fm-pack` | Zellen, Ableiten, Stück; Straßen-Engine; Overpass-Anfrage und Bereinigung |
+| 1 | `fm-local` | die Probe-Aktion im Gerät |
+| 1 | `fm-sim` | das ganze System in einem Prozess |
+| 1 | `fm-host` | Traits für Datenbank, HTTP, Plattform (die D1-Seite liegt noch darin, siehe `docs/FEATURES.md`, Abschnitt I) |
+| 2 | `fm-edge` | Cloudflare: Rand-Worker, Akteur als Durable Object, D1, KV |
+| 2 | `fm-app` | Leptos-Oberfläche, MapLibre-Brücke, Gerätewirt (`core`) |
+| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen |
+
+## 7. Feste Entscheidungen
+
+Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Datum.
+
+- Ein Durable Object je Aktion mit eigenem SQLite; D1 nur als Verzeichnis; Kartenstücke in KV.
+- `decide` als einzige Rechte-Stelle; das Protokoll mit lückenloser Nummer; Befehle alles-oder-nichts mit Befehls-Id.
+- Leptos für die Oberfläche, MapLibre GL JS für die Karte (Version fest in `package.json`).
+- Material 3 Expressive als Grundlage des Designs (`docs/MANIFEST-DESIGN.md`).
+- Rust auf fester Version (`fm/rust-toolchain.toml`), `unsafe` verboten.
+- Eigene Instanz `flyer-map-7`; Produktion und alle alten Instanzen werden nie angefasst.
+- Alle bisherigen Daten sind Testdaten: keine Migration und keine Adapter für Daten, Links oder Sitzungen aus Version 5 und 6.
+- 23.12.2026: neues Repo. `main` ist der neueste Stand, Arbeit nur per Pull Request; `stable/v…` sind Sicherungen, `referenz/v5` (Build
+  5.7.1675) ist die Ideenquelle. Der Eigentümer hat Umbauten der Architektur ausdrücklich erlaubt; diese Liste ändert sich nach Absprache.
+
+## 8. Woran Qualität gemessen wird
+
+| Eigenschaft | Nachweis |
+| --- | --- |
+| Jede Regel steht einmal | Ring-Test; keine Fach- oder Rechteregel in einem Wirt |
+| Geräte laufen nie auseinander | Simulation mit festen und zufälligen Startwerten bei jeder Prüfung |
+| Keine gezeigte Änderung geht verloren | Simulation mit Absturz an jeder Stelle; App-Flow mit echtem Abbruch |
+| Niemand sieht oder ändert, was er nicht darf | Tests je Rolle und Angriff, auf dem Server und in der Simulation |
+| Tests prüfen wirklich | je Regel ein absichtlich eingebauter Fehler, der einen Test rot macht |
+| Gesten bleiben flüssig | `measure.mjs` (CPU vierfach gedrosselt); Ziel: Antippen bis Farbe unter einem Bild auf einem Mittelklasse-Telefon |
+| Größe spielt keine Rolle | Übersicht ohne Markierungen; Gebiete laden nach Bedarf |
+| Der Gratis-Tarif hält | Tests halten geschriebene und gelesene Zeilen je Takt und je Aufwachen fest |
+
+## 9. Offene Risiken
+
+1. **Rechenzeit im Worker**: einige Anfragen liegen über 10 ms (Anmelden, Aktion anlegen). Cloudflare hat bisher nichts abgewiesen.
+2. **Echte Geräte**: fast alles ist nur in der Sandbox geprüft (nativ, workerd, Headless-Chromium). iOS (Speicher, Schlafen der PWA),
+   Vibration, Ton und flüssiges Aufklappen zeigt erst ein Telefon.
+3. **Overpass vom Gerät**: ob alle Server Anfragen aus dem Browser zulassen (CORS), ist ungeprüft; wer es nicht tut, gilt als „keine
+   Antwort“ und der nächste wird gefragt.
+4. **Wache Zeit**: ab welchem Takt der Akteur zwischen den Schlägen schläft, ist nur auf Cloudflare messbar.
+5. **Ableiten auf dem Telefon**: eine dichte Zelle sind Megabyte an Rohdaten über Mobilfunk; nicht gemessen.

@@ -1,4 +1,4 @@
-//! The rights of Flyer Map (Plan 062 §4.1).
+//! The rights of Flyer Map (ARCHITEKTUR.md §4.1).
 //!
 //! - [`Role`], [`Capability`], [`Scope`], [`Grant`], [`AccessSet`]: what a person or guest may do, where.
 //! - [`decide`]: the one function every right goes through, on the server and on the device. Nothing else decides.

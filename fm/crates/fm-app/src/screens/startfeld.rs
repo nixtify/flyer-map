@@ -1,4 +1,4 @@
-//! The start panel (Plan 064 N1): what the empty search bar of a phone or tablet unfolds into. The places of the app in one row, the Läufe
+//! The start panel (FEATURES.md N1): what the empty search bar of a phone or tablet unfolds into. The places of the app in one row, the Läufe
 //! under way, and the Gebiete the person marks in. Typing turns it into the search; a tap on the map or Escape folds it back. There is no
 //! menu button: the bar on top is the way everywhere (owner, 2026-11-29: no bar at the bottom, no floating dock).
 use crate::{

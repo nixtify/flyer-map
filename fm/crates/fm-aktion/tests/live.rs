@@ -188,7 +188,7 @@ fn presence_is_told_when_it_changes_and_the_channel_survives_a_sleep_of_the_serv
     assert_eq!(told(&out, BEN), "", "ben's socket was not among those kept");
 }
 
-/// Who is out with a Lauf is what the rules allow (Plan 064 N5): a Lauf that is not there or not the person's is not told, and a Lauf that
+/// Who is out with a Lauf is what the rules allow (FEATURES.md N5): a Lauf that is not there or not the person's is not told, and a Lauf that
 /// ends has nobody in it any more.
 #[test]
 fn only_who_may_be_in_a_lauf_is_told_to_be_in_it() {

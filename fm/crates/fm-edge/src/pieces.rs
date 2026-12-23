@@ -1,4 +1,4 @@
-//! Pieces of map in Workers KV (Plan 062 §5; R2 needs a payment method on the account, KV does not): `GET /v7/pieces/<name>` for anyone
+//! Pieces of map in Workers KV (ARCHITEKTUR.md §5; R2 needs a payment method on the account, KV does not): `GET /v7/pieces/<name>` for anyone
 //! who can name one (the bytes are their name, so they can be kept for good), `PUT` for a signed-in person who may draw somewhere.
 //!
 //! The edge checks right, size, name (SHA-256 of the bytes) and that the bytes begin like a piece of this format; it does not read the

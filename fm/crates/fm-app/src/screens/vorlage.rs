@@ -1,4 +1,4 @@
-//! Vorlagen in the settings (Plan 064 P11, as v5), for who manages the Aktion: "Als Vorlage speichern" downloads the map of the Aktion as a
+//! Vorlagen in the settings (FEATURES.md P11, as v5), for who manages the Aktion: "Als Vorlage speichern" downloads the map of the Aktion as a
 //! file; "Vorlage laden" reads one, shows the plan as a list and carries it out step by step (each step judged by the rules, a refused one
 //! is counted and the rest goes on). See `model::template`.
 use crate::{

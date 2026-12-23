@@ -93,7 +93,7 @@ fn note(notice: &fm_client::Notice) {
 }
 
 /// Make the map of a Gebiet on the real server: the raw data of each cell from the source, derived here, uploaded to R2 by name, pinned.
-/// The raw data comes from the map source (Plan 062 §5: the device asks it, never the edge; several servers, see `source`). `report` hears
+/// The raw data comes from the map source (ARCHITEKTUR.md §5: the device asks it, never the edge; several servers, see `source`). `report` hears
 /// each step of each part.
 pub async fn prepare_remote(
     core: Core,

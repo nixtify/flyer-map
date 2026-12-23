@@ -1,7 +1,7 @@
 use crate::{AktionId, GebietId, GruppeId, OrgId, Scope};
 use serde::{Deserialize, Serialize};
 
-/// The two kinds of Gebiete. They are separate worlds (Plan 057).
+/// The two kinds of Gebiete. They are separate worlds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Art {

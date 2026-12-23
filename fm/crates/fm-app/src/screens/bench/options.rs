@@ -1,4 +1,4 @@
-//! The choices of the tools (Plan 064 P10, as in v5), over the bench while the tools are unfolded: how wide Wischen draws (Fein, Mittel,
+//! The choices of the tools (FEATURES.md P10, as in v5), over the bench while the tools are unfolded: how wide Wischen draws (Fein, Mittel,
 //! Breit; a tap takes the next), whether a street takes its houses along ("+ Häuser"), whether streets without houses are left out and not
 //! shown ("Nur mit Häusern"). They stay on the device.
 use crate::{

@@ -1,5 +1,5 @@
 //! The ink of the finger tools, as in v5: drawn on a canvas of its own in screen pixels over the map, not as a map layer. A map layer draws
-//! a wide see-through line as separate pieces (fans, dark overlaps) and cannot fill a loop that crosses itself (it came out torn, Plan 064
+//! a wide see-through line as separate pieces (fans, dark overlaps) and cannot fill a loop that crosses itself (it came out torn, FEATURES.md
 //! B2); one canvas path is one shape. Lasso: filled even-odd (the rule `fm_field::geo::contains` chooses the houses by) in the accent colour
 //! (U10). Wischen: a highlighter as wide as the houses it reaches, in the colour of the status it sets (B4). And the ring where a finger has
 //! just been taken by a drawing tool.

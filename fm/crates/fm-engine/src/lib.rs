@@ -1,4 +1,4 @@
-//! The street engine of Flyer Map 7 (Plan 062 §5): from the raw data of a cell to the street network and its houses (`derive_parsed`),
+//! The street engine of Flyer Map 7 (ARCHITEKTUR.md §5): from the raw data of a cell to the street network and its houses (`derive_parsed`),
 //! cut to a Gebiet (`derive_restricted`). A library only: `fm-maps` makes the pieces of map with it, on the device that draws a Gebiet.
 mod area;
 mod classify;

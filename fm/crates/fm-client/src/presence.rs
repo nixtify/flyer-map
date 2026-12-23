@@ -1,4 +1,4 @@
-//! Being out with a Lauf (Plan 064 N5): the device says which Lauf the person is in, so that the others see who is out. The server keeps it
+//! Being out with a Lauf (FEATURES.md N5): the device says which Lauf the person is in, so that the others see who is out. The server keeps it
 //! per connection and tells only what `fm_domain::judge::may_join` allows; the device says it again after every reconnect.
 use crate::device::{Device, Do, Link};
 use fm_protocol::ClientMsg;

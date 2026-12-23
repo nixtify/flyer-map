@@ -1,6 +1,6 @@
 //! The storage of an Aktion in its Durable Object: one table of named blocks in the object's SQLite (`ctx.storage.sql`). A write of several
 //! blocks is one `ctx.storage.transactionSync`, which undoes everything when its callback throws. The free plan counts every row written,
-//! and each block is one row: a beat is one row, or a handful when the state is saved with it (Plan 062 §5a).
+//! and each block is one row: a beat is one row, or a handful when the state is saved with it (ARCHITEKTUR.md §5a).
 use fm_aktion::{Fault, Journal};
 use js_sys::{Array, Function, Reflect, Uint8Array};
 use wasm_bindgen::{closure::ScopedClosure, JsCast, JsValue};

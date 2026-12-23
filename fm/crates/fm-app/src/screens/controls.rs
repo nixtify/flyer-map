@@ -6,7 +6,7 @@ use crate::{
 };
 use leptos::prelude::*;
 
-/// The buttons of the map, right under the search: closer, farther, where I am; the compass only while the map is turned (Plan 064 N6).
+/// The buttons of the map, right under the search: closer, farther, where I am; the compass only while the map is turned (FEATURES.md N6).
 /// Showing every Gebiet is a command of the search ("Alle Gebiete zeigen").
 #[component]
 pub fn Rail(core: crate::core::Core, ui: Ui) -> impl IntoView {

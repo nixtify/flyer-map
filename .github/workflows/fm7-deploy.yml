@@ -1,14 +1,14 @@
 # Deploys Flyer Map 7 as its own instance (`flyer-map-7`, D1 `flyer-map-7-db`, KV `flyer-map-7-pieces`) with scripts/fm-edge-deploy.sh.
-# Runs on a push to the branch of 7 whose commit message says [deploy-fm7], or by hand. It uses its own secret FM7_CLOUDFLARE_API_TOKEN (an
+# Runs on every push to `main` (every merged pull request), or by hand. It uses its own secret FM7_CLOUDFLARE_API_TOKEN (an
 # API token of the owner's Cloudflare account: Workers Scripts, D1, Workers KV Storage edit); the secrets of production are never read here.
 # The two secrets of the Worker (SEAL_KEY, SETUP_KEY_SHA256) are not set here: the setup key must not pass through a runner or a log. They are
-# set once from where the key is kept (SECRETS=only scripts/fm-edge-deploy.sh, ADR-0040).
+# set once from where the key is kept (SECRETS=only scripts/fm-edge-deploy.sh).
 name: Flyer Map 7 deploy
 
 on:
   push:
     branches:
-      - claude/rewrite-phase5-delete-legacy
+      - main
   workflow_dispatch:
 
 permissions:
@@ -19,16 +19,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # a repository without the token (a fresh copy) is not broken: it says so and ships nothing
+  token:
+    runs-on: ubuntu-24.04
+    outputs:
+      there: ${{ steps.look.outputs.there }}
+    steps:
+      - id: look
+        env:
+          TOKEN: ${{ secrets.FM7_CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "there=yes" >> "$GITHUB_OUTPUT"
+          else echo "::warning::not deployed: the repository secret FM7_CLOUDFLARE_API_TOKEN is missing"; fi
+
   deploy:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-fm7]')
+    needs: token
+    if: needs.token.outputs.there == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.FM7_CLOUDFLARE_API_TOKEN }}
     steps:
-      - name: The token is there
-        run: |
-          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::the repository secret FM7_CLOUDFLARE_API_TOKEN is missing"; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

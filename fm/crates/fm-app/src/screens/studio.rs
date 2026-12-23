@@ -18,7 +18,7 @@ use fm_domain::{Body, GebietId, GruppeId, GruppeIn, LaufStatus};
 use leptos::prelude::*;
 
 /// The list of the chosen section under its title: beside the map on a desktop, a page of its own on a phone or tablet (where the team page
-/// holds people and access, with a choice between the two). The page's head is the search bar turned into it (Plan 064 N2): back to the
+/// holds people and access, with a choice between the two). The page's head is the search bar turned into it (FEATURES.md N2): back to the
 /// map, and the field filters the list (U11). The panel of a desktop has the same field under its title.
 #[component]
 pub fn Section(core: Core, ui: Ui) -> impl IntoView {

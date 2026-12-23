@@ -1,4 +1,4 @@
-// The design manifest (docs/design/MANIFEST.md, §8), checked in a browser on the try-out Aktion: every page, sheet and window on a phone
+// The design manifest (docs/MANIFEST-DESIGN.md, §8), checked in a browser on the try-out Aktion: every page, sheet and window on a phone
 // of 360 and 390 px and a desktop of 1280 px, light and dark. Fails on what the manifest forbids and names where.
 //   node scripts/fm-e2e/design-check.mjs              (needs dist-fm: scripts/fm-web-build.sh --release)
 //   SHOTS=/some/dir node scripts/fm-e2e/design-check.mjs   also keeps a screenshot of every view

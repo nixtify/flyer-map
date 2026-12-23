@@ -1,4 +1,4 @@
-//! The field: the houses and street pieces of a place, as the map derivation gives them (Plan 062 §5), and what the marking tools ask of
+//! The field: the houses and street pieces of a place, as the map derivation gives them (ARCHITEKTUR.md §5), and what the marking tools ask of
 //! them. Nothing here knows of statuses, rights or the screen: a tool asks "which houses", the device decides what happens to them.
 pub mod geo;
 mod index;

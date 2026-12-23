@@ -1,4 +1,4 @@
-//! Where a Gebiet's houses and streets come from (Plan 062 §5): a fixed grid over the world, one derived piece of map per cell, each named by
+//! Where a Gebiet's houses and streets come from (ARCHITEKTUR.md §5): a fixed grid over the world, one derived piece of map per cell, each named by
 //! its content. A Gebiet pins the pieces it uses, so every device sees the same houses; which cells an outline needs is a rule, the same here
 //! and on every device.
 use serde::{Deserialize, Serialize};

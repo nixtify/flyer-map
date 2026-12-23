@@ -1,4 +1,4 @@
-//! Vorlagen (Plan 064 P11, as v5): the whole map of an Aktion as one small file, for the next campaign: its Gruppen (name, colour) and its
+//! Vorlagen (FEATURES.md P11, as v5): the whole map of an Aktion as one small file, for the next campaign: its Gruppen (name, colour) and its
 //! Gebiete (name, Gruppe, outline). No progress, no notes, no people: the houses are found again from the outlines. The file is v5's format,
 //! so a template from v5 loads here. Loading shows a plan first; names decide what is "the same"; nothing is deleted or moved between
 //! Gruppen; the same file again plans nothing. Collecting areas (Abholen) are not part of a template. Pure, tested without a browser.

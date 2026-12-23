@@ -1,4 +1,4 @@
-//! The whole system in one process (Plan 062 §2, Leitsatz 4). Devices (`fm_client::Device`), the server of an Aktion with its live channel
+//! The whole system in one process (ARCHITEKTUR.md §2, Leitsatz 4). Devices (`fm_client::Device`), the server of an Aktion with its live channel
 //! (`fm_aktion`), and between them a network that loses connections and a storage that fails. Nothing here is a mock of our own code: only the
 //! sockets, the clock and the disk are played. Every choice comes from one seed.
 use fm_aktion::{Aktion, Channel, Config, ConnState, Fault, MemJournal, Out};

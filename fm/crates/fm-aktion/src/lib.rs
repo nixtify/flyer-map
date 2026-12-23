@@ -1,4 +1,4 @@
-//! The server of one Aktion (Plan 062 §4.1, §5a). A state machine: the host hands it commands and the time, and it hands back answers and the
+//! The server of one Aktion (ARCHITEKTUR.md §4.1, §5a). A state machine: the host hands it commands and the time, and it hands back answers and the
 //! entries to tell the devices. All rules are `fm_domain`; what is here is the keeping: gathering the commands of a beat, storing them as one
 //! row, saving the state in a few blocks, and cutting what is read to who reads it.
 //!

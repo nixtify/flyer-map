@@ -1,4 +1,4 @@
-//! The notes of a Gebiet (Plan 064 P8, as v5): every hint, note and Sonder-Marker in it as one list, newest first, filtered by kind; a tap
+//! The notes of a Gebiet (FEATURES.md P8, as v5): every hint, note and Sonder-Marker in it as one list, newest first, filtered by kind; a tap
 //! shows the house.
 //! "Nochmal" is a task: ticked off, it is gone. A note on the whole Gebiet is written here. The marks and notes of the Gebiet are fetched
 //! while the window is open (like the page of a Lauf).

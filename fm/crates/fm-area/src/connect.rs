@@ -57,7 +57,7 @@ pub fn connect(areas: &[Ring], start: BorderPoint, path: &[LngLat], end: BorderP
     })
 }
 
-/// A Gebiet drawn corner by corner that begins and ends on the border of one neighbour (Plan 064 B1): between its two ends it takes that
+/// A Gebiet drawn corner by corner that begins and ends on the border of one neighbour (FEATURES.md B1): between its two ends it takes that
 /// neighbour's border, corner for corner, instead of a straight line that would cut into the neighbour or leave a gap. `None` when the
 /// drawing does not begin and end on the same neighbour, or the connection is not a valid Gebiet (then the drawing is taken as it is).
 pub fn along_neighbour(corners: &[LngLat], areas: &[Ring]) -> Option<Ring> {

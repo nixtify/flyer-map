@@ -1,4 +1,4 @@
-//! Drawing Gebiete (Plan 057 §6.1). Coordinates are `[longitude, latitude]`; rings are closed like GeoJSON (first point repeated at the end).
+//! Drawing Gebiete. Coordinates are `[longitude, latitude]`; rings are closed like GeoJSON (first point repeated at the end).
 //! Distances are metres in a local flat projection ([`frame`]), which is exact enough for the size of a town.
 //!
 //! - [`snap`]: where a finger lands on an existing border (a corner, or a point on an edge).

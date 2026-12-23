@@ -1,4 +1,4 @@
-//! Managing a Gebiet (Plan 064 P4, as v5), for who may draw: a list of what can be done (rename, its Gruppe, a new outline, delete), each
+//! Managing a Gebiet (FEATURES.md P4, as v5), for who may draw: a list of what can be done (rename, its Gruppe, a new outline, delete), each
 //! opening a window. The Gruppe is chosen from a list (U7), with a search from eight on. The rules on the device answer first; the server
 //! decides.
 use crate::{

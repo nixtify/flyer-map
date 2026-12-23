@@ -1,6 +1,6 @@
-//! How people prove who they are in Flyer Map 6 (Plan 061 §3): [`invite`], [`token`], [`totp`], [`passkey`], [`recovery`].
+//! How people prove who they are: [`invite`], [`token`], [`totp`], [`passkey`], [`recovery`].
 //!
-//! The rights (roles, scopes, grants, `decide`) are the crate `fm-rights` of Flyer Map 7 (Plan 062) and are passed on from here under their old
+//! The rights (roles, scopes, grants, `decide`) are the crate `fm-rights` and are passed on from here under their old
 //! names, so that there is one copy of them.
 //!
 //! Everything here is pure. Time comes in as milliseconds, randomness as bytes: the caller owns the clock and the entropy source.

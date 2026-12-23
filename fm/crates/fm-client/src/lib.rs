@@ -1,4 +1,4 @@
-//! One Aktion on a device (Plan 062 §4.2). What the person sees is the confirmed copy with their own unconfirmed edits laid over it:
+//! One Aktion on a device (ARCHITEKTUR.md §4.2). What the person sees is the confirmed copy with their own unconfirmed edits laid over it:
 //!
 //! - **confirmed**: the world and the sheets of the opened Gebiete, as the server shows them to this caller, up to a position of the log;
 //! - **pending**: edits that are gathered for the next beat, sent and not answered, or answered and not yet seen in the log.

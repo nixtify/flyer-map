@@ -64,7 +64,7 @@ impl Core {
 
     /// Change what the network host keeps (pieces, people), and let the screens look again.
     /// Ask the directory again for the people of the real Aktion, at most every ten seconds (the try-out answers at once): someone may have
-    /// joined since the list was loaded (Plan 064 B9).
+    /// joined since the list was loaded (FEATURES.md B9).
     pub fn refresh_people(self) {
         const EVERY: u64 = 10_000;
         let now = super::now();
@@ -106,7 +106,7 @@ impl Core {
         self.heard.set(Some((now(), Heard::Said(text.to_string()))));
     }
 
-    /// Something went well: said quietly, not as a message (Plan 064 U9).
+    /// Something went well: said quietly, not as a message (FEATURES.md U9).
     pub fn say_done(self, text: &str) {
         self.heard.set(Some((now(), Heard::Done(text.to_string()))));
     }

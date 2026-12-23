@@ -1,5 +1,5 @@
 //! The people of an Aktion: who is in it with which rights, and the invitations that are open. This is not part of the log of the Aktion (it
-//! is kept in the directory, Plan 062 §3); the Aktion only ever sees the rights a caller comes with.
+//! is kept in the directory, ARCHITEKTUR.md §3); the Aktion only ever sees the rights a caller comes with.
 use fm_rights::{Grant, Role, Scope};
 use serde::{Deserialize, Serialize};
 

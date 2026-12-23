@@ -1,4 +1,4 @@
-//! Who is out now. On a phone or tablet a beating dot with the number in the search bar (Plan 064 N4: no row of its own under the bar, so
+//! Who is out now. On a phone or tablet a beating dot with the number in the search bar (FEATURES.md N4: no row of its own under the bar, so
 //! the map buttons always sit right under it); a tap opens the start panel, which lists the Läufe. A desktop has room for a strip of chips.
 use crate::{
     app::{

@@ -1,4 +1,4 @@
-//! The diagnostics panel (Plan 064 P1, as v5's): what is wrong in plain words first, then the parts one by one (engine, sync, network,
+//! The diagnostics panel (FEATURES.md P1, as v5's): what is wrong in plain words first, then the parts one by one (engine, sync, network,
 //! map, marking) and the log. It looks again every second while it is open; the frame rate is only measured then. A report leaves the
 //! device only when the person copies or downloads it, and it holds no positions, names or ids (`fm_diag::redact`).
 mod log;
