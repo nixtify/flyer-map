@@ -1,0 +1,28 @@
+# The checks every pull request has to pass (scripts/rs-check.sh: file lengths, format, Clippy, tests, rings). Reads nothing secret.
+name: Prüfen
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruefen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            fm/target
+          key: pruefen-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock', 'fm/rust-toolchain.toml') }}
+      - run: scripts/rs-check.sh

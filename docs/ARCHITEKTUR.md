@@ -1,6 +1,6 @@
 # Architektur Flyer Map
 
-Wie das System gebaut ist und warum. Gilt für den Branch `latest`. Code und Tests sind die Wahrheit; wo dieses Dokument und der Code
+Wie das System gebaut ist und warum. Gilt für `main`. Code und Tests sind die Wahrheit; wo dieses Dokument und der Code
 auseinanderlaufen, wird das Dokument im selben Pull Request korrigiert. Regeln für das Schreiben von Code: `docs/MANIFEST-TECHNIK.md`.
 
 ## 0. Glossar
@@ -38,7 +38,8 @@ Personen arbeiten gleichzeitig am selben Stand, auch mit schlechtem Netz und off
 
 - Alles Eigene ist Rust; das einzige fremde Bauteil der App ist MapLibre GL JS (`docs/MANIFEST-TECHNIK.md` §1).
 - Läuft auf Cloudflare im **kostenlosen Tarif** (§5a). Daraus folgen viele Formen unten.
-- Diese App ist die Testinstanz `flyer-map-7`; Version 5 läuft unabhängig davon in Produktion (Branch `main`) und wird hier nie angefasst.
+- Diese App ist die Testinstanz `flyer-map-7`; die Produktionsinstanz von Version 5 wird von hier aus nie
+  angefasst. Der Code von Version 5 liegt zum Nachschlagen auf `referenz/v5`.
 - Anmelden mit Passwort, Passkey, zweitem Faktor (TOTP) und Wiederherstellungscodes; Beitreten per Einladungscode.
 
 ## 2. Leitsätze
@@ -196,8 +197,10 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 - Leptos für die Oberfläche, MapLibre GL JS für die Karte (Version fest in `package.json`).
 - Material 3 Expressive als Grundlage des Designs (`docs/MANIFEST-DESIGN.md`).
 - Rust auf fester Version (`fm/rust-toolchain.toml`), `unsafe` verboten.
-- Eigene Instanz `flyer-map-7`; Produktion (v5, Branch `main`) und alle alten Instanzen werden nie angefasst. Kein Merge nach `main`.
-- 13.12.2026: Arbeit nur per Pull Request auf `latest`; `v5` (Build 5.7.1675) ist die Ideenquelle für Funktionen aus Version 5.
+- Eigene Instanz `flyer-map-7`; Produktion und alle alten Instanzen werden nie angefasst.
+- Alle bisherigen Daten sind Testdaten: keine Migration und keine Adapter für Daten, Links oder Sitzungen aus Version 5 und 6.
+- 23.12.2026: neues Repo. `main` ist der neueste Stand, Arbeit nur per Pull Request; `stable/v…` sind Sicherungen, `referenz/v5` (Build
+  5.7.1675) ist die Ideenquelle. Der Eigentümer hat Umbauten der Architektur ausdrücklich erlaubt; diese Liste ändert sich nach Absprache.
 
 ## 8. Woran Qualität gemessen wird
 

@@ -13,13 +13,22 @@ nicht nur Hell/Dunkel, sondern Farbthemen, OLED-Schwarz, eigene Farbe, Kontrast,
 1. `docs/MANIFEST-DESIGN.md` ganz lesen. Seine Regeln gelten ohne Ausnahme.
 2. Den heutigen Stand lesen: die Ansicht in `fm/crates/fm-app/src/screens/`, ihren Zustand in `src/app/state.rs`, ihr CSS in
    `fm/crates/fm-app/style/`, die Bausteine in `src/ui/` (Knopf, Feld, Blatt, Fläche, Rückmeldung, Symbole).
-3. Den heutigen Stand **ansehen**: bauen und Bildschirmfotos machen (Abschnitt 3), 360 px hell und dunkel. Erst sehen, dann urteilen.
+3. Den heutigen Stand **ansehen**: bauen und Bildschirmfotos machen (Abschnitt 4), 360 px hell und dunkel. Erst sehen, dann urteilen.
 4. Nachsehen, was es dazu gab und gibt: `docs/FEATURES.md` (Kürzel, offene Punkte), die Entsprechung in v5 (Skill
    `v5-feature-neu-denken`), was die Plattform kann (Material 3 Expressive, Browser-APIs).
-5. Eine Liste schreiben: was der Bildschirm am Ende alles kann und zeigt. Gehört eine Entscheidung dem Eigentümer (Umfang, Bedienung,
-   Aussehen, etwas fällt weg), ihn fragen, mit zwei bis drei konkreten Möglichkeiten. Sonst den Plan in wenigen Sätzen nennen und bauen.
+5. Eine Liste schreiben: was der Bildschirm am Ende alles kann und zeigt, und was davon am häufigsten gebraucht wird.
 
-## 2. Bauen
+Gibt es in der Umgebung die Skills `noctalia-tool-family` und `make-interfaces-feel-better`, für das Aussehen dazunehmen. Vom ersten gilt nur
+die Gestaltung, nicht GTK oder der Aufbau als Desktop-Programm.
+
+## 2. Skizzen zur Auswahl
+
+Bei einer neuen oder umgebauten Ansicht zuerst zwei bis drei Skizzen, die sich in der Anordnung unterscheiden, nicht nur in Farben. Jede auf
+360 px und auf dem Desktop, mit echten deutschen Texten und einer langen Liste. Dazu ein Satz, was sie gut kann und was sie kostet, und eine
+Empfehlung. Skizzen sind HTML zum Ansehen auf der Projektseite und werden nie in die App kopiert. Der Eigentümer wählt, dann wird gebaut.
+Kleine Korrekturen an einer bestehenden Ansicht brauchen keine Skizze.
+
+## 3. Bauen
 
 - **Nur Ansicht.** Was angeboten wird, sagen `Device::may`/`Device::check` (`fm-client/src/view.rs`); eine neue Regel gehört in den Kern
   (Skill `feature-bauen`), nie in die Ansicht.
@@ -30,7 +39,7 @@ nicht nur Hell/Dunkel, sondern Farbthemen, OLED-Schwarz, eigene Farbe, Kontrast,
 - Ein neuer Ablauf bekommt einen Abschnitt im Bench-Flow (`scripts/fm-e2e/bench-flow.mjs`), ein neues Blatt oder Fenster einen `step(…)`
   in `scripts/fm-e2e/design-check.mjs`, damit beide es künftig mitprüfen.
 
-## 3. Ansehen
+## 4. Ansehen
 
 ```bash
 scripts/fm-web-build.sh --release
@@ -42,10 +51,9 @@ Die Bilder mit dem Read-Werkzeug öffnen und wirklich ansehen: 360 px hell und d
 Reihe? Ist etwas abgeschnitten, gequetscht, verdeckt? Stimmen Abstände und Höhen? Würde der Eigentümer das am Telefon mit dem Daumen
 treffen? Was nicht stimmt, beheben und neu ansehen.
 
-## 4. Prüfen und abschließen
+## 5. Prüfen und abschließen
 
 1. `design-check.mjs` und `bench-flow.mjs` grün, dann die Checkliste aus `docs/MANIFEST-DESIGN.md` §8 Punkt für Punkt.
-2. Bei einem ganzen Bildschirm oder mehreren Ansichten den Agenten `design-pruefer` mit den geänderten Ansichten beauftragen; seine
-   Befunde beheben oder begründet ablehnen.
+2. Den Agenten `design-pruefer` mit den geänderten Ansichten und der gewählten Skizze beauftragen; Befunde beheben oder begründet ablehnen.
 3. Weiter mit Skill `pruefen` (ganze Prüfkette) und Skill `pull-request`. Im Pull Request die Bildschirmfotos der 360-px-Ansicht nennen
    und was nur auf einem echten Telefon zu sehen ist (Vibration, Daumenreichweite, iOS-Safari).

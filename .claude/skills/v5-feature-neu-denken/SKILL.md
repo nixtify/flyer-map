@@ -1,22 +1,22 @@
 ---
 name: v5-feature-neu-denken
-description: Holt eine Funktion oder Bedienidee aus Flyer Map Version 5 (Branch v5, Build 5.7.1675, TypeScript/React) und entwirft sie neu auf der Rust-Architektur von heute, statt sie zu übersetzen. Verwenden, wenn der Eigentümer sagt „wie in v5“, „das hatten wir früher“, eine v5-Funktion wiederhaben will, oder bevor ein Punkt aus docs/FEATURES.md Abschnitt V gebaut wird.
+description: Holt eine Funktion oder Bedienidee aus Flyer Map Version 5 (Branch referenz/v5, Build 5.7.1675, TypeScript/React) und entwirft sie neu auf der Rust-Architektur von heute, statt sie zu übersetzen. Verwenden, wenn der Eigentümer sagt „wie in v5“, „das hatten wir früher“, eine v5-Funktion wiederhaben will, oder bevor ein Punkt aus docs/FEATURES.md Abschnitt V gebaut wird.
 ---
 
 # v5-Funktion neu denken
 
 Version 5 ist die Ideenquelle: Bedienung und Umfang waren gut, der Code passt nicht zu heute. Genommen wird die Idee, gebaut wird neu.
-Kein 1:1-Port, keine Byte-Gleichheit mit dem alten Code, keine alten Namen oder Datenmodelle (Ops, Cursor, Räume, RxDB) übernehmen.
+Kein kopierter Code, kein 1:1-Port nach Rust, keine TypeScript-Brücke für eigene Funktionen, keine Byte-Gleichheit mit dem alten Code, keine alten Namen oder Datenmodelle (Ops, Cursor, Räume, RxDB) übernehmen.
 
 ## 1. In v5 finden
 
-Der Branch `v5` (Version 5.7, Build 1675) wird nur gelesen, nie ausgecheckt oder geändert.
+Der Branch `referenz/v5` (Version 5.7, Build 1675) wird nur gelesen, nie ausgecheckt oder geändert.
 
 ```bash
-git fetch origin v5 --depth=1                           # falls er lokal fehlt
-git grep -n -i "<begriff>" origin/v5 -- src worker      # suchen
-git show origin/v5:src/v5/app/<datei>                   # lesen
-git ls-tree -r --name-only origin/v5 -- src/v5/app      # Überblick
+git fetch origin referenz/v5                           # falls er lokal fehlt
+git grep -n -i "<begriff>" origin/referenz/v5 -- src worker      # suchen
+git show origin/referenz/v5:src/v5/app/<datei>                   # lesen
+git ls-tree -r --name-only origin/referenz/v5 -- src/v5/app      # Überblick
 ```
 
 Wo was lag: `src/v5/app/` Oberfläche (React) und Abläufe, `src/pwa/` Installieren, Start, Update, `src/v5/engine/` Straßen-Engine,

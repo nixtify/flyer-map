@@ -4,7 +4,10 @@ Verbindlich für jede Oberfläche in `fm/crates/fm-app`. Wer eine Oberfläche ba
 jede Regel ab (Checkliste in §8) und lässt `node scripts/fm-e2e/design-check.mjs` laufen. Eine Abweichung braucht die ausdrückliche
 Zustimmung des Eigentümers; „sah so besser aus“ reicht nicht. Die Beispiele unter den Regeln sind echte Fehler, die passiert sind.
 
-Grundlage ist Material 3 Expressive: Farbrollen hell und dunkel, Formskala, Bewegung als Federn. Die Werte stehen in
+Grundlage ist Material 3 Expressive, kombiniert mit der Ruhe der Noctalia-Werkzeugfamilie (Wunsch des Eigentümers, 23.12.2026). Aus Material
+kommen Farbrollen hell und dunkel, Formskala, Federn und Tippziele. Aus Noctalia kommen ein einziger Akzent je Ansicht für das, was jetzt zählt,
+Ebenen durch fein abgestufte Flächen und dünne Linien statt Schatten, dichte und trotzdem ruhige Anordnung. Wie beides genau zusammenkommt,
+legt die Skizze fest, die der Eigentümer auswählt; bis dahin sind die heutigen Werte der Stand, nicht das Ziel. Die Werte stehen in
 `fm/crates/fm-app/style/00-tokens.css`, die Bausteine in `fm/crates/fm-app/src/ui/`; zu sehen sind alle unter `?baukasten`.
 Technische Regeln (Rust, Texte, Dateien) stehen in `docs/MANIFEST-TECHNIK.md`.
 
@@ -13,7 +16,8 @@ Technische Regeln (Rust, Texte, Dateien) stehen in `docs/MANIFEST-TECHNIK.md`.
 1. **Die Karte ist alles.** Wie bei Google Maps schwimmen wenige, klare Bedienelemente über der Karte. Im Arbeitsmodus gehört der
    Bildschirm der Karte (§7).
 2. **Symbol statt Wort**, wo das Symbol eindeutig ist (Gebiet zeichnen ist ein Stift, nicht „Gebiet zeichnen“).
-3. **Telefon und Tablet bis iPad-Größe bedienen sich gleich** (mobil). Nur der Desktop hat eine feste Seitenleiste.
+3. **Telefon und Tablet bis iPad-Größe bedienen sich gleich** (mobil), wie eine installierte App. Der Desktop nutzt den Platz, stapelt aber
+   keine Seitenmenüs links und rechts. Die heutige Aufteilung dort wird ersetzt.
 4. **Große Sichten sind Vollbild-Seiten** (Gebiete, Läufe, Team, Einstellungen), kleine Dinge sind Blätter (ein Haus, eine Bestätigung),
    Neues entsteht in einem Fenster (§3).
 5. **Nichts Schwebendes verdeckt, was man braucht.** Knöpfe, Menükarte, Werkbank, Meldungen und Blasen liegen nie auf Inhalt, den man
@@ -23,6 +27,11 @@ Technische Regeln (Rust, Texte, Dateien) stehen in `docs/MANIFEST-TECHNIK.md`.
 7. **Ausbauen heißt vollständig ausbauen.** Wer eine Sicht baut, baut sie ganz: Einstellungen zum Aussehen sind nicht „hell/dunkel“,
    sondern alles, was dazugehört (Farbthemen, Hell, Dunkel, OLED-Schwarz, eigene Farbe, Kontrast). Vorher sammeln, was v5, die Plattform
    und gute Apps dazu bieten; dann entscheiden, was hineingehört.
+
+8. **Jeder Knopf hat einen durchdachten Platz.** Knöpfe werden nicht aneinandergereiht oder untereinander gestapelt, bis alle da sind. Zuerst
+   steht fest, was am häufigsten gebraucht wird: das bekommt den besten Platz und als Einziges den Akzent. Seltenes kommt eine Ebene tiefer,
+   Zerstörendes weg vom Daumen.
+9. **Menüs so einfach wie möglich**: wenige Einträge, klare Gruppen, höchstens eine Ebene auf einmal.
 
 ## 1. Platz bestimmt das Layout, nicht der Zufall
 
@@ -45,7 +54,9 @@ Technische Regeln (Rust, Texte, Dateien) stehen in `docs/MANIFEST-TECHNIK.md`.
 3. **Ab acht Einträgen gibt es eine Suche** über der Liste.
 4. **Viele Einträge rücken nicht ein.** Gruppiert wird mit einer Abschnittsüberschrift über den Zeilen, nicht durch Einrücken oder
    verschachtelte Karten. 20 Einträge sehen aus wie 2 Einträge, nur länger.
-5. Chips nur für **höchstens vier kurze Filter** in einer Reihe (zum Beispiel Log-Stufe), alle gleich hoch.
+5. **Eine Liste ist kein Stapel gleicher Kästen.** Sie hat eine Ordnung, die der Aufgabe folgt (läuft gerade, meine, übrige), und zeigt je Zeile
+   nur, was bei der Wahl hilft. Verschiedene Dinge (Teams, Orte, Befehle, Einladungslinks) stehen nicht gleichrangig untereinander.
+6. Chips nur für **höchstens vier kurze Filter** in einer Reihe (zum Beispiel Log-Stufe), alle gleich hoch.
 
 ## 3. Bestand auf der Seite, Neues im Fenster
 
@@ -91,7 +102,8 @@ Technische Regeln (Rust, Texte, Dateien) stehen in `docs/MANIFEST-TECHNIK.md`.
    Werkbank, eine Zeile von 56 px, die sich an Ort und Stelle zu einer Wahl aufklappt und gleich wieder zu. Kein Panel bleibt offen, kein
    Hinweistext erklärt die Bedienung (Erklärungen nur in der Hilfe), und die Werkbank tritt zurück, solange ein Finger auf der Karte
    arbeitet. Eine neue Bedienfläche im Arbeitsmodus muss sich daran messen lassen; `scripts/fm-e2e/bench-flow.mjs` prüft Höhe und Breite.
-2. Oben genau eine Leiste (die Suche ist die Navigation: Startfeld, Seiten, Befehle), unten genau ein Knopf (der Marker), sonst nichts Festes.
+2. Wenig Festes: heute oben eine Leiste (Suche, Startfeld, Seiten, Befehle), unten ein Knopf (der Marker). Die Suche als Navigation wird neu
+   entworfen, der Eigentümer lehnt ihre heutige Form ab.
 3. Die Kartenknöpfe: Näher, Weiter weg, Mein Standort, **Alle Gebiete zeigen**; der Kompass nur bei gedrehter Karte.
 4. Status-Farben sind fest (Erledigt grün, Später gelb, Geht nicht rot, Offen grau) und folgen nicht der Akzentfarbe.
 

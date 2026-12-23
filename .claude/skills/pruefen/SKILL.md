@@ -22,7 +22,8 @@ Je nach Änderung zusätzlich:
 | Oberfläche, CSS, `fm-app` | `scripts/fm-web-build.sh --release`, dann `node scripts/fm-e2e/bench-flow.mjs` und `node scripts/fm-e2e/design-check.mjs` |
 | Gesten, Karte, Leistung | dazu `node scripts/fm-e2e/measure.mjs` |
 | Server, Sync, Anmelden, `fm-edge`, `fm-directory`, `fm-aktion` | `scripts/fm-edge-local.sh` (Rand-Flow und App-Flow in workerd) |
-| Nur Doku, Skills | Links und Dateipfade prüfen, die genannt werden (`ls`, `git grep`) |
+| Rechte, Anmeldung, neue Routen, Standort | dazu Skill `sicherheit-pruefen` |
+| Nur Doku, Skills | genannte Pfade und Befehle gibt es (`ls`, `git grep`) |
 
 Bauten dauern Minuten: großzügige Zeitgrenzen setzen und nicht abbrechen, weil es still ist. Erst die billigen Prüfungen, dann die
 teuren; schlägt eine fehl, zuerst sie lösen.
@@ -47,4 +48,14 @@ Im Pull Request und an den Eigentümer, getrennt:
 - **Geprüft**: welche Befehle grün liefen, welche Gegenproben gemacht wurden.
 - **Nicht geprüft**: was nur ein echtes Telefon zeigt (iOS, Vibration, Ton, Daumenreichweite, echtes Netz), was nicht lief und warum.
 
-Bei größeren Änderungen vor dem Pull Request den Agenten `architektur-pruefer` (Code) bzw. `design-pruefer` (Oberfläche) ansetzen.
+Vor jedem Merge prüft zusätzlich der Agent `qualitaets-pruefer`, bei geänderten Ansichten auch `design-pruefer` (Skill `pull-request`).
+
+## 5. Eigenheiten der Umgebung
+
+- Kann rustup die feste Version aus `fm/rust-toolchain.toml` nicht laden, `rustc +stable --version` vergleichen. Ist es dieselbe, mit
+  `RUSTUP_TOOLCHAIN=stable` arbeiten.
+- Getrennte Target-Verzeichnisse halten Bauten auseinander: `CARGO_TARGET_DIR`, `FM_WASM_TARGET_DIR`, `FM_NATIVE_TARGET_DIR`.
+- Der Bench-Flow braucht den Release-Bau, ein Debug-Bau reißt seine Zeitgrenzen. Er und `design-check.mjs` speichern mit `SHOTS=/ordner` Bilder.
+- Einen einzelnen Test zuerst: `cd fm && cargo test -p <crate> <name>`.
+- Der Offline-Schalter von Playwright stellt einen Neustart ohne Netz nicht verlässlich nach. Der App-Flow beendet dafür den Server.
+- Die Probe-Aktion nimmt eine erfundene Kartenquelle (`fm-maps`, `made_up`), den echten Weg über Overpass prüft sie nicht.

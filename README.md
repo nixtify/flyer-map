@@ -3,11 +3,11 @@
 Eine mobile Web-App (PWA), mit der eine Gruppe Flyer verteilt: Gebiete auf der Karte, Häuser und Straßen darin, wer wo schon war. Mehrere
 Personen arbeiten gleichzeitig am selben Stand, auch mit schlechtem Netz.
 
-Testinstanz: https://flyer-map-7.flyer-map.workers.dev (jeder Merge in `latest` wird dorthin ausgeliefert).
+Testinstanz: https://flyer-map-7.flyer-map.workers.dev
 
 ## Wo was steht
 
-- `CLAUDE.md`: Regeln, Befehle und Wegweiser für die Arbeit am Code (für Menschen und KI)
+- `AGENTS.md`: Regeln und Wegweiser für die Arbeit am Code (`CLAUDE.md` importiert sie)
 - `docs/ARCHITEKTUR.md`: wie das System gebaut ist, Glossar
 - `docs/FEATURES.md`: was die App kann und was noch kommt
 - `docs/MANIFEST-DESIGN.md`, `docs/MANIFEST-TECHNIK.md`: verbindliche Regeln für Oberfläche und Code
@@ -15,9 +15,9 @@ Testinstanz: https://flyer-map-7.flyer-map.workers.dev (jeder Merge in `latest` 
 
 ## Branches
 
-- `latest`: die aktuelle Entwicklung (Version 8). Arbeit nur per Pull Request.
-- `v5`: Version 5.7 (Build 1675), als Nachschlagewerk für Funktionen von damals.
-- `main`: Version 5 in Produktion; wird von hier aus nicht angefasst.
+- `main`: der neueste Stand. Änderungen nur per Pull Request.
+- `stable/v…`: Sicherungen von `main` zu einer Version, werden nie verändert.
+- `referenz/v5`: Version 5.7 (Build 1675), nur zum Nachschlagen.
 
 ## Bauen und prüfen
 

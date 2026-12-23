@@ -33,7 +33,7 @@ Regel genau einmal, und Gerät und Server entscheiden gleich (`docs/ARCHITEKTUR.
 - **Gegenprobe für jeden neuen Test**: den Fehler absichtlich einbauen (Bedingung umdrehen, Recht weglassen, Ereignis nicht anwenden),
   Test ausführen, er muss rot werden, zurückbauen. Im Pull Request nennen, welche Gegenproben gemacht wurden.
 - `cd fm && cargo test -p fm-domain` zuerst, dann der ganze Skill `pruefen`.
-- Bei größeren Änderungen den Agenten `architektur-pruefer` auf den Diff ansetzen.
+- Geht es um Rechte, Anmeldung, Standort oder neue Routen: Skill `sicherheit-pruefen`.
 
 ## 4. Abschließen
 

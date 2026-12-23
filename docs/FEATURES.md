@@ -1,12 +1,12 @@
 # Funktionen Flyer Map
 
-Was die App kann und was noch kommt. Die Kürzel (`B1`, `N5`, `P8`, …) stehen auch im Code und in den Tests. Ob der Eigentümer eine Funktion
-auf dem Telefon abgenommen hat, steht im GitHub-Issue #133 („Flyer Map 8: Abhakliste“), nicht hier.
+Was die App kann und was noch kommt. Die Kürzel (`B1`, `N5`, `P8`, …) stehen auch im Code und in den Tests. „Gebaut“ heißt
+nicht „abgenommen“: vieles unter A hat der Eigentümer noch nicht auf dem Telefon bestätigt.
 
 Pflege: Wer etwas fertig baut, streicht es im selben Pull Request aus den offenen Abschnitten und trägt es in A ein. Nur die eigene Zeile
 ändern, nichts umsortieren (sonst Konflikte mit anderen Pull Requests).
 
-Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch `v5`), neu gedacht auf dieser Architektur.
+Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch `referenz/v5`), neu gedacht auf dieser Architektur.
 
 ## A. Was die App kann
 
@@ -72,11 +72,28 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 **Ausprobieren**
 - Probe-Aktion ganz im Gerät, mit erfundener Stadt und Personen je Rolle.
 
+## W. Vom Eigentümer gewünscht (23.12.2026)
+
+Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünscht ist.
+
+- W1 Bedienung und Aussehen neu, auf Telefon und Desktop: Material 3 Expressive mit der Ruhe der Noctalia-Werkzeuge, einfache Menüs, durchdachte
+  Plätze für Knöpfe. Abgelehnt sind die gestapelten Seitenmenüs links und rechts auf dem Desktop (N8) und die heutige Suche mit Team und Links.
+- W2 Als installierte App vollwertig nutzbar, mit Suche nach Updates, damit niemand auf einer alten Version bleibt.
+- W3 Funktionsumfang von v5, neu gedacht (Abschnitt V).
+- W4 Karte flüssig bei vielen Gebieten und großen Städten, vor allem auf Handys.
+- W5 Straßen-Engine neu durchdacht und sparsam. Der Ansatz von v5 gilt als der beste, war aber noch zu schwer.
+- W6 Lauf-Räume: Standort freiwillig, datenschutzfreundlich und sicher teilen, kurze Nachrichten an die Gruppe, Marker mit Nachricht auf der Karte.
+- W7 Berechtigungen überarbeiten.
+- W8 Sicherheit mit Angriffstests prüfen und verbessern.
+- W9 Zwei Links: einer mit allen offenen Pull Requests zum Ausprobieren, einer mit dem Stand von `main`.
+
 ## O. Offen in Version 8
 
 - B6 Werkbank ruckelt beim Auf- und Zuklappen: im Browser nicht nachgestellt; auf dem Telefon mit Diagnose → Karte (fps) messen.
 - U8 Abstände und Eingabefelder in Formularen: teilweise; einzelne Blätter fehlen noch in `design-check.mjs`.
 - Erste Einrichtung ohne Skript: die erste Organisation entsteht heute nur mit dem Einrichtungsschlüssel über die API.
+- Fortschrittszeile „Karte wird gemacht“ (Overpass, Server nacheinander) auf einem echten Telefon bestätigen.
+- Live-Verbindung riss laut einem Bericht siebenmal ab (Code 1006) und kam erst nach gut sechs Minuten wieder; Ursache ungeklärt.
 - Prüfen, ob es Passwort ändern und Aktion archivieren in der App gibt; Fehlendes nachziehen.
 
 ## I. Infrastruktur und Messen
@@ -106,13 +123,13 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
     `navigator.connection`, `deviceMemory`), über eine kleine Rust-Hülle.
 - **Zu lange Dateien teilen** (über 300 Zeilen): `fm-app/src/core/mod.rs`, `fm-app/src/map/layers.rs`, `fm-app/src/screens/start.rs`,
   `fm-app/src/map/view.rs`, `fm-client/src/device.rs`, `fm-client/tests/device.rs`.
-- **Prüfung auf jedem Pull Request** in GitHub Actions (`scripts/rs-check.sh`, Bau, Bench-Flow, Design-Check).
+- **Prüfung auf jedem Pull Request**: `scripts/rs-check.sh` läuft in GitHub Actions; Bau, Bench-Flow und Design-Check fehlen dort noch.
 - Die Engine aus der Byte-Gleichheit mit v5 lösen (camelCase, JS-Zahlenformat); die Testvektoren in `fm-pack` bleiben als Verhaltensprüfung.
 - Kommentare und Namen bereinigen, die noch „aus 6“ oder „v5 request“ sagen.
 
 ## V. Aus v5, noch nicht in Version 8
 
-Vor dem Bauen im Branch `v5` nachsehen, ob und wie es dort war (Skill `v5-feature-neu-denken`); hier steht nur, was dort gefunden wurde.
+Vor dem Bauen im Branch `referenz/v5` nachsehen, ob und wie es dort war (Skill `v5-feature-neu-denken`); hier steht nur, was dort gefunden wurde.
 
 - Installationshilfe für die PWA (`src/pwa/InstallGuide.tsx`) und Hinweis auf eine neue Version (`src/pwa/update.ts`).
 - Hilfe als Fragen und Antworten je Rolle, mit Suche (`src/v5/app/help.tsx`).
@@ -125,5 +142,4 @@ Vor dem Bauen im Branch `v5` nachsehen, ob und wie es dort war (Skill `v5-featur
 
 ## S. Später, nach Version 8
 
-- Standorte der anderen im Lauf teilen (nur mit Zustimmung), Standort-Verlauf eines Laufs.
 - Statistik mit Verlauf, Diagramm und Kilometern.

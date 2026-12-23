@@ -1,12 +1,11 @@
-// PreToolUse hook for Bash: blocks what CLAUDE.md forbids, so it does not depend on remembering it.
-//   1. git push to a protected branch (latest, main, unstable, v5): changes reach them only through pull requests.
+// PreToolUse hook for Bash: blocks what AGENTS.md forbids, so it does not depend on remembering it.
+//   1. git push to main (changes reach it only through pull requests), to referenz/* and to a stable/* that exists already (a new one may be made).
 //   2. wrangler (or the deploy script) aimed at production or an old instance: only flyer-map-7 may be touched.
 // Exit 2 blocks the command; stderr is what Claude is told. Anything this script cannot read is let through (exit 0).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const PROTECTED = new Set(['latest', 'main', 'unstable', 'v5']);
 // production and every old instance; flyer-map-7 and its -db/-pieces are the only names this app may use
 const FORBIDDEN = (name) =>
   name === 'flyer-map' || name === 'flyer-map-db' || /^flyer-map-(unstable|beta|staging|admin-)/.test(name);
@@ -56,9 +55,20 @@ function checkPush(words) {
   for (let target of targets) {
     target = target.replace(/^\+/, '').replace(/^refs\/heads\//, '');
     if (target === 'HEAD') target = current();
-    if (PROTECTED.has(target)) {
-      block(`Blockiert: direkt auf „${target}“ pushen ist verboten. Änderungen kommen nur per Pull Request auf latest (Skill pull-request).`);
+    if (target === 'main') block('Blockiert: direkt auf „main“ pushen ist verboten. Änderungen kommen nur per Pull Request dorthin (Skill pull-request).');
+    if (target.startsWith('referenz/')) block(`Blockiert: „${target}“ ist eine Referenz und wird nie verändert.`);
+    if (target.startsWith('stable/') && onRemote(dir, plain[0] ?? 'origin', target)) {
+      block(`Blockiert: „${target}“ ist eine Sicherung und wird nie überschrieben. Für einen neuen Stand die nächste Nummer nehmen (Skill pull-request §7).`);
     }
+  }
+}
+
+// a remote that cannot be asked counts as having the branch: better one push too few than a lost copy
+function onRemote(dir, remote, branch) {
+  try {
+    return execFileSync('git', ['-C', dir, 'ls-remote', '--heads', remote, `refs/heads/${branch}`], { encoding: 'utf8', timeout: 20000 }).trim() !== '';
+  } catch {
+    return true;
   }
 }
 
@@ -67,7 +77,7 @@ function checkWrangler(segment, words) {
   // names given on the command line (also as --name=x or in a URL-free token)
   for (const word of words) {
     for (const part of word.split(/[=,]/)) {
-      if (FORBIDDEN(part)) block(`Blockiert: „${part}“ ist Produktion oder eine alte Instanz. Diese App läuft nur als flyer-map-7 (CLAUDE.md, Harte Regeln).`);
+      if (FORBIDDEN(part)) block(`Blockiert: „${part}“ ist Produktion oder eine alte Instanz. Diese App läuft nur als flyer-map-7 (AGENTS.md).`);
     }
   }
   // the config wrangler would read: -c/--config <file>, else a wrangler file in the working directory

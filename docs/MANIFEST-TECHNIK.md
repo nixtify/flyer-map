@@ -50,6 +50,9 @@ Eigentümers, mit Begründung. Wie das System gebaut ist, steht in `docs/ARCHITE
 4. Kein `unsafe` (im Arbeitsbereich verboten), `clippy -D warnings`, Rust fest auf der Version in `fm/rust-toolchain.toml`.
 5. **Eine neue Abhängigkeit braucht einen Grund**, der im Commit steht. Erst Standardbibliothek und vorhandene Crates.
 6. **Keine toten Pfade.** Was ersetzt ist, wird gelöscht, nicht auskommentiert und nicht hinter einen Schalter gelegt.
+7. **Keine Workarounds.** Behoben wird die Ursache an der Stelle, an der sie entsteht. Passt eine Funktion nicht in die vorhandene Struktur,
+   wird zuerst die Struktur geändert (eigener Pull Request), nicht angebaut. Zwingt ein fremdes Bauteil zu einem Umweg, entscheidet der
+   Eigentümer; im Code steht dann, warum es ihn gibt und wann er wegkann.
 
 ## 4. Texte
 

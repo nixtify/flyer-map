@@ -18,6 +18,10 @@
 
 <!-- Ehrlich: was nur ein echtes Telefon zeigen kann, was nicht lief. -->
 
+## Review
+
+<!-- Ergebnis des unabhängigen Prüfers: Freigabe ja/nein, geprüfter Commit, was behoben wurde. -->
+
 ## Stapel
 
 <!-- Nur bei Stacked PRs: worauf dieser PR aufbaut. -->
