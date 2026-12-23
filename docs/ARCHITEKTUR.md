@@ -38,7 +38,7 @@ Personen arbeiten gleichzeitig am selben Stand, auch mit schlechtem Netz und off
 
 - Alles Eigene ist Rust; das einzige fremde Bauteil der App ist MapLibre GL JS (`docs/MANIFEST-TECHNIK.md` §1).
 - Läuft auf Cloudflare im **kostenlosen Tarif** (§5a). Daraus folgen viele Formen unten.
-- Diese App ist die Testinstanz `flyer-map-7`; die Produktionsinstanz von Version 5 wird von hier aus nie
+- `main` läuft als eigene Instanz `flyer-map-8`; die Produktion (Version 5) und Version 7 (`flyer-map-7`) werden von hier aus nie
   angefasst. Der Code von Version 5 liegt zum Nachschlagen auf `referenz/v5`.
 - Anmelden mit Passwort, Passkey, zweitem Faktor (TOTP) und Wiederherstellungscodes; Beitreten per Einladungscode.
 
@@ -197,7 +197,8 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 - Leptos für die Oberfläche, MapLibre GL JS für die Karte (Version fest in `package.json`).
 - Material 3 Expressive als Grundlage des Designs (`docs/MANIFEST-DESIGN.md`).
 - Rust auf fester Version (`fm/rust-toolchain.toml`), `unsafe` verboten.
-- Eigene Instanz `flyer-map-7`; Produktion und alle alten Instanzen werden nie angefasst.
+- Eigene Instanz `flyer-map-8` mit leerem Start (Eigentümer, 23.12.2026); Produktion, Version 7 und alle alten Instanzen werden nie
+  angefasst. Der geplante zweite Link für Pull Requests bekommt ebenfalls eine eigene Instanz mit eigenen Datenbanken.
 - Alle bisherigen Daten sind Testdaten: keine Migration und keine Adapter für Daten, Links oder Sitzungen aus Version 5 und 6.
 - 23.12.2026: neues Repo. `main` ist der neueste Stand, Arbeit nur per Pull Request; `stable/v…` sind Sicherungen, `referenz/v5` (Build
   5.7.1675) ist die Ideenquelle. Der Eigentümer hat Umbauten der Architektur ausdrücklich erlaubt; diese Liste ändert sich nach Absprache.

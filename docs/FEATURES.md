@@ -113,7 +113,7 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   geschehen ist, ist nicht bekannt.
 - Zwei einmalige, ungeklärte Hänger: Zeitüberschreitung im Bench-Flow; in `measure.mjs` ein angetipptes Haus ohne Farbe nach 10 s. Beim nächsten
   Auftreten Ort und Zustand festhalten.
-- Testdaten aus der Instanz `flyer-map-7` entfernen; den Rand-Flow gegen die echte Instanz wiederholbar machen.
+- Den Rand-Flow gegen die echte Instanz (`flyer-map-8`) wiederholbar machen.
 - `measure.mjs`: die Blockade-Grenze von 150 ms ist in Headless-Chromium (WebGL in Software) nicht stabil; eine Messung finden, die App-Arbeit
   von Zeichenarbeit trennt.
 - GitHub Actions auf Node 24 heben; beim nächsten Rust-Update `result_unit_err` in `fm-app/src/core/directory.rs` mit eigenem Fehlertyp lösen.
