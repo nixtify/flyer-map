@@ -3,6 +3,8 @@ name: Prüfen
 
 on:
   pull_request:
+    # edited: the target of a stacked pull request moved to main
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
@@ -25,4 +27,5 @@ jobs:
             ~/.cargo/git
             fm/target
           key: pruefen-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock', 'fm/rust-toolchain.toml') }}
+      - run: node --test '.claude/hooks/*.test.mjs'
       - run: scripts/rs-check.sh

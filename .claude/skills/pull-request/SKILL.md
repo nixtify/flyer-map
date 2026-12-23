@@ -5,8 +5,8 @@ description: Bringt eine Änderung an Flyer Map per Branch und Pull Request auf 
 
 # Pull Request
 
-Ziel ist immer `main`, direkt oder am Ende eines Stapels. Ein Hook verhindert direkte Pushes auf `main` und jede Änderung an `referenz/*`
-und vorhandenen `stable/*`.
+Ziel ist immer `main`, direkt oder am Ende eines Stapels. Ein Hook fängt versehentliche Pushes auf `main`, `referenz/*` und
+vorhandene `stable/*` ab.
 
 ## 1. Schneiden, bevor gebaut wird
 
@@ -19,7 +19,7 @@ Konflikte entstehen beim Schneiden, nicht beim Mergen:
 
 ```bash
 git fetch origin main
-git switch -c <art>/<thema> origin/main      # art: ui, feature, fix, umbau, docs
+git switch --no-track -c <art>/<thema> origin/main      # art: ui, feature, fix, umbau, docs
 ```
 
 Gibt die Umgebung einen Branch-Namen vor, gilt der.
@@ -60,7 +60,7 @@ Wer gebaut hat, gibt nicht selbst frei.
 ## 5. Mergen
 
 Claude merged selbst, wenn alles zutrifft: Freigabe für genau den aktuellen Commit, GitHub-Prüfungen grün, kein Konflikt, keine offene
-Entscheidung des Eigentümers. Sonst bleibt der Pull Request offen, mit einem Satz, worauf er wartet.
+Entscheidung des Eigentümers. Hat sich `main` seit der Prüfung in denselben Dateien oder Regeln geändert, erst nachziehen und neu prüfen. Sonst bleibt der Pull Request offen, mit einem Satz, worauf er wartet.
 
 ```bash
 gh api -X PUT repos/nixtify/flyer-map/pulls/<nr>/merge -f merge_method=squash -f sha=<geprüfter Commit>   # im Stapel: merge
@@ -82,5 +82,5 @@ Wenn der Eigentümer einen Stand für stabil erklärt, oder vor einem Umbau, der
 git fetch origin main && git push origin origin/main:refs/heads/stable/v<version>
 ```
 
-Version aus `package.json`, vorher im Pull Request angehoben. Eine vorhandene Sicherung wird nie überschrieben; für den nächsten Stand
+`<version>` sind die ersten beiden Stellen aus `package.json` (`7.0.0` wird `stable/v7.0`), vorher per Pull Request angehoben. Eine vorhandene Sicherung wird nie überschrieben; für den nächsten Stand
 gibt es die nächste Nummer.

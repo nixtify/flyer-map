@@ -52,6 +52,13 @@ Passt ein Skill zur Aufgabe, zuerst ihn laden, ohne dass der Eigentümer ihn nen
 | Fertig melden, vor dem Commit | `pruefen` |
 | Branch, Pull Request, Stapel, Konflikt, Merge, Stable | `pull-request` |
 | Regel oder Skill ändern | `skills-pflegen` |
+| Von Hand ausliefern, nur auf Wunsch des Eigentümers | `deploy` |
+
+## Projektseite
+
+Auf der [Projektseite](https://claude.ai/artifact/HsUG15zTpcyeHfnuKESCSt) stehen Fortschritt, Skizzen und die Wahl des Eigentümers. Was er dort
+eingibt, weckt niemanden: vor Arbeit an der Oberfläche seine Wahl und Nachrichten lesen, nach fertiger Arbeit den eigenen Stand
+eintragen. Wie, steht im Projekt unter `/mnt/project-files/projektseite/ANLEITUNG.md`.
 
 ## Befehle
 

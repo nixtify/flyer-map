@@ -1,17 +1,19 @@
 // PreToolUse hook for Bash: blocks what AGENTS.md forbids, so it does not depend on remembering it.
-//   1. git push to main (changes reach it only through pull requests), to referenz/* and to a stable/* that exists already (a new one may be made).
+//   1. changing main (only pull requests do), referenz/* or a stable/* that exists already (a new one may be made), by git push or gh api;
 //   2. wrangler (or the deploy script) aimed at production or an old instance: only flyer-map-7 may be touched.
-// Exit 2 blocks the command; stderr is what Claude is told. Anything this script cannot read is let through (exit 0).
+// Exit 2 blocks the command; stderr is what Claude is told. It guards against slips, not against intent: a command hidden in a script or
+// a variable passes. Tests: node --test '.claude/hooks/*.test.mjs'
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, resolve } from 'node:path';
+import { commands } from './shell-words.mjs';
 
 // production and every old instance; flyer-map-7 and its -db/-pieces are the only names this app may use
-const FORBIDDEN = (name) =>
-  name === 'flyer-map' || name === 'flyer-map-db' || /^flyer-map-(unstable|beta|staging|admin-)/.test(name);
+const FORBIDDEN = (name) => name === 'flyer-map' || name === 'flyer-map-db' || /^flyer-map-(unstable|beta|staging|admin-)/.test(name);
 
 function block(why) {
-  process.stderr.write(`${why}\n`);
+  process.stderr.write(`Blockiert: ${why}\n`);
   process.exit(2);
 }
 
@@ -21,73 +23,96 @@ try {
 } catch {
   process.exit(0);
 }
-const command = String(input?.tool_input?.command ?? '');
-const cwd = input?.cwd || process.cwd();
+check(String(input?.tool_input?.command ?? ''), input?.cwd || process.cwd());
 
-// one shell command at a time: split on ; && || | and new lines (good enough for the commands an agent writes)
-for (const segment of command.split(/&&|\|\||;|\||\n/)) {
-  const words = segment.trim().split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ''));
-  checkPush(words);
-  checkWrangler(segment, words);
+function check(line, start) {
+  let dir = start;
+  for (const [program, ...args] of commands(line)) {
+    const name = basename(program);
+    if (name === 'cd') dir = resolve(dir, (args.find((a) => !a.startsWith('-')) ?? '~').replace(/^~/, homedir()));
+    else if (name === 'git') checkGit(args, dir);
+    else if (name === 'gh') checkGh(args, dir);
+    else if (/^(ba|z)?sh$/.test(name) && args.some((a) => /^-\w*c$/.test(a))) check(args[args.findIndex((a) => /^-\w*c$/.test(a)) + 1] ?? '', dir);
+    if ([program, ...args].some((w) => /(^|\/)(wrangler|fm-edge-deploy\.sh)$/.test(w))) checkWrangler(args, dir);
+  }
 }
-process.exit(0);
 
-function checkPush(words) {
-  const git = words.indexOf('git');
-  if (git < 0) return;
-  const push = words.indexOf('push', git);
-  if (push < 0) return;
-  // the directory git works in: -C <dir> before the subcommand
-  let dir = cwd;
-  for (let i = git + 1; i < push; i++) if (words[i] === '-C' && words[i + 1]) dir = resolve(cwd, words[i + 1]);
-  const after = words.slice(push + 1);
-  if (after.some((w) => w === '--all' || w === '--mirror')) block('Blockiert: git push --all/--mirror würde geschützte Branches mitnehmen. Nur den eigenen Branch pushen (Skill pull-request).');
-  const plain = after.filter((w, i) => !w.startsWith('-') && !(i > 0 && /^(-o|--push-option|--repo|--receive-pack|--exec)$/.test(after[i - 1])));
-  const refspecs = plain.slice(1);
-  const current = () => {
-    try {
-      return execFileSync('git', ['-C', dir, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim();
-    } catch {
-      return '';
-    }
-  };
-  const targets = refspecs.length === 0 ? [current()] : refspecs.map((r) => (r.includes(':') ? r.split(':').pop() : r));
-  for (let target of targets) {
-    target = target.replace(/^\+/, '').replace(/^refs\/heads\//, '');
-    if (target === 'HEAD') target = current();
-    if (target === 'main') block('Blockiert: direkt auf „main“ pushen ist verboten. Änderungen kommen nur per Pull Request dorthin (Skill pull-request).');
-    if (target.startsWith('referenz/')) block(`Blockiert: „${target}“ ist eine Referenz und wird nie verändert.`);
-    if (target.startsWith('stable/') && onRemote(dir, plain[0] ?? 'origin', target)) {
-      block(`Blockiert: „${target}“ ist eine Sicherung und wird nie überschrieben. Für einen neuen Stand die nächste Nummer nehmen (Skill pull-request §7).`);
-    }
+function checkGit(args, start) {
+  let dir = start;
+  let at = 0;
+  for (; at < args.length && args[at].startsWith('-'); at++) {
+    if (args[at] === '-C') dir = resolve(dir, args[++at] ?? '.');
+    else if (/^(-c|--git-dir|--work-tree|--namespace)$/.test(args[at])) at++;
+  }
+  if (args[at] !== 'push') return;
+
+  let remote = null;
+  const plain = [];
+  for (let i = at + 1; i < args.length; i++) {
+    const a = args[i];
+    if (/^--(all|branches|mirror)$/.test(a)) block('git push --all, --branches und --mirror nehmen geschützte Branches mit. Nur den eigenen Branch pushen (Skill pull-request).');
+    if (a === '--repo') remote = args[++i];
+    else if (a.startsWith('--repo=')) remote = a.slice(7);
+    else if (/^(-o|--push-option|--receive-pack|--exec)$/.test(a)) i++;
+    else if (!a.startsWith('-')) plain.push(a);
+  }
+  // with --repo git still takes the first plain word as the remote if there is one; looking at every word is the safe reading
+  const refs = remote === null ? plain.slice(1) : plain;
+  remote ??= plain[0] ?? 'origin';
+  for (const ref of refs.length ? refs : ['HEAD']) {
+    const target = ref.replace(/^\+/, '').split(':').pop();
+    if (target === '' || target.includes('*')) block('dieser Push trifft mehrere Branches auf einmal. Den eigenen Branch beim Namen nennen (Skill pull-request).');
+    protect(target === 'HEAD' || target === '@' ? currentBranch(dir) : target, dir, remote);
+  }
+}
+
+// writing a ref through GitHub's API is a push by another way
+function checkGh(args, dir) {
+  if (args[0] !== 'api') return;
+  const method = args.flatMap((a, i) => (a === '-X' || a === '--method' ? [args[i + 1]] : (/^(?:-X|--method=)(\w+)$/.exec(a)?.slice(1) ?? [])))[0]?.toUpperCase();
+  for (const a of args) {
+    const ref = /\/git\/refs\/heads\/([^?\s]+)/.exec(a)?.[1];
+    if (ref && method && method !== 'GET') protect(decodeURIComponent(ref), dir, 'origin');
+  }
+}
+
+function protect(target, dir, remote) {
+  const branch = target.replace(/^(refs\/)?heads\//, '');
+  if (branch === 'main') block('„main“ ändert sich nur per Pull Request (Skill pull-request).');
+  if (branch.startsWith('referenz/')) block(`„${branch}“ ist eine Referenz und wird nie verändert.`);
+  if (branch.startsWith('stable/') && onRemote(dir, remote, branch)) {
+    block(`„${branch}“ ist eine Sicherung und wird nie überschrieben. Für einen neuen Stand die nächste Nummer nehmen (Skill pull-request §7).`);
+  }
+}
+
+function currentBranch(dir) {
+  try {
+    return execFileSync('git', ['-C', dir, 'symbolic-ref', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
   }
 }
 
 // a remote that cannot be asked counts as having the branch: better one push too few than a lost copy
 function onRemote(dir, remote, branch) {
   try {
-    return execFileSync('git', ['-C', dir, 'ls-remote', '--heads', remote, `refs/heads/${branch}`], { encoding: 'utf8', timeout: 20000 }).trim() !== '';
+    return execFileSync('git', ['-C', dir, 'ls-remote', '--heads', remote, `refs/heads/${branch}`], { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() !== '';
   } catch {
     return true;
   }
 }
 
-function checkWrangler(segment, words) {
-  if (!/wrangler|fm-edge-deploy/.test(segment)) return;
-  // names given on the command line (also as --name=x or in a URL-free token)
-  for (const word of words) {
-    for (const part of word.split(/[=,]/)) {
-      if (FORBIDDEN(part)) block(`Blockiert: „${part}“ ist Produktion oder eine alte Instanz. Diese App läuft nur als flyer-map-7 (AGENTS.md).`);
-    }
+function checkWrangler(args, dir) {
+  for (const part of args.flatMap((a) => a.split(/[=,]/))) {
+    if (FORBIDDEN(part)) block(`„${part}“ ist Produktion oder eine alte Instanz. Diese App läuft nur als flyer-map-7 (AGENTS.md).`);
   }
-  // the config wrangler would read: -c/--config <file>, else a wrangler file in the working directory
-  let config = null;
-  const at = words.findIndex((w) => w === '-c' || w === '--config');
-  if (at >= 0 && words[at + 1]) config = resolve(cwd, words[at + 1]);
-  else config = ['wrangler.toml', 'wrangler.jsonc', 'wrangler.json'].map((f) => resolve(cwd, f)).find((f) => existsSync(f)) ?? null;
-  if (!config || !existsSync(config)) return;
-  const text = readFileSync(config, 'utf8');
-  for (const match of text.matchAll(/(?:name|database_name|script_name)\s*[:=]\s*"([^"]+)"/g)) {
-    if (FORBIDDEN(match[1])) block(`Blockiert: ${config} nennt „${match[1]}“, das ist Produktion oder eine alte Instanz. Nur flyer-map-7.`);
+  // the config wrangler would read: the one named, else a wrangler file in the working directory
+  const at = args.findIndex((a) => /^(-c|--config)(=|$)/.test(a));
+  const named = at < 0 ? null : args[at].includes('=') ? args[at].slice(args[at].indexOf('=') + 1) : args[at + 1];
+  const files = named ? [named] : ['wrangler.toml', 'wrangler.jsonc', 'wrangler.json'];
+  const config = files.map((f) => resolve(dir, f)).find((f) => existsSync(f));
+  if (!config) return;
+  for (const match of readFileSync(config, 'utf8').matchAll(/"?(?:name|database_name|script_name)"?\s*[:=]\s*["']([^"']+)["']/g)) {
+    if (FORBIDDEN(match[1])) block(`${config} nennt „${match[1]}“, das ist Produktion oder eine alte Instanz. Nur flyer-map-7.`);
   }
 }

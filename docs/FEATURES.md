@@ -62,6 +62,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 
 **Einstellungen und Diagnose**
 - P1 Akzentfarbe (sieben und eine eigene), Design Hell/Dunkel/Wie Gerät, Straßenkarte ein/aus, Jetzt abgleichen, Version.
+- P1 „Linke Hand“ legt Marker und Werkbank nach links.
 - P1 Diagnose wie v5: Befunde in Worten, dann Engine, Sync, Netz, Karte (fps), Markieren, Log; Bericht kopieren oder herunterladen, ohne
   Namen, Orte oder Adressen. Diagnose-Modus mit `?diag=1`.
 
@@ -94,6 +95,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - Erste Einrichtung ohne Skript: die erste Organisation entsteht heute nur mit dem Einrichtungsschlüssel über die API.
 - Fortschrittszeile „Karte wird gemacht“ (Overpass, Server nacheinander) auf einem echten Telefon bestätigen.
 - Live-Verbindung riss laut einem Bericht siebenmal ab (Code 1006) und kam erst nach gut sechs Minuten wieder; Ursache ungeklärt.
+- P5 Wie oft eine Einladung benutzt werden darf, kann der Server ändern, die App bietet es noch nicht an.
+- P9 Ungeprüft: ob „Gebiet erledigt“ wartet, bis das Blatt des Gebiets geladen ist.
 - Prüfen, ob es Passwort ändern und Aktion archivieren in der App gibt; Fehlendes nachziehen.
 
 ## I. Infrastruktur und Messen
@@ -106,6 +109,10 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - `fm-host` teilen: Traits (Ring 1) und D1-/Worker-Seite (Ring 2); heute sieht die native Ringprüfung die Plattformseite nicht.
 - Pfade `/v6/...` und `/v7/pieces` zu einem Schema vereinheitlichen; Protokollversion nicht mehr „v6“ nennen.
 - Die Migrationen des Verzeichnisses zu einem Anfangsschema zusammenfassen.
+- Der Eigentümer ersetzt das Startpasswort des Kontos `inhaber` durch einen Passkey und löscht die Datei mit den Zugangsdaten. Ob das
+  geschehen ist, ist nicht bekannt.
+- Zwei einmalige, ungeklärte Hänger: Zeitüberschreitung im Bench-Flow; in `measure.mjs` ein angetipptes Haus ohne Farbe nach 10 s. Beim nächsten
+  Auftreten Ort und Zustand festhalten.
 - Testdaten aus der Instanz `flyer-map-7` entfernen; den Rand-Flow gegen die echte Instanz wiederholbar machen.
 - `measure.mjs`: die Blockade-Grenze von 150 ms ist in Headless-Chromium (WebGL in Software) nicht stabil; eine Messung finden, die App-Arbeit
   von Zeichenarbeit trennt.
@@ -120,7 +127,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   - `js/derive.js`: Auftragsliste zum Hintergrund-Thread; das Nachrichtenformat wird ein Rust-Typ, `derive-worker.js` bleibt nur Start.
   - `js/passkey.js`: Base64url aus `fm-identity`, WebAuthn über `web-sys`.
   - `js/share.js`, `js/sound.js`, `js/wake.js`, `js/locate.js`, `js/diag.js`: Browser-APIs über `web-sys`; was dort fehlt (Wake Lock,
-    `navigator.connection`, `deviceMemory`), über eine kleine Rust-Hülle.
+    `navigator.connection`, `deviceMemory`), über eine kleine Rust-Hülle. Der Code aus dem Link wird dabei nur noch von
+    `fm_protocol::normalize_code` gelesen, heute zusätzlich von einem Muster in `share.js`.
 - **Zu lange Dateien teilen** (über 300 Zeilen): `fm-app/src/core/mod.rs`, `fm-app/src/map/layers.rs`, `fm-app/src/screens/start.rs`,
   `fm-app/src/map/view.rs`, `fm-client/src/device.rs`, `fm-client/tests/device.rs`.
 - **Prüfung auf jedem Pull Request**: `scripts/rs-check.sh` läuft in GitHub Actions; Bau, Bench-Flow und Design-Check fehlen dort noch.
@@ -138,7 +146,6 @@ Vor dem Bauen im Branch `referenz/v5` nachsehen, ob und wie es dort war (Skill `
 - Große Gebiete: die Teile nahe der zuletzt angesehenen Stelle zuerst laden (`src/v5/app/lastView.ts`).
 - „Mehr“-Menü im Kopf eines Blatts für seltene und zerstörende Aktionen (`src/v5/app/overflowMenu.tsx`).
 - Brainrot-Modus: Menüknopf fünf Sekunden halten öffnet ein stummes Video in einem kleinen verschiebbaren Fenster (`src/v5/app/focusVideo.tsx`).
-- Bedienhand links/rechts: in 8 bewusst weggelassen (die Werkbank sitzt rechts unter dem Daumen); nur wieder aufnehmen, wenn der Eigentümer es will.
 
 ## S. Später, nach Version 8
 

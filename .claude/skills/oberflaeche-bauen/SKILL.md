@@ -25,7 +25,8 @@ die Gestaltung, nicht GTK oder der Aufbau als Desktop-Programm.
 
 Bei einer neuen oder umgebauten Ansicht zuerst zwei bis drei Skizzen, die sich in der Anordnung unterscheiden, nicht nur in Farben. Jede auf
 360 px und auf dem Desktop, mit echten deutschen Texten und einer langen Liste. Dazu ein Satz, was sie gut kann und was sie kostet, und eine
-Empfehlung. Skizzen sind HTML zum Ansehen auf der Projektseite und werden nie in die App kopiert. Der Eigentümer wählt, dann wird gebaut.
+Empfehlung. Skizzen sind HTML auf der Projektseite (`AGENTS.md`) und werden nie in die App kopiert. Dort zuerst nachsehen, ob es für diese Ansicht
+schon Skizzen oder eine Wahl gibt. Der Eigentümer wählt, dann wird gebaut.
 Kleine Korrekturen an einer bestehenden Ansicht brauchen keine Skizze.
 
 ## 3. Bauen

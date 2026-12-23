@@ -26,15 +26,16 @@ nichts über ein Telefon.
 
 - **Arbeit je Änderung darf nicht mit der Gesamtmenge wachsen.** In v5 kostete `setData()` bei 20 000 Häusern 22 bis 29 ms je Änderung,
   `updateData()` und `setFeatureState()` blieben unter 0,5 ms.
-- **Übergabe schlägt Rechnen.** In v5 war Rust etwa viermal schneller als JavaScript, aber 22 MB JSON von Wasm nach JS fraßen den Gewinn fast auf. Große
-  Geometrie gar nicht erst übergeben oder nur den sichtbaren Teil.
+- **Übergabe schlägt Rechnen.** In v5 rechnete Rust nativ etwa viermal schneller als JavaScript. In WebAssembly blieben samt Übergabe von
+  22 MB JSON nur 0 bis 20 % Gewinn. Große Geometrie gar nicht erst übergeben oder nur den sichtbaren Teil.
 - **v5 lieferte der Karte Vektorkacheln** aus der Engine: Kaltstart bei 39 000 Häusern 2,4 s auf 1,2 s, Speicher 147 MB auf etwa 60 MB. Heute
-  gehen Daten als JSON über die Brücke. Der Eigentümer hält den Ansatz der v5-Engine für den besten; bei einer Neuauflage dort anfangen
+  gehen die Daten als JSON über die Brücke in `setData()` (`fm-app/js/map.js`). Der Eigentümer hält den Ansatz der v5-Engine für den besten; bei einer Neuauflage dort anfangen
   (Skill `v5-feature-neu-denken`, `docs/plans/completed/046-v5-rust-tiles.md` in der Geschichte von `main`, Commit `929315f7`).
-- **Schreibverstärkung hat D1 gesprengt.** 10 000 Häuser als einzelne Zeilen kosteten rund 130 000 Schreibvorgänge mit Indexen. Darum eine
+- **Eine Zeile je Haus ist für den Gratis-Tarif zu teuer.** Für 10 000 Häuser wurden mit Indexen rund 130 000 geschriebene Zeilen geschätzt,
+  mehr als das Tageslimit von 100 000. Darum eine
   Zeile je Takt, keine Zeile je Markierung, Schweres auf dem Gerät.
 
-Das sind Messungen von damals auf anderer Hardware, also Hinweise und keine Zielwerte.
+Die Zahlen stammen aus Version 4 und 5, teils geschätzt, auf anderer Hardware: Hinweise, keine Zielwerte.
 
 ## 3. Ändern
 

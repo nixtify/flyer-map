@@ -45,8 +45,8 @@ Eigentümers, mit Begründung. Wie das System gebaut ist, steht in `docs/ARCHITE
 1. **Ein Begriff je Datei.** Höchstens 300 Zeilen, hart 500 (`scripts/rs-check.sh` bricht ab). Wächst eine Datei darüber, wird sie nach
    Begriffen geteilt, nicht nach Zeilennummern.
 2. **Module heißen nach dem Fachbegriff** (`lauf.rs`, `abholen.rs`), nicht nach Technik (`utils`, `helpers`, `misc` gibt es nicht).
-3. **Fachbegriffe bleiben deutsch** (Aktion, Gebiet, Lauf, Gruppe; Glossar in `docs/ARCHITEKTUR.md` §0), alles andere im Code ist Englisch:
-   Namen, Kommentare, Commit-Nachrichten dürfen deutsch sein.
+3. **Fachbegriffe bleiben deutsch** (Aktion, Gebiet, Lauf, Gruppe; Glossar in `docs/ARCHITEKTUR.md` §0), Namen und Kommentare im Code sind sonst
+   englisch. Commit-Nachrichten und Doku sind deutsch.
 4. Kein `unsafe` (im Arbeitsbereich verboten), `clippy -D warnings`, Rust fest auf der Version in `fm/rust-toolchain.toml`.
 5. **Eine neue Abhängigkeit braucht einen Grund**, der im Commit steht. Erst Standardbibliothek und vorhandene Crates.
 6. **Keine toten Pfade.** Was ersetzt ist, wird gelöscht, nicht auskommentiert und nicht hinter einen Schalter gelegt.

@@ -23,6 +23,7 @@ Je nach Änderung zusätzlich:
 | Gesten, Karte, Leistung | dazu `node scripts/fm-e2e/measure.mjs` |
 | Server, Sync, Anmelden, `fm-edge`, `fm-directory`, `fm-aktion` | `scripts/fm-edge-local.sh` (Rand-Flow und App-Flow in workerd) |
 | Rechte, Anmeldung, neue Routen, Standort | dazu Skill `sicherheit-pruefen` |
+| Hooks | `node --test '.claude/hooks/*.test.mjs'` |
 | Nur Doku, Skills | genannte Pfade und Befehle gibt es (`ls`, `git grep`) |
 
 Bauten dauern Minuten: großzügige Zeitgrenzen setzen und nicht abbrechen, weil es still ist. Erst die billigen Prüfungen, dann die
