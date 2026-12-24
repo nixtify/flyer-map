@@ -3,6 +3,7 @@
 use super::{geometry, validate, Judged, No, J};
 use crate::{
     answer::Reason,
+    blatt::BlattId,
     command::GebietIn,
     event::Event,
     map::{cells_of, is_name, MapPins, MAX_PINS},
@@ -38,7 +39,7 @@ fn main_area<'w>(world: &'w World, cx: &Ctx, art: Art, parent: Option<&GebietId>
     // a main area that is there, not itself a sub-area, and not taken over (adding parts to it would change what the Helper took)
     match world.gebiet(id) {
         Some(main) if main.art == Art::Abholen && main.parent.is_none() => {
-            if main.collected.is_some() {
+            if world.is_under_way(&BlattId::own(id)) {
                 return Err(Reason::InUse);
             }
             Ok(Some(main))
@@ -60,7 +61,6 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GebietIn) -> Result<Judged
         name,
         ring,
         rev: 1,
-        collected: None,
         map: None,
     };
     if input.base_rev == 0 {
@@ -84,7 +84,8 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GebietIn) -> Result<Judged
         cx.require(Action::DrawArea, &cx.resource(old, *aufgabe))?;
         check_zuteilung(world, cx, &new, *aufgabe)?;
     }
-    if old.collected.is_some() && new.einsammeln.is_some() {
+    let collecting = old.blatt(Aufgabe::Einsammeln).filter(|_| moved.contains(&Aufgabe::Einsammeln));
+    if collecting.is_some_and(|blatt| world.laeufe.values().any(|l| l.blatt == blatt && l.dabei().next().is_some())) {
         return Err(Reason::InUse);
     }
     if old.rev != input.base_rev {
@@ -100,7 +101,7 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GebietIn) -> Result<Judged
     }
     // a new outline may need other cells and holds other houses: its map is made again
     let map = if old.ring == new.ring { old.map.clone() } else { None };
-    let gebiet = Gebiet { rev: old.rev + 1, map, collected: old.collected.clone(), ..new };
+    let gebiet = Gebiet { rev: old.rev + 1, map, ..new };
     let moved = !moved.is_empty();
     Ok(Judged { rights_moved: moved, ..Judged::one(Event::GebietSet { gebiet, moved }) })
 }
@@ -134,7 +135,7 @@ pub(super) fn remove(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &GebietI
     if geometry::children(world, id).next().is_some() {
         return Err(Reason::HasChildren.into());
     }
-    if gebiet.collected.is_some() || world.laeufe.values().any(|l| l.status == LaufStatus::Active && &l.blatt.gebiet == id) {
+    if world.laeufe.values().any(|l| l.status == LaufStatus::Active && &l.blatt.gebiet == id) {
         return Err(Reason::InUse.into());
     }
     let mut orphans = Counts::default();

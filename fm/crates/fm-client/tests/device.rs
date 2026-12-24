@@ -95,18 +95,18 @@ fn a_page_that_arrives_late_is_completed_by_what_came_meanwhile() {
 fn the_same_entries_again_change_nothing() {
     let mut rig = Rig::live(helper("hugo"));
     let head = rig.server.head();
-    rig.other(&helper("heidi"), Body::Collect { gebiet: gebiet("h1") });
+    rig.other(&helper("heidi"), collect("s1", "h1"));
     rig.beat();
-    rig.other(&helper("heidi"), Body::Release { gebiet: gebiet("h1") });
+    rig.other(&helper("heidi"), release("h1"));
     rig.beat();
-    assert_eq!(rig.device.world().gebiet(&gebiet("h1")).and_then(|g| g.collected.clone()), None);
+    assert_eq!(rig.device.world().sammelt("heidi"), None);
     let Ok(fm_protocol::Catchup::Entries { mut entries, .. }) = rig.server.catchup(&rig.who, head, 10, rig.now) else { panic!("entries") };
     // the frame with the taking arrives a second time
     entries.truncate(1);
-    assert_eq!(entries[0].event.kind(), "collected");
+    assert_eq!(entries[0].event.kind(), "lauf-set");
     let dos = rig.device.frame(ServerMsg::Entries { from: head, entries, head: head + 1 }, rig.now);
     rig.run(dos);
-    assert_eq!(rig.device.world().gebiet(&gebiet("h1")).and_then(|g| g.collected.clone()), None, "an entry it has is skipped: the Gebiet is not taken again");
+    assert_eq!(rig.device.world().sammelt("heidi"), None, "an entry it has is skipped: the Gebiet is not taken again");
     assert_eq!(rig.device.cursor(), rig.server.head());
 }
 

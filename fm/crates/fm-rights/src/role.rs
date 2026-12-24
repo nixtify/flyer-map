@@ -16,7 +16,7 @@ pub enum Capability {
     ManageGroup,
     /// Open, change and finish Läufe.
     StartRun,
-    /// Take over a Gebiet to collect in.
+    /// Take over a Gebiet to collect in, together with others: also one that is not one's Gruppe's, as long as it is given to none.
     Collect,
     /// Rename, archive or delete the Aktion; map data.
     ManageAktion,
@@ -106,9 +106,9 @@ impl Role {
             Role::Admin => {
                 &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManageAktion, ManagePeople, WriteMessages, SetMarkers, SeeLocations]
             }
-            Role::Lead => &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, ManagePeople, WriteMessages, SetMarkers, SeeLocations],
+            Role::Lead => &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManagePeople, WriteMessages, SetMarkers, SeeLocations],
             // members start their own Läufe (owner, 2026-11-29): a Lauf is the work of the group, not of its lead
-            Role::Member => &[Read, Mark, Annotate, StartRun, WriteMessages, SetMarkers, SeeLocations],
+            Role::Member => &[Read, Mark, Annotate, StartRun, Collect, WriteMessages, SetMarkers, SeeLocations],
             Role::Helper => &[Read, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations],
             Role::Viewer => &[Read],
             Role::Guest => &[Read, Mark, Annotate, WriteMessages, SetMarkers, SeeLocations],

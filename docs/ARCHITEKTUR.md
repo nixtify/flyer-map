@@ -13,7 +13,7 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Aktion | Eine Kampagne mit zwei Aufgaben: Verteilen und Einsammeln. Ihr Zustand ist ein Protokoll (§4). |
 | Aufgabe | Verteilen oder Einsammeln. Jede hat in einem Gebiet eigene Markierungen, eigene Läufe und eine eigene Zuteilung. |
 | Rahmen | Zeitfenster der Aktion und der Stand jeder Aufgabe: Aus, Geplant, Läuft, Abgeschlossen. |
-| Zuteilung | Welche Gruppe ein Gebiet für eine Aufgabe bearbeitet; einsammeln darf eine andere Gruppe als verteilen. Ohne Zuteilung zum Einsammeln übernehmen es Helfer. |
+| Zuteilung | Welche Gruppe ein Gebiet für eine Aufgabe bearbeitet; einsammeln darf eine andere Gruppe als verteilen. Ohne Zuteilung zum Einsammeln kann es jeder übernehmen, der einsammeln darf und dort lesen kann. |
 | Gruppe | Ein Team in einer Aktion, mit Farbe und Mitgliederzahl (trägt die Leitung ein, nicht jedes Mitglied hat ein Gerät). Hat Gebiete. |
 | Gebiet | Eine Fläche mit Umriss, darin Häuser und Straßenstücke. Gilt für beide Aufgaben oder ist nur zum Einsammeln gezeichnet (Art `Abholen`). |
 | Sammelgebiet, Teilgebiet | Abholen: ein Sammelgebiet ist in Teilgebiete geschnitten, die Helfer übernehmen und abarbeiten. |
@@ -114,6 +114,15 @@ Gerät (Browser)                                       Cloudflare
   Geräte sie auch bringen. Beginn, Pause und Weitermachen sind Lebenszeichen, die Personenzahl nicht. `Lauf::clock` zeigt die Uhr mit diesen Pausen; was die
   Leitung daran berichtigt, gilt danach ganz. Einen Tag nach dem letzten Lebenszeichen ist der Lauf zu Ende. Dafür läutet kein Wecker, das stellt der nächste Befehl
   von irgendwem fest. Ist das ein Haus in diesem Lauf, geht er weiter.
+- **Gemeinsam einsammeln** (`judge/collect.rs`, `mit.rs`): `Collect` beginnt einen Lauf oder stellt den Absender in den, der dort schon läuft; ein zweiter
+  entsteht so nicht, auch wenn zwei Geräte ohne Netz übernommen haben. Wer dabei ist, steht im Lauf (`Lauf.mit`: Kennung, Personenzahl, von, bis), nie mit
+  Namen. Daraus folgt das Recht, dort zu markieren; `Release` beendet es nur für den Absender, mit dem Letzten endet der Lauf. Von selbst wird nichts frei:
+  ein vergessenes Gebiet gibt die Leitung mit `RunEnd` frei. Jeder ist in höchstens einem Gebiet dabei, außer wer die Aktion leitet. Übernehmen
+  zeigt nie etwas Neues: man muss das Gebiet vorher schon lesen dürfen.
+- **Gebiet fertig** (`fertig.rs`, `judge/fertig.rs`): eine Aussage über ein ganzes Blatt (`World.fertig`), sie ändert keine Markierung und beendet die Läufe
+  dort. Sagen dürfen es, wer dabei ist und wer dort Läufe starten darf; zurücknehmen dieselben, dann laufen die Läufe mit denen weiter, die bis dahin dabei
+  waren und nicht schon anderswo sind. Solange es gilt, beginnt dort kein Lauf. Wie ein Gebiet für das Einsammeln steht (frei, übernommen,
+  fertig), sagt `World::sammelstand`, niemand rechnet es selbst aus.
 - **Nachtragen**: Wer dort Läufe starten darf, kann einem beendeten Lauf Häuser hinzufügen (`MarkIn.nachtrag`) und eine geschätzte Dauer nennen
   (`RunEstimate`). Die Häuser sagen nichts über die Zeit, und die Schätzung steht getrennt (`LaufTime.geschaetzt`).
   Kommt eine Änderung verspätet, steht sie an ihrer Zeit und gilt bis zur nächsten Änderung derselben Sache. Ein verspätetes Ende gilt frühestens
@@ -121,7 +130,7 @@ Gerät (Browser)                                       Cloudflare
   Von zwei Enden gilt das frühere.
 - **Stand der Aufgaben**: markiert wird nur in einer laufenden Aufgabe. Beim Abschließen enden ihre Läufe. Was laut Stempel vorher gemacht wurde,
   kommt auch danach noch an (ohne Netz gemacht oder zurückdatiert, das lässt sich nicht unterscheiden; die Grenze sind 60 Tage). Zuteilen,
-  Übernehmen, Hinweise, Aufräumen und Umziehen gehen in jedem Stand. Das Zeitfenster ist nur Plan und schaltet nichts. Der Name der Aktion steht im Verzeichnis.
+  Hinweise, Aufräumen und Umziehen gehen in jedem Stand, Übernehmen beginnt einen Lauf und braucht eine laufende Aufgabe. Das Zeitfenster ist nur Plan und schaltet nichts. Der Name der Aktion steht im Verzeichnis.
 - **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. Passt die Angabe nicht (anderes Gebiet, geschlossen, nach dem Ende), gilt
   die Markierung trotzdem, nur ohne Lauf. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
   berichtigen. Die Häuser eines Laufs zählt `handle` beim Anwenden der Ereignisse mit, über alle Blätter.

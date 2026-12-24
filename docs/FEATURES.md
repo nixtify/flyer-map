@@ -64,6 +64,10 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P8 Hinweise am Haus als Schalter und Notiz, Ring auf der Karte; alle Hinweise eines Gebiets als Liste mit Filter; „Nochmal“ zum Abhaken;
   Notiz zum Gebiet. Sonder-Marker am Haus oder Straßenstück: Titel, Hinweis, Status, Punkt auf der Karte.
 - P9 Abholen: Sammelgebiet mit Teilgebieten, „Teilgebiet zeichnen“, übernehmen, „Gebiet erledigt“, zurückgeben.
+- P9 Gemeinsam einsammeln: Übernehmen beginnt einen Lauf, die Nächsten machen darin mit, Verlassen gilt nur für einen selbst, und mit dem Letzten
+  ist das Gebiet frei. Ein Gebiet je Person zur selben Zeit (die Leitung der Aktion darf mehr). „Gebiet fertig“ geht in beiden Aufgaben ohne ein
+  markiertes Haus und lässt sich zurücknehmen. Kern, Server und Gerät; Mitmachen, „Gebiet fertig“ und Zurücknehmen bekommen ihre Knöpfe
+  mit der neuen Oberfläche.
 - Verteilen und Einsammeln getrennt je Gebiet: eigene Markierungen, Läufe und Zuteilung. Kern, Server und Gerät; die Bedienung für das
   Einsammeln in einem Verteilgebiet kommt mit der neuen Oberfläche.
 - Zeitfenster der Aktion, Aufgaben einzeln planen, starten, abschließen und abschalten, Mitgliederzahl je Gruppe: Kern, Server und Gerät; die

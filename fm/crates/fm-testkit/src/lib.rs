@@ -2,7 +2,8 @@
 //! source with a fixed sequence, so that a failure can be repeated.
 use fm_domain::{
     clock::{encode_clock, ClockState},
-    AktionId, Art, BlattId, Body, Caller, Command, CommandId, GebietId, GebietIn, GruppeId, GruppeIn, Join, Key, LaufId, LaufIn, MarkIn, OpId, OrgId, Status,
+    AktionId, Art, BlattId, Body, Caller, CollectIn, Command, CommandId, FertigIn, GebietId, GebietIn, GruppeId, GruppeIn, Join, Key, LaufId, LaufIn, MarkIn,
+    OpId, OrgId, Status,
 };
 use fm_rights::{AccessSet, Grant, Role, Scope};
 
@@ -119,6 +120,17 @@ pub fn marks(g: &str, marks: Vec<MarkIn>) -> Body {
 }
 pub fn run_start(id: &str, g: &str) -> Body {
     Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Team, at: None } }
+}
+/// Take a Gebiet over to collect in it, with the Lauf `id` if none is under way there.
+pub fn collect(id: &str, g: &str) -> Body {
+    Body::Collect(CollectIn { gebiet: gebiet(g), lauf: LaufId::new(id), persons: 1, at: None })
+}
+pub fn release(g: &str) -> Body {
+    Body::Release { gebiet: gebiet(g), at: None }
+}
+/// A sheet is done as a whole, or that is taken back.
+pub fn fertig(g: &str, fertig: bool) -> Body {
+    Body::Fertig(FertigIn { blatt: blatt(g), fertig, at: None, geschaetzt: 0 })
 }
 
 /// A command with the given id.

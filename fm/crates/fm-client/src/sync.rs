@@ -270,10 +270,10 @@ impl Device {
     fn entries(&mut self, entries: Vec<Entry>, head: u64, now: u64) -> Vec<Do> {
         let mut world_changed = false;
         let (could_read, knew) = (self.readable(now), self.known(now));
-        // the Lauf the person joined before the server knew it (started on this device a moment ago): say it again now that it is there
+        // the Lauf the person joined before the server knew it, or knew them in it (begun or joined on this device a moment ago): say it again
         let mut say_lauf = false;
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
-            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf, .. } if lauf.rev == 1 && self.out.lauf.as_ref() == Some(&lauf.id));
+            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf, .. } if self.is_news_of_mine(lauf));
             // a sheet that is being fetched: keep the entry until the page is here and says how far it reaches
             if let Some(opening) = entry.event.sheet().and_then(|b| self.opening.get_mut(b)) {
                 opening.kept.push(entry);
@@ -296,6 +296,7 @@ impl Device {
         }
         if world_changed {
             self.look_ahead(now);
+            out.extend(self.follow());
             // what the person may read changed (a Gebiet went to another Gruppe): the device holds too much or was told too little, and
             // starts over. The server says so too, but that word is lost with a connection; this is not.
             // A sheet can also be ahead of the entries: fetched while the Gebiet was the person's, which came and went before the device heard.
@@ -358,6 +359,7 @@ impl Device {
         self.opening.clear();
         self.asked.clear();
         let mut out = vec![Do::SaveBase];
+        out.extend(self.follow());
         // the feed starts from the snapshot, if the channel that was waiting for it is still there. If it closed meanwhile the device is not
         // connected, whatever arrives: it comes back on its own and then asks for the feed from here.
         if matches!(self.link, Link::Greeted | Link::Live) {

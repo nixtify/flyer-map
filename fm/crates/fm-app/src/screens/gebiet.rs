@@ -12,7 +12,7 @@ use crate::{
     },
     ui::*,
 };
-use fm_domain::{Action, Art, BlattId, Body, GebietId, Join, LaufId};
+use fm_domain::{Action, Art, BlattId, Body, GebietId, Join, LaufId, Sammelstand};
 use leptos::prelude::*;
 
 #[derive(Clone, PartialEq)]
@@ -26,7 +26,8 @@ struct Seen {
     /// The Lauf under way that the person may be in: marking from here is marking in it.
     joins: Option<LaufId>,
     out_there: usize,
-    collected_by_me: Option<bool>,
+    sammelt: bool,
+    stand: Option<Sammelstand>,
     may_read: bool,
     may_mark: bool,
     may_run: bool,
@@ -58,7 +59,8 @@ fn seen(core: Core, ui: Ui, g: &GebietId) -> Option<Seen> {
             },
             run,
             out_there,
-            collected_by_me: gebiet.collected.as_ref().map(|c| c.by == i.device.me().principal),
+            sammelt: world.sammelt(&i.device.me().principal).is_some_and(|l| l.blatt == BlattId::own(g)),
+            stand: world.sammelstand(gebiet),
             may_read: i.device.may(Action::Read, g, now),
             may_mark: i.device.may(Action::Mark, g, now),
             may_run: i.device.may(Action::StartRun, g, now),
@@ -200,11 +202,11 @@ pub fn GebietSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                             <Show when=move || s.may_run && s.run.is_none() && s.art == Art::Austeilen>
                                 <Button label="Lauf starten" tone=Tone::Tonal icon=IconName::Flag on_click={ let g = g2.clone(); move |()| ui.show(Place::StartLauf(g.clone())) } />
                             </Show>
-                            <Show when=move || s.may_collect && s.collected_by_me.is_none() && s.art == Art::Abholen>
-                                <Button label="Übernehmen" tone=Tone::Tonal icon=IconName::Hand on_click={ let g = g3.clone(); move |()| act(core, ui, Body::Collect { gebiet: g.clone() }, "Übernommen") } />
+                            <Show when=move || s.may_collect && s.stand == Some(Sammelstand::Frei) && s.art == Art::Abholen>
+                                <Button label="Übernehmen" tone=Tone::Tonal icon=IconName::Hand on_click={ let g = g3.clone(); move |()| act(core, ui, super::abholen::take(&g), "Übernommen") } />
                             </Show>
-                            <Show when=move || s.collected_by_me == Some(true)>
-                                <Button label="Zurückgeben" tone=Tone::Tonal icon=IconName::Undo on_click={ let g = g4.clone(); move |()| act(core, ui, Body::Release { gebiet: g.clone() }, "Zurückgegeben") } />
+                            <Show when=move || s.sammelt>
+                                <Button label="Zurückgeben" tone=Tone::Tonal icon=IconName::Undo on_click={ let g = g4.clone(); move |()| act(core, ui, Body::Release { gebiet: g.clone(), at: None }, "Zurückgegeben") } />
                             </Show>
                         </ButtonGroup>
                     </div>

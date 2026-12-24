@@ -1,13 +1,14 @@
 //! Läufe: shared outings in one Gebiet for one task. Several can run in the same Gebiet, also at once: a mark says which one it was made in, so
 //! none counts the houses of another. The times come from the device that did it (it may have been offline), held between what the Lauf already
 //! knows and the server's now.
-use super::{validate, Judged};
+use super::{collect::not_elsewhere, validate, Judged};
 use crate::{
     answer::Reason,
     command::{LaufIn, MarkIn},
     event::Event,
     ids::LaufId,
     limits::{MAX_PERSONS, MAX_RUN_CHANGES},
+    mit::Mitwirkend,
     model::{Join, Lauf, LaufStatus},
     regung::Regung,
     rights::{why, Ctx},
@@ -20,7 +21,7 @@ use fm_rights::{let_in, Action, Aufgabe, Grant, Resource, Scope};
 /// How long after its end a Lauf can be gone on with, and how far back a device may say it started one (ms): a day.
 pub const RESUME_WITHIN_MS: u64 = 24 * 60 * 60 * 1000;
 
-fn active(lauf: &Lauf) -> bool {
+pub(super) fn active(lauf: &Lauf) -> bool {
     lauf.status == LaufStatus::Active
 }
 
@@ -95,8 +96,15 @@ pub(super) fn estimate(world: &World, cx: &Ctx, id: &LaufId, ran: u64) -> Result
 
 /// The Lauf a mark in `blatt` was made in, if that is so: one of this sheet, open to the caller, and not ended by the time of the mark (a phone that was
 /// offline still brings the marks of a Lauf that is over), or added to it on purpose. A claim that does not hold costs the mark nothing but the Lauf.
+///
+/// Whoever collects along is in the Lauf whatever their device calls it: it may have begun one of its own, without a network, where there was one already.
 pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resource, mark: &MarkIn) -> Option<LaufId> {
-    let lauf = world.laeufe.get(mark.lauf.as_ref()?).filter(|lauf| lauf.blatt == *blatt)?;
+    let here = |lauf: &&Lauf| lauf.blatt == *blatt;
+    let along = || {
+        let at = mark.op.decode()?.wall;
+        world.laeufe.values().filter(here).find(|l| l.was_dabei(cx.principal, at))
+    };
+    let lauf = mark.lauf.as_ref().and_then(|id| world.laeufe.get(id)).filter(here).or_else(along)?;
     let before_its_end = lauf.ended_at.is_none_or(|end| mark.op.decode().is_some_and(|c| c.wall <= end));
     let counts = if before_its_end { open_to(lauf, resource, cx) } else { may_add(world, cx, &lauf.id) };
     (counts.is_ok() && (before_its_end || mark.nachtrag)).then(|| lauf.id.clone())
@@ -109,7 +117,14 @@ fn under_way(world: &World, resource: &Resource, at: u64, lauf: Lauf) -> Result<
     if world.rahmen.runs(aufgabe) {
         return Ok(Lauf { status: LaufStatus::Active, ended_at: None, ..lauf });
     }
-    Ok(Lauf { status: LaufStatus::Ended, ended_at: Some(world.rahmen.aufgabe(aufgabe).seit), ..lauf })
+    Ok(over(lauf, world.rahmen.aufgabe(aufgabe).seit))
+}
+
+/// The Lauf ended at `end`, and with it everybody in it left.
+fn over(lauf: Lauf, end: u64) -> Lauf {
+    let mut lauf = Lauf { status: LaufStatus::Ended, ..lauf };
+    lauf.ends_at(end);
+    lauf
 }
 
 fn room_for_one_more(world: &World, cx: &Ctx) -> Result<(), Reason> {
@@ -120,12 +135,12 @@ fn room_for_one_more(world: &World, cx: &Ctx) -> Result<(), Reason> {
 }
 
 /// When a device says it happened: not before `earliest`, not after now. Without a word of it, now.
-fn moment(at: Option<u64>, earliest: u64, cx: &Ctx) -> u64 {
+pub(super) fn moment(at: Option<u64>, earliest: u64, cx: &Ctx) -> u64 {
     at.unwrap_or(cx.now).min(cx.now).max(earliest)
 }
 
 /// The Lauf with these changes, checked: the only way its clock is written.
-fn with_changes(lauf: &Lauf, changes: Vec<Change>) -> Result<Lauf, Reason> {
+pub(super) fn with_changes(lauf: &Lauf, changes: Vec<Change>) -> Result<Lauf, Reason> {
     let (Some(first), Some(last)) = (changes.first(), changes.last()) else { return Err(Reason::BadValue) };
     if changes.iter().any(|c| c.persons > MAX_PERSONS) {
         return Err(Reason::BadValue);
@@ -137,7 +152,7 @@ fn with_changes(lauf: &Lauf, changes: Vec<Change>) -> Result<Lauf, Reason> {
 }
 
 /// (Whether its guests come or go with it, [`crate::handle`] sees.)
-fn set(lauf: Lauf) -> Event {
+pub(super) fn set(lauf: Lauf) -> Event {
     Event::LaufSet { lauf, moved: false }
 }
 
@@ -148,11 +163,25 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
     if held.deleted {
         return Err(Reason::Deleted);
     }
+    begin(world, cx, input, &resource)
+}
+
+/// A new Lauf there, by somebody who may ([`start`], or taking the Gebiet over to collect). Whoever begins to collect is the first of those at it.
+pub(super) fn begin(world: &World, cx: &Ctx, input: &LaufIn, resource: &Resource) -> Result<Judged, Reason> {
     if world.laeufe.contains_key(&input.id) {
         return Err(Reason::Exists);
     }
     room_for_one_more(world, cx)?;
     let at = moment(input.at, cx.now.saturating_sub(RESUME_WITHIN_MS), cx);
+    let done = world.fertig.get(&input.blatt).map(|fertig| fertig.at);
+    if done.is_some_and(|done| at >= done) {
+        return Err(Reason::GebietFertig);
+    }
+    let sammelt = resource.aufgabe == Some(Aufgabe::Einsammeln);
+    if sammelt {
+        not_elsewhere(world, cx, None)?;
+    }
+    let first = Mitwirkend { wer: cx.principal.to_string(), personen: input.persons, seit: at, bis: None };
     let lauf = Lauf {
         id: input.id.clone(),
         blatt: input.blatt.clone(),
@@ -164,14 +193,18 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
         ended_at: None,
         uhr: Vec::new(),
         // whoever collects drives and carries for longer than an hour without a word
-        regung: (resource.aufgabe == Some(Aufgabe::Verteilen)).then(|| Regung::new(at)),
+        regung: (!sammelt).then(|| Regung::new(at)),
+        mit: sammelt.then_some(first).into_iter().collect(),
         geschaetzt: 0,
         houses: 0,
         by: cx.principal.to_string(),
         rev: 0,
     };
     let lauf = with_changes(&lauf, vec![Change { at, persons: input.persons, paused: false }])?;
-    Ok(Judged::one(set(under_way(world, &resource, at, lauf)?)))
+    let lauf = under_way(world, resource, at, lauf)?;
+    // a phone that was offline brings one from before the Gebiet was done: it was over by then
+    let end = done.into_iter().chain(lauf.ended_at).min();
+    Ok(Judged::one(set(if let Some(end) = end { over(lauf, end) } else { lauf })))
 }
 
 /// Has the Lauf ended by `at`, or so long ago that nothing more is said about it?
@@ -188,10 +221,13 @@ pub(super) struct Update {
     pub at: Option<u64>,
 }
 
-/// A phone that was offline may still say what happened before the Lauf ended, within a day of its end.
+/// A phone that was offline may still say what happened before the Lauf ended, within a day of its end. Whoever collects along pauses it too, and says how
+/// many they are; who may join is not theirs to say.
 pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
-    cx.require(Action::StartRun, &resource)?;
+    if new.join.is_some() || !lauf.is_dabei(cx.principal) {
+        cx.require(Action::StartRun, &resource)?;
+    }
     let at = moment(new.at, lauf.started_at, cx);
     if too_late(lauf, at, cx) {
         return Err(Reason::RunEnded);
@@ -217,7 +253,7 @@ fn signed(lauf: &Lauf, at: u64) -> Option<Lauf> {
 pub(super) fn end(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     cx.require(Action::StartRun, &resource)?;
-    let last = lauf.changes().last().map_or(0, |c| c.at);
+    let last = lauf.last_known();
     // an end from before the Lauf was gone on with, or changed, is overtaken by the end it has
     let overtaken = !active(lauf) && at.is_some_and(|at| at < last);
     let at = moment(at, last, cx);
@@ -230,7 +266,7 @@ pub(super) fn end(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Resu
 /// (Its end is a sign too: within the hour somebody was there until then, and after a longer silence it is only the word that it is over.)
 pub(crate) fn ended(lauf: &Lauf, at: u64) -> Event {
     let lauf = signed(lauf, at).unwrap_or_else(|| lauf.clone());
-    Event::LaufEnded { lauf: Lauf { status: LaufStatus::Ended, ended_at: Some(at), rev: lauf.rev + 1, ..lauf } }
+    Event::LaufEnded { lauf: over(Lauf { rev: lauf.rev + 1, ..lauf }, at) }
 }
 
 /// Every Lauf under way in these tasks ends now.
@@ -248,6 +284,14 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     if held.deleted {
         return Err(Reason::Deleted);
     }
+    if world.fertig.contains_key(&lauf.blatt) {
+        return Err(Reason::GebietFertig);
+    }
+    Ok(Judged::one(go_on(world, cx, lauf, &resource, at)?))
+}
+
+/// The ended Lauf under way again, by somebody who may. Those who collected until its end are at it again, but for who has gone on elsewhere.
+pub(super) fn go_on(world: &World, cx: &Ctx, lauf: &Lauf, resource: &Resource, at: Option<u64>) -> Result<Event, Reason> {
     let Some(ended_at) = lauf.ended_at else { return Err(Reason::RunActive) };
     // the device cannot say "long ago": then a Lauf of last year could be gone on with
     let at = moment(at, ended_at.max(cx.now.saturating_sub(RESUME_WITHIN_MS)), cx);
@@ -257,9 +301,15 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     room_for_one_more(world, cx)?;
     let paused = said_at(lauf.changes(), ended_at, None, Some(true));
     let changes = said_at(paused, at, None, Some(false));
-    let going = Lauf { ended_at: None, ..with_changes(lauf, changes)? };
+    let mut going = Lauf { ended_at: None, ..with_changes(lauf, changes)? };
+    for one in going.mit.iter_mut().filter(|m| m.bis == Some(ended_at) && world.sammelt(&m.wer).is_none()) {
+        one.bis = None;
+    }
+    if !going.mit.is_empty() && going.mit.iter().all(|m| m.bis.is_some()) {
+        return Err(Reason::Elsewhere);
+    }
     let going = signed(&going, at).unwrap_or(going);
-    Ok(Judged::one(set(under_way(world, &resource, at, going)?)))
+    Ok(set(under_way(world, resource, at, going)?))
 }
 
 /// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead of the Gruppe gives the whole clock anew,
@@ -284,5 +334,9 @@ pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], cha
     if !begins || !in_order || !ends_last || ended_at.is_some_and(|end| end > cx.now) {
         return Err(Reason::BadValue);
     }
-    Ok(Judged::one(set(Lauf { ended_at, regung, ..with_changes(lauf, changes.to_vec())? })))
+    let mut lauf = Lauf { regung, ..with_changes(lauf, changes.to_vec())? };
+    if let Some(end) = ended_at {
+        lauf.ends_at(end);
+    }
+    Ok(Judged::one(set(lauf)))
 }

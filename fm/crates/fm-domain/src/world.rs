@@ -1,8 +1,10 @@
 //! The small part of an Aktion: Gruppen, Gebiete, Läufe. A few hundred things, held whole on the server and on every device that may see them.
 use crate::{
+    blatt::BlattId,
     event::Event,
+    fertig::Fertig,
     ids::LaufId,
-    model::{Collected, Gebiet, Gruppe, Lauf},
+    model::{Gebiet, Gruppe, Lauf},
     rahmen::Rahmen,
 };
 use fm_rights::{GebietId, GruppeId};
@@ -28,6 +30,9 @@ pub struct World {
     pub gruppen: BTreeMap<GruppeId, Held<Gruppe>>,
     pub gebiete: BTreeMap<GebietId, Held<Gebiet>>,
     pub laeufe: BTreeMap<LaufId, Lauf>,
+    /// What somebody said is done as a whole, per task.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fertig: BTreeMap<BlattId, Fertig>,
 }
 
 /// Take `new` unless what is held is of a later revision. Deleted stays deleted.
@@ -62,19 +67,17 @@ impl World {
                 if let Some(held) = self.gebiete.get_mut(id).filter(|h| h.value.rev <= *rev) {
                     held.value.rev = *rev;
                     held.deleted = true;
+                    self.fertig.retain(|blatt, _| blatt.gebiet != *id);
                 }
             }
-            // these two carry no revision: they mean what they say in the order of the log
-            Event::Collected { gebiet, by, at } => {
-                if let Some(held) = self.gebiete.get_mut(gebiet) {
-                    held.value.collected = Some(Collected { by: by.clone(), at: *at });
-                }
+            // (it carries no revision: it means what it says in the order of the log)
+            Event::FertigSet { blatt, fertig: Some(fertig) } => {
+                self.fertig.insert(blatt.clone(), fertig.clone());
             }
-            Event::Released { gebiet } => {
-                if let Some(held) = self.gebiete.get_mut(gebiet) {
-                    held.value.collected = None;
-                }
+            Event::FertigSet { blatt, fertig: None } => {
+                self.fertig.remove(blatt);
             }
+            Event::Past => {}
             Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => {
                 if self.laeufe.get(&lauf.id).is_none_or(|old| old.rev <= lauf.rev) {
                     self.laeufe.insert(lauf.id.clone(), lauf.clone());

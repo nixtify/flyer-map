@@ -35,13 +35,6 @@ pub enum Art {
     Abholen,
 }
 
-/// Who took a Gebiet over (to collect in it), and when (server time, ms).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Collected {
-    pub by: String,
-    pub at: u64,
-}
-
 /// A piece of the map to work. For each task it is given to a Gruppe of its own, or to none yet: then only the Admin works in it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Gebiet {
@@ -50,7 +43,7 @@ pub struct Gebiet {
     /// The Gruppe that distributes in it (Austeilen only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gruppe: Option<GruppeId>,
-    /// The Gruppe that collects in it. Not while a Helper has taken it over.
+    /// The Gruppe that collects in it. Without one it is anybody's to take over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub einsammeln: Option<GruppeId>,
     /// Abholen only: the main area this sub-area lies in.
@@ -59,9 +52,6 @@ pub struct Gebiet {
     pub name: String,
     pub ring: Ring,
     pub rev: u64,
-    /// Set while somebody has taken the Gebiet over to collect in it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub collected: Option<Collected>,
     /// The pieces of map its houses come from. Gone when the outline changes: the new one may need other cells and holds other houses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<crate::map::MapPins>,
@@ -153,6 +143,9 @@ pub struct Lauf {
     #[serde(default, skip_serializing_if = "crate::is_zero")]
     pub geschaetzt: u64,
     pub houses: u32,
+    /// Collecting: who is at it, and who was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mit: Vec<crate::mit::Mitwirkend>,
     /// Who opened it.
     pub by: String,
     pub rev: u64,

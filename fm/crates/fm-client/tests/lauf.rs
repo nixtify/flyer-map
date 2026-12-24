@@ -121,3 +121,29 @@ fn what_is_added_to_an_ended_lauf_counts_for_it() {
     rig.beat();
     assert!(rig.device.add_to(Some(l1.clone()), rig.now).is_err() && !rig.device.may_add(&l1, rig.now));
 }
+
+/// Two phones took the same Gebiet over, one of them without a network. It comes second and is in the Lauf that was there; what its person did
+/// counts in it, and the others see them out with it.
+#[test]
+fn who_took_a_gebiet_over_second_is_out_with_the_first() {
+    let mut rig = Rig::live(helper("hugo"));
+    rig.open("h1");
+    rig.drop_connection();
+    let (own, theirs) = (fm_domain::LaufId::new("s1"), fm_domain::LaufId::new("s2"));
+    let (_, dos) = rig.device.act(collect("s1", "h1"), rig.now);
+    rig.run(dos);
+    let dos = rig.device.join(Some(own.clone()));
+    rig.run(dos);
+    let dos = rig.device.mark(&blatt("h1"), &[house(1)], Status::Completed, rig.now).expect("he is at it, as far as his phone knows");
+    rig.run(dos);
+    rig.other(&helper("heidi"), collect("s2", "h1"));
+    rig.bring();
+    for _ in 0..4 {
+        rig.tick(PACE);
+        rig.beat();
+    }
+    let world = rig.device.world();
+    assert!(!world.laeufe.contains_key(&own) && world.laeufe[&theirs].is_dabei("hugo") && world.laeufe[&theirs].is_dabei("heidi"), "{:?}", world.laeufe);
+    assert_eq!((world.laeufe[&theirs].houses, rig.device.lauf()), (1, Some(&theirs)));
+    assert!(rig.device.online().iter().any(|o| o.principal == "hugo" && o.lauf.as_ref() == Some(&theirs)), "{:?}", rig.device.online());
+}

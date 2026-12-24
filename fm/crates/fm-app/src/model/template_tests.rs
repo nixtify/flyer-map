@@ -19,7 +19,6 @@ fn world() -> World {
         name: name.into(),
         ring: square(x),
         rev: 4,
-        collected: None,
         map: None,
     };
     for g in [

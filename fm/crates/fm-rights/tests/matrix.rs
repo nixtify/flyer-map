@@ -32,9 +32,9 @@ fn table() -> Vec<(Role, Scope, &'static str, &'static str)> {
         (Role::Owner, at_org(), "rmadglcAPSwko", "rmadglcAPSwko"),
         (Role::Admin, at_org(), "rmadglcAPwko", "rmadglcAPwko"),
         (Role::Admin, aktion.clone(), "rmadglcAPwko", "rmadglcAPwko"),
-        (Role::Lead, gruppe.clone(), "rmadglPwko", "rmadglPwko"),
-        (Role::Member, gruppe.clone(), "rmalwko", "rmalwko"),
-        (Role::Member, gebiet.clone(), "rmalwko", ""),
+        (Role::Lead, gruppe.clone(), "rmadglcPwko", "rmadglcPwko"),
+        (Role::Member, gruppe.clone(), "rmalcwko", "rmalcwko"),
+        (Role::Member, gebiet.clone(), "rmalcwko", ""),
         (Role::Helper, aktion.clone(), "", "rc"),
         (Role::Helper, gebiet.clone(), "", "rmacwko"),
         (Role::Viewer, at_org(), "r", "r"),
@@ -114,7 +114,9 @@ fn nothing_is_allowed_after_the_end_nor_at_another_place() {
             }
             for resource in &elsewhere {
                 let inside = scope.aktion().is_none_or(|a| resource.aktion.as_ref() == Some(a)) && scope.depth() < 2;
-                assert!(inside || !may(&all, NOW, action, resource), "{role:?} at {scope:?}: {action:?} on {resource:?}");
+                // (what no Gruppe collects in is open to every Gruppe of the Aktion, to be taken over)
+                let open = action == Action::Collect && scope == at_gruppe("a1", "g1") && *resource == elsewhere[3];
+                assert_eq!(may(&all, NOW, action, resource) && !inside, open, "{role:?} at {scope:?}: {action:?} on {resource:?}");
             }
         }
     }

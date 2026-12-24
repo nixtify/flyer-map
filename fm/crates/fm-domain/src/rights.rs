@@ -9,14 +9,15 @@ use crate::{
     event::Event,
     ids::LaufId,
     limits::Limits,
+    mit,
     model::{Gebiet, Join, Lauf, LaufStatus},
     world::{Held, World},
 };
 use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Capability, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Role, Scope};
 
 /// The grants of a caller that count in this state of the Aktion, plus those that follow from it. The guests of a Lauf are in while it lets them
-/// ([`lets_guests_in`]). Whoever has taken a Gebiet over collects in it as a Helper
-/// for as long as they hold it and still have the right that let them take it. Nothing is stored for this; giving the Gebiet back ends it.
+/// ([`lets_guests_in`]). Whoever collects along in a Gebiet works in it as a Helper for as long as they are at it and still have the right that let
+/// them take it over ([`mit::grants`]). Nothing is stored for this.
 pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId, now: u64) -> AccessSet {
     let counts = |g: &&Grant| match &g.scope {
         // (the id of a Lauf says nothing without its Aktion)
@@ -24,14 +25,7 @@ pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId,
         _ => true,
     };
     let mut grants: Vec<Grant> = caller.access.grants.iter().filter(counts).cloned().collect();
-    for g in world.gebiete.values().filter(|h| !h.deleted).map(|h| &h.value) {
-        if g.collected.as_ref().is_some_and(|c| c.by == caller.principal) {
-            let resource = Resource::gebiet(org, aktion, &g.id, Aufgabe::Einsammeln, g.einsammeln.as_ref());
-            let scope = Scope::Gebiet { org: org.clone(), aktion: aktion.clone(), gebiet: g.id.clone() };
-            let lets = |own: &&Grant| decide(&AccessSet::new(vec![(*own).clone()]), now, Action::Collect, &resource).is_allowed();
-            grants.extend(caller.access.grants.iter().filter(lets).map(|own| own.taken_over(scope.clone())));
-        }
-    }
+    grants.extend(mit::grants(&caller.access.grants, &caller.principal, world, org, aktion, now));
     let open = world.laeufe.values().filter(|l| l.join == Join::Alle && lets_guests_in(l));
     grants.extend(open.filter_map(|l| guest_from_the_aktion(caller, world, l, org, aktion, now)));
     AccessSet::new(grants)
@@ -72,10 +66,12 @@ fn ended_lately<'a>(caller: &'a Caller, world: &'a World, org: &'a OrgId, aktion
         Some((grant.clone(), lauf, lately(lauf)?))
     });
     let open = world.laeufe.values().filter(|l| l.join == Join::Alle);
-    let_in.chain(open.filter_map(move |l| {
-        let end = lately(l)?;
-        Some((guest_from_the_aktion(caller, world, l, org, aktion, now)?, l, end))
-    }))
+    let_in
+        .chain(open.filter_map(move |l| {
+            let end = lately(l)?;
+            Some((guest_from_the_aktion(caller, world, l, org, aktion, now)?, l, end))
+        }))
+        .chain(mit::lately(&caller.access.grants, &caller.principal, world, (org, aktion), now, LATE_MS))
 }
 
 /// What one command, or one reader, is judged with.
@@ -245,6 +241,9 @@ impl<'a> Ctx<'a> {
         let Some(held) = world.gebiete.get(id) else { return false };
         if let Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } = event {
             return self.sees_lauf(world, lauf);
+        }
+        if let Event::FertigSet { blatt, .. } = event {
+            return self.may_in(Action::Read, &held.value, blatt);
         }
         event.sheet().map_or_else(|| self.knows(&held.value), |blatt| self.may_in(Action::Read, &held.value, blatt))
     }
