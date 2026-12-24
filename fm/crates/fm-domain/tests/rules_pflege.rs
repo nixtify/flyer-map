@@ -1,7 +1,7 @@
 //! A Lauf as a whole in the hands of the lead: its name, taking it back and counting it again, deleting it.
 mod support;
 
-use fm_domain::{judge, Body, Caller, Counts, Ctx, Event, LaufId, MarkIn, Reason, Status, Verdict, Why};
+use fm_domain::{judge, Art, Body, Caller, Counts, Ctx, Event, GebietIn, LaufId, MarkIn, Reason, Status, Verdict, Why};
 use support::*;
 
 fn l(id: &str) -> LaufId {
@@ -255,12 +255,18 @@ fn what_lies_beneath_counts_for_the_limit() {
 #[test]
 fn that_a_lauf_is_gone_reaches_who_knew_of_it() {
     let mut b = two_laeufe();
+    // a guest who collects in the same Gebiet knows its outline, but nothing of the distributing
+    let Body::Gebiet { gebiet: a1 } = area("a1", Art::Austeilen, Some("nord"), None, square(0, 0), b.rev("a1")) else { unreachable!() };
+    b.ok(&admin(), Body::Gebiet { gebiet: GebietIn { einsammeln: Some(gruppe("nord")), ..a1 } });
+    b.ok(&anna(), run_start("l3", "a1!e"));
     let gone = remove(&b, "l1");
     let events = b.run(&lead(), gone).events;
     let event = events.iter().find(|e| matches!(e, Event::LaufRemoved { .. })).expect("gone");
     let sees = |who: &Caller| Ctx::new(&b.frame.org, &b.frame.aktion, who, &b.world, b.now, &b.frame.limits).sees(&b.world, event);
     assert!(sees(&admin()) && sees(&lead()) && sees(&anna()) && sees(&ben()), "an ended Lauf is everybody's to see");
-    assert!(!sees(&guest("gast", &["l2"])) && !sees(&stranger()));
+    let collecting = guest("gast", &["l3"]);
+    assert!(Ctx::new(&b.frame.org, &b.frame.aktion, &collecting, &b.world, b.now, &b.frame.limits).knows(&b.world.gebiete[&gebiet("a1")].value));
+    assert!(!sees(&collecting) && !sees(&guest("gast", &["l2"])) && !sees(&stranger()));
 }
 
 #[test]
