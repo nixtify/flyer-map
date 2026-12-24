@@ -87,19 +87,26 @@ pub fn redact_text(text: &str, max: usize) -> String {
 /// Text from outside our own code can hold anything. It is kept only when it starts like a message we know to be technical (and then only that start);
 /// otherwise only its length is recorded. Extend the list when a harmless message is missed in the field; never loosen it to "keep most text".
 pub fn foreign_message(text: &str) -> String {
-    static KNOWN: OnceLock<Vec<Regex>> = OnceLock::new();
-    static PLACEHOLDER: OnceLock<Regex> = OnceLock::new();
     static KIND: OnceLock<Regex> = OnceLock::new();
     let text = text.trim();
     if text.is_empty() {
         return String::new();
     }
+    // the kind of an error is the browser's word (from a fixed list); what follows it is judged like any other text
+    let kinds = r"^(?:Uncaught )?((?:Type|Reference|Range|Syntax|Compile|Link|Runtime|Abort|DataClone|InvalidState|Network|NotAllowed|NotFound|NotSupported|QuotaExceeded|Security|Timeout)?Error)(?:: |$)";
+    if let Some(hit) = re(&KIND, kinds).captures(text) {
+        let rest = text[hit[0].len()..].trim_start();
+        return if rest.is_empty() { hit[1].to_string() } else { format!("{}: {}", &hit[1], known_message(rest)) };
+    }
+    known_message(text)
+}
+
+/// The start of a message we know to be technical, or only the length of the text. What was already redacted stays as it is.
+fn known_message(text: &str) -> String {
+    static PLACEHOLDER: OnceLock<Regex> = OnceLock::new();
+    static KNOWN: OnceLock<Vec<Regex>> = OnceLock::new();
     if re(&PLACEHOLDER, r"^\[(?:text|object|array|value) removed(?:, \d+ (?:chars|keys|items))?\]$").is_match(text) {
         return text.to_string();
-    }
-    // the kind of an error is always the browser's word; what follows it is judged like any other text
-    if let Some(hit) = re(&KIND, r"^(?:Uncaught )?((?:Type|Reference|Range|Syntax)Error): ").captures(text) {
-        return format!("{}: {}", &hit[1], foreign_message(&text[hit[0].len()..]));
     }
     let known = KNOWN.get_or_init(|| {
         [
@@ -123,13 +130,10 @@ pub fn foreign_message(text: &str) -> String {
             r"^status \d{3}\b",
             r"(?i)^Unexpected end of (?:JSON )?input\b",
             r"^Serverfehler \d{3}\b",
-            r"^\d{3} [a-z][a-z0-9_]{1,40}$",
-            r"^Uncaught (?:[A-Z][A-Za-z]{1,30})?Error\b",
+            r"^[45]\d{2} [a-z][a-z0-9_]{1,40}$",
             r"^Unable to load glyph range\b",
             r"^Failed to load font\b",
-            r"^CompileError\b",
-            r"^LinkError\b",
-            r"^RuntimeError: (?:unreachable|memory access out of bounds|out of memory)\b",
+            r"^(?:unreachable|memory access out of bounds)\b",
         ]
         .iter()
         .map(|p| Regex::new(p).expect("known message pattern"))
@@ -203,6 +207,16 @@ mod tests {
         assert_eq!(foreign_message(safari), "TypeError: arg0.vibrate is not a function");
         assert_eq!(foreign_message("TypeError: Mustermann is not a function"), "TypeError: [text removed, 28 chars]");
         assert_eq!(foreign_message("TypeError: Failed to fetch https://secret.example/x"), "TypeError: Failed to fetch");
+        assert_eq!(foreign_message("Error: HTTP 500"), "Error: HTTP 500");
+        assert_eq!(foreign_message("TimeoutError: The operation timed out."), "TimeoutError: The operation timed out");
+        assert_eq!(foreign_message("NotAllowedError: Mustermann"), "NotAllowedError: [text removed, 10 chars]");
+        assert_eq!(foreign_message("TypeError"), "TypeError");
+        assert_eq!(foreign_message("MustermannError: x"), "[text removed, 18 chars]");
+        assert_eq!(foreign_message("Uncaught RuntimeError: unreachable"), "RuntimeError: unreachable");
+        assert_eq!(foreign_message("Error: Uncaught MustermannError: x"), "Error: [text removed, 27 chars]");
+        assert_eq!(foreign_message("Error: 123 mustermann"), "Error: [text removed, 14 chars]");
+        assert_eq!(foreign_message("TypeError:  [text removed, 5 chars]"), "TypeError: [text removed, 5 chars]");
+        assert_eq!(foreign_message(&"TypeError: ".repeat(200)), "TypeError: [text removed, 2188 chars]");
         assert_eq!(foreign_message("Max Mustermann wohnt in der Hauptstr. 5"), "[text removed, 39 chars]");
         assert_eq!(foreign_message("[text removed, 5 chars]"), "[text removed, 5 chars]");
         assert_eq!(foreign_message("   "), "");
