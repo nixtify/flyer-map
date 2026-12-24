@@ -3,7 +3,7 @@
 use crate::{
     core::{
         directory::{self, AktionRow, Me},
-        Core,
+        setup, Core,
     },
     model::words,
     ui::*,
@@ -29,6 +29,8 @@ enum Found {
     Looking,
     /// No server answers here: only the try-out.
     Alone,
+    /// Nothing is set up yet, with the secrets still missing.
+    New(Vec<String>),
     SignedOut,
     SignedIn(Me, Vec<AktionRow>),
 }
@@ -39,7 +41,10 @@ fn look(found: RwSignal<Found>) {
     spawn_local(async move {
         found.try_set(match directory::me().await {
             Err(()) => Found::Alone,
-            Ok(None) => Found::SignedOut,
+            Ok(None) => match setup::ask().await {
+                Some(s) if s.open => Found::New(s.missing),
+                _ => Found::SignedOut,
+            },
             Ok(Some(me)) => {
                 let list = directory::aktionen().await;
                 Found::SignedIn(me, list)
@@ -82,6 +87,7 @@ pub fn Start(core: Core) -> impl IntoView {
                     <Aktionen core=core me=me list=list found=found />
                 }
                 .into_any(),
+                Found::New(missing) => view! { <super::einrichten::Einrichten missing=missing on_done=move |()| look(found) /> }.into_any(),
                 Found::SignedOut => match l2.clone() {
                     Some(c) => view! { <Join found=found code=c /> <SignIn found=found /> }.into_any(),
                     None => view! { <SignIn found=found /> <Join found=found /> }.into_any(),

@@ -88,6 +88,8 @@ impl World {
             ("ORIGINS".into(), ORIGIN.into()),
             ("KDF_ITERATIONS".into(), "1000".into()),
             ("SETUP_KEY_SHA256".into(), hash_token(SETUP_KEY)),
+            // many tests need strangers from another Organisation; `setup.rs` tests a deployment that takes only one
+            ("OPEN_SIGNUP".into(), "1".into()),
             ("SEAL_KEY".into(), b64::encode(&[7u8; 32])),
         ];
         vars.retain(|(k, _)| !extra.iter().any(|(e, _)| e == k));

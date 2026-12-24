@@ -1,18 +1,17 @@
-//! Creating an Organisation with its first owner, and the person's own account: `/v6/organisations`, `/v6/me`.
-use super::{opt_text, text, Ctx};
+//! The person's own account: `/v6/me`.
+use super::{text, Ctx};
 use crate::akteur::Kick;
 use crate::directory::audit::Event;
 use crate::{
     auth::brake,
     directory::{
-        aktionen, audit, credentials, grants,
-        persons::{self, clean_handle, clean_name, Person},
+        audit, credentials, grants,
+        persons::{self, clean_name},
     },
     error::{fail, Code, Done},
     kdf,
 };
 use fm_host::{db::Db, http::response::Response};
-use fm_identity::{token::constant_time_eq, token::hash_token, Grant, OrgId, Role, Scope};
 use serde_json::{json, Value};
 
 pub const PASSWORD_MIN: usize = 10;
@@ -118,47 +117,4 @@ pub async fn change_password<D: Db>(c: &Ctx<'_, D>) -> Done {
 
 async fn revoke_other_sessions<D: Db>(c: &Ctx<'_, D>, person_id: &str, keep: &str) -> Done<u64> {
     Ok(crate::directory::sessions::revoke_others(c.db, person_id, keep, c.now()).await?)
-}
-
-/// `POST /v6/organisations`: the first owner creates their Organisation. Open sign-up, or the owner's setup key in `x-setup-key`.
-pub async fn create_organisation<D: Db>(c: &Ctx<'_, D>) -> Done {
-    let keys = [brake::place(c.request, "signup", brake::SETUP)];
-    brake::check(c.db, c.env, &keys).await?;
-    let setup_ok = match (&c.env.config.setup_key_sha256, c.request.header("x-setup-key")) {
-        (Some(want), Some(given)) => constant_time_eq(want.as_bytes(), hash_token(given).as_bytes()),
-        _ => false,
-    };
-    if !c.env.config.open_signup && !setup_ok {
-        brake::failed(c.db, c.env, &keys).await?;
-        return Err(fail(Code::SignupClosed, "organisations are created with the setup key"));
-    }
-    let body = c.body(5_000)?;
-    let name = text(&body, "name", 80)?;
-    let owner = body.get("owner").and_then(Value::as_object).ok_or_else(|| fail(Code::InvalidRequest, "owner missing"))?;
-    let handle = clean_handle(&text(owner, "handle", 80)?).ok_or_else(|| fail(Code::InvalidRequest, "handle: 3 to 40 letters, digits, . _ - @ +"))?;
-    let display = clean_name(&opt_text(owner, "display_name", 60)?.unwrap_or_default(), &handle);
-    let password = text(owner, "password", PASSWORD_MAX)?;
-    check_password(&password)?;
-
-    let now = c.now();
-    let (org_id, person_id) = (c.env.id("o"), c.env.id("p"));
-    let person = Person { id: person_id.clone(), kind: "person".into(), handle: Some(handle), display_name: display, created_at: now, disabled_at: None };
-    let hash = kdf::hash_password(c.env.kdf.as_ref(), &c.env.config, &password, &c.env.bytes::<16>()).await?;
-    let grant = Grant::new(Role::Owner, Scope::Organisation { org: OrgId::new(&org_id) });
-    let batch = [
-        aktionen::insert_organisation_stmt(&org_id, &name, now),
-        persons::insert_stmt(&person),
-        credentials::set_password_stmt(&person_id, &hash, now),
-        grants::insert_stmt(&c.env.id("g"), &person_id, &grant, None, None, now),
-        audit::record_stmt(
-            now,
-            &Event { actor: Some(&person_id), org: Some(&org_id), aktion: None, action: "organisation.create", target: Some(&org_id), detail: None },
-        ),
-    ];
-    if let Err(e) = c.db.batch(&batch).await {
-        return Err(if persons::is_unique_violation(&e) { fail(Code::Conflict, "handle taken") } else { e.into() });
-    }
-    brake::succeeded(c.db, c.env, &keys).await?;
-    let signed_in = super::sign_in::open_session(c, person, "setup", "Gerät").await?;
-    Ok(signed_in.respond(201, json!({ "organisation": { "id": org_id, "name": name } })))
 }

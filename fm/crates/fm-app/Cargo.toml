@@ -17,6 +17,7 @@ fm-local = { path = "../fm-local" }
 fm-maps = { path = "../fm-maps" }
 fm-protocol = { path = "../fm-protocol" }
 fm-rights = { path = "../fm-rights" }
+fm-identity = { path = "../fm-identity" }
 fm-diag = { path = "../fm-diag" }
 serde.workspace = true
 serde_json.workspace = true
@@ -28,7 +29,7 @@ wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = [
   "console", "Window", "Document", "Element", "HtmlElement", "Node", "Storage", "Location", "UrlSearchParams", "MediaQueryList", "Navigator", "HtmlDivElement",
-  "Event", "EventTarget", "PointerEvent", "TouchEvent", "TouchList", "Touch", "AddEventListenerOptions", "HtmlCanvasElement", "CanvasRenderingContext2d", "CanvasWindingRule", "Request", "RequestInit", "RequestCredentials", "Response", "Headers", "WebSocket", "MessageEvent", "CloseEvent", "BinaryType", "KeyboardEvent", "HtmlInputElement", "HtmlTextAreaElement", "DomRect", "DomTokenList", "CssStyleDeclaration", "AbortController", "AbortSignal", "NodeList",
+  "Event", "EventTarget", "PointerEvent", "TouchEvent", "TouchList", "Touch", "AddEventListenerOptions", "HtmlCanvasElement", "CanvasRenderingContext2d", "CanvasWindingRule", "Request", "RequestInit", "RequestCredentials", "Response", "Headers", "WebSocket", "MessageEvent", "CloseEvent", "BinaryType", "KeyboardEvent", "HtmlInputElement", "HtmlTextAreaElement", "DomRect", "DomTokenList", "CssStyleDeclaration", "AbortController", "AbortSignal", "NodeList", "Crypto",
   "ServiceWorkerContainer", "ServiceWorkerRegistration", "ServiceWorker", "ServiceWorkerState",
 ] }
 
