@@ -289,15 +289,18 @@ impl Device {
 
     fn entries(&mut self, entries: Vec<Entry>, head: u64, now: u64) -> Vec<Do> {
         let mut world_changed = false;
-        let (could_read, knew) = (self.readable(now), self.known(now));
+        let (could_read, knew, notes) = (self.readable(now), self.known(now), self.read_notes(now));
         // the Lauf the person joined before the server knew it, or knew them in it (begun or joined on this device a moment ago): say it again
         let mut say_lauf = false;
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
             say_lauf |= matches!(&entry.event, Event::LaufSet { lauf, .. } if self.is_news_of_mine(lauf));
             // a sheet that is being fetched: keep the entry until the page is here and says how far it reaches
-            if let Some(opening) = entry.event.sheet().and_then(|b| self.opening.get_mut(b)) {
-                opening.kept.push(entry);
-                continue;
+            if let Some((blatt, opening)) = entry.event.sheet().and_then(|b| Some((b, self.opening.get_mut(b)?))) {
+                opening.kept.push(entry.clone());
+                // (one that is held and fetched again for its notes goes on being shown)
+                if !self.base.sheets.contains_key(blatt) {
+                    continue;
+                }
             }
             world_changed |= entry.event.sheet().is_none();
             apply(&mut self.base.world, &mut self.base.sheets, &entry);
@@ -325,6 +328,35 @@ impl Device {
             let come = self.known(now).difference(&knew).any(|id| self.base.world.gebiet(id).is_some_and(|g| g.rev > 1));
             if come || can_read != could_read || self.any_unreadable(self.base.sheets.keys(), &can_read) {
                 out.extend(self.ask_snapshot(now));
+            } else {
+                out.extend(self.notes_come_or_go(&notes, now));
+            }
+        }
+        out
+    }
+
+    /// The sheets this device holds or fetches whose notes the person may read.
+    fn read_notes(&self, now: u64) -> BTreeSet<BlattId> {
+        let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, &self.base.world, self.server_time(now), &self.frame.limits);
+        let reads = |b: &&BlattId| self.base.world.gebiete.get(&b.gebiet).is_some_and(|h| cx.reads_notes(&h.value, b));
+        self.base.sheets.keys().chain(self.opening.keys()).filter(reads).cloned().collect()
+    }
+
+    /// Whoever begins to collect in a Gebiet may read what is written there, and no longer once they left. What they may no longer read goes at once;
+    /// what they may read now is fetched with its sheet. A page that is on its way was cut by the rights of before, and is asked for again.
+    fn notes_come_or_go(&mut self, could: &BTreeSet<BlattId>, now: u64) -> Vec<Do> {
+        let can = self.read_notes(now);
+        let mut out = Vec::new();
+        for blatt in could.symmetric_difference(&can) {
+            let comes = can.contains(blatt);
+            if let Some(sheet) = self.base.sheets.get_mut(blatt).filter(|_| !comes) {
+                sheet.notes.clear();
+            }
+            if comes || self.opening.contains_key(blatt) {
+                let since = self.base.cursor;
+                self.opening.entry(blatt.clone()).and_modify(|o| o.since = since).or_insert(Opening { since, kept: Vec::new() });
+                self.asked.insert(Some(blatt.clone()), now);
+                out.push(Do::FetchSheet(blatt.clone()));
             }
         }
         out

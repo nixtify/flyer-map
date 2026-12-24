@@ -1,21 +1,43 @@
-//! Sonder-Marker (FEATURES.md P8, as v5): something to fetch at a house, with a title, a hint and how it stands (open, collected, again,
-//! not there). It rides on a note of the house and never counts as progress. Set in a window; a tap on one opens its window: its status as a
+//! Sondermarker (FEATURES.md P8) of a house: something somebody has to see to, open or done. It rides on a note of the house and never counts as progress. Set in a window; a tap on one opens its window: its status as a
 //! list, and delete.
-use crate::{app::state::Ui, core::Core, map::layers::pin_color, model::words, ui::*};
+use crate::{app::state::Ui, core::Core, map::pins::pin_color, model::words, text::t, ui::*};
 use fm_domain::{
-    note::{Pin, PinStatus},
+    note::{Pin, PinArt, PinStatus},
     Action, BlattId, GebietId, Key, NoteId, Notiz,
 };
 use leptos::prelude::*;
 
+pub fn status_name(status: PinStatus) -> String {
+    match status {
+        PinStatus::Open => t().eintrag_offen(),
+        PinStatus::Done => t().eintrag_erledigt(),
+    }
+}
+
+/// What it is called: by its own name, or by what it is about.
+pub fn pin_name(pin: &Pin) -> String {
+    if !pin.title.is_empty() {
+        return pin.title.clone();
+    }
+    match pin.art {
+        PinArt::Vergessen => t().eintrag_vergessen(),
+        PinArt::NichtAbgeholt => t().eintrag_nicht_abgeholt(),
+        PinArt::Besonderheit => t().eintrag_besonderheit(),
+    }
+}
+
 /// "Altpapier" over "Offen · Hinterhof".
 pub fn pin_support(note: &Notiz) -> String {
-    let status = note.pin.as_ref().map_or("", |p| p.status.label());
+    let status = note.pin.as_ref().map_or_else(String::new, |p| status_name(p.status));
     if note.text.is_empty() {
-        status.to_string()
+        status
     } else {
         format!("{status} · {}", note.text)
     }
+}
+
+fn blank() -> Pin {
+    Pin { art: PinArt::Besonderheit, title: String::new(), punkt: None, status: PinStatus::Open }
 }
 
 #[component]
@@ -50,7 +72,7 @@ pub fn Pins(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoView {
         }
     };
     let add = move || {
-        let pin = Pin { title: title.get_untracked(), status: PinStatus::Open };
+        let pin = Pin { title: title.get_untracked(), ..blank() };
         if save(None, pin, hint.get_untracked(), false) {
             adding.set(false);
             ui.note("Sonder-Marker gesetzt");
@@ -58,13 +80,13 @@ pub fn Pins(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoView {
     };
     let set = move |status: PinStatus| {
         if let Some(n) = shown.get_untracked() {
-            let pin = Pin { status, ..n.pin.clone().unwrap_or(Pin { title: String::new(), status }) };
+            let pin = Pin { status, ..n.pin.clone().unwrap_or_else(blank) };
             save(Some(n.id.clone()), pin, n.text.clone(), false);
         }
     };
     let delete = move || {
         if let Some(n) = shown.get_untracked() {
-            if save(Some(n.id.clone()), n.pin.clone().unwrap_or(Pin { title: String::new(), status: PinStatus::Open }), String::new(), true) {
+            if save(Some(n.id.clone()), n.pin.clone().unwrap_or_else(blank), String::new(), true) {
                 open.set(None);
             }
         }
@@ -77,7 +99,7 @@ pub fn Pins(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoView {
                 .into_iter()
                 .map(|n| {
                     let id = n.id.clone();
-                    let title = n.pin.as_ref().map(|p| p.title.clone()).unwrap_or_default();
+                    let title = n.pin.as_ref().map(pin_name).unwrap_or_default();
                     view! { <Row headline=title support=pin_support(&n) lead=Lead::Icon(IconName::MapPin) on_click=move |()| open.set(Some(id.clone())) /> }
                 })
                 .collect_view()}
@@ -103,7 +125,7 @@ pub fn Pins(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoView {
         </Dialog>
         <Dialog
             open=Signal::derive(move || shown.with(Option::is_some))
-            title=Signal::derive(move || shown.with(|n| n.as_ref().and_then(|n| n.pin.as_ref()).map(|p| p.title.clone()).unwrap_or_default()))
+            title=Signal::derive(move || shown.with(|n| n.as_ref().and_then(|n| n.pin.as_ref()).map(pin_name).unwrap_or_default()))
             on_close=move |()| open.set(None)
             body=move || view! {
                 <Show when=move || shown.with(|n| n.as_ref().is_some_and(|n| !n.text.is_empty()))>
@@ -119,7 +141,7 @@ pub fn Pins(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoView {
                                     <button type="button" class="list-item state pick-row" role="radio" aria-checked=move || on().to_string() disabled=move || !may.get() on:click=move |_| set(s)>
                                         <span class="radio-dot" aria-hidden="true"></span>
                                         <span class="swatch" style=format!("background:{}", pin_color(s))></span>
-                                        <span class="list-text"><span class="list-headline">{s.label()}</span></span>
+                                        <span class="list-text"><span class="list-headline">{status_name(s)}</span></span>
                                     </button>
                                 </li>
                             }

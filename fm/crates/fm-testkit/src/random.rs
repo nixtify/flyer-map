@@ -134,8 +134,13 @@ pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts:
         40..=47 => {
             let g = any_blatt(rng, world);
             let n = rng.below(5);
-            // notes n3 and n4 are Sonder-Marker (by their id, so that an edit of one stays one; no draw of its own keeps the runs as they were)
-            let pin = (n >= 3).then(|| fm_domain::note::Pin { title: "Kiste".into(), status: fm_domain::note::PinStatus::ALL[n % 4] });
+            // notes n3 and n4 are Sondermarker (by their id, so that an edit of one stays one; no draw of its own keeps the runs as they were)
+            let pin = (n >= 3).then(|| fm_domain::note::Pin {
+                art: Default::default(),
+                title: "Kiste".into(),
+                punkt: None,
+                status: fm_domain::note::PinStatus::ALL[n % 2],
+            });
             let note = NoteIn {
                 id: NoteId::new(format!("n{n}")),
                 key: house(rng.below(3)),

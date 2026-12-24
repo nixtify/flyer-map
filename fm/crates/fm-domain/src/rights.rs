@@ -222,6 +222,10 @@ impl<'a> Ctx<'a> {
     pub fn may_in(&self, action: Action, g: &Gebiet, blatt: &BlattId) -> bool {
         g.aufgabe(blatt).is_some_and(|aufgabe| self.decide(action, &self.resource(g, aufgabe)).is_allowed())
     }
+    /// May the caller read what is written in this sheet?
+    pub fn reads_notes(&self, g: &Gebiet, blatt: &BlattId) -> bool {
+        self.may_in(Action::Read, g, blatt) && self.may_in(Action::ReadNotes, g, blatt)
+    }
     /// May the caller know of the Gebiet (see its outline)? Yes, if they work in any of its tasks.
     pub fn knows(&self, g: &Gebiet) -> bool {
         g.blaetter().iter().any(|(aufgabe, _)| self.decide(Action::Outline, &self.resource(g, *aufgabe)).is_allowed())
@@ -241,7 +245,7 @@ impl<'a> Ctx<'a> {
         Ok((held, self.resource(&held.value, aufgabe)))
     }
 
-    /// May the caller be told of this event? Marks, notes and Läufe need the right to read their sheet, the outline of a Gebiet and who took
+    /// May the caller be told of this event? Marks and Läufe need the right to read their sheet, notes also the right to read notes there, the outline of a Gebiet and who took
     /// it over need the right to see its outline, Gruppen the right to know the Aktion as a whole. Asked after the event is applied.
     pub fn sees(&self, world: &World, event: &Event) -> bool {
         let Some(id) = event.gebiet() else {
@@ -253,6 +257,9 @@ impl<'a> Ctx<'a> {
         }
         if let Event::FertigSet { blatt, .. } = event {
             return self.may_in(Action::Read, &held.value, blatt);
+        }
+        if let Event::NoteSet { note } = event {
+            return self.reads_notes(&held.value, &note.blatt);
         }
         event.sheet().map_or_else(|| self.knows(&held.value), |blatt| self.may_in(Action::Read, &held.value, blatt))
     }

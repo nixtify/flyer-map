@@ -211,7 +211,7 @@ impl Device {
         Ok(vec![Do::SaveOutbox])
     }
 
-    /// Write, change or delete a note (with `pin`, a Sonder-Marker whose hint is the text). `id` is `None` for a new one; the id it got is
+    /// Write, change or delete a note (with `pin`, a Sondermarker). `id` is `None` for a new one; the id it got is
     /// returned.
     #[allow(clippy::too_many_arguments)]
     pub fn note(
@@ -225,13 +225,13 @@ impl Device {
         deleted: bool,
         now: u64,
     ) -> Result<(NoteId, Vec<Do>), Reason> {
-        if !is_note_key(key.as_str()) || (pin.is_some() && key.kind().is_none()) {
+        if !is_note_key(key.as_str()) {
             return Err(Reason::BadKey);
         }
         let text = clean_text(text);
         let pin = match pin {
-            Some(p) => Some(clean_pin(p).ok_or(Reason::BadText)?),
-            None => None,
+            Some(p) if !deleted => Some(clean_pin(p, key.as_str(), &text)?),
+            _ => None,
         };
         if !deleted && flag.is_none() && pin.is_none() && text.is_empty() {
             return Err(Reason::BadText);

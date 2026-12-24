@@ -9,8 +9,9 @@ const VERTEILEN: Aufgabe = Aufgabe::Verteilen;
 const EINSAMMELN: Aufgabe = Aufgabe::Einsammeln;
 
 /// One letter for each action that asks for a capability.
-const LETTERS: [(char, Action); 13] = [
+const LETTERS: [(char, Action); 14] = [
     ('r', Action::Read),
+    ('n', Action::ReadNotes),
     ('m', Action::Mark),
     ('a', Action::Annotate),
     ('d', Action::DrawArea),
@@ -29,19 +30,19 @@ const LETTERS: [(char, Action); 13] = [
 fn table() -> Vec<(Role, Scope, &'static str, &'static str)> {
     let (aktion, gruppe, gebiet) = (at_aktion("a1"), at_gruppe("a1", "g1"), at_gebiet("a1", "x1"));
     vec![
-        (Role::Owner, at_org(), "rmadglcAPSwko", "rmadglcAPSwko"),
-        (Role::Admin, at_org(), "rmadglcAPwko", "rmadglcAPwko"),
-        (Role::Admin, aktion.clone(), "rmadglcAPwko", "rmadglcAPwko"),
-        (Role::Lead, gruppe.clone(), "rmadglcPwko", "rmadglcPwko"),
-        (Role::Member, gruppe.clone(), "rmalcwko", "rmalcwko"),
-        (Role::Member, gebiet.clone(), "rmalcwko", ""),
+        (Role::Owner, at_org(), "rnmadglcAPSwko", "rnmadglcAPSwko"),
+        (Role::Admin, at_org(), "rnmadglcAPwko", "rnmadglcAPwko"),
+        (Role::Admin, aktion.clone(), "rnmadglcAPwko", "rnmadglcAPwko"),
+        (Role::Lead, gruppe.clone(), "rnmadglcPwko", "rnmadglcPwko"),
+        (Role::Member, gruppe.clone(), "rnmalcwko", "rnmalcwko"),
+        (Role::Member, gebiet.clone(), "rnmalcwko", ""),
         (Role::Helper, aktion.clone(), "", "rc"),
-        (Role::Helper, gebiet.clone(), "", "rmacwko"),
+        (Role::Helper, gebiet.clone(), "", "rnmacwko"),
         (Role::Viewer, at_org(), "r", "r"),
         (Role::Viewer, aktion, "r", "r"),
         (Role::Viewer, gruppe, "r", "r"),
         (Role::Viewer, gebiet, "r", "r"),
-        (Role::Guest, at_lauf("a1", "l1"), "rmawko", "rmawko"),
+        (Role::Guest, at_lauf("a1", "l1"), "rnmawko", "rnmawko"),
     ]
 }
 

@@ -210,7 +210,7 @@ pub fn me(fix: Option<crate::app::locate::Fix>) -> String {
     ])
 }
 
-fn collection(features: Vec<Value>) -> String {
+pub(super) fn collection(features: Vec<Value>) -> String {
     json!({"type": "FeatureCollection", "features": features}).to_string()
 }
 
@@ -266,37 +266,6 @@ pub fn dots(field: &Field) -> String {
             .houses
             .iter()
             .map(|h| json!({"type": "Feature", "properties": {"key": h.key.as_str()}, "geometry": {"type": "Point", "coordinates": h.at}}))
-            .collect(),
-    )
-}
-
-/// The colour of a Sonder-Marker's status (v5's).
-pub fn pin_color(status: fm_domain::note::PinStatus) -> &'static str {
-    use fm_domain::note::PinStatus;
-    match status {
-        PinStatus::Open => "#c77dff",
-        PinStatus::Collected => "#3ee0b8",
-        PinStatus::NeedsFollowUp => "#ffd24a",
-        PinStatus::Unavailable => "#8d9bb0",
-    }
-}
-
-/// The Sonder-Marker among these notes as points: at their house, or in the middle of their street piece.
-pub fn pins<'a>(field: &Field, notes: impl IntoIterator<Item = &'a fm_domain::Notiz>) -> String {
-    let at = |key: &fm_domain::Key| {
-        field
-            .houses
-            .iter()
-            .find(|h| &h.key == key)
-            .map(|h| h.at)
-            .or_else(|| field.streets.iter().find(|s| &s.key == key).and_then(|s| s.line.get(s.line.len() / 2).copied()))
-    };
-    collection(
-        notes
-            .into_iter()
-            .filter(|n| !n.deleted)
-            .filter_map(|n| Some((n.pin.as_ref()?, at(&n.key)?, n)))
-            .map(|(pin, at, n)| json!({"type": "Feature", "properties": {"key": n.id.as_str(), "color": pin_color(pin.status)}, "geometry": {"type": "Point", "coordinates": at}}))
             .collect(),
     )
 }
@@ -363,47 +332,5 @@ mod tests {
         assert_eq!(two["features"].as_array().unwrap().len(), 3);
         let none: Value = serde_json::from_str(&ink(&[], false, true)).unwrap();
         assert!(none["features"].as_array().unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_sonder_marker_stands_at_its_house_or_the_middle_of_its_street() {
-        use fm_domain::{
-            note::{Pin, PinStatus},
-            GebietId, Key, NoteId, Notiz, OpId,
-        };
-        let field = Field {
-            houses: vec![fm_field::House { key: Key::house("1"), at: [1.0, 2.0], ring: vec![], street: None, number: "1".into(), addr: None }],
-            streets: vec![fm_field::Street { key: Key::segment("s"), name: "A".into(), line: vec![[0.0, 0.0], [5.0, 5.0], [9.0, 9.0]], path: false }],
-        };
-        let note = |id: &str, key: Key, pin: Option<PinStatus>, deleted: bool| Notiz {
-            id: NoteId::new(id),
-            key,
-            blatt: fm_domain::BlattId::own(&GebietId::new("g")),
-            flag: None,
-            text: String::new(),
-            rev: OpId::new("x"),
-            deleted,
-            by: "a".into(),
-            pin: pin.map(|status| Pin { title: "Kiste".into(), status }),
-        };
-        let notes = [
-            note("p1", Key::house("1"), Some(PinStatus::Collected), false),
-            note("p2", Key::segment("s"), Some(PinStatus::Open), false),
-            note("n1", Key::house("1"), None, false),
-            note("p3", Key::house("1"), Some(PinStatus::Open), true),
-            note("p4", Key::house("9"), Some(PinStatus::Open), false),
-        ];
-        let v: Value = serde_json::from_str(&pins(&field, &notes)).unwrap();
-        let got: Vec<(String, Value, String)> = v["features"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|f| (f["properties"]["key"].as_str().unwrap().into(), f["geometry"]["coordinates"].clone(), f["properties"]["color"].as_str().unwrap().into()))
-            .collect();
-        assert_eq!(
-            got,
-            [("p1".into(), json!([1.0, 2.0]), pin_color(PinStatus::Collected).into()), ("p2".into(), json!([5.0, 5.0]), pin_color(PinStatus::Open).into())]
-        );
-        assert_ne!(pin_color(PinStatus::Collected), pin_color(PinStatus::Open));
     }
 }

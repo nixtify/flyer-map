@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 pub enum Capability {
     /// Look at the map and the progress.
     Read,
+    /// Read what others wrote on houses, points and Gebiete: for those who work there, not for everybody who looks.
+    ReadNotes,
     /// Set the status of houses and streets.
     Mark,
     /// Write notes on houses, streets and Gebiete.
@@ -35,13 +37,28 @@ pub enum Capability {
 use Capability::*;
 
 impl Capability {
-    pub const ALL: [Capability; 13] =
-        [Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManageAktion, ManagePeople, ManageSecurity, WriteMessages, SetMarkers, SeeLocations];
+    pub const ALL: [Capability; 14] = [
+        Read,
+        ReadNotes,
+        Mark,
+        Annotate,
+        DrawArea,
+        ManageGroup,
+        StartRun,
+        Collect,
+        ManageAktion,
+        ManagePeople,
+        ManageSecurity,
+        WriteMessages,
+        SetMarkers,
+        SeeLocations,
+    ];
 
     /// The name it is stored and sent under.
     pub fn as_str(self) -> &'static str {
         match self {
             Read => "read",
+            ReadNotes => "read-notes",
             Mark => "mark",
             Annotate => "annotate",
             DrawArea => "draw-area",
@@ -103,15 +120,27 @@ impl Role {
     pub fn capabilities(self) -> &'static [Capability] {
         match self {
             Role::Owner => &Capability::ALL,
-            Role::Admin => {
-                &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManageAktion, ManagePeople, WriteMessages, SetMarkers, SeeLocations]
-            }
-            Role::Lead => &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManagePeople, WriteMessages, SetMarkers, SeeLocations],
+            Role::Admin => &[
+                Read,
+                ReadNotes,
+                Mark,
+                Annotate,
+                DrawArea,
+                ManageGroup,
+                StartRun,
+                Collect,
+                ManageAktion,
+                ManagePeople,
+                WriteMessages,
+                SetMarkers,
+                SeeLocations,
+            ],
+            Role::Lead => &[Read, ReadNotes, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManagePeople, WriteMessages, SetMarkers, SeeLocations],
             // members start their own Läufe (owner, 2026-11-29): a Lauf is the work of the group, not of its lead
-            Role::Member => &[Read, Mark, Annotate, StartRun, Collect, WriteMessages, SetMarkers, SeeLocations],
-            Role::Helper => &[Read, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations],
+            Role::Member => &[Read, ReadNotes, Mark, Annotate, StartRun, Collect, WriteMessages, SetMarkers, SeeLocations],
+            Role::Helper => &[Read, ReadNotes, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations],
             Role::Viewer => &[Read],
-            Role::Guest => &[Read, Mark, Annotate, WriteMessages, SetMarkers, SeeLocations],
+            Role::Guest => &[Read, ReadNotes, Mark, Annotate, WriteMessages, SetMarkers, SeeLocations],
         }
     }
 
