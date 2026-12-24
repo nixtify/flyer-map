@@ -298,11 +298,18 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   await view(l, 'werte');
   ok(await s.getByText('Fehler und Warnungen').count(), 'its log names the faults by kind');
   await s.getByRole('button', { name: wide ? 'Zurück zur Meldung' : 'Zurück', exact: true }).click();
+  // out of reach: it says so, and no longer once the next try has worked
+  await l.route(`**/v6/meldungen/${first.id}`, (route) => route.abort());
+  const press = () => s.getByRole('button', { name: wide ? 'Wieder öffnen' : 'Erledigt', exact: true }).click();
+  await press();
+  await l.locator('.snackbar.open', { hasText: 'Der Server antwortet gerade nicht.' }).waitFor();
+  await l.unroute(`**/v6/meldungen/${first.id}`);
   // the first one ticks it off, the second one opens it again; the server is slow, and the person goes on before it answers
   let answer;
   const slowly = new Promise((r) => { answer = r; });
   await l.route(`**/v6/meldungen/${first.id}`, async (route) => { if (route.request().method() === 'PATCH') await slowly; await route.continue(); });
-  await s.getByRole('button', { name: wide ? 'Wieder öffnen' : 'Erledigt', exact: true }).click();
+  await press();
+  await l.locator('.snackbar.open').waitFor({ state: 'detached', timeout: 1000 });
   if (wide) await choose('Größere Schrift');
   else await back.click();
   answer();
@@ -328,6 +335,7 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   await s.locator('.list-item').nth(39).waitFor();
   await s.getByRole('button', { name: 'Ältere laden' }).click();
   await s.locator('.list-item').nth(79).waitFor();
+  await view(l, 'lange-liste');
   const top = () => l.evaluate((q) => Math.round(document.querySelector(q).scrollTop), wide ? '.meldungen-list' : '.sheet.open .sheet-body');
   await s.locator('.list-item', { hasText: 'Wunsch Nummer 130' }).scrollIntoViewIfNeeded();
   const before = await top();

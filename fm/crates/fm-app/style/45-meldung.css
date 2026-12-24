@@ -1,7 +1,7 @@
 /* Reporting a problem, and the list of what was reported (screens/meldung). */
 .meldung-form .field-box.area textarea { min-height: 9rem; }
 .meldung-form .field-help:empty { display: none; }
-.meldung-eine { gap: 1.25rem; }
+.meldung-eine { gap: 1.5rem; }
 .meldung-text { margin: 0; padding-inline: 0.25rem; font: var(--type-title-l); font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 /* the actions stay at the lower edge of what scrolls. The body of a sheet has a space there, which they fill: nothing is seen moving below them */
 .meldung-acts {
@@ -25,4 +25,6 @@
 .meldungen.wide { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1.5rem; }
 .meldungen.wide:has(.meldungen-one) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .meldungen.wide > * { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 1rem; }
+/* (the search keeps its height however long the list is) */
+.meldungen.wide > .meldungen-list > * { flex: none; }
 .meldungen-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }

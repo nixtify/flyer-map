@@ -124,6 +124,8 @@ impl Board {
         if !self.ticking.try_update(|t| t.insert(id.clone())).unwrap_or_default() {
             return;
         }
+        // what went wrong last time is over
+        ui.snack.set(None);
         let whose = self.whose.clone();
         spawn_local(async move {
             let answer = meldung::set_done(&id, done).await;

@@ -1,0 +1,265 @@
+//! What the pages of the Bilanz say (FEATURES.md W11): the numbers of `fm-bilanz` in words. Pure: the clock on the wall comes in as [`Moment`].
+use crate::{
+    model::{lauf::duration, search},
+    text::t,
+};
+use fm_bilanz::{Auswertung, Eintrag, Feed, Progress, Summe, Verlauf, Zeile};
+use fm_domain::{BlattId, Lauf, LaufId, LaufTime, World};
+
+const HOUR_MS: f64 = 3_600_000.0;
+
+/// A time as the clock on the wall showed it then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Moment {
+    pub year: u32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
+}
+
+impl Moment {
+    fn same_day(self, other: Self) -> bool {
+        (self.year, self.month, self.day) == (other.year, other.month, other.day)
+    }
+    /// "22.12."
+    pub fn tag(self) -> String {
+        t().allgemein_tag(self.day, self.month)
+    }
+    /// "16:05"
+    pub fn uhrzeit(self) -> String {
+        format!("{:02}:{:02}", self.hour, self.minute)
+    }
+    /// "2026-12-22 16:05": what every spreadsheet takes for a time.
+    pub fn table(self) -> String {
+        format!("{}-{:02}-{:02} {}", self.year, self.month, self.day, self.uhrzeit())
+    }
+}
+
+/// When a Lauf was, with the day unless that is today: "seit 14:05", "22.12., 16:05 bis 18:40", "22.12., 23:10 bis 23.12., 00:40".
+pub fn lauf_when(started_at: u64, ended_at: Option<u64>, today: Moment, moment: impl Fn(u64) -> Moment) -> String {
+    let begin = moment(started_at);
+    match ended_at.map(moment) {
+        Some(end) => t().laeufe_von_bis(said(begin, today), said(end, begin)),
+        None => t().laeufe_seit(said(begin, today)),
+    }
+}
+
+/// When a Lauf began, for a line in a list: "22.12.", and the time when that is today.
+pub fn lauf_began(started_at: u64, today: Moment, moment: impl Fn(u64) -> Moment) -> String {
+    let began = moment(started_at);
+    if began.same_day(today) {
+        began.uhrzeit()
+    } else {
+        began.tag()
+    }
+}
+
+/// The time, with the day unless that is the day of `known`.
+fn said(m: Moment, known: Moment) -> String {
+    if m.same_day(known) {
+        m.uhrzeit()
+    } else {
+        t().laeufe_tag(m.tag(), m.uhrzeit())
+    }
+}
+
+/// "1.248"
+pub fn number(n: u32) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push_str(&t().bilanz_tausender());
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// "18", and below ten "3,5": more would say more than anybody knows.
+fn rough(value: f64) -> String {
+    if value >= 9.95 {
+        return number(value.round() as u32);
+    }
+    let tenths = (value * 10.0).round() as u32;
+    if tenths.is_multiple_of(10) {
+        return (tenths / 10).to_string();
+    }
+    format!("{}{}{}", tenths / 10, t().bilanz_komma(), tenths % 10)
+}
+
+/// "21", the hours of all people together.
+pub fn hours(persons_ms: u64) -> String {
+    rough(persons_ms as f64 / HOUR_MS)
+}
+
+/// "1.248 von 2.400 Häusern"
+pub fn stand(progress: &Progress) -> String {
+    t().bilanz_von_haeusern(number(progress.settled()), number(progress.houses))
+}
+
+/// "1 h 35 min", and "etwa 2 h 00 min" where somebody guessed.
+pub fn how_long(time: &LaufTime) -> String {
+    // (a number and its unit stay on one line)
+    let ran = duration(time.ran).replace(' ', "\u{a0}");
+    if time.geschaetzt > 0 {
+        t().bilanz_etwa(ran)
+    } else {
+        ran
+    }
+}
+
+/// One Gebiet in the feed.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FeedRow {
+    pub blatt: BlattId,
+    pub name: String,
+    pub line: String,
+    pub percent: Option<u32>,
+}
+
+/// The rows of a feed, those still open first; within each, by name. A sub-area stands after its main area.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FeedRows {
+    pub open: Vec<FeedRow>,
+    pub done: Vec<FeedRow>,
+}
+
+fn laeufe_line(laeufe: &[&Lauf], moment: &impl Fn(u64) -> Moment) -> String {
+    let Some(end) = laeufe.first().and_then(|l| l.ended_at) else { return t().bilanz_noch_kein_lauf() };
+    t().bilanz_zuletzt(t().bilanz_laeufe(laeufe.len() as u32), moment(end).tag())
+}
+
+fn feed_row(zeile: &Zeile, haupt: Option<&str>, blatt: BlattId, moment: &impl Fn(u64) -> Moment) -> FeedRow {
+    let known = match &zeile.stand {
+        Some(p) if zeile.mindestens => Some(t().bilanz_mindestens(stand(p))),
+        Some(_) => None,
+        None if zeile.gebiet.map.is_none() => Some(t().bilanz_karte_fehlt()),
+        None => Some(t().bilanz_stand_fehlt()),
+    };
+    let parts = [
+        haupt.map(|name| t().bilanz_teil_von(name)),
+        known,
+        Some(zeile.unterwegs.map_or_else(|| laeufe_line(&zeile.laeufe, moment), |n| t().bilanz_laeuft(t().allgemein_personen(u32::from(n))))),
+    ];
+    let line = parts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    FeedRow { blatt, name: zeile.gebiet.name.clone(), line, percent: zeile.stand.map(|p| p.percent()) }
+}
+
+/// How far all are together. One Gebiet that is only known to be so far at least makes the sum so too.
+pub fn feed_line(feed: &Feed) -> String {
+    let line = stand(&feed.gesamt);
+    if feed.gebiete.iter().any(|z| z.mindestens) {
+        t().bilanz_mindestens(line)
+    } else {
+        line
+    }
+}
+
+/// The rows whose Gebiet fits `query` (all, when it is empty).
+pub fn feed_rows(feed: &Feed, aufgabe: fm_domain::Aufgabe, query: &str, moment: impl Fn(u64) -> Moment) -> FeedRows {
+    let mut rows = FeedRows::default();
+    let mut put = |zeile: &Zeile, haupt: Option<&str>| {
+        let Some(blatt) = zeile.gebiet.blatt(aufgabe).filter(|_| search::fits(&zeile.gebiet.name, query)) else { return };
+        let done = zeile.stand.is_some_and(|p| p.percent() == 100);
+        let row = feed_row(zeile, haupt, blatt, &moment);
+        if done { &mut rows.done } else { &mut rows.open }.push(row);
+    };
+    let by_name = |zeilen: &[Zeile]| {
+        let mut order: Vec<usize> = (0..zeilen.len()).collect();
+        order.sort_by_cached_key(|i| (zeilen[*i].gebiet.name.to_lowercase(), zeilen[*i].gebiet.id.clone()));
+        order
+    };
+    for i in by_name(&feed.gebiete) {
+        let main = &feed.gebiete[i];
+        put(main, None);
+        by_name(&main.teile).into_iter().for_each(|i| put(&main.teile[i], Some(&main.gebiet.name)));
+    }
+    rows
+}
+
+/// One point of the timeline.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Punkt {
+    /// `None`: what was settled in no Lauf.
+    pub lauf: Option<LaufId>,
+    pub under_way: bool,
+    pub title: String,
+    pub line: String,
+    /// "+12 %"; `None` while the marks are not on the device.
+    pub plus: Option<String>,
+    pub houses: u32,
+}
+
+fn plus(percent: u32, houses: u32) -> String {
+    if percent == 0 && houses > 0 {
+        return t().bilanz_unter_eins();
+    }
+    t().bilanz_plus(percent)
+}
+
+fn punkt(e: &Eintrag, held: bool, moment: &impl Fn(u64) -> Moment) -> Punkt {
+    let begin = moment(e.started_at);
+    let title = if e.under_way { t().bilanz_laeuft_seit(begin.uhrzeit()) } else { t().bilanz_beginn(begin.tag(), begin.uhrzeit()) };
+    let houses = e.anteil.done + e.anteil.nope;
+    Punkt {
+        lauf: Some(e.lauf.clone()),
+        under_way: e.under_way,
+        title,
+        line: format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), how_long(&e.time)),
+        plus: held.then(|| plus(e.anteil.percent, houses)),
+        houses,
+    }
+}
+
+/// The timeline, newest first; what no Lauf did stands at its foot. `held`: the marks are on the device, so the shares are known.
+pub fn punkte(verlauf: &Verlauf, held: bool, moment: impl Fn(u64) -> Moment) -> Vec<Punkt> {
+    let mut all: Vec<Punkt> = verlauf.eintraege.iter().rev().map(|e| punkt(e, held, &moment)).collect();
+    let rest = verlauf.uebrige.done + verlauf.uebrige.nope;
+    if held && rest > 0 {
+        let plus = Some(plus(verlauf.uebrige.percent, rest));
+        all.push(Punkt { lauf: None, under_way: false, title: t().bilanz_ohne_lauf(), line: String::new(), plus, houses: rest });
+    }
+    all
+}
+
+/// One Gruppe or one Gebiet in the comparison.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Vergleich {
+    pub name: String,
+    pub line: String,
+    /// Houses per hour of a person; `None`: too little time to say.
+    pub pace: Option<String>,
+}
+
+fn vergleich(name: String, summe: &Summe) -> Vergleich {
+    let basis = &summe.basis;
+    let houses = t().allgemein_haeuser(basis.houses);
+    let line = t().bilanz_basis(houses, t().bilanz_stunden(hours(basis.persons)), t().bilanz_laeufe(basis.laeufe));
+    let pace = summe.houses_per_hour().map(rough);
+    Vergleich { name, line, pace: if basis.geschaetzte > 0 { pace.map(|p| t().bilanz_ungefaehr(p)) } else { pace } }
+}
+
+fn sorted(mut rows: Vec<Vergleich>) -> Vec<Vergleich> {
+    rows.sort_by_cached_key(|row| row.name.to_lowercase());
+    rows
+}
+
+/// By name, not by pace: this is for planning, no contest.
+pub fn gruppen(auswertung: &Auswertung, world: &World) -> Vec<Vergleich> {
+    let name = |id: &Option<_>| match id.as_ref().and_then(|id| world.gruppen.get(id)) {
+        Some(held) => held.value.name.clone(),
+        None => t().gebiete_ohne_gruppe(),
+    };
+    sorted(auswertung.gruppen.iter().map(|(id, summe)| vergleich(name(id), summe)).collect())
+}
+
+pub fn gebiete(auswertung: &Auswertung, world: &World) -> Vec<Vergleich> {
+    let name = |id| world.gebiete.get(id).map_or_else(|| t().bilanz_geloeschtes_gebiet(), |held| held.value.name.clone());
+    sorted(auswertung.gebiete.iter().map(|(id, summe)| vergleich(name(id), summe)).collect())
+}
+
+#[cfg(test)]
+#[path = "bilanz_tests.rs"]
+mod tests;

@@ -190,7 +190,7 @@ impl<J: Journal> Aktion<J> {
         let mut puts = vec![(log_key(beat.no % self.config.ring), serde_json::to_vec(&beat).unwrap_or_default())];
         let entries = beat.entries.clone();
         self.state.take_stored(beat, &self.config, false);
-        let save = self.since_save + 1 >= self.config.save_every;
+        let save = self.state.old || self.since_save + 1 >= self.config.save_every;
         if save {
             puts.extend(self.state.save_puts(&self.frame, &self.config));
         }
@@ -220,7 +220,7 @@ impl<J: Journal> Aktion<J> {
         if self.settled().is_err() {
             return Err(Fault::Failed("the state is not settled".into()));
         }
-        if self.since_save == 0 && self.state.sheets.0.values().all(|l| l.dirty.is_empty()) {
+        if self.since_save == 0 && !self.state.old && self.state.sheets.0.values().all(|l| l.dirty.is_empty()) {
             return Ok(());
         }
         let puts = self.state.save_puts(&self.frame, &self.config);

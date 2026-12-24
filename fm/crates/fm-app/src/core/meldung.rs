@@ -109,7 +109,7 @@ pub async fn report(person: &str, meldung: &Meldung) -> Became {
     let key = format!("{}{}", prefix(person), meldung.id);
     let kept = supported() && waiting(person).await.len() < PER_DEVICE as usize && put(&key, &body).await.is_ok();
     if kept {
-        return send(&key, body).await;
+        return send(&key, body).await.unwrap_or(Became::Later);
     }
     let became = post(body).await;
     if became.waits() {
@@ -119,17 +119,17 @@ pub async fn report(person: &str, meldung: &Meldung) -> Became {
     }
 }
 
-/// Send one that is kept under `key`, and let go of it when nothing more can come of it.
-async fn send(key: &str, body: String) -> Became {
+/// Send one that is kept under `key`, and let go of it when nothing more can come of it. `None`: it is being sent already.
+async fn send(key: &str, body: String) -> Option<Became> {
     if !UNDERWAY.with(|u| u.borrow_mut().insert(key.to_string())) {
-        return Became::Later;
+        return None;
     }
     let became = post(body).await;
     if !became.waits() {
         let _ = remove(key).await;
     }
     UNDERWAY.with(|u| u.borrow_mut().remove(key));
-    became
+    Some(became)
 }
 
 /// The server can be reached: send what waits. An Aktion that had enough today does not hold up the others. One the server will never
@@ -144,12 +144,13 @@ pub async fn send_waiting(core: Core, person: &str) {
             continue;
         }
         match send(&key, body).await {
-            Became::Enough => {
+            Some(Became::Enough) => {
                 full.insert(aktion);
             }
-            Became::Offline | Became::Later => break,
-            Became::Refused => refused += 1,
-            Became::Sent | Became::Lost => {}
+            Some(Became::Offline) => break,
+            Some(Became::Refused) => refused += 1,
+            // (one the server stumbles over does not hold up the others either)
+            None | Some(Became::Later | Became::Sent | Became::Lost) => {}
         }
     }
     if refused > 0 {

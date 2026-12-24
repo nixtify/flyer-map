@@ -16,14 +16,14 @@ use crate::{
 };
 use fm_protocol::meldung::MAX_TEXT;
 use leptos::{prelude::*, task::spawn_local};
+use std::{cell::RefCell, collections::HashMap};
 
 /// From so many characters before the end on, the field says how many are left.
 const NEAR_THE_END: usize = 100;
 
-/// What is being written, and for whom: somebody else who signs in on this device does not find it.
+/// What is being written.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Draft {
-    whose: (String, String),
     idee: bool,
     text: String,
     without_log: bool,
@@ -42,9 +42,6 @@ impl Draft {
 
     /// `back` could not be sent. What was begun meanwhile stays, below it.
     fn take_back(&mut self, back: Draft) {
-        if self.whose != back.whose {
-            return;
-        }
         if self.text.trim().is_empty() {
             *self = back;
         } else {
@@ -71,16 +68,12 @@ impl Draft {
 }
 
 thread_local! {
-    static DRAFT: ArcRwSignal<Draft> = ArcRwSignal::new(Draft::default());
+    /// By who writes and in which Aktion: somebody else who signs in on this device does not find it, and what comes back finds its place.
+    static DRAFTS: RefCell<HashMap<(String, String), ArcRwSignal<Draft>>> = RefCell::default();
 }
 
 fn draft(core: Core) -> ArcRwSignal<Draft> {
-    let whose = whose(core).unwrap_or_default();
-    let draft = DRAFT.with(Clone::clone);
-    if draft.with_untracked(|d| d.whose != whose) {
-        draft.set(Draft { whose, ..Draft::default() });
-    }
-    draft
+    DRAFTS.with_borrow_mut(|d| d.entry(whose(core).unwrap_or_default()).or_default().clone())
 }
 
 fn whose(core: Core) -> Option<(String, String)> {
@@ -109,12 +102,13 @@ fn new_id() -> String {
 
 /// Take what is written on its way.
 fn send(core: Core, ui: Ui) {
+    let Some((person, aktion_id)) = whose(core) else { return };
     let draft = draft(core);
     let mut now = draft.get_untracked();
-    if now.length() == 0 || now.whose.0.is_empty() {
+    if now.length() == 0 {
         return;
     }
-    draft.set(Draft { whose: now.whose.clone(), ..Draft::default() });
+    draft.set(Draft::default());
     // what went wrong last time is over
     ui.snack.set(None);
     ui.note(t().meldung_wird_gesendet());
@@ -128,9 +122,8 @@ fn send(core: Core, ui: Ui) {
             // (empty: there was none to read)
             read => read.filter(|l| !l.is_empty()),
         };
-        let (person, aktion_id) = now.whose.clone();
         let (version, geraet) = (diag::version(), geraet(&diag::device()));
-        let what = Meldung { id, aktion_id, art: now.art(), text: now.text.trim().to_string(), version, geraet, written_at, log };
+        let what = Meldung { id, aktion_id: aktion_id.clone(), art: now.art(), text: now.text.trim().to_string(), version, geraet, written_at, log };
         let why = match meldung::report(&person, &what).await {
             Became::Sent => return ui.note(t().meldung_angekommen()),
             Became::Offline => return ui.note(t().meldung_wartet()),
@@ -142,8 +135,10 @@ fn send(core: Core, ui: Ui) {
         // ("is being sent" is not true any more)
         ui.note("");
         draft.update(|d| d.take_back(now));
-        let open = Callback::new(move |()| ui.show(Place::Melden));
-        ui.snack.set(Some(Snack { text: why, action: Some((t().meldung_ansehen(), open)) }));
+        // (it is there again in its Aktion, not in another one opened meanwhile)
+        let here = whose(core) == Some((person, aktion_id));
+        let open = here.then(|| (t().meldung_ansehen(), Callback::new(move |()| ui.show(Place::Melden))));
+        ui.snack.set(Some(Snack { text: why, action: open }));
     });
 }
 
@@ -229,12 +224,12 @@ mod tests {
     use super::*;
 
     fn written(text: &str) -> Draft {
-        Draft { whose: ("p".into(), "a".into()), text: text.into(), id: Some("m-1".into()), ..Draft::default() }
+        Draft { text: text.into(), id: Some("m-1".into()), ..Draft::default() }
     }
 
     #[test]
     fn what_could_not_be_sent_comes_back_and_loses_nothing() {
-        let mut now = Draft { whose: ("p".into(), "a".into()), ..Draft::default() };
+        let mut now = Draft::default();
         now.take_back(written("Karte leer"));
         assert_eq!(now, written("Karte leer"), "unchanged it is the same Meldung, under the same id");
         now.text = "Etwas Neues".into();
@@ -247,12 +242,5 @@ mod tests {
         let mut now = written("Karte leer");
         now.change(|d| d.text.push('!'));
         assert_eq!(now.id, None, "the server would keep the old words under the old id");
-    }
-
-    #[test]
-    fn nobody_finds_what_somebody_else_wrote() {
-        let mut now = Draft { whose: ("q".into(), "a".into()), ..Draft::default() };
-        now.take_back(written("Karte leer"));
-        assert_eq!(now.text, "");
     }
 }

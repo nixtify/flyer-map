@@ -108,12 +108,20 @@ fn ms(x: f64) -> String {
     }
 }
 
+fn bytes(x: f64) -> String {
+    if x >= 1000.0 {
+        format!("{} kB", (x / 1000.0).round())
+    } else {
+        format!("{} Byte", x.round())
+    }
+}
+
 /// How often something was measured, and how long or large it was.
 pub fn shown(name: &str, h: &HistogramSummary) -> String {
     if name.ends_with("_ms") {
         format!("{}× · Median {} · 95 % {} · max {}", h.count, ms(h.p50), ms(h.p95), ms(h.max))
     } else if name.ends_with(".bytes") {
-        format!("{}× · Median {} kB · max {} kB", h.count, (h.p50 / 1000.0).round(), (h.max / 1000.0).round())
+        format!("{}× · Median {} · max {}", h.count, bytes(h.p50), bytes(h.max))
     } else {
         format!("{}× · Median {} · max {}", h.count, h.p50.round(), h.max.round())
     }
