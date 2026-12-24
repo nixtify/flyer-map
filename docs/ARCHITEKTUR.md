@@ -243,7 +243,10 @@ Gerät (Browser)                                       Cloudflare
   (aus dem Adresspunkt `h:a…` wird das Gebäude `h:r…`); Markierungen am alten Schlüssel passen dann nicht mehr.
 - **Die Straßenkarte im Hintergrund ist Gast** (OpenFreeMap, `fm-app/src/map/basemap.rs`): die eigene Karte steht zuerst und kommt ohne sie
   aus. Antwortet der fremde Server, wird sie daruntergelegt, sonst wird weiter gefragt.
-- **Quelle austauschbar**: heute Overpass vom Gerät; später ein vorab verarbeiteter Länderauszug, ohne dass sich am Rest etwas ändert.
+- **Eine Stadt vorab** (`fm-city`, von Hand auf einem Rechner): aus einem Auszug von OpenStreetMap leitet es alles auf einmal ab, mit demselben
+  Code wie das Gerät (`fm_maps::pieces`), und legt die Stücke als einfache Dateien ab: `s/<Name>` das Stück, `b/<x>_<y>.json` für je 16 × 16
+  Zellen, welche Zelle welches Stück hat und von welchem Tag die Daten sind (`fm_maps::prepared`). Vorbereitet wird nur, was der Auszug ganz
+  enthält. Noch benutzt das kein Gerät: die Quelle ist weiter Overpass.
 
 ## 5a. Die Grenzen des kostenlosen Cloudflare-Tarifs
 
@@ -291,6 +294,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 2 | `fm-edge` | Cloudflare: Rand-Worker, Akteur als Durable Object, D1, KV |
 | 2 | `fm-app` | Leptos-Oberfläche, MapLibre-Brücke, Gerätewirt (`core`) |
 | 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen |
+| 2 | `fm-city` | Werkzeug: eine ganze Stadt aus einem Auszug vorbereiten; weder App noch Server sind daraus gebaut |
 
 ## 7. Feste Entscheidungen
 

@@ -1,6 +1,9 @@
 //! A piece: the houses and street pieces one cell owns, as bytes that name themselves. A house belongs to the cell its centre lies in, a
 //! street piece to the cell it starts in, so the pieces of neighbouring cells never hold the same thing twice.
-use crate::{binary, derive::MapError};
+use crate::{
+    binary,
+    derive::{MapError, ENGINE},
+};
 use fm_domain::{map::CellId, Key};
 use fm_field::Address;
 use serde::Deserialize;
@@ -75,6 +78,11 @@ pub fn name_of(bytes: &[u8]) -> String {
 }
 
 impl Piece {
+    /// The piece of a cell with nothing in it.
+    pub fn empty(cell: CellId) -> Piece {
+        Piece { cell, engine: ENGINE.into(), streets: Vec::new(), houses: Vec::new() }
+    }
+
     /// The bytes of the piece, the same for the same content whatever order it was made in and whatever the last digits of its coordinates.
     pub fn bytes(&self) -> Vec<u8> {
         binary::write(self)
