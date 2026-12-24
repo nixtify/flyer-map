@@ -90,3 +90,18 @@ fn a_gruppe_has_it_switched_on() {
     b.ok(&anna(), start_in("a1"));
     assert_eq!(it(&b).by, anna().principal.to_string());
 }
+
+/// How much was put right: every house that has its status from it, also one that is open again. One that ended without a change is no history.
+#[test]
+fn it_counts_whatever_it_changed() {
+    let mut b = begun();
+    b.ok(&admin(), end());
+    assert!(it(&b).changed_nothing());
+    let mut b = begun();
+    b.ok(&anna(), one("a1", 1, Status::Completed, NOW, "anna"));
+    b.now += 1;
+    b.ok(&lead(), marks("a1", vec![in_lauf("s1", mark(house(1), Status::Open, stamp(b.now, "lea")))]));
+    assert!(!it(&b).changed_nothing(), "nor while it goes on");
+    b.ok(&lead(), end());
+    assert_eq!((it(&b).houses, it(&b).changed_nothing()), (1, false));
+}

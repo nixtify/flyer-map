@@ -12,3 +12,5 @@ laeufe-keiner = Kein Lauf
 laeufe-keiner-weg = Einen Lauf startest du mit dem Knopf unten rechts.
 laeufe-sonderaenderung = Sonderänderung
 laeufe-sonderaenderung-was = Etwas berichtigen, ohne Lauf
+# $gebiet (String) - Name des Gebiets
+laeufe-sonderaenderung-in = Sonderänderung in { $gebiet }

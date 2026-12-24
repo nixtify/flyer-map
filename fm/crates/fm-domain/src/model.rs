@@ -6,6 +6,7 @@ use crate::{
     ids::{LaufId, NoteId},
     key::Key,
     note::{Flag, Pin},
+    status::Status,
 };
 use fm_rights::{Aufgabe, Capability, GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
@@ -131,7 +132,7 @@ pub enum LaufStatus {
 }
 
 /// A shared outing: one Gebiet in one task, a clock, the people counted by hand. `houses` is the number of houses that stand completed by a mark
-/// made in it, wherever that mark is now.
+/// made in it, wherever that mark is now (of a Sonderänderung: that have any status from it).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lauf {
     pub id: LaufId,
@@ -164,6 +165,18 @@ pub struct Lauf {
     /// Who opened it.
     pub by: String,
     pub rev: u64,
+}
+
+impl Lauf {
+    /// Does a house that got this status in it count for it? Putting something right can also mean that a house is open again.
+    pub fn counts(&self, status: Status) -> bool {
+        self.sonder || status == Status::Completed
+    }
+
+    /// A Sonderänderung that ended without a single change: it is no part of any history.
+    pub fn changed_nothing(&self) -> bool {
+        self.sonder && self.status == LaufStatus::Ended && self.regung == Some(crate::regung::Regung::new(self.started_at))
+    }
 }
 
 /// A field note on a house (`h:`), a street piece (`s:`) or a whole Gebiet (`a:<gebiet>`), written in one task. `rev` is the stamp of the latest edit (last writer wins);

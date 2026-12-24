@@ -82,8 +82,11 @@ fn a_sonderaenderung_has_a_share_and_no_hours() {
     set(&mut b, "a1", "l1", 0..10, Status::Completed);
     end(&mut b, "l1");
     let before = auswertung(&b.world, Aufgabe::Verteilen);
-    let Body::RunStart { run } = run_start("s1", "a1") else { unreachable!() };
-    b.ok(&admin(), Body::RunStart { run: fm_domain::LaufIn { sonder: true, ..run } });
+    for id in ["empty", "s1"] {
+        let Body::RunStart { run } = run_start(id, "a1") else { unreachable!() };
+        b.ok(&admin(), Body::RunStart { run: fm_domain::LaufIn { sonder: true, ..run } });
+    }
+    end(&mut b, "empty");
     set(&mut b, "a1", "s1", 10..14, Status::Completed);
     b.now += HOUR;
     end(&mut b, "s1");

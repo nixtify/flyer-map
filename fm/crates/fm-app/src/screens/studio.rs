@@ -272,6 +272,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
             let mut v: Vec<_> = world
                 .laeufe
                 .values()
+                .filter(|l| !l.changed_nothing())
                 .filter_map(|l| {
                     let g = world.gebiet(&l.blatt.gebiet)?;
                     let active = l.status == LaufStatus::Active;
@@ -281,8 +282,12 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                     };
                     search::fits(&g.name, &q).then(|| {
                         (l.started_at, active, l.id.clone(), g.name.clone(), {
-                            let what = if l.sonder { t().laeufe_sonderaenderung().to_string() } else { t().allgemein_personen(l.persons).to_string() };
-                            format!("{when} · {} · {what}", t().allgemein_haeuser(l.houses))
+                            let houses = t().allgemein_haeuser(l.houses);
+                            if l.sonder {
+                                format!("{} · {when} · {houses}", t().laeufe_sonderaenderung())
+                            } else {
+                                format!("{when} · {houses} · {}", t().allgemein_personen(l.persons))
+                            }
                         })
                     })
                 })

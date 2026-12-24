@@ -42,7 +42,7 @@ pub struct Verlauf {
 
 /// The history of one sheet at `now`; `houses` is how many the Gebiet has.
 pub fn verlauf(world: &World, blatt: &BlattId, sheet: &Sheet, houses: u32, now: u64) -> Verlauf {
-    let mut laeufe: Vec<&Lauf> = world.laeufe.values().filter(|l| l.blatt == *blatt).collect();
+    let mut laeufe: Vec<&Lauf> = world.laeufe.values().filter(|l| l.blatt == *blatt && !l.changed_nothing()).collect();
     laeufe.sort_by_key(|l| (l.started_at, &l.id));
     let place: BTreeMap<&LaufId, usize> = laeufe.iter().enumerate().map(|(i, l)| (&l.id, i)).collect();
     // one more than there are Läufe: the rest

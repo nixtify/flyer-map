@@ -13,6 +13,7 @@ use crate::{
     model::Lauf,
     rights::{lets_guests_in, Ctx},
     state::{apply_event, Sheets},
+    status::Status,
     world::World,
 };
 use fm_rights::{Action, AktionId, OrgId};
@@ -48,14 +49,15 @@ impl Handled {
 struct Done(BTreeMap<LaufId, (i64, Vec<u64>)>);
 
 impl Done {
-    fn add(&mut self, sheets: &impl Sheets, event: &Event, by: i64) {
+    fn add(&mut self, world: &World, sheets: &impl Sheets, event: &Event, by: i64) {
         let Some(sheet) = event.sheet().and_then(|blatt| sheets.get(blatt)) else { return };
         let keys = match event {
             Event::MarkSet { key, .. } => std::slice::from_ref(key),
             Event::MarksRemoved { keys, .. } | Event::HandedOver { keys, .. } => keys,
             _ => return,
         };
-        for lauf in keys.iter().filter_map(|key| sheet.counts_for(key)) {
+        let counts = |(id, status): &(&LaufId, Status)| world.laeufe.get(*id).is_some_and(|lauf| lauf.counts(*status));
+        for (lauf, _) in keys.iter().filter_map(|key| sheet.made_in(key)).filter(counts) {
             self.0.entry(lauf.clone()).or_default().0 += by;
         }
         if let Event::MarkSet { lauf: Some(lauf), op, .. } = event {
@@ -120,9 +122,9 @@ pub fn handle(
             Event::LaufEnded { lauf } => judged.rights_moved |= flips(lauf),
             _ => {}
         }
-        done.add(sheets, event, -1);
+        done.add(world, sheets, event, -1);
         apply_event(world, sheets, &caller.principal, event);
-        done.add(sheets, event, 1);
+        done.add(world, sheets, event, 1);
     }
     for event in done.events(world, now) {
         apply_event(world, sheets, &caller.principal, &event);

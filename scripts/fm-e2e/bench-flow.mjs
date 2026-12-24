@@ -1875,6 +1875,15 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.marker-card').getByRole('button', { name: /^Sonderänderung/ }).click();
   await page.waitForSelector('.bench-paint');
   ok(await page.locator('.bench-tool').isVisible(), 'sonderänderung: straight to marking');
+  await page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20);
+  await page.evaluate(() => {
+    const m = window.__fmMap;
+    const r = m.querySourceFeatures('fm-houses')[0].geometry.coordinates[0];
+    m.jumpTo({ center: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], zoom: 18 });
+  });
+  await page.waitForTimeout(600);
+  await page.mouse.click(195, 422);
+  await page.waitForTimeout(400);
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
   await page.locator('.startfeld').waitFor();
   const out = await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-headline').allTextContents();
@@ -1887,11 +1896,11 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const row = page.locator('.page .list-item', { hasText: 'Sonderänderung' }).first();
   await row.waitFor();
   const text = await row.textContent();
-  ok(/Am Hang/.test(text) && / bis /.test(text) && !/Person/.test(text), `sonderänderung: finished, on its own in the list (${text})`);
+  ok(/Am Hang/.test(text) && / bis /.test(text) && /1 Haus/.test(text) && !/Person/.test(text), `sonderänderung: finished, on its own in the list (${text})`);
   await row.click();
   await page.locator('.sheet.open .lauf-sheet').waitFor();
   const sheet = await page.locator('.sheet.open').textContent();
-  ok(!/Personen|Lauf beenden|Fortsetzen|Link teilen/.test(sheet), 'sonderänderung: its page asks nothing about people');
+  ok(/^Sonderänderung in Am Hang/.test(sheet.trim()) && !/Personen|Lauf beenden|Fortsetzen|Link teilen/.test(sheet), 'sonderänderung: its page asks nothing about people');
   ok(errors.length === 0, `sonderänderung: no errors: ${errors.join(' | ')}`);
   await context.close();
 }

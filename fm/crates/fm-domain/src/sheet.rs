@@ -144,9 +144,9 @@ impl Sheet {
         Counts { marks: self.live_marks().count() as u32, notes: self.notes.values().filter(|n| !n.deleted).count() as u32 }
     }
 
-    /// The Lauf a key counts for: the one its mark was made in, if it is a house and stands completed.
-    pub fn counts_for(&self, key: &Key) -> Option<&LaufId> {
-        let mark = self.marks.get(key).filter(|m| !m.removed && m.status == Status::Completed && key.kind() == Some(EntityKind::House))?;
-        mark.lauf.as_ref()
+    /// The Lauf a house got its status in, and that status ([`crate::Lauf::counts`]).
+    pub fn made_in(&self, key: &Key) -> Option<(&LaufId, Status)> {
+        let mark = self.marks.get(key).filter(|m| !m.removed && key.kind() == Some(EntityKind::House))?;
+        mark.lauf.as_ref().map(|lauf| (lauf, mark.status))
     }
 }

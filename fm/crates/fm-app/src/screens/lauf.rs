@@ -10,7 +10,6 @@ use crate::{
     core::Core,
     model::{lauf, overview, words},
     screens::gebiet::act,
-    text::t,
     ui::*,
 };
 use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
@@ -59,7 +58,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         // pauses do not count
         let ran = lauf::duration(l.time(i.device.server_time(now)).ran);
         let when = match l.ended_at {
-            _ if l.sonder => format!("{} · {}", t().laeufe_sonderaenderung(), overview::clock(l.started_at, offset)),
+            _ if l.sonder => overview::clock(l.started_at, offset),
             Some(e) => format!("{} bis {} · {ran}", overview::clock(l.started_at, offset), overview::clock(e, offset)),
             None => format!("seit {} · {ran}", overview::clock(l.started_at, offset)),
         };

@@ -25,7 +25,11 @@ fn check(b: &Bench) {
     }
     assert!(b.world.gebiete.values().filter(|h| h.deleted).all(|h| h.value.collected.is_none()), "what somebody holds is not deleted");
     for lauf in b.world.laeufe.values() {
-        let counted = b.sheets.values().map(|s| s.marks.keys().filter(|key| s.counts_for(key) == Some(&lauf.id)).count()).sum::<usize>();
+        let counted = b
+            .sheets
+            .values()
+            .map(|s| s.marks.keys().filter(|key| s.made_in(key).is_some_and(|(id, status)| *id == lauf.id && lauf.counts(status))).count())
+            .sum::<usize>();
         assert_eq!(lauf.houses as usize, counted, "{} says what the marks say, wherever they are now", lauf.id);
         let uhr = lauf.changes();
         assert!(uhr.windows(2).all(|w| w[0].at < w[1].at), "{uhr:?}");
