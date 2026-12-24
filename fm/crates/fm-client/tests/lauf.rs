@@ -229,6 +229,171 @@ fn leaving_a_private_lauf_is_heard_of() {
     assert!(rig.device.outbox().settling.is_empty() && rig.device.world().sammelt("ben").is_none(), "{:?}", rig.device.world().laeufe);
 }
 
+/// The notes of a Gebiet come to a device that shows it when its person begins to collect there, and go when they leave. Its marks stay in sight all along.
+#[test]
+fn notes_come_with_collecting_and_go_with_leaving() {
+    let mut rig = Rig::live(helper("hugo"));
+    let note = |id: &str| {
+        let (id, rev) = (fm_domain::NoteId::new(id), stamp(NOW, id));
+        let note = fm_domain::NoteIn { id, key: house(1), blatt: blatt("h1"), flag: None, text: "Hinterhof".into(), rev, deleted: false, pin: None };
+        Body::Note { note }
+    };
+    rig.other(&admin(), note("before"));
+    rig.other(&admin(), marks("h1", vec![mark(house(1), Status::Completed, stamp(NOW, "x"))]));
+    rig.open("h1");
+    let held = |rig: &Rig| rig.device.sheet(&blatt("h1")).map(|s| (s.marks.len(), s.notes.len()));
+    assert_eq!(held(&rig), Some((1, 0)));
+    let act = |rig: &mut Rig, body| {
+        let (_, dos) = rig.device.act(body, rig.now);
+        rig.run(dos);
+        rig.tick(PACE);
+        rig.beat();
+    };
+    act(&mut rig, collect("s1", "h1"));
+    assert!(!rig.wants_snapshot && rig.wants_sheets == [blatt("h1")], "only this sheet is fetched again");
+    // what comes before the sheet is there is shown, and is not lost with it
+    rig.other(&admin(), note("meanwhile"));
+    rig.mark("h1", 2, Status::Completed);
+    rig.tick(PACE);
+    rig.beat();
+    assert_eq!((held(&rig), rig.status("h1", 2)), (Some((2, 1)), Status::Completed));
+    rig.bring();
+    assert_eq!(held(&rig), Some((2, 2)));
+    act(&mut rig, release("h1"));
+    assert_eq!(held(&rig), Some((2, 0)), "gone at once");
+    assert!(rig.disk.1.as_ref().is_some_and(|b| b.sheets[&blatt("h1")].notes.is_empty()), "from the disk too");
+    // asked for while he was at it, and he left before it came: that page is not taken
+    act(&mut rig, collect("s2", "h1"));
+    assert_eq!(rig.wants_sheets, [blatt("h1")]);
+    let page = rig.page(&blatt("h1")).expect("read");
+    act(&mut rig, release("h1"));
+    let dos = rig.device.got_sheet(page, rig.now);
+    rig.run(dos);
+    assert_eq!(held(&rig), Some((2, 0)));
+    rig.bring();
+    assert_eq!(held(&rig), Some((2, 0)));
+}
+
+/// Hugo shows `h1`, in which there is one note.
+fn before_a_note() -> Rig {
+    let mut rig = Rig::live(helper("hugo"));
+    let (id, rev) = (fm_domain::NoteId::new("n"), stamp(NOW, "n"));
+    let note = fm_domain::NoteIn { id, key: house(1), blatt: blatt("h1"), flag: None, text: "Hinterhof".into(), rev, deleted: false, pin: None };
+    rig.other(&admin(), Body::Note { note });
+    rig.open("h1");
+    assert_eq!(notes_held(&rig), Some(0));
+    rig
+}
+
+fn notes_held(rig: &Rig) -> Option<usize> {
+    rig.device.sheet(&blatt("h1")).map(|s| s.notes.len())
+}
+
+/// The app is killed after he took the Gebiet over and before its notes came: they come when it runs again.
+#[test]
+fn the_notes_come_also_when_the_app_was_killed_before_they_did() {
+    let mut rig = before_a_note();
+    rig.other(&helper("hugo"), collect("s1", "h1"));
+    rig.beat();
+    assert_eq!(rig.wants_sheets, [blatt("h1")]);
+    rig.restart();
+    rig.tick(PACE);
+    assert!(rig.device.is_live() && !rig.wants_snapshot);
+    rig.bring();
+    assert_eq!(notes_held(&rig), Some(1));
+    // and once they are there they are not asked for again
+    rig.restart();
+    rig.tick(PACE);
+    assert!(rig.device.is_live() && rig.wants_sheets.is_empty());
+}
+
+/// His other phone takes the Gebiet over and leaves it, or leaves it and takes it over again, and this one hears of both at once. The sheet it
+/// fetched in between was cut by rights he no longer has, or has again.
+#[test]
+fn a_sheet_from_in_between_does_not_decide_which_notes_are_held() {
+    let hugo = helper("hugo");
+    for back in [false, true] {
+        let mut rig = before_a_note();
+        if back {
+            rig.other(&hugo, collect("s1", "h1"));
+            rig.beat();
+            rig.bring();
+            assert_eq!(notes_held(&rig), Some(1));
+            // (shown anew, so that it is fetched)
+            rig.device.close(&blatt("h1"));
+        } else {
+            rig.device.close(&blatt("h1"));
+        }
+        rig.conn = None;
+        let (first, then) = if back { (release("h1"), collect("s2", "h1")) } else { (collect("s1", "h1"), release("h1")) };
+        rig.other(&hugo, first);
+        let dos = rig.device.open(&blatt("h1"), rig.now);
+        rig.run(dos);
+        rig.wants_sheets.clear();
+        let page = rig.page(&blatt("h1")).expect("read");
+        assert_eq!(page.notes, !back);
+        rig.now += 1_000;
+        rig.other(&hugo, then);
+        rig.beat();
+        let dos = rig.device.got_sheet(page, rig.now);
+        rig.run(dos);
+        rig.device.disconnected(rig.now);
+        rig.tick(PACE);
+        rig.bring();
+        assert!(rig.device.is_live());
+        assert_eq!(notes_held(&rig), Some(usize::from(back)), "back: {back}");
+    }
+}
+
+/// While one sheet is on its way he leaves the Gebiet, somebody writes a note there, and he takes it over again: he was not told of the note, and the sheet is
+/// from before.
+#[test]
+fn a_note_from_while_he_was_away_is_not_missed_by_a_late_sheet() {
+    let hugo = helper("hugo");
+    let mut rig = before_a_note();
+    rig.other(&hugo, collect("s1", "h1"));
+    rig.beat();
+    assert_eq!(rig.wants_sheets, [blatt("h1")]);
+    let page = rig.page(&blatt("h1")).expect("read");
+    let (id, rev) = (fm_domain::NoteId::new("away"), stamp(NOW, "away"));
+    let note = fm_domain::NoteIn { id, key: house(2), blatt: blatt("h1"), flag: None, text: "Tor zu".into(), rev, deleted: false, pin: None };
+    for (who, body) in [(&hugo, release("h1")), (&admin(), Body::Note { note }), (&hugo, collect("s2", "h1"))] {
+        rig.now += PACE;
+        rig.other(who, body);
+        rig.beat();
+    }
+    rig.wants_sheets.clear();
+    let dos = rig.device.got_sheet(page, rig.now);
+    rig.run(dos);
+    rig.bring();
+    assert_eq!(notes_held(&rig), Some(2));
+}
+
+/// Ben collects in what is given to his Gruppe, where he may not mark otherwise: his device is told of no other Gebiet by that, and keeps none afterwards.
+#[test]
+fn collecting_brings_no_other_gebiet_to_the_device() {
+    let mut who = ben();
+    who.access.grants[0].minus.push(fm_rights::Capability::Mark);
+    let mut rig = Rig::live(who.clone());
+    rig.other(&admin(), collected_by(area("a2", fm_domain::Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    rig.beat();
+    rig.bring();
+    let known = |rig: &Rig| rig.device.world().gebiete.keys().map(ToString::to_string).collect::<Vec<_>>();
+    let before = known(&rig);
+    assert!(!before.contains(&"h2".to_string()), "{before:?}");
+    rig.other(&who, collect("s1", "a2"));
+    rig.beat();
+    rig.other(&admin(), area("h2", fm_domain::Art::Abholen, None, Some("h"), inner(0, 2, 1), 1));
+    rig.beat();
+    rig.bring();
+    assert!(rig.device.world().sammelt("ben").is_some());
+    assert_eq!(known(&rig), before);
+    rig.other(&who, release("a2"));
+    rig.beat();
+    rig.bring();
+    assert_eq!(known(&rig), before);
+}
+
 /// The app is updated while he holds a Gebiet as version 9 had it, without a network for days: what he had marked there, and marks until the network is
 /// back, arrives. Whether the server had saved that he holds it, or it still stood in the log.
 #[test]

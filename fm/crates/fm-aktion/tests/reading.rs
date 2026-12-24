@@ -148,6 +148,43 @@ fn a_sheet_goes_out_as_it_is_stored_plus_what_came_after() {
     assert_eq!(a.sheet(&anna(), &blatt("a1"), NOW), Err(Reason::Storage), "while a beat is open nothing is read");
 }
 
+/// Who may not read the notes gets the sheet without them, whether they are stored, or came since. The others get the very bytes.
+#[test]
+fn a_sheet_goes_out_without_the_notes_to_those_who_may_not_read_them() {
+    let write = |n: usize, text: &str| Body::Note {
+        note: fm_domain::NoteIn {
+            id: fm_domain::NoteId::new(format!("n{n}")),
+            key: house(n),
+            blatt: blatt("h1"),
+            flag: None,
+            // (what looks like an empty list of notes is still a text)
+            text: format!("{text} \"n\":[]"),
+            rev: stamp(NOW, "admin"),
+            deleted: false,
+            pin: None,
+        },
+    };
+    let mut a = furnished(Config::default());
+    beat(&mut a, "n1", &admin(), write(1, "stored"));
+    beat(&mut a, "m1", &admin(), one("h1", 1, NOW));
+    a.rest().expect("saved");
+    beat(&mut a, "n2", &admin(), write(2, "since"));
+    beat(&mut a, "m2", &admin(), one("h1", 2, NOW));
+    let hugo = helper("hugo");
+    let read = |a: &mut Aktion<MemJournal>, who: &Caller| {
+        let bytes = a.sheet(who, &blatt("h1"), NOW).expect("sheet");
+        let mut sheet = Sheet::default();
+        assert!(bytes.page().expect("readable").lay_over(&mut sheet));
+        (String::from_utf8(bytes.to_json()).expect("text"), sheet.marks.len(), sheet.notes.len())
+    };
+    let (text, marks, notes) = read(&mut a, &hugo);
+    assert!(!text.contains("stored") && !text.contains("since"), "{text}");
+    assert_eq!((marks, notes), (2, 0));
+    beat(&mut a, "c", &hugo, collect("s1", "h1"));
+    let (_, marks, notes) = read(&mut a, &hugo);
+    assert_eq!((marks, notes), (2, 2), "he collects there now");
+}
+
 #[test]
 fn catching_up_shows_what_the_caller_may_see_and_says_when_it_is_too_late() {
     let mut a = furnished(Config { ring: 6, save_every: 2, ..Config::default() });

@@ -1498,13 +1498,13 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await row.click();
   const status = page.locator('.dialog.open ul[aria-label="Status"]');
   await status.waitFor();
-  ok((await status.locator('.list-headline').allTextContents()).join('|') === 'Offen|Abgeholt|Nachfassen|Nicht da', 'pin: its status chosen from a list');
-  await status.getByRole('radio', { name: 'Abgeholt' }).click();
+  ok((await status.locator('.list-headline').allTextContents()).join('|') === 'Offen|Erledigt', 'pin: its status chosen from a list');
+  await status.getByRole('radio', { name: 'Erledigt' }).click();
   await page.waitForTimeout(400);
-  ok(await status.getByRole('radio', { name: 'Abgeholt' }).getAttribute('aria-checked') === 'true', 'pin: collected');
+  ok(await status.getByRole('radio', { name: 'Erledigt' }).getAttribute('aria-checked') === 'true', 'pin: done');
   await page.locator('.dialog.open').getByRole('button', { name: 'Fertig' }).click();
   await page.waitForTimeout(300);
-  ok(/Abgeholt/.test(await row.textContent()) && JSON.stringify(await color()) === '["#3ee0b8"]', 'pin: shown so, in the list and on the map');
+  ok(/Erledigt/.test(await row.textContent()) && JSON.stringify(await color()) === '["#3ee0b8"]', 'pin: shown so, in the list and on the map');
   // a second one, deleted again from its window
   await add('Kiste', '');
   ok(await list.locator('.list-item', { hasText: 'Kiste' }).count() === 1, 'pin: a second one at the same house');
@@ -1522,7 +1522,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.notes-sheet select').selectOption('pin');
   await page.waitForTimeout(300);
   const kinds = await page.locator('.notes-sheet .list-item .list-headline').allTextContents();
-  ok(kinds.join('|') === 'Altpapier' && /Abgeholt/.test(await page.locator('.notes-sheet .list-item').first().textContent()), `pin: in the list of the Gebiet as its own kind (${kinds.join('|')})`);
+  ok(kinds.join('|') === 'Altpapier' && /Erledigt/.test(await page.locator('.notes-sheet .list-item').first().textContent()), `pin: in the list of the Gebiet as its own kind (${kinds.join('|')})`);
   ok(errors.length === 0, `pin: no errors: ${errors.join(' | ')}`);
   await context.close();
 }

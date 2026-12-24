@@ -19,7 +19,7 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Sammelgebiet, Teilgebiet | Abholen: ein Sammelgebiet ist in Teilgebiete geschnitten, die Helfer übernehmen und abarbeiten. |
 | Lauf | Ein Einsatz in einem Gebiet für eine Aufgabe, mit Uhr, Pausen und Personenzahl. Mehrere je Gebiet sind möglich, auch zugleich. |
 | Markierung, Status | Der Stand eines Hauses oder Straßenstücks: Offen, Erledigt, Später, Geht nicht. |
-| Hinweis, Notiz, Sonder-Marker | Schalter und Text an einem Haus oder Gebiet; ein Sonder-Marker ist eine Notiz mit Titel und eigenem Status (etwas abzuholen). |
+| Hinweis, Notiz, Sondermarker | Schalter und Text an einem Haus oder Gebiet. Ein Sondermarker ist eine Notiz über etwas, um das sich jemand kümmern muss: vergessen, noch nicht abgeholt oder eine Besonderheit, am Haus, am Straßenstück, an einem Punkt oder am ganzen Gebiet, offen oder erledigt. |
 | Rollen | Inhaber (Organisation), Leitung der Aktion, Gruppenleitung, Mitglied, Helfer (nur Einsammeln), Zuschauen, Gast (nur ein Lauf). |
 | Welt | Gruppen, Gebiete, Läufe, Kartenverweise einer Aktion: klein, ganz im Speicher. |
 | Blatt | Die Markierungen und Notizen eines Gebiets in einer Aufgabe: der große Teil, geladen nach Bedarf. |
@@ -148,6 +148,10 @@ Gerät (Browser)                                       Cloudflare
   eine Person. Weitergeben entscheidet `hand_out`: keine Fähigkeit, die der Gebende dort nicht hat (auch keine, die erst aus dem Übernehmen folgt), keine Aufgabe, in der er nicht arbeitet, nicht länger
   als sein eigenes Recht. Eine Einladung wird beim Einlösen noch einmal daran gemessen, was ihr Ersteller dann vergeben darf. Ein Inhaber ist ohne Ende
   und ohne Abzug, und der letzte kann nicht entfernt werden (geprüft in derselben SQL-Anweisung).
+- **Notizen lesen** (`ReadNotes`): Was jemand geschrieben hat, lesen nur, die dort arbeiten: die Gruppe, die Leitung, Gäste des Laufs und wer dort
+  gerade einsammelt. Wer nur zuschaut oder als Helfer nirgends dabei ist, sieht die Markierungen, die Texte nicht. Der Server schickt gespeicherte
+  Teile eines Blatts sonst unverändert; nur Teile mit Notizen packt er für diese Leute aus und lässt die Notizen weg (`fm-aktion/src/read.rs`). Beginnt oder
+  endet das Recht, holt das Gerät das eine Blatt neu oder wirft die Notizen gleich weg (`notes_come_or_go`); es merkt sich je Blatt, ob es mit Notizen kam.
 - **Schalter je Team** (`Gruppe.schalter`, `rights_team.rs`): Die Teamleitung ändert für ihre Mitglieder den Standard der Rolle: Markieren, Notizen,
   Läufe starten, Personenzahl, Gäste einladen (alle an) und einen beendeten Lauf berichtigen (aus). Gespeichert ist nur, was abweicht. Kein Recht wird
   dafür umgeschrieben, es folgt aus dem Zustand und gilt sofort, auch für später Beigetretene. `plus` und `minus` einer Person gehen vor. Kein Schalter ändert, was
@@ -252,6 +256,8 @@ Gerät (Browser)                                       Cloudflare
   den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
 - **Ein neues Format der Kartenstücke geht auch nicht mit zurück.** Eine App von vor Format 2 (§5) öffnet kein Gebiet, das inzwischen damit
   angeheftet wurde; das gilt nach einem Zurück und für Geräte, die das Update noch nicht übernommen haben. Neuere Apps lesen beide Formate.
+- **Neue Arten von Einträgen gehen auch nicht mit zurück.** Ein Worker von vor Protokoll 11 kennt „Gebiet fertig“ nicht, einer von vor 12 keinen
+  erledigten Sondermarker. Sobald so etwas gespeichert ist, öffnet er die Aktion oder das Blatt nicht mehr. Neuere lesen alles Alte.
 - Beide Links teilen sich die Tagesgrenzen des Kontos (§5a). Auf Unstable sammeln sich die Migrationen aller Pull Requests an, und jede läuft nach
   ihrem Dateinamen genau einmal. Wird eine nach dem Prüfen noch umbenannt oder geändert, passt die Datenbank dort nicht mehr (eine Änderung am Inhalt
   meldet niemand) und muss neu angelegt werden.

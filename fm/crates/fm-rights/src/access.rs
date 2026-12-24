@@ -124,8 +124,9 @@ pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource)
         Action::Outline => {
             let Some(aktion) = resource.aktion.as_ref() else { return Decision::Deny(Denial::OutOfScope) };
             let mut seen = false;
-            // (a guest of a Lauf knows of no other Gebiet)
-            let knows = |g: &&&Grant| if matches!(g.scope, Scope::Lauf { .. }) { covers(&g.scope, resource) } else { touches(&g.scope, &resource.org, aktion) };
+            // (a guest of a Lauf knows of no other Gebiet by that, nor does whoever took one over: what else they see follows from their own grants)
+            let here = |g: &Grant| matches!((&g.scope, g.role), (Scope::Lauf { .. }, _) | (Scope::Gebiet { .. }, Role::Helper));
+            let knows = |g: &&&Grant| if here(g) { covers(&g.scope, resource) } else { touches(&g.scope, &resource.org, aktion) };
             for g in active.iter().filter(knows) {
                 seen = true;
                 if resource.aufgabe.is_none_or(|a| g.role.sees_outlines(a, &g.scope, resource.gruppe.is_some())) {
