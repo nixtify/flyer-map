@@ -142,6 +142,16 @@ fn a_large_block_takes_its_address_from_its_entrances_however_far_they_are_from_
     let h = house(&piece, "h:r5");
     assert_eq!((h.number.as_str(), h.addr.as_deref(), h.more.clone()), ("1", Some("Marktstraße"), vec![more(None, "3")]));
     assert_eq!(h.holes.len(), 1);
+    let entrance = [13.0064, 51.20515];
+    assert!((0..2).all(|i| (h.at[i] - entrance[i]).abs() < 1e-7), "it stands where one goes in, not in the courtyard: {:?}", h.at);
+    assert!(h.street.is_some(), "so the street in front of it is near enough");
+}
+
+#[test]
+fn a_block_without_an_address_stands_at_a_corner_of_itself() {
+    let piece = piece(vec![road(), block(json!({"building": "apartments"}))]);
+    let h = house(&piece, "h:r5");
+    assert!(h.ring.contains(&h.at) || h.holes[0].contains(&h.at), "{:?}", h.at);
 }
 
 #[test]
@@ -177,4 +187,12 @@ fn a_piece_from_before_further_addresses_and_courtyards_is_still_read() {
     let old = br#"{"v":1,"cell":{"x":433,"y":2560},"engine":"engine-v5.6/maps-1","streets":[],"houses":[{"key":"h:h5","at":[13.005,51.205],"ring":[],"number":"5"}]}"#;
     let piece = Piece::read(old, &fm_maps::name_of(old)).unwrap();
     assert_eq!(piece.bytes(), old, "and nothing new is written where there is nothing to say");
+}
+
+#[test]
+fn a_way_keeps_its_own_street_when_its_relation_has_no_address() {
+    let mut way = block(json!({}))["members"][0].clone();
+    (way["id"], way["tags"]) = (71.into(), json!({"building": "house", "addr:street": "Am Wall"}));
+    let piece = piece(vec![road(), way, block(json!({"building": "yes"}))]);
+    assert_eq!(house(&piece, "h:h71").addr.as_deref(), Some("Am Wall"));
 }

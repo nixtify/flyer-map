@@ -25,8 +25,8 @@ pub enum Hit {
     Nothing,
 }
 
-pub fn hit(index: &Index, at: LngLat, reach_m: f64) -> Hit {
-    if let Some(h) = index.house_at(at, reach_m) {
+pub fn hit(index: &Index, field: &Field, at: LngLat, reach_m: f64) -> Hit {
+    if let Some(h) = index.house_at(field, at, reach_m) {
         return Hit::House(h);
     }
     match index.street_at(at, reach_m * 0.7) {
@@ -135,14 +135,14 @@ mod tests {
         let piece = fm_maps::derive(&fm_maps::made_up::for_cell(cell), cell).unwrap();
         let field = fm_maps::assemble(&[piece], &ring);
         let index = Index::new(&field);
-        assert_eq!(hit(&index, field.houses[3].at, 8.0), Hit::House(3));
+        assert_eq!(hit(&index, &field, field.houses[3].at, 8.0), Hit::House(3));
         let street = &field.streets[0];
         let mid = [(street.line[0][0] + street.line[1][0]) / 2.0, (street.line[0][1] + street.line[1][1]) / 2.0];
-        match hit(&index, mid, 8.0) {
+        match hit(&index, &field, mid, 8.0) {
             Hit::Street(s) => assert!(!index.houses_of(s).is_empty()),
             other => panic!("{other:?}"),
         }
-        assert_eq!(hit(&index, [14.0, 52.0], 8.0), Hit::Nothing);
+        assert_eq!(hit(&index, &field, [14.0, 52.0], 8.0), Hit::Nothing);
     }
 
     #[test]

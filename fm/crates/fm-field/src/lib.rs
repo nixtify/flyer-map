@@ -67,6 +67,13 @@ pub struct House {
     pub more: Vec<Address>,
 }
 
+impl House {
+    /// Does `p` lie in the building, not beside it and not in a courtyard?
+    pub fn covers(&self, p: LngLat) -> bool {
+        geo::contains(&self.ring, p) && !self.holes.iter().any(|hole| geo::contains(hole, p))
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Field {
     pub streets: Vec<Street>,

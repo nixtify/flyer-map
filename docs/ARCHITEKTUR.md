@@ -234,6 +234,7 @@ Gerät (Browser)                                       Cloudflare
 - **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
   übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist ein
   Weg seines Umrisses selbst schon ein Gebäude, zählt nur dieses. Innenhöfe (`holes`) gehören nicht zum Haus: was darin steht, ist eigen.
+  Sein Platz (`at`) ist die Mitte, oder der Eingang, wenn die Mitte nicht im Gebäude liegt. Ein Tipp zählt auf der ganzen Fläche.
 - **Schlüssel gelten für den Stand, mit dem ein Gebiet angeheftet wurde.** Wird es neu geladen, kann ein Haus einen anderen Schlüssel haben
   (aus dem Adresspunkt `h:a…` wird das Gebäude `h:r…`); Markierungen am alten Schlüssel passen dann nicht mehr.
 - **Die Straßenkarte im Hintergrund ist Gast** (OpenFreeMap, `fm-app/src/map/basemap.rs`): die eigene Karte steht zuerst und kommt ohne sie

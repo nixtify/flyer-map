@@ -15,8 +15,8 @@ pub(super) fn derive_houses(raw: &RawOsm, frame: &Frame, seg_grid: &mut Grid, in
             bump(&mut diag.buildings_skipped, "degenerate_ring".into());
             continue;
         }
-        let center = ring_centroid(&building.ring);
-        let Said { number, street, more } = addresses.of(building, center, frame);
+        let middle = ring_centroid(&building.ring);
+        let Said { number, street, more, entrance } = addresses.of(building, middle, frame);
         let evidence = match classify_building(&building.tags, number.is_some()) {
             BuildingVerdict::Keep(e) => e,
             BuildingVerdict::Drop(reason) => {
@@ -33,7 +33,7 @@ pub(super) fn derive_houses(raw: &RawOsm, frame: &Frame, seg_grid: &mut Grid, in
             more,
             ring: building.ring.clone(),
             holes: building.holes.clone(),
-            center,
+            center: seat(building, middle, entrance, frame),
             parent: None,
             measure: None,
             street_parent: None,
@@ -92,4 +92,19 @@ pub(super) fn derive_houses(raw: &RawOsm, frame: &Frame, seg_grid: &mut Grid, in
         houses.push(assign_parent(house, frame, seg_grid, indexed, segments, &mut scratch, diag));
     }
     houses
+}
+
+/// Where a building is counted, tapped and measured from: its middle. Where the middle is not in the building (a block around a courtyard,
+/// an L), its entrance, else the corner nearest to the middle.
+fn seat(building: &RawBuilding, middle: LngLat, entrance: Option<LngLat>, frame: &Frame) -> LngLat {
+    if building.holds(middle) {
+        return middle;
+    }
+    let [x, y] = frame.to_xy(middle);
+    let away = |p: &LngLat| {
+        let q = frame.to_xy(*p);
+        (q[0] - x).hypot(q[1] - y)
+    };
+    let corners = building.holes.iter().chain([&building.ring]).flatten();
+    entrance.or_else(|| corners.min_by(|a, b| away(a).total_cmp(&away(b))).copied()).unwrap_or(middle)
 }

@@ -55,11 +55,11 @@ fn a_tap_finds_the_nearest_house_within_reach() {
     let field = block_field();
     let index = Index::new(&field);
     let frame = Frame::at(field.houses[5].at);
-    assert_eq!(index.house_at(field.houses[5].at, 10.0), Some(5));
-    assert_eq!(index.house_at(frame.lnglat([6.0, 0.0]), 10.0), Some(5));
-    assert_eq!(index.house_at(frame.lnglat([0.0, 14.0]), 10.0), None, "out of reach");
+    assert_eq!(index.house_at(&field, field.houses[5].at, 10.0), Some(5));
+    assert_eq!(index.house_at(&field, frame.lnglat([6.0, 0.0]), 10.0), Some(5));
+    assert_eq!(index.house_at(&field, frame.lnglat([0.0, 14.0]), 10.0), None, "out of reach");
     // far away from everything
-    assert_eq!(index.house_at([14.0, 52.0], 30.0), None);
+    assert_eq!(index.house_at(&field, [14.0, 52.0], 30.0), None);
     let street = index.street_at(field.streets[0].line[0], 8.0).expect("a street at its own end");
     assert!(field.streets[street as usize].line.contains(&field.streets[0].line[0]));
 }
@@ -245,4 +245,21 @@ fn a_house_with_several_numbers_says_the_first_of_them_and_stays_one_line() {
     // the further ones come along when a Gebiet is cut out
     let part = field.within(&town::blocks(0, 0, 2, 2));
     assert_eq!(part.houses[0].more.len(), 4);
+}
+
+#[test]
+fn a_tap_on_the_wall_of_a_block_finds_the_block_and_in_its_courtyard_what_stands_there() {
+    let mut field = block_field();
+    let frame = Frame::at(field.houses[0].at);
+    let square = |r: f64| [[-r, -r], [r, -r], [r, r], [-r, r], [-r, -r]].map(|p| frame.lnglat(p)).to_vec();
+    let mut block = field.houses[0].clone();
+    (block.key, block.ring, block.holes) = (fm_domain::Key::house("block"), square(100.0), vec![square(80.0)]);
+    // its place is its entrance, far from most of its walls
+    block.at = frame.lnglat([0.0, 90.0]);
+    field.houses.truncate(1);
+    field.houses.push(block);
+    let index = Index::new(&field);
+    assert_eq!(index.house_at(&field, frame.lnglat([90.0, -90.0]), 8.0), Some(1));
+    assert_eq!(index.house_at(&field, frame.lnglat([2.0, 1.0]), 8.0), Some(0));
+    assert_eq!(index.house_at(&field, frame.lnglat([40.0, 40.0]), 8.0), None, "open ground");
 }

@@ -1,7 +1,7 @@
 //! A building drawn as a relation: its outline from the outer ways, each a stretch of the wall in either direction, joined end to end, and
 //! its courtyards from the inner ones.
 use crate::{
-    normalize::{number, point_of, valid, Building, JsNum},
+    normalize::{number, point_of, tag, valid, Building, JsNum},
     plan::LngLat,
 };
 use serde_json::Value;
@@ -83,7 +83,9 @@ pub(crate) fn add(relations: Vec<Relation>, buildings: &mut Vec<Building>) -> us
         merged += 1;
         let building = &mut buildings[at];
         if outer.len() == 1 {
-            if !building.tags.iter().any(|(k, _)| k == "addr:housenumber") {
+            let numbered = |tags: &[(String, String)]| tag(tags, "addr:housenumber").is_some();
+            if numbered(&relation.tags) && !numbered(&building.tags) {
+                // whole or not at all: a number of the one on a street of the other would be an address nobody has
                 building.tags.retain(|(k, _)| !k.starts_with("addr:"));
                 building.tags.extend(relation.tags.into_iter().filter(|(k, _)| k.starts_with("addr:")));
             }

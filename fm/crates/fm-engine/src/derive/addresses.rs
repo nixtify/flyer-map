@@ -6,6 +6,8 @@ pub(super) struct Said {
     pub number: Option<String>,
     pub street: Option<String>,
     pub more: Vec<Address>,
+    /// Where the point with this number stands, when one stands inside.
+    pub entrance: Option<LngLat>,
 }
 
 /// The points that carry a house number, in the order of their ids.
@@ -78,6 +80,7 @@ impl<'a> Addresses<'a> {
         let numbers: Vec<&str> = number.iter().flat_map(|n| n.split([';', ',']).map(js_trim).chain([n.as_str()])).collect();
         let street = street
             .or_else(|| inside.iter().map(|(_, i)| self.nodes[*i]).filter(|n| number_of(n).is_some_and(|n| numbers.contains(&n.as_str()))).find_map(street_of));
+        let entrance = inside.iter().map(|(_, i)| self.nodes[*i]).find(|n| number_of(n).is_some_and(|n| numbers.contains(&n.as_str()))).map(|n| n.point);
         let mut more: Vec<Address> = inside
             .iter()
             .map(|(_, i)| self.nodes[*i])
@@ -86,7 +89,7 @@ impl<'a> Addresses<'a> {
             .collect();
         more.sort();
         more.dedup();
-        Said { number, street, more }
+        Said { number, street, more, entrance }
     }
 
     /// The points that gave no building its number.
