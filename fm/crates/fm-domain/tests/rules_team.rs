@@ -210,3 +210,29 @@ fn a_lead_has_everything_a_team_can_be_given() {
     assert!(Capability::OF_A_TEAM.into_iter().all(|c| lead.has(c)));
     assert!(fm_domain::Action::OF_A_TEAM.into_iter().map(|a| a.capability()).eq(Capability::OF_A_TEAM.into_iter().map(Some)));
 }
+
+/// What is switched off for them holds too where they take a Gebiet over that is nobody's, and when they hand in late what they did there.
+#[test]
+fn the_switches_go_along_when_a_member_collects() {
+    for (capability, body) in [
+        (Capability::Mark, one("a1!e", 1, Status::Completed, NOW, "anna")),
+        (Capability::CountPersons, Body::RunUpdate { id: LaufId::new("s1"), persons: Some(2), join: None, paused: None, at: Some(NOW) }),
+    ] {
+        let mut b = Bench::furnished();
+        // she reads everywhere, so that she may take it over
+        let mut both = anna();
+        both.access.grants.extend(viewer().access.grants);
+        b.ok(&both, collect("s1", "a1"));
+        b.ok(&both, body.clone());
+        let off = switch(&b, "nord", &[(capability, false)]);
+        b.ok(&lead(), off);
+        let again = match body {
+            Body::Marks { .. } => one("a1!e", 2, Status::Completed, NOW, "anna"),
+            _ => Body::RunUpdate { id: LaufId::new("s1"), persons: Some(3), join: None, paused: None, at: Some(NOW) },
+        };
+        assert_eq!(b.no(&both, again.clone()), NOT_ALLOWED);
+        b.now += 1_000;
+        b.ok(&both, release("a1"));
+        assert!(matches!(b.no(&both, again), Reason::Forbidden { .. } | Reason::RunEnded));
+    }
+}

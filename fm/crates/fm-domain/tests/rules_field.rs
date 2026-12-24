@@ -107,28 +107,6 @@ fn a_note_is_won_by_the_newest_stamp_and_deleting_is_an_edit() {
 }
 
 #[test]
-fn whoever_took_a_gebiet_over_works_in_it_until_it_is_given_back() {
-    let mut b = Bench::furnished();
-    let (hugo, heidi) = (helper("hugo"), helper("heidi"));
-    let work = |who: &str, wall: u64| one("h1", 1, Status::Completed, wall, who);
-    assert_eq!(b.no(&hugo, work("hugo", NOW)), forbidden(Why::MissingCapability), "looking is not working");
-    assert_eq!(b.no(&hugo, Body::Collect { gebiet: gebiet("h") }), Reason::NotLeaf);
-    assert_eq!(b.no(&anna(), Body::Collect { gebiet: gebiet("h1") }), Reason::NotFound);
-    assert_eq!(b.ok(&hugo, Body::Collect { gebiet: gebiet("h1") }), (1, 0));
-    assert_eq!(b.no(&heidi, Body::Collect { gebiet: gebiet("h1") }), Reason::NotFree);
-    assert_eq!(b.ok(&hugo, work("hugo", NOW)), (1, 0), "the right follows from holding the Gebiet; nothing was granted");
-    assert_eq!(b.no(&heidi, work("heidi", NOW + 1)), forbidden(Why::MissingCapability));
-    assert_eq!(b.no(&hugo, one("h2", 1, Status::Completed, NOW, "hugo")), forbidden(Why::MissingCapability), "only in the Gebiet taken");
-    assert_eq!(b.no(&admin(), Body::GebietRemove { id: gebiet("h1"), base_rev: 1 }), Reason::InUse);
-    assert_eq!(b.no(&heidi, Body::Release { gebiet: gebiet("h1") }), forbidden(Why::MissingCapability), "not hers to give back");
-    assert_eq!(b.ok(&admin(), Body::Release { gebiet: gebiet("h1") }), (1, 0));
-    assert_eq!(b.no(&hugo, work("hugo", NOW + 2)), forbidden(Why::MissingCapability), "given back: the right is gone with it");
-    assert_eq!(b.no(&hugo, Body::Release { gebiet: gebiet("h1") }), Reason::NotCollected);
-    assert_eq!(b.ok(&heidi, Body::Collect { gebiet: gebiet("h1") }), (1, 0));
-    assert_eq!(b.ok(&heidi, Body::Release { gebiet: gebiet("h1") }), (1, 0));
-}
-
-#[test]
 fn a_clean_up_removes_what_was_agreed_to_and_it_stays_removed() {
     let mut b = Bench::furnished();
     for n in 1..=3 {

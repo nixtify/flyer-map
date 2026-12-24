@@ -9,21 +9,22 @@ use support::*;
 /// What must hold of every state the rules can produce.
 fn check(b: &Bench) {
     let live = |id: &GebietId| b.world.gebiet(id);
-    let children = |id: &GebietId| b.world.gebiete.values().filter(|h| !h.deleted && h.value.parent.as_ref() == Some(id)).count();
     for held in b.world.gebiete.values().filter(|h| !h.deleted) {
         let g = &held.value;
         if let Some(group) = &g.gruppe {
             assert!(g.art == Art::Austeilen && b.world.gruppe(group).is_some(), "{} belongs to a Gruppe that is there", g.id);
         }
         if let Some(group) = g.zuteilung(Aufgabe::Einsammeln) {
-            assert!(b.world.gruppe(group).is_some() && g.collected.is_none(), "{} is collected in by a Gruppe that is there, or by a Helper", g.id);
+            assert!(b.world.gruppe(group).is_some(), "{} is collected in by a Gruppe that is there", g.id);
         }
         if let Some(parent) = &g.parent {
             assert!(g.art == Art::Abholen && live(parent).is_some_and(|p| p.art == Art::Abholen && p.parent.is_none()), "{} lies in a live main area", g.id);
         }
-        assert!(g.collected.is_none() || children(&g.id) == 0, "only a Gebiet without sub-areas is taken over");
     }
-    assert!(b.world.gebiete.values().filter(|h| h.deleted).all(|h| h.value.collected.is_none()), "what somebody holds is not deleted");
+    assert!(b.world.fertig.keys().all(|blatt| live(&blatt.gebiet).is_some_and(|g| g.aufgabe(blatt).is_some())), "what is done is a sheet that is there");
+    for who in crowd().iter().map(|c| &c.principal).filter(|who| **who != admin().principal) {
+        assert!(b.world.laeufe.values().filter(|l| l.is_dabei(who)).count() <= 1, "{who} collects in one Gebiet at a time");
+    }
     for lauf in b.world.laeufe.values() {
         let counted = b
             .sheets
@@ -38,6 +39,13 @@ fn check(b: &Bench) {
         let runs = || b.world.gebiete[&lauf.blatt.gebiet].value.aufgabe(&lauf.blatt).is_some_and(|a| b.world.rahmen.runs(a));
         assert!(lauf.ended_at.is_some() || runs(), "nothing runs in a task at rest");
         assert!(lauf.ended_at.is_some() || live(&lauf.blatt.gebiet).is_some(), "what runs, runs in a live Gebiet");
+        assert!(lauf.ended_at.is_some() || !b.world.fertig.contains_key(&lauf.blatt), "nothing runs in what is done");
+        let sammelt = b.world.gebiete[&lauf.blatt.gebiet].value.aufgabe(&lauf.blatt) == Some(Aufgabe::Einsammeln);
+        let there = lauf.mit.iter().filter(|m| m.bis.is_none() || m.blieb);
+        assert!(!sammelt || lauf.uhr.len() > 90 || u32::from(lauf.persons) == there.map(|m| u32::from(m.personen)).sum(), "{lauf:?}");
+        assert!(lauf.mit.is_empty() != sammelt, "who is at it is known of those who collect");
+        assert!(!sammelt || lauf.ended_at.is_some() == (lauf.dabei().count() == 0), "it runs as long as somebody is at it");
+        assert!(lauf.mit.iter().all(|m| m.bis.is_none_or(|bis| m.seit <= bis && lauf.ended_at.is_none_or(|end| bis <= end))), "{lauf:?}");
     }
     for sheet in b.sheets.values() {
         assert!(sheet.marks.iter().all(|(key, m)| key.is_wire_valid() && (!m.removed || m.status == Status::Open)));
@@ -104,8 +112,7 @@ fn whatever_people_send_the_state_makes_sense_and_the_log_is_the_state() {
         "gruppe-removed",
         "gebiet-set",
         "gebiet-removed",
-        "collected",
-        "released",
+        "fertig-set",
         "lauf-set",
         "lauf-ended",
     ];

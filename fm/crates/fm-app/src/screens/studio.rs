@@ -272,7 +272,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
             let mut v: Vec<_> = world
                 .laeufe
                 .values()
-                .filter(|l| !l.changed_nothing())
+                .filter(|l| !l.changed_nothing() || i.device.brings_to(&l.id))
                 .filter_map(|l| {
                     let g = world.gebiet(&l.blatt.gebiet)?;
                     let active = l.status == LaufStatus::Active;

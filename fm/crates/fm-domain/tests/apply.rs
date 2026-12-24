@@ -3,7 +3,7 @@
 use fm_domain::{
     apply,
     clock::{encode_clock, ClockState},
-    Art, BlattId, Collected, Entry, Event, Gebiet, GebietId, Gruppe, GruppeId, Join, Key, Lauf, LaufId, LaufStatus, Mark, NoteId, Notiz, OpId, Sheet, Status,
+    Art, BlattId, Entry, Event, Fertig, Gebiet, GebietId, Gruppe, GruppeId, Join, Key, Lauf, LaufId, LaufStatus, Mark, NoteId, Notiz, OpId, Sheet, Status,
     Tally, World,
 };
 use fm_testkit::{blatt, Rng};
@@ -147,7 +147,7 @@ fn area(id: &str, rev: u64, name: &str) -> Gebiet {
         name: name.into(),
         ring: vec![[13.0, 51.0], [13.01, 51.0], [13.01, 51.01], [13.0, 51.0]],
         rev,
-        collected: None,
+        uebernommen: None,
         map: None,
     }
 }
@@ -158,11 +158,11 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
     assert!(world.apply(&Event::GebietSet { gebiet: area("g", 2, "second"), moved: false }));
     world.apply(&Event::GebietSet { gebiet: area("g", 1, "first"), moved: false });
     assert_eq!(world.gebiet(&gebiet("g")).map(|g| g.name.as_str()), Some("second"), "an older revision arriving late changes nothing");
-    world.apply(&Event::Collected { gebiet: gebiet("g"), by: "helper".into(), at: 77 });
-    assert_eq!(world.gebiet(&gebiet("g")).and_then(|g| g.collected.clone()), Some(Collected { by: "helper".into(), at: 77 }));
-    world.apply(&Event::Released { gebiet: gebiet("g") });
-    assert_eq!(world.gebiet(&gebiet("g")).and_then(|g| g.collected.clone()), None);
+    let fertig = Fertig { at: 77, laeufe: Vec::new(), geschaetzt: 0 };
+    world.apply(&Event::FertigSet { blatt: blatt("g"), fertig: Some(fertig.clone()) });
+    assert_eq!(world.fertig.get(&blatt("g")), Some(&fertig));
     world.apply(&Event::GebietRemoved { id: gebiet("g"), rev: 3 });
+    assert!(world.fertig.is_empty(), "nothing is done in a Gebiet that is gone");
     world.apply(&Event::GebietSet { gebiet: area("g", 4, "back?"), moved: false });
     assert!(world.gebiet(&gebiet("g")).is_none() && world.gebiete[&gebiet("g")].value.rev == 4, "the id of a deleted Gebiet is never alive again");
 
@@ -185,6 +185,7 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
         ended_at: None,
         uhr: vec![],
         regung: None,
+        mit: vec![],
         geschaetzt: 0,
         houses,
         by: "lead".into(),

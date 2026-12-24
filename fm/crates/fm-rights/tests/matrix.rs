@@ -36,11 +36,11 @@ fn table() -> Vec<(Role, Scope, &'static str, &'static str)> {
         (Role::Owner, at_org(), "rmadglcAPSwkoniez", "rmadglcAPSwkoniez"),
         (Role::Admin, at_org(), "rmadglcAPwkoniez", "rmadglcAPwkoniez"),
         (Role::Admin, aktion.clone(), "rmadglcAPwkoniez", "rmadglcAPwkoniez"),
-        (Role::Lead, gruppe.clone(), "rmadglPwkoniez", "rmadglPwkoniez"),
-        (Role::Member, gruppe.clone(), "rmalwkoni", "rmalwkoni"),
-        (Role::Member, gebiet.clone(), "rmalwkoni", ""),
+        (Role::Lead, gruppe.clone(), "rmadglcPwkoniez", "rmadglcPwkoniez"),
+        (Role::Member, gruppe.clone(), "rmalcwkoni", "rmalcwkoni"),
+        (Role::Member, gebiet.clone(), "rmalcwkoni", ""),
         (Role::Helper, aktion.clone(), "", "rc"),
-        (Role::Helper, gebiet.clone(), "", "rmacwko"),
+        (Role::Helper, gebiet.clone(), "", "rmacwkon"),
         (Role::Viewer, at_org(), "r", "r"),
         (Role::Viewer, aktion, "r", "r"),
         (Role::Viewer, gruppe, "r", "r"),
@@ -118,7 +118,9 @@ fn nothing_is_allowed_after_the_end_nor_at_another_place() {
             }
             for resource in &elsewhere {
                 let inside = scope.aktion().is_none_or(|a| resource.aktion.as_ref() == Some(a)) && scope.depth() < 2;
-                assert!(inside || !may(&all, NOW, action, resource), "{role:?} at {scope:?}: {action:?} on {resource:?}");
+                // (what no Gruppe collects in is open to every Gruppe of the Aktion, to be taken over)
+                let open = action == Action::Collect && scope == at_gruppe("a1", "g1") && *resource == elsewhere[3];
+                assert_eq!(may(&all, NOW, action, resource) && !inside, open, "{role:?} at {scope:?}: {action:?} on {resource:?}");
             }
         }
     }

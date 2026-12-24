@@ -110,3 +110,38 @@ fn nothing_is_put_right_without_the_right() {
     switch(&mut rig, false);
     assert_eq!((marks_in(&rig, "a1"), try_mark(&mut rig, "a1", 2)), (false, Err(Reason::OhneLauf)));
 }
+
+/// An app of before marked without a Lauf. What it had not sent when it was updated arrives all the same, gathered or sent without an answer: in a Lauf of its
+/// own from the first to the last mark, or in the one the person is out with. What is collected stays without one.
+#[test]
+fn an_update_loses_no_mark_made_without_a_lauf() {
+    for out_with in [None, Some(LaufId::new("da-a1"))] {
+        let mut rig = Rig::live(anna());
+        rig.open("a1");
+        rig.drop_connection();
+        let bare = |n: usize, at| mark(house(n), Status::Completed, stamp(at, "dev"));
+        let (first, last) = (rig.now - 120_000, rig.now - 60_000);
+        rig.disk.0.lauf = out_with.clone();
+        let sent = Body::Marks { blatt: blatt("a1"), marks: vec![bare(1, first), in_lauf("da-a1", bare(3, first))] };
+        rig.disk.0.inflight.push(command("old", sent));
+        rig.disk.0.marks.entry(blatt("a1")).or_default().insert(house(2), bare(2, last));
+        rig.restart();
+        rig.open("a1");
+        assert_eq!([1, 2, 3].map(|n| rig.status("a1", n)), [Status::Completed; 3], "shown as before, without a network");
+        // (killed again before anything was sent: it is not brought home twice)
+        let dos = vec![fm_client::Do::SaveOutbox];
+        rig.run(dos);
+        rig.restart();
+        rig.tick(0);
+        rig.bring();
+        for _ in 0..3 {
+            rig.tick(PACE);
+            rig.beat();
+        }
+        assert_eq!([1, 2, 3].map(|n| rig.stored("a1", n)), [Some(Status::Completed); 3], "{:?}", rig.told);
+        assert!(rig.told.is_empty() && rig.device.waiting() == 0, "{:?}", rig.told);
+        let own: Vec<_> = rig.server.world().laeufe.values().filter(|l| l.by == "anna").map(|l| (l.houses, l.started_at, l.ended_at)).collect();
+        let expected = if out_with.is_none() { vec![(2, first, Some(last))] } else { vec![] };
+        assert_eq!(own, expected);
+    }
+}

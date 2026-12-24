@@ -14,7 +14,8 @@ laeufe-sonderaenderung = Sonderänderung
 laeufe-sonderaenderung-was = Etwas berichtigen, ohne Lauf
 laeufe-sonderaenderung-fertig = Fertig
 laeufe-keiner-hier = Gerade ist hier kein Lauf unterwegs. Zum Markieren braucht es einen.
-laeufe-keiner-unterwegs = kein Lauf unterwegs
+laeufe-keiner-unterwegs = Kein Lauf unterwegs
+laeufe-starten = Lauf starten
 # $n (Number) - Häuser, deren Zahl darüber steht
 laeufe-haeuser =
     { $n ->

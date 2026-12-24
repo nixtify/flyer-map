@@ -10,7 +10,8 @@ laeufe-sonderaenderung = Correction
 laeufe-sonderaenderung-was = Put something right without a run
 laeufe-sonderaenderung-fertig = Done
 laeufe-keiner-hier = No run is out here right now. Marking takes one.
-laeufe-keiner-unterwegs = no run out
+laeufe-keiner-unterwegs = No run out
+laeufe-starten = Start a run
 laeufe-haeuser =
     { $n ->
         [one] house

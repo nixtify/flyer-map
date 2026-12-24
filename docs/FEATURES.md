@@ -36,6 +36,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P4 bearbeiten: umbenennen, Gruppe, neuer Umriss, löschen mit Rückfrage.
 - Karte des Gebiets: vom Gerät bei Overpass (fünf Server nacheinander), Fortschritt je Gebiet unter der Suchleiste, „Ohne Karte“ mit
   „Kartendaten laden“, Diagnose-Befund, wenn die Quelle nicht erreichbar ist.
+- Ein Haus mit mehreren Hausnummern zeigt sie („Marktstraße 5, 5a, Am Wall 2“, ab der fünften „…“); Blöcke mit Innenhof sind Häuser.
 - Fortschritt in Häusern (Erledigt und Geht nicht, durch alle).
 
 **Gruppen und Aktion**
@@ -61,6 +62,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   erscheinen sofort.
 - P7 Aktivität: je Person „heute N Häuser“ und wann zuletzt, die letzten Änderungen.
 - Anmelden mit Passwort oder Passkey; Beitreten per Code oder Link (`#code=…`).
+- Einladung als QR-Code zeigen und in der App scannen (Startseite), auch für schon Angemeldete. Der Code wird erkannt, ob getippt, als ganzer
+  Link eingefügt oder gescannt; ohne Kamera oder ohne Erlaubnis bleibt das Feld.
 - W7a Schalter je Team: die Teamleitung stellt ein, was Mitglieder dürfen (Markieren, Notizen, Läufe starten, Personenzahl, Gäste einladen, beendete
   Läufe berichtigen, Sonderänderungen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
 
@@ -68,6 +71,10 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P8 Hinweise am Haus als Schalter und Notiz, Ring auf der Karte; alle Hinweise eines Gebiets als Liste mit Filter; „Nochmal“ zum Abhaken;
   Notiz zum Gebiet. Sonder-Marker am Haus oder Straßenstück: Titel, Hinweis, Status, Punkt auf der Karte.
 - P9 Abholen: Sammelgebiet mit Teilgebieten, „Teilgebiet zeichnen“, übernehmen, „Gebiet erledigt“, zurückgeben.
+- P9 Gemeinsam einsammeln: Übernehmen beginnt einen Lauf, die Nächsten machen darin mit, Verlassen gilt nur für einen selbst, und mit dem Letzten
+  ist das Gebiet frei. Ein Gebiet je Person zur selben Zeit (die Leitung der Aktion darf mehr). „Gebiet fertig“ geht in beiden Aufgaben ohne ein
+  markiertes Haus und lässt sich zurücknehmen. Kern, Server und Gerät; Mitmachen, „Gebiet fertig“ und Zurücknehmen bekommen ihre Knöpfe
+  mit der neuen Oberfläche.
 - Verteilen und Einsammeln getrennt je Gebiet: eigene Markierungen, Läufe und Zuteilung. Kern, Server und Gerät; die Bedienung für das
   Einsammeln in einem Verteilgebiet kommt mit der neuen Oberfläche.
 - Zeitfenster der Aktion, Aufgaben einzeln planen, starten, abschließen und abschalten, Mitgliederzahl je Gruppe: Kern, Server und Gerät; die

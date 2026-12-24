@@ -150,26 +150,46 @@ impl Device {
     fn gather(&mut self) -> Vec<Command> {
         let take = self.out.queue.len().min(MAX_COMMANDS);
         let mut commands: Vec<Command> = self.out.queue.drain(..take).collect();
-        let cid = |next: &mut u64| {
-            *next += 1;
-            CommandId::new(format!("{}-{}", self.node, *next))
-        };
         while commands.len() < MAX_COMMANDS {
-            let Some((blatt, marks)) = self.out.marks.iter_mut().next() else { break };
-            let keys: Vec<_> = marks.keys().take(fm_domain::limits::MAX_MARKS).cloned().collect();
-            let batch = keys.iter().filter_map(|k| marks.remove(k)).collect();
-            let body = Body::Marks { blatt: blatt.clone(), marks: batch };
-            if marks.is_empty() {
-                let blatt = blatt.clone();
-                self.out.marks.remove(&blatt);
-            }
-            commands.push(Command { cid: cid(&mut self.out.next_cid), body });
+            let Some(blatt) = self.out.marks.keys().next().cloned() else { break };
+            commands.extend(self.batch(&blatt));
         }
         while commands.len() < MAX_COMMANDS {
             let Some((_, note)) = self.out.notes.pop_first() else { break };
-            commands.push(Command { cid: cid(&mut self.out.next_cid), body: Body::Note { note } });
+            commands.push(Command { cid: self.next_cid(), body: Body::Note { note } });
         }
         commands
+    }
+
+    /// The next of the marks gathered in a sheet, as many as one command takes.
+    fn batch(&mut self, blatt: &BlattId) -> Option<Command> {
+        let marks = self.out.marks.get_mut(blatt)?;
+        let keys: Vec<_> = marks.keys().take(fm_domain::limits::MAX_MARKS).cloned().collect();
+        let batch: Vec<_> = keys.iter().filter_map(|k| marks.remove(k)).collect();
+        if marks.is_empty() {
+            self.out.marks.remove(blatt);
+        }
+        Some(Command { cid: self.next_cid(), body: Body::Marks { blatt: blatt.clone(), marks: batch } })
+    }
+
+    /// What was gathered in a Gebiet goes before what comes now: whoever leaves it, or says it is done, did that first and has no right there after.
+    pub(crate) fn before_leaving(&mut self, gebiet: &GebietId) {
+        let sheets: Vec<BlattId> = self.out.marks.keys().filter(|b| b.gebiet == *gebiet).cloned().collect();
+        for blatt in sheets {
+            while let Some(command) = self.batch(&blatt) {
+                self.out.queue.push(command);
+            }
+        }
+        let notes: Vec<_> = self.out.notes.iter().filter(|(_, n)| n.blatt.gebiet == *gebiet).map(|(id, _)| id.clone()).collect();
+        for note in notes.iter().filter_map(|id| self.out.notes.remove(id)).collect::<Vec<_>>() {
+            let cid = self.next_cid();
+            self.out.queue.push(Command { cid, body: Body::Note { note } });
+        }
+    }
+
+    pub(crate) fn next_cid(&mut self) -> CommandId {
+        self.out.next_cid += 1;
+        CommandId::new(format!("{}-{}", self.node, self.out.next_cid))
     }
 
     /// A frame from the server.
@@ -269,20 +289,17 @@ impl Device {
 
     fn entries(&mut self, entries: Vec<Entry>, head: u64, now: u64) -> Vec<Do> {
         let mut world_changed = false;
-        let could_read = self.readable(now);
-        // the person hears only now of a Gebiet that has been there for a while: they were never told of the Läufe it had
-        let mut late = false;
-        // the Lauf the person joined before the server knew it (started on this device a moment ago): say it again now that it is there
+        let (could_read, knew) = (self.readable(now), self.known(now));
+        // the Lauf the person joined before the server knew it, or knew them in it (begun or joined on this device a moment ago): say it again
         let mut say_lauf = false;
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
-            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf, .. } if lauf.rev == 1 && self.out.lauf.as_ref() == Some(&lauf.id));
+            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf, .. } if self.is_news_of_mine(lauf));
             // a sheet that is being fetched: keep the entry until the page is here and says how far it reaches
             if let Some(opening) = entry.event.sheet().and_then(|b| self.opening.get_mut(b)) {
                 opening.kept.push(entry);
                 continue;
             }
             world_changed |= entry.event.sheet().is_none();
-            late |= matches!(&entry.event, Event::GebietSet { gebiet, .. } if gebiet.rev > 1 && !self.knows(&gebiet.id, now));
             apply(&mut self.base.world, &mut self.base.sheets, &entry);
         }
         self.base.cursor = self.base.cursor.max(head);
@@ -299,11 +316,14 @@ impl Device {
         }
         if world_changed {
             self.look_ahead(now);
+            out.extend(self.follow(now));
             // what the person may read changed (a Gebiet went to another Gruppe): the device holds too much or was told too little, and
             // starts over. The server says so too, but that word is lost with a connection; this is not.
             // A sheet can also be ahead of the entries: fetched while the Gebiet was the person's, which came and went before the device heard.
             let can_read = self.readable(now);
-            if late || can_read != could_read || self.any_unreadable(self.base.sheets.keys(), &can_read) {
+            // (whoever hears of a Gebiet only now, which has been there for a while, was never told of the Läufe it had)
+            let come = self.known(now).difference(&knew).any(|id| self.base.world.gebiet(id).is_some_and(|g| g.rev > 1));
+            if come || can_read != could_read || self.any_unreadable(self.base.sheets.keys(), &can_read) {
                 out.extend(self.ask_snapshot(now));
             }
         }
@@ -322,10 +342,10 @@ impl Device {
             .collect()
     }
 
-    /// Whether the person sees the outline of this Gebiet of the confirmed world.
-    fn knows(&self, id: &GebietId, now: u64) -> bool {
+    /// The Gebiete of the confirmed world whose outline the person sees.
+    fn known(&self, now: u64) -> BTreeSet<GebietId> {
         let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, &self.base.world, self.server_time(now), &self.frame.limits);
-        self.base.world.gebiet(id).is_some_and(|gebiet| cx.knows(gebiet))
+        self.base.world.gebiete.values().filter(|h| cx.knows(&h.value)).map(|h| h.value.id.clone()).collect()
     }
 
     /// Whether one of the sheets is of a Gebiet in the confirmed world and not among those the person may read.
@@ -359,6 +379,7 @@ impl Device {
         self.opening.clear();
         self.asked.clear();
         let mut out = vec![Do::SaveBase];
+        out.extend(self.follow(now));
         // the feed starts from the snapshot, if the channel that was waiting for it is still there. If it closed meanwhile the device is not
         // connected, whatever arrives: it comes back on its own and then asks for the feed from here.
         if matches!(self.link, Link::Greeted | Link::Live) {

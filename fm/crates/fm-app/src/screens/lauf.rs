@@ -36,6 +36,7 @@ struct Seen {
     /// The marks of the Gebiet are on the device (else who did how much is not known yet).
     held: bool,
     may_run: bool,
+    /// How many people are out is theirs to say.
     may_count: bool,
     may_join: bool,
     may_link: bool,
@@ -94,7 +95,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             join: l.join,
             who,
             held,
-            may_count: active && !l.sonder && i.device.may_in(Action::CountPersons, &l.blatt, now),
+            may_count: active && !l.sonder && l.is_counted_by(&me) && i.device.may_in(Action::CountPersons, &l.blatt, now),
             may_run: active && !l.sonder && i.device.may_in(Action::StartRun, &l.blatt, now),
             may_join: active && !l.sonder && i.device.may_join(id, now),
             may_resume: !active
@@ -144,15 +145,21 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
     let gebiet = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.gebiet.clone())).flatten();
     if let Some(g) = gebiet {
-        let held = core.peek(|i| i.device.opened().contains(&BlattId::own(&g))).unwrap_or(false);
-        if !held {
-            core.open(&g);
-            on_cleanup(move || {
-                if ui.working.get_untracked().as_ref() != Some(&g) {
-                    core.close(&g);
-                }
-            });
-        }
+        let mine = StoredValue::new(false);
+        let g2 = g.clone();
+        // (the person can stop working there while the page is open: from then on it holds them itself)
+        Effect::new(move |_| {
+            ui.working.track();
+            if !core.peek(|i| i.device.opened().contains(&BlattId::own(&g2))).unwrap_or(false) {
+                core.open(&g2);
+                mine.set_value(true);
+            }
+        });
+        on_cleanup(move || {
+            if mine.get_value() && ui.working.get_untracked().as_ref() != Some(&g) {
+                core.close(&g);
+            }
+        });
     }
     let ending = RwSignal::new(false);
     let lauf_id = StoredValue::new(lauf.clone());

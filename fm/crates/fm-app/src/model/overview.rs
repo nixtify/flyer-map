@@ -84,6 +84,7 @@ mod tests {
             join: Join::Privat,
             sonder,
             touched: sonder,
+            mit: vec![],
             status: LaufStatus::Ended,
             started_at: 0,
             ended_at: Some(at),

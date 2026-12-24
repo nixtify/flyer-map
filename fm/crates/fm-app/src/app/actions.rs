@@ -62,16 +62,11 @@ pub fn go_out(core: Core, ui: Ui, gebiet: &GebietId, lauf: Option<LaufId>) {
 
 /// Into the Gebiet to put something right while nobody is out with a Lauf: it stands in its history on its own, until the person is done.
 pub fn correct(core: Core, ui: Ui, gebiet: &GebietId) {
-    let id = new_lauf();
+    let id = crate::screens::forms::new_lauf();
     let run = LaufIn { id: id.clone(), blatt: BlattId::own(gebiet), persons: 1, join: Join::Privat, sonder: true, at: None };
     if crate::screens::gebiet::act_ok(core, ui, Body::RunStart { run }) {
         go_out(core, ui, gebiet, Some(id));
     }
-}
-
-/// (Two phones without a network must never hit on the same.)
-pub(crate) fn new_lauf() -> LaufId {
-    LaufId::new(format!("lauf-{:x}-{:08x}", crate::core::now(), (js_sys::Math::random() * 4_294_967_296.0) as u64))
 }
 
 /// The app was closed while its person was out with a Lauf: they are where they were, marking in it. If it has ended since, they are done.
@@ -177,7 +172,7 @@ pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
             let tool = ui.tool.get_untracked();
             // Strecke only cares for streets: a tap close to one takes the street, not a house beside it (as in v5)
             let street_first = (tool == Tool::Walk).then(|| ground.index.street_at(at, tools::STREET_FIRST_PX * m_per_px)).flatten().map(Hit::Street);
-            let hit = street_first.unwrap_or_else(|| tools::hit(&ground.index, at, reach));
+            let hit = street_first.unwrap_or_else(|| tools::hit(&ground.index, &ground.field, at, reach));
             match (&hit, tool) {
                 (Hit::House(h), Tool::Look) => {
                     let key = ground.field.houses[*h as usize].key.clone();

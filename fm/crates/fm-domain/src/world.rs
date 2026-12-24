@@ -2,8 +2,10 @@
 use crate::{
     blatt::BlattId,
     event::Event,
+    fertig::Fertig,
     ids::LaufId,
-    model::{Collected, Gebiet, Gruppe, Lauf},
+    model::{Gebiet, Gruppe, Lauf},
+    past::Uebernahme,
     rahmen::Rahmen,
 };
 use fm_rights::{Aufgabe, GebietId, GruppeId};
@@ -29,6 +31,9 @@ pub struct World {
     pub gruppen: BTreeMap<GruppeId, Held<Gruppe>>,
     pub gebiete: BTreeMap<GebietId, Held<Gebiet>>,
     pub laeufe: BTreeMap<LaufId, Lauf>,
+    /// What somebody said is done as a whole, per task.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fertig: BTreeMap<BlattId, Fertig>,
 }
 
 /// Take `new` unless what is held is of a later revision. Deleted stays deleted.
@@ -63,17 +68,24 @@ impl World {
                 if let Some(held) = self.gebiete.get_mut(id).filter(|h| h.value.rev <= *rev) {
                     held.value.rev = *rev;
                     held.deleted = true;
+                    self.fertig.retain(|blatt, _| blatt.gebiet != *id);
                 }
             }
-            // these two carry no revision: they mean what they say in the order of the log
+            // (it carries no revision: it means what it says in the order of the log)
+            Event::FertigSet { blatt, fertig: Some(fertig) } => {
+                self.fertig.insert(blatt.clone(), fertig.clone());
+            }
+            Event::FertigSet { blatt, fertig: None } => {
+                self.fertig.remove(blatt);
+            }
             Event::Collected { gebiet, by, at } => {
                 if let Some(held) = self.gebiete.get_mut(gebiet) {
-                    held.value.collected = Some(Collected { by: by.clone(), at: *at });
+                    held.value.uebernommen = Some(Uebernahme { by: by.clone(), at: *at });
                 }
             }
             Event::Released { gebiet } => {
                 if let Some(held) = self.gebiete.get_mut(gebiet) {
-                    held.value.collected = None;
+                    held.value.uebernommen = None;
                 }
             }
             Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => {

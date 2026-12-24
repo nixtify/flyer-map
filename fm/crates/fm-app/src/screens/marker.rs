@@ -168,7 +168,7 @@ pub fn Marker(core: Core, ui: Ui) -> impl IntoView {
                                         {
                                             let support = match &s.run {
                                                 Some((_, since, out, _)) => format!("Lauf seit {since} · {out} unterwegs"),
-                                                None if s.waits() => format!("{} % fertig · {}", s.percent, t().laeufe_keiner_unterwegs()),
+                                                None if s.waits() => t().laeufe_keiner_unterwegs().to_string(),
                                                 None => format!("{} % fertig", s.percent),
                                             };
                                             let lead = if s.run.is_some() { Lead::Primary(IconName::Flag) } else { Lead::Icon(IconName::MapPin) };

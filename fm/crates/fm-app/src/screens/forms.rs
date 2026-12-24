@@ -6,7 +6,7 @@ use crate::{
     model::words,
     ui::*,
 };
-use fm_domain::{Art, BlattId, Body, GebietId, GebietIn, GruppeId, Join, LaufIn};
+use fm_domain::{Art, BlattId, Body, GebietId, GebietIn, GruppeId, Join, LaufId, LaufIn};
 use leptos::prelude::*;
 
 /// An id for a new thing from its name: lower case letters and digits, and a short random tail so that two devices do not meet.
@@ -135,11 +135,16 @@ pub fn SaveDrawing(core: Core, ui: Ui) -> impl IntoView {
     }
 }
 
+/// A name nobody has given a Lauf: many begin one within the same minute, without knowing of each other.
+pub fn new_lauf() -> LaufId {
+    LaufId::new(format!("lauf-{:x}-{:x}", crate::core::now(), (js_sys::Math::random() * f64::from(u32::MAX)) as u32))
+}
+
 #[component]
 pub fn StartLauf(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     let persons = RwSignal::new(2.0);
     let join = RwSignal::new(Join::Team);
-    let id = actions::new_lauf();
+    let id = new_lauf();
     let g = gebiet.clone();
     let body = Memo::new(move |_| Body::RunStart {
         run: LaufIn { id: id.clone(), blatt: BlattId::own(&g), persons: persons.get() as u16, join: join.get(), sonder: false, at: None },
