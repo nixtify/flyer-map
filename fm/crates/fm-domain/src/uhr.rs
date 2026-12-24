@@ -47,13 +47,31 @@ impl Lauf {
         self.uhr.last().is_some_and(|c| c.paused)
     }
 
-    /// How long it ran until `now` (or its end), pauses left out, and what that makes for all the people together (both ms).
+    /// The clock as it counts until `now` (or the end): what people said, and a pause wherever nobody showed a sign ([`crate::regung`]). This is what a
+    /// person is shown, and what they put right.
+    pub fn clock(&self, now: u64) -> Vec<Change> {
+        let said = self.changes();
+        let Some(regung) = &self.regung else { return said };
+        let silences: Vec<(u64, u64)> = regung.silences_until(self.ended_at.unwrap_or(now)).collect();
+        let mut at: Vec<u64> = said.iter().map(|c| c.at).chain(silences.iter().flat_map(|(from, to)| [*from, *to])).filter(|at| *at >= said[0].at).collect();
+        at.sort_unstable();
+        at.dedup();
+        let state = |at: u64| {
+            let said = said[said.partition_point(|c| c.at <= at) - 1];
+            Change { at, paused: said.paused || silences.iter().any(|(from, to)| (*from..*to).contains(&at)), ..said }
+        };
+        let mut clock: Vec<Change> = at.into_iter().map(state).collect();
+        clock.dedup_by_key(|c| (c.persons, c.paused));
+        clock
+    }
+
+    /// How long it ran until `now` (or its end), pauses left out, and what that makes for all the people together (both ms), with what was added by guess.
     pub fn time(&self, now: u64) -> LaufTime {
         let end = self.ended_at.unwrap_or(now);
-        let changes = self.changes();
-        let until = changes.iter().skip(1).map(|c| c.at).chain([end]);
-        let mut time = LaufTime::default();
-        for (from, to) in changes.iter().zip(until).filter(|(c, _)| !c.paused) {
+        let clock = self.clock(now);
+        let until = clock.iter().skip(1).map(|c| c.at).chain([end]);
+        let mut time = LaufTime { ran: self.geschaetzt, persons: self.geschaetzt * u64::from(self.persons), geschaetzt: self.geschaetzt };
+        for (from, to) in clock.iter().zip(until).filter(|(c, _)| !c.paused) {
             let ms = to.min(end).saturating_sub(from.at);
             time.ran += ms;
             time.persons += ms * u64::from(from.persons);
@@ -67,4 +85,6 @@ pub struct LaufTime {
     pub ran: u64,
     /// The time of every person added together (Personenstunden).
     pub persons: u64,
+    /// How much of `ran` somebody guessed afterwards.
+    pub geschaetzt: u64,
 }

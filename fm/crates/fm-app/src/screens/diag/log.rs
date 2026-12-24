@@ -1,27 +1,26 @@
 //! The log (as v5): newest first, filtered by level and area, searched by text; a line opens to its fields. One tap shows what the
-//! previous page ended with (a crash or a forced reload leaves it behind).
+//! page before recorded, also when it crashed or was reloaded.
 use super::level_icon;
-use crate::{diag, model::search::fits, ui::*};
+use crate::{model::search::fits, text::t, ui::*};
 use fm_diag::{Event, Level};
 use leptos::prelude::*;
 
 const SHOWN: usize = 200;
 
 #[component]
-pub fn Log(events: Vec<Event>) -> impl IntoView {
+pub fn Log(#[prop(into)] events: Signal<Vec<Event>>, older: RwSignal<Vec<Event>>) -> impl IntoView {
     let previous = RwSignal::new(false);
     let level = RwSignal::new(Level::Debug);
     let area = RwSignal::new(String::new());
     let find = RwSignal::new(String::new());
-    let events = StoredValue::new(events);
-    let source = move || if previous.get() { diag::previous() } else { events.get_value() };
+    let source = move || if previous.get() { older.get() } else { events.get() };
     let areas = Memo::new(move |_| {
         let mut a: Vec<String> = source().iter().map(|e| e.area.clone()).collect();
         a.sort();
         a.dedup();
         a
     });
-    let shown = move || {
+    let shown = Memo::new(move |_| {
         let (lv, ar, q) = (level.get(), area.get(), find.get());
         source()
             .into_iter()
@@ -33,7 +32,7 @@ pub fn Log(events: Vec<Event>) -> impl IntoView {
             })
             .take(SHOWN)
             .collect::<Vec<_>>()
-    };
+    });
     let offset = -(js_sys::Date::new_0().get_timezone_offset() as i64);
     view! {
         <div class="stack tight">
@@ -61,9 +60,9 @@ pub fn Log(events: Vec<Event>) -> impl IntoView {
         </div>
         <ul class="diag-log" aria-label="Log">
             {move || {
-                let lines = shown();
+                let lines = shown.get();
                 if lines.is_empty() {
-                    let text = if previous.get() { "Die vorige Sitzung endete ohne Warnung oder Fehler." } else { "Nichts gefunden." };
+                    let text = if previous.get() { t().diagnose_nichts_aufgehoben() } else { t().diagnose_nichts_gefunden() };
                     return view! { <li class="body muted">{text}</li> }.into_any();
                 }
                 lines

@@ -1,6 +1,7 @@
 ### Die Knöpfe auf der Karte, der Standort und die Kartendaten der Gebiete.
 
 karte-knoepfe = Karte
+karte-quellen = Quellen der Karte
 karte-naeher = Näher
 karte-weiter-weg = Weiter weg
 karte-alle-gebiete = Alle Gebiete zeigen

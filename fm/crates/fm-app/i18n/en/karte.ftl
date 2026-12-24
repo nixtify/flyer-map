@@ -1,6 +1,7 @@
 ### karte.ftl
 
 karte-knoepfe = Map
+karte-quellen = Map sources
 karte-naeher = Zoom in
 karte-weiter-weg = Zoom out
 karte-alle-gebiete = Show all areas

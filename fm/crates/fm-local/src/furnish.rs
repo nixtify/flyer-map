@@ -119,7 +119,7 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
             let who = n % workers.len();
             let wall = now - 3 * 60 * 60 * 1000 + n as u64 * 9_000;
             let in_it = plan.id == "nordstadt" && wall >= began;
-            marks.push((who, MarkIn { key: house.key.clone(), status, op: stamp(workers[who], wall, 0), lauf: in_it.then(|| lauf.clone()) }));
+            marks.push((who, MarkIn { key: house.key.clone(), status, op: stamp(workers[who], wall, 0), lauf: in_it.then(|| lauf.clone()), nachtrag: false }));
         }
         for (w, worker) in workers.iter().enumerate() {
             let mine: Vec<MarkIn> = marks.iter().filter(|(who, _)| *who == w).map(|(_, m)| m.clone()).collect();

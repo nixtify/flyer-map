@@ -2,7 +2,7 @@
    slots; the status or the tool unfold it in place into one row of choices (a grid column that grows from 0fr to 1fr, so the pill morphs
    to its new width without measuring anything), and it folds back when a choice is taken. While a finger works on the map it steps away. */
 .bench-dock {
-  position: absolute; z-index: 20; bottom: calc(var(--safe-bottom) + var(--edge));
+  position: absolute; z-index: 20; bottom: var(--foot);
   inset-inline: calc(var(--start) + var(--safe-left)) calc(var(--end) + var(--safe-right));
   display: flex; justify-content: flex-end; pointer-events: none; transition: inset-inline var(--move);
 }
