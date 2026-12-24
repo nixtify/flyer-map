@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -1836,6 +1837,144 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForSelector('#splash', { state: 'detached' });
   ok(await page.locator('#crash').count() === 0 && await page.getByText('Leitung der Aktion', { exact: true }).first().isVisible(), 'fault: the reload starts the app again');
   await context.close();
+}
+
+// 18. joining with a QR code: the one the window of an invitation shows is held in front of a (made-up) camera, and the first screen reads it.
+//     Before the pictures of a camera there is a code typed or pasted; a camera that is not allowed says so and leaves the field.
+{
+  // what the window shows: the picture of the code as the camera would see it, 640 × 480, grey, on a table
+  const { context, page } = await open(360, 740, 'Leitung der Aktion');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.start-place', { hasText: 'Team' }).click();
+  await page.locator('.page-head').getByRole('button', { name: 'Einladen' }).click();
+  await page.getByRole('button', { name: 'Code erstellen' }).click();
+  const shown = page.getByRole('img', { name: 'QR-Code der Einladung' });
+  await shown.waitFor();
+  const code = (await page.locator('.invite-made .invite-code').textContent()).trim();
+  await shot(page, 'invite-qr');
+  const seen = (draw) => page.evaluate((draw) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#8a8a8a';
+    c.fillRect(0, 0, 640, 480);
+    if (draw) {
+      const svg = document.querySelector('svg.qr');
+      const side = svg.viewBox.baseVal.width;
+      c.translate(320, 240); c.rotate(0.2); c.scale(300 / side, 300 / side); c.translate(-side / 2, -side / 2);
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, side, side);
+      c.fillStyle = '#000000'; c.fill(new Path2D(svg.querySelector('path').getAttribute('d')));
+    }
+    const px = c.getImageData(0, 0, 640, 480).data;
+    return Array.from({ length: 640 * 480 }, (_, i) => px[i * 4]);
+  }, draw);
+  const film = async (grey) => {
+    const file = join(await mkdtemp(join(tmpdir(), 'fm-camera-')), 'camera.y4m');
+    const frame = Buffer.concat([Buffer.from('FRAME\n'), Buffer.from(grey), Buffer.alloc(640 * 480 / 2, 128)]);
+    await writeFile(file, Buffer.concat([Buffer.from('YUV4MPEG2 W640 H480 F10:1 Ip A1:1 C420jpeg\n'), frame, frame]));
+    return file;
+  };
+  const [withCode, without] = [await film(await seen(true)), await film(await seen(false))];
+  await context.close();
+
+  /** The first screen of a server where nobody is signed in, on a phone with this camera (`null`: the person does not allow it). */
+  const first = async (camera, { signedIn = false, hash = '' } = {}) => {
+    const args = ['--use-fake-device-for-media-stream', ...(camera ? ['--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${camera}`] : ['--use-fake-ui-for-media-stream=deny'])];
+    const own = await chromium.launch({ args });
+    const ctx = await own.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const p = await ctx.newPage();
+    const [errors, sent] = [[], []];
+    p.on('pageerror', (e) => errors.push(String(e)));
+    p.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) errors.push(m.text()); });
+    let known = signedIn;
+    await p.route('**/v6/**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      if (path === '/v6/me') return known ? json(200, { person: { id: 'p1', display_name: 'Mio' }, grants: [] }) : json(401, { error: { code: 'unauthenticated' } });
+      if (path === '/v6/invites/redeem') {
+        sent.push(route.request().postDataJSON());
+        known = true;
+        return json(200, {});
+      }
+      return json(200, { aktionen: [] });
+    });
+    // every camera that was switched on, to see that it goes off again
+    await p.addInitScript(() => {
+      window.__tracks = [];
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (wanted) => { const s = await real(wanted); window.__tracks.push(...s.getTracks()); return s; };
+    });
+    await p.goto(`${base}?debug${hash}`);
+    await p.waitForSelector('#splash', { state: 'detached' });
+    const field = p.getByLabel('Einladungscode');
+    await field.waitFor();
+    const camerasOn = () => p.evaluate(() => [window.__tracks.length, window.__tracks.filter((t) => t.readyState === 'live').length].join('/'));
+    return { own, p, field, errors, sent, camerasOn, scan: () => p.getByRole('button', { name: 'QR scannen' }).click(), scanner: p.getByRole('dialog', { name: 'QR scannen' }) };
+  };
+
+  {
+    const { own, p, field, errors, sent, camerasOn, scan, scanner } = await first(withCode);
+    await scan();
+    await scanner.waitFor();
+    await scanner.waitFor({ state: 'detached', timeout: 15000 });
+    ok(await field.inputValue() === code, `scan: the code of the picture is in the field (${await field.inputValue()} for ${code})`);
+    ok(await camerasOn() === '1/0', `scan: the camera is off again (${await camerasOn()} on)`);
+    ok(await p.getByRole('button', { name: 'Beitreten' }).isDisabled(), 'scan: somebody new says their name first');
+    await p.getByLabel('Dein Name').fill('Mio');
+    await shot(p, 'join-filled');
+    await p.getByRole('button', { name: 'Beitreten' }).click();
+    await p.getByText('Hallo Mio').waitFor();
+    ok(JSON.stringify(sent) === JSON.stringify([{ code, display_name: 'Mio' }]), `scan: joined with it (${JSON.stringify(sent)})`);
+    ok(errors.length === 0, `scan: no errors: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    // nothing to read: it goes on looking; closing it, and leaving the app, switches the camera off
+    const { own, p, field, errors, camerasOn, scan, scanner } = await first(without);
+    await scan();
+    await p.locator('.scanner video.on').waitFor();
+    await p.waitForTimeout(1200);
+    ok(await scanner.isVisible() && await camerasOn() === '1/1', `scan: without a code it goes on looking (${await camerasOn()} on)`);
+    await shot(p, 'scanner');
+    await scanner.getByRole('button', { name: 'Schließen' }).click();
+    await scanner.waitFor({ state: 'detached' });
+    ok(await camerasOn() === '1/0' && await field.inputValue() === '', `scan: closed, the camera is off (${await camerasOn()} on)`);
+    await scan();
+    await p.locator('.scanner video.on').waitFor();
+    await p.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    });
+    await scanner.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    ok(await camerasOn() === '2/0', `scan: the app goes into the background, the camera goes off (${await camerasOn()} on)`);
+    // a whole link pasted into the field is as good as its code
+    await field.fill(`https://flyer.example/#code=${code}`);
+    ok(await field.inputValue() === code, `join: a pasted link becomes its code (${await field.inputValue()})`);
+    await field.fill('abc');
+    ok(await field.inputValue() === 'ABC' && await p.getByLabel('Dein Name').count() === 0, 'join: half a code asks for nothing more');
+    ok(errors.length === 0, `scan: no errors: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    const { own, p, field, errors, scan, scanner } = await first(null);
+    await scan();
+    await scanner.getByText('Die Kamera ist für diese Seite gesperrt.').waitFor({ timeout: 5000 }).catch(() => {});
+    ok((await scanner.textContent()).includes('Die Kamera ist für diese Seite gesperrt.'), `scan: a camera that is not allowed says so (${await scanner.textContent()})`);
+    await shot(p, 'scanner-denied');
+    await p.keyboard.press('Escape');
+    await scanner.waitFor({ state: 'detached' });
+    ok(await field.isVisible() && errors.length === 0, `scan: and leaves the field: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    // somebody already known, with a link: no name asked, and once redeemed the code is gone
+    const { own, p, field, errors, sent } = await first(without, { signedIn: true, hash: `#code=${code}` });
+    ok(await field.inputValue() === code && await p.getByLabel('Dein Name').count() === 0, 'join: who is signed in is not asked for a name');
+    await p.getByRole('button', { name: 'Beitreten' }).click();
+    await p.waitForFunction(() => document.querySelector('.start-card input')?.value === '', null, { timeout: 5000 }).catch(() => {});
+    ok(sent.length === 1 && await field.inputValue() === '', `join: redeemed once, the code is not offered again (${sent.length}, "${await field.inputValue()}")`);
+    ok(errors.length === 0, `join: no errors: ${errors.join(' | ')}`);
+    await own.close();
+  }
 }
 
 await browser.close();

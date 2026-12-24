@@ -95,7 +95,7 @@ Gerät (Browser)                                       Cloudflare
 - **Texte**: `fm-app/build.rs` macht mit `fluent-typed` aus jedem Text in `fm-app/i18n/<sprache>/` eine Funktion, die Ansichten rufen `t().…` auf
   (`fm-app/src/text`). Fehlt ein Text in einer Sprache, baut die App nicht.
 - **Was die Seite darf**, steht in `fm-app/web/index.html` (Content-Security-Policy: nur eigene Skripte, Verbindungen nur zu den dort
-  genannten Orten) und in `fm-app/web/_headers` (keine fremden Rahmen, keine Kamera, kein Mikrofon). Ein neuer fremder Dienst muss dort
+  genannten Orten) und in `fm-app/web/_headers` (keine fremden Rahmen, kein Mikrofon, die Kamera nur für die App selbst). Ein neuer fremder Dienst muss dort
   eingetragen werden, sonst sperrt ihn der Browser.
 
 ## 4. Daten und Sync
@@ -257,6 +257,16 @@ liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschrieb
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
 
+## 5b. QR-Codes und Kamera
+
+- `fm-qr` zeichnet einen Text als QR-Code (`qrcodegen`) und findet Codes in einem Bild (`rqrr`). Den `BarcodeDetector` der Browser nutzt die
+  App nicht: in Safari auf dem iPhone ist er ab Werk aus, in Firefox fehlt er. So geht überall derselbe Weg.
+- Die Kamera (`fm-app/src/platform/camera.rs`) ist nur an, solange der Scanner offen ist. Rund alle 120 ms geht die Mitte des Bilds (höchstens
+  600 × 600) an den Hintergrund-Thread, gelesen wird nie im Haupt-Thread. Die Bilder verlassen das Gerät nicht, in die Diagnose kommt nur,
+  wie lange das Lesen dauert.
+- Was ein Code bringt, wertet `fm_protocol::code_in` aus: den Code selbst oder einen Link mit `#code=…`. Alles andere ist „keine Einladung“,
+  einer fremden Adresse folgt die App nie.
+
 ## 6. Crates und Ringe
 
 Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
@@ -269,6 +279,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 0 | `fm-area` | Gebiete zeichnen: Einrasten, verbundenes Zeichnen, Teilen, Prüfen |
 | 0 | `fm-field` | Häuser und Straßenstücke eines Gebiets; was ein Werkzeug trifft; Weg entlang der Straßen |
 | 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen |
+| 0 | `fm-qr` | QR-Codes zeichnen und in einem Bild finden |
 | 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
 | 1 | `fm-aktion` | der Akteur: Takte, Log, Blätter, Sichern, Live-Kanal; über `Journal` |
 | 1 | `fm-client` | das Gerät: Kopie, Ausgang, Sync, Speicherplan |
@@ -280,7 +291,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 1 | `fm-host` | Traits für Datenbank, HTTP, Plattform (die D1-Seite liegt noch darin, siehe `docs/FEATURES.md`, Abschnitt I) |
 | 2 | `fm-edge` | Cloudflare: Rand-Worker, Akteur als Durable Object, D1, KV |
 | 2 | `fm-app` | Leptos-Oberfläche, MapLibre-Brücke, Gerätewirt (`core`) |
-| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen |
+| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen, QR-Codes lesen |
 
 ## 7. Feste Entscheidungen
 

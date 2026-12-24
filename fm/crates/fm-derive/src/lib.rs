@@ -1,6 +1,7 @@
 //! The background thread of the browser app (`web/derive-worker.js` loads it in a Web Worker). It turns the raw data of a cell into the
 //! sealed bytes of its piece: parsing the answer, the street engine and the hash are the heavy part of drawing a Gebiet, and none of it
-//! may hold up the map. Only bytes go in and out; what the bytes mean stays in `fm-maps`.
+//! may hold up the map. It also reads the QR codes in the pictures of the camera, several a second. Only bytes go in and out; what they mean
+//! stays in `fm-maps` and `fm-qr`.
 use fm_domain::map::CellId;
 use wasm_bindgen::prelude::*;
 
@@ -29,6 +30,12 @@ pub fn name_of(bytes: &[u8]) -> String {
 #[wasm_bindgen]
 pub fn ground(names: &str, lens: &[u32], bytes: &[u8], ring: &str) -> Result<String, JsError> {
     opened(names, lens, bytes, ring).map_err(|e| JsError::new(&e))
+}
+
+/// The texts of the QR codes in a picture of the camera (RGBA, `width` pixels a row).
+#[wasm_bindgen]
+pub fn codes(rgba: &[u8], width: usize) -> Result<Vec<String>, JsError> {
+    fm_qr::Picture::new(rgba, width).map(fm_qr::read).ok_or_else(|| JsError::new("no picture"))
 }
 
 fn opened(names: &str, lens: &[u32], bytes: &[u8], ring: &str) -> Result<String, String> {

@@ -22,7 +22,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const found = [];
 let views = 0;
 
@@ -112,6 +112,25 @@ async function open(width, height, persona, dark, language = 'de') {
   return { context, page };
 }
 
+/** The first screen where a server answers and nobody is signed in: joining with an invitation, and its QR scanner. */
+async function joining(width, height, dark, tag, language = 'de') {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600, colorScheme: dark ? 'dark' : 'light', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.route('**/v6/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }));
+  await page.goto(`${base}?debug&sprache=${language}`);
+  await page.waitForSelector('#splash', { state: 'detached' });
+  await step(page, `${tag} join`, async () => {
+    await page.locator('.join-actions').waitFor();
+    await page.locator('.start-card input[placeholder="ABCDE-FGHJK"]').fill('abcdefghjk');
+    await page.locator('.join-actions').scrollIntoViewIfNeeded();
+  });
+  await step(page, `${tag} scanner`, async () => {
+    await page.locator('.join-actions .btn').first().click();
+    await page.locator('.scanner video.on').waitFor();
+  });
+  await context.close();
+}
+
 /** One view: reached and checked, or named as not reached (the check goes on with the next). */
 async function step(page, where, go) {
   try {
@@ -174,6 +193,7 @@ for (const [width, height] of SIZES) {
     await close(page);
     await context.close();
     // marking, as a member: the card of the marker, the bench and its rows
+    await joining(width, height, dark, tag);
     const m = await open(width, height, 'Mitglied', dark);
     await step(m.page, `${tag} marker`, () => press(m.page, 'Markieren'));
     await step(m.page, `${tag} bench`, async () => {
@@ -207,6 +227,7 @@ if (!process.env.ONLY || process.env.ONLY === '360') {
     await page.waitForTimeout(300);
   }
   await context.close();
+  await joining(360, 780, false, '360-en', 'en');
 }
 
 await browser.close();

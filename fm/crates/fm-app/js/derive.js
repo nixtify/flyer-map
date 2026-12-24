@@ -12,6 +12,7 @@ function start() {
     waiting.delete(e.data.id);
     if (e.data.error) job.reject(new Error(e.data.error));
     else if (e.data.ground !== undefined) job.resolve(e.data.ground);
+    else if (e.data.codes) job.resolve(e.data.codes);
     else job.resolve({ bytes: new Uint8Array(e.data.bytes), name: e.data.name });
   };
   // a worker that cannot start or dies fails every job it holds; the next job starts a new one
@@ -51,5 +52,14 @@ export function ground(names, ring, pieces) {
     waiting.set(id, { resolve, reject });
     const copies = pieces.map((p) => p.slice());
     start().postMessage({ id, kind: 'ground', names, ring, pieces: copies.map((c) => c.buffer) }, copies.map((c) => c.buffer));
+  });
+}
+
+// The texts of the QR codes in a picture of the camera (RGBA bytes, handed over: nothing is copied). Resolves to a list.
+export function codes(rgba, width) {
+  return new Promise((resolve, reject) => {
+    const id = next++;
+    waiting.set(id, { resolve, reject });
+    start().postMessage({ id, kind: 'codes', rgba: rgba.buffer, width }, [rgba.buffer]);
   });
 }

@@ -1,0 +1,73 @@
+//! Joining with an invitation: its code scanned from a QR code, typed, or brought along by a link.
+mod scanner;
+
+use crate::{
+    core::{directory, scan},
+    text::t,
+    ui::*,
+};
+use fm_protocol::{code_in, display_code};
+use leptos::{prelude::*, task::spawn_local};
+use scanner::Scanner;
+
+/// The card of the first screen. `known`: somebody is signed in on this device, so the others know them already.
+#[component]
+pub fn Join(#[prop(optional, into)] code: String, #[prop(optional)] known: bool, #[prop(into)] on_joined: Callback<()>) -> impl IntoView {
+    let read = |text: &str| code_in(text).map_or_else(|| text.trim_start().to_uppercase(), |code| display_code(&code));
+    let (code, name, error, busy) = (RwSignal::new(read(&code)), RwSignal::new(String::new()), RwSignal::new(None::<String>), RwSignal::new(false));
+    let scanning = RwSignal::new(false);
+    let valid = Memo::new(move |_| code.with(|c| code_in(c).is_some()));
+    let ready = Signal::derive(move || valid.get() && (known || name.with(|n| !n.trim().is_empty())));
+    let take = move |text: String| {
+        error.set(None);
+        code.set(read(&text));
+    };
+    let go = move |()| {
+        if !ready.get_untracked() || busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        spawn_local(async move {
+            match directory::redeem(&code.get_untracked(), name.get_untracked().trim()).await {
+                Ok(()) => {
+                    on_joined.try_run(());
+                }
+                Err(e) => {
+                    error.try_set(Some(e));
+                }
+            }
+            busy.try_set(false);
+        });
+    };
+    view! {
+        <section class="start-card" aria-label=t().beitreten_titel()>
+            <h2 class="title-l">{t().beitreten_titel()}</h2>
+            <TextField
+                label=t().beitreten_code()
+                value=code
+                on_input=take
+                code=true
+                placeholder=t().beitreten_code_muster()
+                on_enter=go
+                bad=Signal::derive(move || error.with(Option::is_some))
+                help=Signal::derive(move || error.get().unwrap_or_default())
+            />
+            <Show when=move || valid.get() && !known>
+                <TextField label=t().beitreten_dein_name() value=name on_input=move |v| name.set(v) icon=IconName::Users max=60u32 on_enter=go />
+            </Show>
+            <div class="join-actions" data-row="">
+                {scan::available().then(|| view! { <Button label=t().beitreten_scannen() size=Size::M tone=Tone::Tonal icon=IconName::Qr on_click=move |()| scanning.set(true) /> })}
+                <Button label=t().beitreten_los() size=Size::M tone=Tone::Filled busy=busy disabled=Signal::derive(move || !ready.get()) on_click=go />
+            </div>
+            <Show when=move || scanning.get()>
+                <Scanner
+                    on_code=move |found| {
+                        scanning.set(false);
+                        take(found);
+                    }
+                    on_close=move |()| scanning.set(false)
+                />
+            </Show>
+        </section>
+    }
+}

@@ -36,6 +36,12 @@ pub fn is_code(input: &str) -> bool {
     normalize_code(input).is_some()
 }
 
+/// The code in what somebody typed, pasted or scanned: the code itself, or a link that brings it along (`…#code=ABCDE-FGHJK`).
+pub fn code_in(text: &str) -> Option<String> {
+    let after = text.split_once('#').and_then(|(_, after)| after.split('&').find_map(|part| part.strip_prefix("code=")));
+    normalize_code(after.unwrap_or(text))
+}
+
 /// `ABCDE-FGHJK`: easier to read out and to type.
 pub fn display_code(code: &str) -> String {
     match (code.get(..CODE_LEN / 2), code.get(CODE_LEN / 2..)) {
@@ -107,5 +113,15 @@ mod tests {
         assert_eq!(normalize_code("ABCDEFGHJ"), None, "too short");
         assert_eq!(normalize_code("ABCDEFGHJU"), None, "U is not a letter of codes");
         assert_eq!(display_code("ABCDEFGHJK"), "ABCDE-FGHJK");
+    }
+
+    #[test]
+    fn a_code_is_found_in_the_link_that_brings_it() {
+        for text in ["https://flyer.example/#code=ABCDE-FGHJK", "https://flyer.example/?debug#x=1&code=abcdefghjk", "abcde fghjk", "#code=ABCDEFGHJK\n"] {
+            assert_eq!(code_in(text).as_deref(), Some("ABCDEFGHJK"), "{text}");
+        }
+        for text in ["", "https://flyer.example/", "https://flyer.example/#code=", "https://flyer.example/?code=ABCDEFGHJK", "WIFI:S:Cafe;P:ABCDEFGHJK;;"] {
+            assert_eq!(code_in(text), None, "{text}");
+        }
     }
 }
