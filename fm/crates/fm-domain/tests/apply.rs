@@ -182,6 +182,8 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
         started_at: 10,
         ended_at: None,
         uhr: vec![],
+        regung: None,
+        geschaetzt: 0,
         houses,
         by: "lead".into(),
         rev,

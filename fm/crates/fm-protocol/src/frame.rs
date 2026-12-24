@@ -139,7 +139,7 @@ mod tests {
     fn frames_carry_the_version_and_read_what_they_wrote() {
         let frame = ClientFrame::new(ClientMsg::Subscribe { since: Some(12) });
         let text = serde_json::to_string(&frame).unwrap();
-        assert_eq!(text, r#"{"v":8,"msg":{"t":"subscribe","since":12}}"#);
+        assert_eq!(text, r#"{"v":9,"msg":{"t":"subscribe","since":12}}"#);
         assert_eq!(serde_json::from_str::<ClientFrame>(&text).unwrap(), frame);
         assert!(!serde_json::from_str::<ClientFrame>(r#"{"v":6,"msg":{"t":"subscribe"}}"#).unwrap().is_supported());
         let hello = ServerFrame::new(ServerMsg::Hello {

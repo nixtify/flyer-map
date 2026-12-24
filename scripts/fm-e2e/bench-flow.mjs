@@ -959,10 +959,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForTimeout(400);
   const after = Number((await page.locator('.lauf-sheet .stat').nth(1).textContent()).replace(/\D/g, ''));
   ok(after === people + 1, `lauf: one more person counted (${people} -> ${after})`);
-  // with a link: the Leitung hands it on (here: copied); it holds an invitation code after "#", which no server sees
-  ok(await page.getByRole('button', { name: 'Link teilen' }).count() === 0, 'lauf: no link while the team joins');
-  await page.locator('.lauf-sheet').getByRole('radio', { name: 'Mit Link' }).click();
-  // (once the server knows that the Lauf is open: with its next beat)
+  // for those let in alone, by a link the Leitung hands on (here: copied); it holds an invitation code after "#", which no server sees
+  await page.locator('.lauf-sheet').getByRole('radio', { name: 'Nur mit Einladung' }).click();
   await page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
   await page.waitForTimeout(600);
   const link = await page.evaluate(() => navigator.clipboard.readText());
@@ -1123,6 +1121,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok(lines >= 3 && await page.locator('.diag-line', { hasText: 'Gebiet geöffnet' }).count() >= 1, `diag: the log (${lines} lines)`);
   await page.locator('.diag').getByRole('button', { name: 'Fehler', exact: true }).click();
   ok(await page.locator('.diag-line.error').count() >= 1 && await page.locator('.diag-line:not(.error)').count() === 0, 'diag: the log by level');
+  await page.waitForTimeout(1300);
+  ok(await page.locator('.diag-line:not(.error)').count() === 0, 'diag: and it stays filtered while the panel looks again');
   // the report: copied, and nothing in it names a person or a place
   await tab('Status');
   await page.getByRole('button', { name: 'Bericht kopieren' }).click();
@@ -1132,16 +1132,44 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok(parsed.schema === 1 && parsed.histograms['marking.apply_ms'] && parsed.probes.sync, 'diag: the report holds the timings and the parts');
   ok(parsed.histograms['map.tap_ms']?.count >= 1, `diag: from a tap to the colour on the screen (${JSON.stringify(parsed.histograms['map.tap_ms'])})`);
   ok(!/Kim|Albrecht|51\.2013|13\.0061|example|nordstadt/i.test(report), 'diag: the report names no person, place, address or id');
-  // what this page ended with is there after a reload
+  // what this page ended with is there after a reload: the first part was written, on the second try (the browser had closed the
+  // connection), the last line only set aside
+  const putAway = () => page.evaluate(() => dispatchEvent(new Event('pagehide')));
+  await page.evaluate(() => { const t = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (...a) { IDBDatabase.prototype.transaction = t; this.close(); return t.apply(this, a); }; });
+  await putAway();
+  await page.waitForTimeout(300);
+  ok(/"code":"page\.error"/.test(await page.evaluate(() => localStorage.getItem('fm-diag-tail'))), 'diag: what could not be written stays set aside');
+  await putAway();
+  await page.waitForFunction(() => localStorage.getItem('fm-diag-tail') === '');
+  await page.evaluate(() => dispatchEvent(new Event('online')));
   await page.reload();
   await page.waitForSelector('#splash', { state: 'detached' });
   await page.getByText('Mitglied', { exact: true }).first().click();
   await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
   await page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
   await page.getByRole('button', { name: 'Diagnose' }).click();
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'Bericht kopieren' }).click();
+  await page.waitForTimeout(400);
+  const ended = JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).previous_session;
+  ok(ended.filter((e) => e.code === 'page.error').length === 1, `diag: a report after the reload has the fault of before (${ended.length} lines)`);
   await tab('Log');
   await page.locator('.diag').getByRole('button', { name: 'Vorherige Sitzung' }).click();
-  ok(await page.locator('.diag-line.error').count() >= 1, 'diag: the previous session keeps its faults');
+  await page.locator('.diag-line', { hasText: 'Gebiet geöffnet' }).first().waitFor();
+  ok(await page.locator('.diag-line.error').count() === 1 && await page.locator('.diag-line', { hasText: 'Netz wieder da' }).count() === 1, 'diag: the previous session is there whole, its fault once');
+  // put away: what is new goes to the device, with what the page before could only set aside
+  await putAway();
+  await page.waitForFunction(() => localStorage.getItem('fm-diag-tail') === '');
+  const kept = await page.evaluate(() => new Promise((done) => {
+    indexedDB.open('fm7').onsuccess = (e) => {
+      const s = e.target.result.transaction('kept').objectStore('kept');
+      const range = IDBKeyRange.bound('log/', 'log0');
+      const [keys, texts] = [s.getAllKeys(range), s.getAll(range)];
+      s.transaction.oncomplete = () => { e.target.result.close(); done({ keys: keys.result, text: texts.result.join('') }); };
+    };
+  }));
+  ok(kept.keys.length >= 1 && /"step":"mark\.tap"/.test(kept.text), `diag: the device keeps the log, with the steps (${kept.keys.join(', ')})`);
+  ok(!/Kim|Albrecht|51\.2013|13\.0061|example|nordstadt/i.test(kept.text), 'diag: and it names no person, place, address or id either');
   ok(errors.length <= 1, `diag: no other errors: ${errors.join(' | ')}`);
   await context.close();
   // diagnose mode: the readout on the map

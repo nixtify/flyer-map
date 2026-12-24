@@ -176,7 +176,7 @@ pub fn StartLauf(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
             </div>
             <Slider label="Personen" value=persons on_change=move |v| persons.set(v) min=1.0 max=30.0 />
             <h3 class="title-s">"Wer darf mitmachen?"</h3>
-            <Choice label="Wer darf mitmachen" tonal=true options=vec![(Join::Team, "Die Gruppe", Some(IconName::Users)), (Join::Closed, "Nur ich", Some(IconName::Lock)), (Join::Link, "Mit Link", Some(IconName::Link))] value=join on_change=move |j| join.set(j) />
+            <Choice label="Wer darf mitmachen" tonal=true options=vec![(Join::Team, "Die Gruppe", Some(IconName::Users)), (Join::Privat, "Nur mit Einladung", Some(IconName::Lock)), (Join::Alle, "Alle Gruppen", Some(IconName::Flag))] value=join on_change=move |j| join.set(j) />
             {move || verdict.get().err().map(|why| view! { <Banner icon=IconName::Info text=why kind=BannerKind::Quiet /> })}
             <Button label="Lauf starten" tone=Tone::Filled size=Size::M block=true icon=IconName::Flag disabled=Signal::derive(move || verdict.get().is_err()) on_click=start />
         </div>

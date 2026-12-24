@@ -1,5 +1,5 @@
 //! Diagnostics in the browser (as v5, FEATURES.md P1): one recorder from `fm-diag` for the whole page (ring buffers of events and steps,
-//! counters, timings), probes that describe the parts on demand (sync, engine, map, store), plain-German findings, and a report that only
+//! counters, timings), a log that is kept on the device beyond the page ([`kept`]), probes that describe the parts on demand (sync, engine, map, store), plain-German findings, and a report that only
 //! leaves the device when the person copies or downloads it. Text is redacted when it is recorded (`fm_diag::redact`): no positions,
 //! names, ids, addresses or tokens.
 //!
@@ -7,6 +7,7 @@
 //! readout is shown. Diagnose mode (`?diag=1`, or switched on in the panel and kept on the device) records debug lines too and shows the
 //! readout on the map.
 pub mod findings;
+pub mod kept;
 pub mod probes;
 pub mod sense;
 
@@ -40,13 +41,8 @@ extern "C" {
 
 /// The diagnose mode is kept on the device under this key.
 const MODE_KEY: &str = "fm-diag";
-/// Warnings and errors of this page, kept for the next one (what a crash or a forced reload leaves behind).
-const TAIL_KEY: &str = "fm-diag-tail";
-const TAIL: usize = 40;
-
 thread_local! {
     static REC: RefCell<Option<Rc<MemoryRecorder>>> = const { RefCell::new(None) };
-    static PREVIOUS: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
     static STARTED: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
 }
 
@@ -94,13 +90,9 @@ pub fn install() {
     let rec = Rc::new(MemoryRecorder::new(wall));
     let verbose = mode();
     rec.set_min_level(if verbose { Level::Debug } else { Level::Info });
-    // the previous page's warnings and errors, once; then this page keeps its own
-    let previous: Vec<Event> = crate::platform::kept(TAIL_KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    PREVIOUS.with(|p| *p.borrow_mut() = previous);
-    crate::platform::keep(TAIL_KEY, "[]");
     rec.set_sink(move |e: &Event| {
         if e.level >= Level::Warn {
-            keep_tail(e);
+            kept::at_once(e);
         }
         if verbose {
             web_sys::console::log_1(&format!("[{}] {} {}", e.level.as_str(), e.area, e.message).into());
@@ -109,22 +101,15 @@ pub fn install() {
     fm_diag::install(rec.clone());
     REC.with(|r| *r.borrow_mut() = Some(rec));
     sense::watch();
+    // after `sense`, so that "hidden" is recorded before the log is written because of it
+    kept::start();
     fm_diag::diag!(Level::Info, "boot", "Seite gestartet", diagnose = verbose);
 }
 
-fn keep_tail(e: &Event) {
-    let mut tail: Vec<Event> = crate::platform::kept(TAIL_KEY).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    tail.push(e.clone());
-    let cut = tail.len().saturating_sub(TAIL);
-    tail.drain(..cut);
-    if let Ok(text) = serde_json::to_string(&tail) {
-        crate::platform::keep(TAIL_KEY, &text);
-    }
-}
-
-/// The warnings and errors the previous page ended with.
-pub fn previous() -> Vec<Event> {
-    PREVIOUS.with(|p| p.borrow().clone())
+/// Everything recorded goes: from this page, from the device.
+pub async fn forget() {
+    with(MemoryRecorder::clear);
+    kept::forget().await;
 }
 
 /// A fault that stops the app: recorded (and kept for the next page) before the page is lost.
@@ -184,7 +169,7 @@ pub fn report(build: &str, findings: Vec<fm_diag::Finding>) -> String {
     let report = with(|r| r.report(build, env, findings));
     let mut json = serde_json::to_value(report).unwrap_or(serde_json::Value::Null);
     if let Some(o) = json.as_object_mut() {
-        o.insert("previous_session".into(), serde_json::to_value(previous()).unwrap_or_default());
+        o.insert("previous_session".into(), serde_json::to_value(kept::previous()).unwrap_or_default());
     }
     serde_json::to_string_pretty(&json).unwrap_or_default()
 }

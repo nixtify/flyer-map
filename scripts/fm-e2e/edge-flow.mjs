@@ -40,7 +40,7 @@ function socket(aktion, cookie) {
     ws.on('unexpected-response', (_q, res) => reject(new Error(`handshake answered ${res.statusCode}`)));
     ws.on('error', reject);
   });
-  const send = (msg) => ws.send(JSON.stringify({ v: 8, msg }));
+  const send = (msg) => ws.send(JSON.stringify({ v: 9, msg }));
   return { ws, inbox, closed, opened, send };
 }
 async function until(what, test, ms = 12000) {
@@ -154,7 +154,7 @@ await until('news after the sleep (the sockets kept who they are)', () => entrie
 // 7. a guest of a Lauf: let in by a link, sees and marks where the Lauf is, and is out when it ends
 const push = (cookie, ...commands) => call('POST', `/v6/aktionen/${aktion}/push`, { cookie, body: { commands: commands.map(command) } });
 await push(owner, { t: 'gebiet', gebiet: { id: 'a2', art: 'austeilen', gruppe: 'nord', name: 'Hafen', ring, base_rev: 0 } });
-is((await push(member, { t: 'run-start', run: { id: 'l1', gebiet: 'a1', persons: 2, join: 'link' } })).json.answers[0].verdict.t, 'accepted', 'a member starts a Lauf that is open by link');
+is((await push(member, { t: 'run-start', run: { id: 'l1', gebiet: 'a1', persons: 2, join: 'privat' } })).json.answers[0].verdict.t, 'accepted', 'a member starts a private Lauf, open by link');
 const toLauf = { role: 'guest', scope: { kind: 'lauf', org, aktion, lauf: 'l1' }, max_uses: 3 };
 is((await call('POST', '/v6/invites', { body: { ...toLauf, scope: { ...toLauf.scope, lauf: 'l9' } }, cookie: member })).status, 403, 'nobody is let into a Lauf that is not there');
 const link = await call('POST', '/v6/invites', { body: toLauf, cookie: member });

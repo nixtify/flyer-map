@@ -384,6 +384,17 @@ const asks = await lea.page.locator('.dialog.open').textContent();
 ok(/Eine Änderung ist noch nicht beim Server/.test(asks), `signing out with an unsent edit asks first (${asks})`);
 await lea.page.locator('.dialog.open').getByRole('button', { name: 'Abbrechen' }).click();
 ok(await lea.page.getByRole('button', { name: 'Abmelden', exact: true }).isVisible() && await lea.page.evaluate((id) => !!localStorage.getItem(`fm7/out/${id}/a_other`), leaId), 'cancelled: still signed in, nothing deleted');
+// the log on the device: every line with its time
+const logged = () => lea.page.evaluate(() => new Promise((res) => {
+  indexedDB.open('fm7').onsuccess = (e) => {
+    const r = e.target.result.transaction('kept').objectStore('kept').getAll(IDBKeyRange.bound('log/', 'log0'));
+    r.onsuccess = () => { e.target.result.close(); res([...`${r.result.join('')}${localStorage.getItem('fm-diag-tail')}`.matchAll(/"t":(\d+)/g)].map((m) => Number(m[1]))); };
+  };
+}));
+await lea.page.evaluate(() => dispatchEvent(new Event('pagehide')));
+await lea.page.waitForFunction(() => localStorage.getItem('fm-diag-tail') === '');
+const signingOut = await lea.page.evaluate(() => Date.now());
+ok((await logged()).some((t) => t < signingOut), 'the device keeps a log');
 await lea.page.getByRole('button', { name: 'Abmelden', exact: true }).click();
 await lea.page.locator('.dialog.open').getByRole('button', { name: 'Trotzdem abmelden' }).click();
 await lea.page.getByText('Mit Passkey anmelden').waitFor();
@@ -394,6 +405,9 @@ const left = await lea.page.evaluate(async (id) => {
   return { local: Object.keys(localStorage).filter((k) => k.includes(`/${id}/`)), idb: keys.filter((k) => k.includes(`/${id}/`)), last: localStorage.getItem('fm7/last') };
 }, leaId);
 ok(left.local.length === 0 && left.idb.length === 0 && left.last === null, `signed out: nothing of hers is left on the device (${JSON.stringify(left)})`);
+await lea.page.evaluate(() => dispatchEvent(new Event('pagehide')));
+await lea.page.waitForTimeout(300);
+ok((await logged()).every((t) => t >= signingOut), 'nor of the log before');
 await lea.page.getByText('Mit Passkey anmelden').click();
 await lea.page.locator('.start .list-item:has-text("Frühjahr")').waitFor({ timeout: 15000 });
 ok(true, 'signed in again with the passkey, no password');
