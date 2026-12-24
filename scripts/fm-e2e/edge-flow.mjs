@@ -1,5 +1,5 @@
 // Flyer Map 7 on workerd (scripts/fm-edge-local.sh): the directory of 6 in front, the Aktion of 7 in a real Durable Object with SQLite,
-// sockets, the beat as an alarm, pieces of map in Workers KV. Everything over real HTTP and WebSockets.
+// sockets, the beat as a timer, pieces of map in Workers KV. Everything over real HTTP and WebSockets.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import WebSocket from 'ws';

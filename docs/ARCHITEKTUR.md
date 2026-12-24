@@ -151,7 +151,7 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 
 | Grenze (je Tag) | Wert | Antwort der Architektur |
 | --- | --- | --- |
-| Zeilen geschrieben, Durable Objects | 100 000 | eine Zeile je Takt, keine Indexe, Sichern in wenigen Blöcken |
+| Zeilen geschrieben, Durable Objects | 100 000 | eine Zeile je Takt: Tabelle `WITHOUT ROWID` (sonst zählt der Textschlüssel als zweite Zeile), Takt als Timer im Speicher (ein Alarm wäre eine Zeile), Sichern in wenigen Blöcken |
 | Zeilen gelesen, Durable Objects | 5 Mio. | Blöcke statt Zeilen |
 | Wache Zeit, Durable Objects | 13 000 GB-s (rund 28 h bei 128 MB) | WebSocket-Hibernation, Takt statt Dauerbetrieb, keine Timer, die wach halten |
 | Anfragen, Worker und Durable Objects | je 100 000 | Sync über den WebSocket (20 Nachrichten zählen als eine Anfrage), App als statische Dateien |
@@ -161,7 +161,9 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Größe des Workers | 3 MB gepackt | wird beim Bau gemessen |
 
 Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei Personen ist eine Zeile; ein Aufwachen mitten in der Arbeit
-liest drei Zeilen. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
+liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschriebenem Block; `scripts/fm-edge-local.sh` bricht ab, wenn es mehr
+sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
+liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
 
 ## 6. Crates und Ringe
 
@@ -226,5 +228,6 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
    Vibration, Ton und flüssiges Aufklappen zeigt erst ein Telefon.
 3. **Overpass vom Gerät**: ob alle Server Anfragen aus dem Browser zulassen (CORS), ist ungeprüft; wer es nicht tut, gilt als „keine
    Antwort“ und der nächste wird gefragt.
-4. **Wache Zeit**: ab welchem Takt der Akteur zwischen den Schlägen schläft, ist nur auf Cloudflare messbar.
+4. **Wache Zeit**: Cloudflare lässt ein Objekt erst nach 10 Sekunden ohne Ereignis schlafen, bei einem Takt von 4 Sekunden ist es während der
+   Arbeit also ohnehin wach. Der Timer des Takts verlängert das nur am Ende um höchstens einen Takt. Wie viel es wirklich ist, zeigt nur Cloudflare.
 5. **Ableiten auf dem Telefon**: eine dichte Zelle sind Megabyte an Rohdaten über Mobilfunk; nicht gemessen.
