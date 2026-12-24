@@ -80,7 +80,8 @@ impl Device {
             *at = now;
             out.push(what.clone().map_or(Do::FetchSnapshot, Do::FetchSheet));
         }
-        if self.link != Link::Live || now < self.hold_until {
+        // (what another tab sends is its own to repeat)
+        if self.link != Link::Live || now < self.hold_until || !self.leads() {
             return out;
         }
         self.resend |= !self.out.inflight.is_empty() && now.saturating_sub(self.sent_at) >= SEND_AGAIN_MS;
@@ -115,6 +116,11 @@ impl Device {
     }
 
     fn hand_in(&mut self, now: u64) -> Vec<Do> {
+        // (another tab does that)
+        if !self.leads() {
+            self.door = Door::Shut;
+            return vec![Do::Tell(Notice::Shut)];
+        }
         if self.out.inflight.is_empty() {
             let commands = self.gather();
             self.out.inflight.extend(commands);
@@ -210,7 +216,7 @@ impl Device {
                 }
                 self.live();
                 self.asked.remove(&None);
-                self.resend = !self.out.inflight.is_empty();
+                self.resend = self.leads() && !self.out.inflight.is_empty();
                 self.subscribe()
             }
             ServerMsg::Entries { from, .. } if from > self.base.cursor => {
@@ -222,6 +228,8 @@ impl Device {
                 }
             }
             ServerMsg::Entries { entries, head, .. } => self.entries(entries, head, now),
+            // (to what this tab sent while it still led: the one that leads now asks again)
+            ServerMsg::Answers { .. } if !self.leads() => Vec::new(),
             ServerMsg::Answers { answers, head } => {
                 let mut out = vec![Do::SaveOutbox];
                 for answer in answers {
@@ -304,7 +312,7 @@ impl Device {
         }
         self.base.cursor = self.base.cursor.max(head);
         let mut out = vec![Do::SaveBase];
-        if say_lauf && self.link == Link::Live {
+        if say_lauf && self.link == Link::Live && self.leads() {
             out.push(Do::Send(ClientMsg::Presence { lauf: self.out.lauf.clone() }));
         }
         let settling = self.out.settling.len();
@@ -384,7 +392,7 @@ impl Device {
         // connected, whatever arrives: it comes back on its own and then asks for the feed from here.
         if matches!(self.link, Link::Greeted | Link::Live) {
             self.live();
-            self.resend = !self.out.inflight.is_empty();
+            self.resend = self.leads() && !self.out.inflight.is_empty();
             out.extend(self.subscribe());
         }
         for blatt in again {

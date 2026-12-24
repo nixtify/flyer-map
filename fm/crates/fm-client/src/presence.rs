@@ -13,7 +13,7 @@ impl Device {
         }
         self.out.lauf = lauf.clone();
         let mut out = vec![Do::SaveOutbox];
-        if self.link == Link::Live {
+        if self.link == Link::Live && self.leads() {
             out.push(Do::Send(ClientMsg::Presence { lauf }));
         }
         out
@@ -22,6 +22,9 @@ impl Device {
     /// Whoever took a Gebiet over without a network may have come second: then the server put them into the Lauf that was there, and the one their
     /// device made up never began. They are out with the one they are in.
     pub(crate) fn follow(&mut self) -> Vec<Do> {
+        if !self.leads() {
+            return Vec::new();
+        }
         let made_up = self.out.lauf.as_ref().is_some_and(|own| !self.seen.laeufe.contains_key(own));
         match self.seen.sammelt(&self.me.principal).filter(|_| made_up).map(|lauf| lauf.id.clone()) {
             Some(lauf) => self.join(Some(lauf)),
@@ -58,7 +61,7 @@ impl Device {
     /// Start the feed from what the device holds, and say again which Lauf the person is out with.
     pub(crate) fn subscribe(&self) -> Vec<Do> {
         let mut out = vec![Do::Send(ClientMsg::Subscribe { since: Some(self.base.cursor) })];
-        if self.out.lauf.is_some() {
+        if self.out.lauf.is_some() && self.leads() {
             out.push(Do::Send(ClientMsg::Presence { lauf: self.out.lauf.clone() }));
         }
         out

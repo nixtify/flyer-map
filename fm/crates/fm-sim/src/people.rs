@@ -40,6 +40,7 @@ impl Sim {
         let mine: Vec<BlattId> = sheets.filter(|b| self.phones[p].device.may_in(fm_domain::Action::Mark, b, now)).collect();
         let own = (!mine.is_empty() && self.rng.chance(80)).then(|| self.rng.pick(&mine).clone());
         let phone = &mut self.phones[p];
+        let mut made = Vec::new();
         let dos = match body {
             Body::Marks { blatt, marks } => {
                 let blatt = own.unwrap_or(blatt);
@@ -52,7 +53,7 @@ impl Sim {
                         let stamp = phone.device.outbox().marks[&blatt][&key].op.clone();
                         assert!(phone.newest.as_ref().is_none_or(|before| *before < stamp), "{}: a stamp that is not later than the one before", phone.name);
                         phone.newest = Some(stamp.clone());
-                        phone.made.insert((blatt.clone(), key), (stamp, m.status));
+                        made.push(((blatt.clone(), key), (stamp, m.status)));
                         dos.extend(more);
                     }
                 }
@@ -66,6 +67,7 @@ impl Sim {
             other => phone.device.act(other, now).1,
         };
         self.count("acts");
+        self.stands(p, made);
         self.perform(p, dos);
     }
 
