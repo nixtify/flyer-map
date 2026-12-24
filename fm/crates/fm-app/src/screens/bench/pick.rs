@@ -42,7 +42,7 @@ pub(super) fn take(ui: Ui, pick: Pick) {
         }
     }
     ui.pick(None);
-    crate::platform::tick();
+    crate::platform::vibration::tick();
 }
 
 /// The choice under a point of the screen, if any.
@@ -86,7 +86,7 @@ pub(super) fn trigger(ui: Ui, picker: Picker, slide: StoredValue<Option<Slide>>,
         let under = pick_at(x, y).map(pick_code);
         if under != hover.get_untracked() {
             if under.is_some() {
-                crate::platform::tick();
+                crate::platform::vibration::tick();
             }
             hover.set(under);
         }
