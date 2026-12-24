@@ -55,8 +55,8 @@ Personen arbeiten gleichzeitig am selben Stand, auch mit schlechtem Netz und off
    zurück. Uhr, Zufall, Netz und Speicher kommen von außen. Nur die Wirte kennen Cloudflare oder den Browser, und sie entscheiden nichts.
 4. **Das ganze System ist im Test ein Programm.** Viele Geräte, der Akteur und ein fehlerhaftes Netz laufen in einem deterministischen
    Prozess mit Startwert (`fm-sim`). Fehler sind wiederholbar, nicht „manchmal“.
-5. **Die Oberfläche ist nur Ansicht.** Nichts Schweres blockiert je eine Geste. Schweres (Ableiten, Zusammensetzen der Stücke) läuft im
-   Hintergrund-Thread (`fm-derive`).
+5. **Die Oberfläche ist nur Ansicht.** Nichts Schweres blockiert je eine Geste. Schweres (Ableiten, Zusammensetzen der Stücke, Kacheln der Karte)
+   läuft im Hintergrund-Thread (`fm-derive`).
 6. **Abgeleitetes wird einmal abgeleitet und nach Inhalt benannt.** Kartendaten sind unveränderliche Stücke; welche Stücke ein Gebiet
    benutzt, steht im Protokoll, damit alle dieselben Häuser sehen.
 7. **Rechte, die aus dem Zustand folgen, sind Regeln, keine Datensätze.** Wer ein Teilgebiet übernommen hat, darf darin markieren, weil
@@ -77,7 +77,7 @@ Gerät (Browser)                                       Cloudflare
            │ Aufträge                       ◄──────────────────────────►│ fm-aktion: Protokoll, Blätter,      │
 ┌──────────▼──── Hintergrund-Thread ────────┐                           │ Live-Kanal; SQLite im Objekt        │
 │ fm-derive: Stück ableiten, Gebiet aus     │                           └─────────────────────────────────────┘
-│ Stücken zusammensetzen                    │
+│ Stücken zusammensetzen, Kacheln der Karte │
 └───────────────────────────────────────────┘
 ```
 
@@ -282,6 +282,10 @@ Gerät (Browser)                                       Cloudflare
 - **Im Protokoll angeheftet**: welche Stücke ein Gebiet benutzt, ist ein Ereignis (`MapPin`). Anheften darf, wer das Gebiet zeichnen darf,
   und nur, was in dieser Aktion hochgeladen wurde. Ein neuer Umriss löst die Anheftung.
 - Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.
+- **Gezeichnet wird nur der Ausschnitt** (`fm-tiles`): Der Hintergrund-Thread hält jedes ausgelegte Gebiet und macht daraus die Kacheln,
+  nach denen die Karte fragt (`fm://z/x/y`): bis Zoom 15 Punkte, ab 16 Umrisse, Straßen ab 14. Ein Haus hat auf der Karte eine Zahl: Platz
+  des Gebiets mal 2^20 plus Stelle im `Field`. Die Kachel trägt den Status, den es beim Auslegen hatte; was sich danach ändert, sagt die App
+  der Karte je Haus (`fm-app/src/map/paint.rs`), ohne dass eine Kachel neu gemacht wird.
 - **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
   übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist
   sein ganzer Umriss ein Weg, der selbst schon Gebäude ist, zählt nur dieser und übernimmt Adresse, Art und Innenhöfe. Innenhöfe (`holes`)
@@ -349,6 +353,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 0 | `fm-area` | Gebiete zeichnen: Einrasten, verbundenes Zeichnen, Teilen, Prüfen |
 | 0 | `fm-bilanz` | Fortschritt, Verlauf eines Gebiets je Lauf, Feed, Auswertung je Gruppe, CSV; nur gezählt, nichts gespeichert |
 | 0 | `fm-field` | Häuser und Straßenstücke eines Gebiets; was ein Werkzeug trifft; Weg entlang der Straßen |
+| 0 | `fm-tiles` | Häuser und Straßenstücke der Gebiete als Vektorkacheln für die Karte |
 | 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen, Log über die Seite hinaus |
 | 0 | `fm-qr` | QR-Codes zeichnen und in einem Bild finden |
 | 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
@@ -362,7 +367,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 1 | `fm-host` | Traits für Datenbank, HTTP, Plattform (die D1-Seite liegt noch darin, siehe `docs/FEATURES.md`, Abschnitt I) |
 | 2 | `fm-edge` | Cloudflare: Rand-Worker, Akteur als Durable Object, D1, KV |
 | 2 | `fm-app` | Leptos-Oberfläche, MapLibre-Brücke, Gerätewirt (`core`) |
-| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen, QR-Codes lesen |
+| 2 | `fm-derive` | Hintergrund-Thread: Ableiten, Zusammensetzen, Kacheln, QR-Codes lesen |
 | 2 | `fm-city` | Werkzeug: eine ganze Stadt aus einem Auszug vorbereiten; weder App noch Server sind daraus gebaut |
 
 ## 7. Feste Entscheidungen

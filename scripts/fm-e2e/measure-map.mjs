@@ -1,5 +1,5 @@
 // What moving over a whole city costs when every house of it is on the map (39 000 houses, 96 000 street pieces): the load "Alles anzeigen"
-// will bring. The app has no such view yet, so this lays the made-up city into the app's own sources and layers and marks 45 % of it.
+// will bring. The app has no such view yet, so this lays the made-up city out on the app's own background thread, marks 45 % of it and has the map draw it.
 // The same journeys, frame by frame, on every run. What the numbers are and why there is no frame rate among the limits: load.mjs.
 //   node scripts/fm-e2e/measure-map.mjs           prints the numbers and fails past the limits below
 //   DIST=/other/dist-fm/ REPORT=1 node …          another build (before and after), without the limits
@@ -30,7 +30,6 @@ const areas = Array.from({ length: 100 }, (_, i) => {
   const color = ['#4f7cff', '#e8590c', '#12a37f', '#c2255c', '#7048e8'][i % 5];
   return { type: 'Feature', properties: { key: `stadt-${i}`, color, art: 'austeilen', on: 0 }, geometry: { type: 'Polygon', coordinates: [[at(x, y), at(x + 9, y), at(x + 9, y + 6), at(x, y + 6), at(x, y)]] } };
 });
-const box = [...at(0, 0), ...at(90, 60)];
 const mid = at(45, 30);
 
 // far out, let go of the map: what the app does then (once, as after a finger)
@@ -42,23 +41,27 @@ await page.evaluate(() => { window.__fmMap.jumpTo({ zoom: 12.6 }); });
 await page.waitForTimeout(900);
 const letGo = (await scripts()) - scriptsBefore;
 
-const city = await page.evaluate(async ([areas, [w, s, e, n]]) => {
-  const m = window.__fmMap; const { default: init, made_up, name_of, ground } = await import('/fm_derive.js'); await init();
-  const inside = (p) => p[0] > w && p[0] < e && p[1] > s && p[1] < n;
-  const feature = (key, type, coordinates) => ({ type: 'Feature', properties: { key }, geometry: { type, coordinates } });
-  const houses = [], dots = [], streets = [];
-  const pieces = [];
-  for (let x = Math.floor(w / 0.03); x <= Math.floor(e / 0.03); x++) for (let y = Math.floor(s / 0.02); y <= Math.floor(n / 0.02); y++) pieces.push(made_up(x, y));
-  const names = JSON.stringify(pieces.map((p) => name_of(p))); const bytes = new Uint8Array(await new Blob(pieces).arrayBuffer());
-  const { field } = JSON.parse(ground(names, Uint32Array.from(pieces, (p) => p.length), bytes, JSON.stringify([[w, s], [e, s], [e, n], [w, n], [w, s]])));
-  for (const h of field.houses) if (inside(h.at)) { houses.push(feature(h.key, 'Polygon', [h.ring])); dots.push(feature(h.key, 'Point', h.at)); }
-  for (const t of field.streets) if (inside(t.line[0])) streets.push(feature(t.key, 'LineString', t.line));
+const cells = (r) => { const out = []; for (let x = Math.floor(r[0][0] / 0.03); x <= Math.floor(r[2][0] / 0.03); x++) for (let y = Math.floor(r[0][1] / 0.02); y <= Math.floor(r[2][1] / 0.02); y++) out.push([x, y]); return out; };
+const city = await page.evaluate(async ([areas, wanted]) => {
+  const m = window.__fmMap;
+  // the app's own background thread: the module the app loaded, not a second one
+  const work = await import(performance.getEntriesByType('resource').find((r) => r.name.endsWith('/derive.js')).name);
+  const pieces = new Map();
+  for (const [x, y] of wanted.flat()) if (!pieces.has(`${x},${y}`)) pieces.set(`${x},${y}`, await work.derive(null, x, y));
+  let [houses, streets] = [0, 0]; const places = [];
+  for (const [i, area] of areas.entries()) {
+    const own = wanted[i].map((c) => pieces.get(c.join())); const place = 1000 + i;
+    const { field } = JSON.parse(await work.ground(place, JSON.stringify(own.map((p) => p.name)), JSON.stringify(area.geometry.coordinates[0]), own.map((p) => p.bytes)));
+    work.mark(place, Uint8Array.from(field.houses, (_, n) => (n % 100 < 45 ? 1 : 0)), new Uint8Array(field.streets.length));
+    places.push(place); houses += field.houses.length; streets += field.streets.length;
+  }
   const from = performance.now(); const idle = new Promise((ok) => m.once('idle', ok));
-  for (const [id, features] of [['fm-areas', areas], ['fm-houses', houses], ['fm-dots', dots], ['fm-streets', streets]]) m.getSource(id).setData({ type: 'FeatureCollection', features });
-  houses.forEach((f, i) => { if (i % 100 < 45) for (const source of ['fm-houses', 'fm-dots']) m.setFeatureState({ source, id: f.properties.key }, { s: 1 }); });
+  m.getSource('fm-areas').setData({ type: 'FeatureCollection', features: areas });
+  work.show(places);
+  const field = m.getSource('fm-field'); field.setTiles(field.tiles);
   await idle;
-  return { houses: houses.length, streets: streets.length, readyMs: Math.round(performance.now() - from) };
-}, [areas, box]);
+  return { houses, streets, readyMs: Math.round(performance.now() - from) };
+}, [areas, areas.map((a) => cells(a.geometry.coordinates[0]))]);
 
 const line = (n, f) => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
 const pan = (z, d) => line(40, (t) => [mid[0] + (t - 0.5) * d, mid[1] + (t - 0.5) * d * 0.4, z]);

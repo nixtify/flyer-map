@@ -3,6 +3,7 @@
 //! holds data of its own: it reads through [`Core`] and re-reads when `rev` moves.
 mod derive;
 pub mod directory;
+mod ground;
 mod heard;
 mod hosting;
 pub(crate) mod net;
@@ -16,8 +17,8 @@ pub(crate) mod store;
 
 use fm_client::{Device, Do};
 use fm_domain::{BlattId, Body, CommandId, GebietId, Key, NoteId, Reason, Status};
-use fm_field::{Field, Index};
 use fm_local::{Local, Persona};
+pub use ground::Ground;
 pub use heard::{snack_of, Heard};
 use leptos::prelude::*;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
@@ -26,12 +27,6 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 /// now (asked from inside a fault).
 pub fn kept_on_device() -> Option<bool> {
     INNER.with(|i| i.try_borrow().ok()?.as_ref().map(|inner| matches!(inner.server, Server::Remote(_))))
-}
-
-/// A Gebiet's houses and streets, with the index the tools ask.
-pub struct Ground {
-    pub field: Field,
-    pub index: Index,
 }
 
 /// The server the device talks to.
@@ -89,13 +84,23 @@ pub fn now() -> u64 {
 
 impl Core {
     pub fn new() -> Core {
-        Core {
+        let core = Core {
             rev: RwSignal::new(0),
             heard: RwSignal::new(None),
             persona: RwSignal::new(None),
             running: RwSignal::new(false),
             making: RwSignal::new(Default::default()),
-        }
+        };
+        // what was laid out on the background thread went with it: the opened Gebiete are put together again
+        derive::when_lost(move || {
+            INNER.with(|i| {
+                if let Some(inner) = i.borrow_mut().as_mut() {
+                    inner.grounds.clear();
+                }
+            });
+            core.rev.update(|r| *r += 1);
+        });
+        core
     }
 
     /// Start (or start over) as `persona`: a fresh try-out Aktion and a fresh device.
@@ -303,11 +308,12 @@ impl Core {
                 let Some(inner) = guard.as_mut() else { return };
                 inner.grounding.remove(&gebiet);
                 match made {
-                    Ok((field, _)) => {
-                        inner.grounds.insert(gebiet, (names, Rc::new(Ground { index: Index::new(&field), field })));
+                    Ok((ground, _)) => {
+                        inner.grounds.insert(gebiet, (names, Rc::new(ground)));
                     }
                     // not asked again for the same pins: a new pin or a reload tries again
-                    Err(()) => {
+                    Err(derive::Failed::Lost) => {}
+                    Err(derive::Failed::Unusable) => {
                         inner.unusable.insert(gebiet, names);
                     }
                 }
@@ -318,10 +324,10 @@ impl Core {
     }
 
     /// The map was made on this device: keep what it holds, so that opening it puts nothing together again.
-    pub(crate) fn keep_ground(self, gebiet: &GebietId, names: Vec<String>, field: fm_field::Field) {
+    pub(crate) fn keep_ground(self, gebiet: &GebietId, names: Vec<String>, ground: Ground) {
         INNER.with(|i| {
             if let Some(inner) = i.borrow_mut().as_mut() {
-                inner.grounds.insert(gebiet.clone(), (names, Rc::new(Ground { index: Index::new(&field), field })));
+                inner.grounds.insert(gebiet.clone(), (names, Rc::new(ground)));
             }
         });
     }
@@ -418,13 +424,13 @@ impl Core {
         if cells.len() != named.len() {
             return Err(Reason::BadValue);
         }
-        let (field, engine) = derive::ground(named, ring).await.map_err(|()| Reason::BadValue)?;
-        let houses = field.houses.len() as u32;
+        let (ground, engine) = derive::ground(named, ring).await.map_err(|_| Reason::BadValue)?;
+        let houses = ground.field.houses.len() as u32;
         let pins = cells.into_iter().zip(named).map(|(cell, (name, _))| fm_domain::map::Pin { cell, name: name.clone() }).collect();
         let body = Body::MapPin { gebiet: gebiet.clone(), base_rev: rev, map: fm_domain::map::MapPins { pins, engine, houses } };
         self.check(&body)?;
         self.act(body);
-        self.keep_ground(gebiet, named.iter().map(|(n, _)| n.clone()).collect(), field);
+        self.keep_ground(gebiet, named.iter().map(|(n, _)| n.clone()).collect(), ground);
         Ok(houses)
     }
 
