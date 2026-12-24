@@ -9,6 +9,8 @@ pub(crate) mod net;
 pub mod passkey;
 pub mod remote;
 mod run;
+pub mod scan;
+pub mod setup;
 pub mod source;
 pub(crate) mod store;
 
@@ -99,9 +101,12 @@ impl Core {
     /// Start (or start over) as `persona`: a fresh try-out Aktion and a fresh device.
     pub fn start(self, persona: Persona) {
         let at = now();
+        let search = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
+        let asked = |what: &str| search.split(['?', '&']).any(|p| p == what);
         // `?stadt`: a whole city instead of the small town, for measuring (scripts/fm-e2e/measure-city.mjs)
-        let city = web_sys::window().and_then(|w| w.location().search().ok()).is_some_and(|s| s.split(['?', '&']).any(|p| p == "stadt"));
-        let local = if city { Local::city(persona, at) } else { Local::new(persona, at) };
+        let local = if asked("stadt") { Local::city(persona, at) } else { Local::new(persona, at) };
+        // `?allein`: nobody else marks meanwhile, for comparing the map before and after (scripts/fm-e2e/bench-flow.mjs)
+        let local = if asked("allein") { local.alone() } else { local };
         let node = format!("w{}", at % 1_000_000);
         let device = Device::new(fm_local::frame(), local.me().clone(), &node, fm_client::Config::default(), None, None, at);
         INNER.with(|i| {
@@ -233,11 +238,19 @@ impl Core {
     }
 
     pub fn open(self, gebiet: &GebietId) {
-        let _ = self.change(|inner, at| ((), inner.device.open(&BlattId::own(gebiet), at)));
+        self.open_blatt(&BlattId::own(gebiet));
     }
 
     pub fn close(self, gebiet: &GebietId) {
-        let _ = self.change(|inner, _| ((), inner.device.close(&BlattId::own(gebiet))));
+        self.close_blatt(&BlattId::own(gebiet));
+    }
+
+    pub fn open_blatt(self, blatt: &BlattId) {
+        let _ = self.change(|inner, at| ((), inner.device.open(blatt, at)));
+    }
+
+    pub fn close_blatt(self, blatt: &BlattId) {
+        let _ = self.change(|inner, _| ((), inner.device.close(blatt)));
     }
 
     /// Out with this Lauf, or with none: the others see it (FEATURES.md N5).

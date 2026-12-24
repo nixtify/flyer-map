@@ -3,6 +3,7 @@
 //! and details in a column at the end. One sheet at a time, at the object it is about.
 use super::{
     bench::{Bench, DrawBench},
+    bilanz::{Auswertung, Fortschritt, Zeitleiste},
     controls::Rail,
     credit::Credit,
     forms::{SaveDrawing, StartLauf},
@@ -21,6 +22,7 @@ use crate::{
     },
     core::{snack_of, Core, Heard},
     map::MapView,
+    platform::focus::{focus_back, Spot},
     text::t,
     ui::*,
 };
@@ -56,6 +58,11 @@ fn title(core: Core, place: &Place) -> String {
         }
         Place::Invite => t().allgemein_einladen(),
         Place::SaveDrawing => t().navigation_neues_gebiet(),
+        Place::Fortschritt => t().bilanz_fortschritt(),
+        Place::Verlauf(blatt) => {
+            core.read(|i| i.device.world().gebiet(&blatt.gebiet).map(|g| g.name.clone())).flatten().unwrap_or_else(|| t().bilanz_verlauf())
+        }
+        Place::Auswertung => t().bilanz_auswertung(),
     }
 }
 
@@ -73,6 +80,9 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::Invite => view! { <crate::screens::access::InviteSheet core=core ui=ui /> }.into_any(),
         Place::SaveDrawing => view! { <SaveDrawing core=core ui=ui /> }.into_any(),
         Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
+        Place::Fortschritt => view! { <Fortschritt core=core ui=ui /> }.into_any(),
+        Place::Verlauf(blatt) => view! { <Zeitleiste core=core ui=ui blatt=blatt /> }.into_any(),
+        Place::Auswertung => view! { <Auswertung core=core /> }.into_any(),
     }
 }
 
@@ -212,6 +222,20 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     let sheet_side = Signal::derive(move || ui.wide.get());
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
     let busy = Signal::derive(move || ui.working.with(Option::is_some) || ui.drawing.with(Option::is_some));
+    // on a phone a list is a page over the map
+    let listed = Memo::new(move |_| phone.get() && ui.studio.get() && !busy.get());
+    // where the keyboard was before a place opened: there it goes on when the place is gone
+    let came_from = StoredValue::new_local(None);
+    let remember = move |e: leptos::ev::FocusEvent| came_from.set_value(e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into(t).ok()).map(Spot::new));
+    Effect::new(move |was: Option<bool>| {
+        let open = open.get();
+        if was == Some(true) && !open {
+            if let Some(spot) = came_from.get_value() {
+                focus_back(spot);
+            }
+        }
+        open
+    });
     view! {
         <div
             // each class switched by itself: a `class=` that changes with the layout would wipe out the others
@@ -223,6 +247,8 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             class:working=move || ui.working.with(Option::is_some)
             class:left-hand=move || ui.left_hand.get()
             class:bare=move || ui.bare.get()
+            inert=move || ui.covered() || listed.get() && !open.get()
+            on:focusin=remember
             class:moving=move || ui.gesture.get() && ui.working.with(Option::is_none)
         >
             <MapView core=core ui=ui on_tap=on_tap on_stroke=on_stroke />
@@ -246,13 +272,13 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                     view! { <Marker core=core ui=ui /> }.into_any()
                 }
             }}
-            <Show when=move || phone.get() && ui.studio.get() && !busy.get()>
-                // under an open place it waits as it is, scrolled where it was
-                <div class="under" inert=move || open.get()>
-                    <Section core=core ui=ui />
-                </div>
-            </Show>
         </div>
+        <Show when=move || listed.get()>
+            // under an open place it waits as it is, scrolled where it was; a house is looked at on the map, so there it steps aside
+            <div class="under" inert=move || open.get() class:aside=move || open.get() && !ui.covered() on:focusin=remember>
+                <Section core=core ui=ui />
+            </div>
+        </Show>
         {move || {
             let Some(place) = ui.place.get() else {
                 return view! { <Sheet open=false title="" on_close=move |()| ui.close() side=sheet_side.get() end=true>""</Sheet> }.into_any();

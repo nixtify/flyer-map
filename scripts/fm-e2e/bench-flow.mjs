@@ -8,8 +8,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
+import { OTHER_CODE, codePath } from './other-code.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const DIST = fileURLToPath(new URL('../../dist-fm/', import.meta.url));
@@ -34,7 +36,7 @@ const ok = (c, what) => {
 };
 const browser = await chromium.launch();
 
-async function open(width, height, persona, dark = false, { noVibrate = false, slowGround = 0 } = {}) {
+async function open(width, height, persona, dark = false, { noVibrate = false, slowGround = 0, alone = false } = {}) {
   const touch = width < 600;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' });
   // a browser without vibration (Safari on an iPhone)
@@ -57,7 +59,7 @@ async function open(width, height, persona, dark = false, { noVibrate = false, s
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) errors.push(m.text()); });
-  await page.goto(base + '?debug');
+  await page.goto(`${base}?debug${alone ? '&allein' : ''}`);
   await page.waitForSelector('#splash', { state: 'detached' });
   await page.getByText(persona, { exact: true }).first().click();
   await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
@@ -84,6 +86,14 @@ async function work(page) {
 }
 
 /** A spot of the map on the screen that is in no Gebiet and under no control (for a tap on "nothing"). */
+/** All the way back to the map: every open place, then the list. */
+async function home(page) {
+  for (let i = 0; i < 8 && await page.locator(':is(.sheet.open, .page)').count(); i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+  }
+}
+
 async function emptySpot(page) {
   return page.evaluate(() => {
     const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
@@ -719,7 +729,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 //     before anything is set; a line over the bench says how many houses and metres; "Setzen" sets it all in one step (taken back
 //     as one); the same piece again takes it back, Escape lets the Strecke go.
 {
-  const { context, page, errors } = await open(1280, 800, 'Mitglied');
+  const { context, page, errors } = await open(1280, 800, 'Mitglied', false, { alone: true });
   await work(page);
   await page.evaluate(() => window.__fmMap.jumpTo({ zoom: window.__fmMap.getZoom() + 0.6 }));
   await page.waitForTimeout(700);
@@ -762,7 +772,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.mouse.click(a[0], a[1]);
   await page.waitForTimeout(300);
   ok((await hinted()).streets === 0 && await page.locator('.walk-set').count() === 0, 'strecke: the same piece again takes it back');
-  // the keys the map shows as the Strecke, and their status (the try-out has others marking too: only these are looked at)
+  // the keys the map shows as the Strecke, and their status (nobody else marks here: what changes is the Strecke's)
   const wayKeys = () => page.evaluate(() => {
     const m = window.__fmMap; const out = [...new Set(m.querySourceFeatures('fm-hint').map((f) => f.id))].map((id) => ['fm-streets', id]);
     for (const id of new Set(m.querySourceFeatures('fm-houses').map((f) => f.id))) if (m.getFeatureState({ source: 'fm-houses', id }).hint) out.push(['fm-houses', id]);
@@ -974,7 +984,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok(ended && await page.getByRole('button', { name: 'Lauf beenden' }).count() === 0, 'lauf: ended, it says until when');
   // gone on with (D1): within a day it runs again, what was marked since counts with it
   await page.getByRole('button', { name: 'Fortsetzen' }).click();
-  const again = await page.waitForFunction(() => / seit /.test(document.querySelector('.lauf-sheet .body')?.textContent ?? ''), null, { timeout: 5000 }).then(() => true, () => false);
+  const again = await page.waitForFunction(() => /^seit /.test(document.querySelector('.lauf-sheet .body')?.textContent ?? ''), null, { timeout: 5000 }).then(() => true, () => false);
   ok(again && await page.getByRole('button', { name: 'Lauf beenden' }).count() === 1, 'lauf: an ended Lauf is gone on with');
   await page.getByRole('button', { name: 'Lauf beenden' }).click();
   await page.locator('.dialog.open').getByRole('button', { name: 'Beenden' }).click();
@@ -1403,6 +1413,23 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.notes-sheet').getByRole('button', { name: 'Speichern' }).click();
   await page.waitForTimeout(400);
   ok(await page.locator('.notes-sheet .list-item', { hasText: 'Hof hinten' }).count() === 1 && /ganzes Gebiet/.test(await page.locator('.notes-sheet .list-item', { hasText: 'Hof hinten' }).textContent()), 'notes: a note on the whole Gebiet');
+  // out of the Gebiet, the way over the list: a house is looked at on the map, so the list steps aside, and is there again after it
+  await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 17.5 }));
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); }
+  await page.locator('.bench').getByRole('button', { name: /^Fertig/ }).first().tap();
+  await page.locator('.bench').waitFor({ state: 'detached' });
+  await page.locator('.top .searchbar input').click();
+  await page.locator('.start-place', { hasText: 'Gebiete' }).click();
+  await page.locator('.page .list-item', { hasText: 'Nordstadt' }).click();
+  await page.locator('.gebiet-sheet').getByRole('button', { name: 'Hinweise' }).click();
+  await page.locator('.notes-sheet .list-item').filter({ hasNotText: 'ganzes Gebiet' }).first().locator('.note-open').click();
+  await page.locator('.sheet.open').waitFor();
+  await page.waitForTimeout(700);
+  const over = await page.evaluate(() => { const top = document.querySelector('.sheet.open').getBoundingClientRect().top; const el = document.elementFromPoint(150, top - 12); return el.closest('.map') ? 'map' : `${el.className || el.tagName} at ${Math.round(top)}`; });
+  ok(over === 'map' && !await page.locator('.under').isVisible(), `notes: over the sheet of a house is the map, not the list that led to it (${over})`);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  ok(await page.locator('.notes-sheet').count() === 1, 'notes: one step back are the notes');
   const before = await page.locator('.notes-sheet .list-item', { hasText: 'Nochmal' }).count();
   await page.locator('.notes-sheet .list-item', { hasText: 'Nochmal' }).first().getByRole('button', { name: 'Erledigt' }).click();
   await page.waitForTimeout(400);
@@ -1879,6 +1906,380 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('link', { name: 'Neu laden' }).click();
   await page.waitForSelector('#splash', { state: 'detached' });
   ok(await page.locator('#crash').count() === 0 && await page.getByText('Leitung der Aktion', { exact: true }).first().isVisible(), 'fault: the reload starts the app again');
+  await context.close();
+}
+
+// 27. joining with a QR code: the one the window of an invitation shows is held in front of a (made-up) camera, and the first screen reads it.
+//     Before the pictures of a camera there is a code typed or pasted; a camera that is not allowed says so and leaves the field.
+{
+  // what the window shows: the picture of the code as the camera would see it, 640 × 480, grey, on a table
+  const { context, page } = await open(360, 740, 'Leitung der Aktion');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.start-place', { hasText: 'Team' }).click();
+  await page.locator('.page').getByRole('button', { name: 'Einladen' }).click();
+  await page.getByRole('button', { name: 'Code erstellen' }).click();
+  const shown = page.getByRole('img', { name: 'QR-Code der Einladung' });
+  await shown.waitFor();
+  const code = (await page.locator('.invite-made .invite-code').textContent()).trim();
+  await shot(page, 'invite-qr');
+  const own = await shown.evaluate((svg) => ({ side: svg.viewBox.baseVal.width, path: svg.querySelector('path').getAttribute('d') }));
+  const seen = (code) => page.evaluate((code) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#8a8a8a';
+    c.fillRect(0, 0, 640, 480);
+    if (code) {
+      const { side, path } = code;
+      c.translate(320, 240); c.rotate(0.2); c.scale(300 / side, 300 / side); c.translate(-side / 2, -side / 2);
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, side, side);
+      c.fillStyle = '#000000'; c.fill(new Path2D(path));
+    }
+    const px = c.getImageData(0, 0, 640, 480).data;
+    return Array.from({ length: 640 * 480 }, (_, i) => px[i * 4]);
+  }, code);
+  const film = async (grey) => {
+    const file = join(await mkdtemp(join(tmpdir(), 'fm-camera-')), 'camera.y4m');
+    const frame = Buffer.concat([Buffer.from('FRAME\n'), Buffer.from(grey), Buffer.alloc(640 * 480 / 2, 128)]);
+    await writeFile(file, Buffer.concat([Buffer.from('YUV4MPEG2 W640 H480 F10:1 Ip A1:1 C420jpeg\n'), frame, frame]));
+    return file;
+  };
+  const [withCode, without, withOther] = [await film(await seen(own)), await film(await seen(null)), await film(await seen(codePath(OTHER_CODE)))];
+  await context.close();
+
+  /** The first screen of a server where nobody is signed in, on a phone with this camera (`null`: the person does not allow it). */
+  const first = async (camera, { signedIn = false, refuses = false, hash = '' } = {}) => {
+    const args = ['--use-fake-device-for-media-stream', ...(camera ? ['--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${camera}`] : ['--use-fake-ui-for-media-stream=deny'])];
+    const own = await chromium.launch({ args });
+    const ctx = await own.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const p = await ctx.newPage();
+    const [errors, sent] = [[], []];
+    p.on('pageerror', (e) => errors.push(String(e)));
+    p.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) errors.push(m.text()); });
+    let known = signedIn;
+    await p.route('**/v6/**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      if (path === '/v6/me') return known ? json(200, { person: { id: 'p1', display_name: 'Mio' }, grants: [] }) : json(401, { error: { code: 'unauthenticated' } });
+      if (path === '/v6/invites/redeem') {
+        sent.push(route.request().postDataJSON());
+        if (refuses) return json(404, { error: { code: 'invite_invalid' } });
+        known = true;
+        return json(200, {});
+      }
+      return json(200, { aktionen: [] });
+    });
+    // every camera that was switched on, to see that it goes off again
+    await p.addInitScript(() => {
+      window.__tracks = [];
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (wanted) => { const s = await real(wanted); window.__tracks.push(...s.getTracks()); return s; };
+    });
+    await p.goto(`${base}?debug${hash}`);
+    await p.waitForSelector('#splash', { state: 'detached' });
+    const field = p.getByLabel('Einladungscode');
+    await field.waitFor();
+    const camerasOn = () => p.evaluate(() => [window.__tracks.length, window.__tracks.filter((t) => t.readyState === 'live').length].join('/'));
+    return { own, p, field, errors, sent, camerasOn, scan: () => p.getByRole('button', { name: 'QR scannen' }).click(), scanner: p.getByRole('dialog', { name: 'QR scannen' }) };
+  };
+
+  {
+    const { own, p, field, errors, sent, camerasOn, scan, scanner } = await first(withCode);
+    await scan();
+    await scanner.waitFor();
+    await scanner.waitFor({ state: 'detached', timeout: 15000 });
+    ok(await field.inputValue() === code, `scan: the code of the picture is in the field (${await field.inputValue()} for ${code})`);
+    ok(await camerasOn() === '1/0', `scan: the camera is off again (${await camerasOn()} on)`);
+    ok(await p.getByRole('button', { name: 'Beitreten' }).isDisabled(), 'scan: somebody new says their name first');
+    await p.getByLabel('Dein Name').fill('Mio');
+    await shot(p, 'join-filled');
+    await p.getByRole('button', { name: 'Beitreten' }).click();
+    await p.getByText('Hallo Mio').waitFor();
+    ok(JSON.stringify(sent) === JSON.stringify([{ code, display_name: 'Mio' }]), `scan: joined with it (${JSON.stringify(sent)})`);
+    ok(errors.length === 0, `scan: no errors: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    // nothing to read: it goes on looking; closing it, and leaving the app, switches the camera off
+    const { own, p, field, errors, camerasOn, scan, scanner } = await first(without);
+    await scan();
+    await p.locator('.scanner video.on').waitFor();
+    await p.waitForTimeout(1200);
+    ok(await scanner.isVisible() && await camerasOn() === '1/1', `scan: without a code it goes on looking (${await camerasOn()} on)`);
+    await shot(p, 'scanner');
+    await scanner.getByRole('button', { name: 'Schließen' }).click();
+    await scanner.waitFor({ state: 'detached' });
+    ok(await camerasOn() === '1/0' && await field.inputValue() === '', `scan: closed, the camera is off (${await camerasOn()} on)`);
+    ok(await p.evaluate(() => document.activeElement?.textContent) === 'QR scannen', 'scan: closed, the focus is back on its button');
+    // the way back of the phone closes the scanner, not the app; closed another way, it leaves no step behind
+    const steps = () => p.evaluate(() => history.length);
+    const at = await steps();
+    await scan();
+    await p.locator('.scanner video.on').waitFor();
+    await p.evaluate(() => history.back());
+    await scanner.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    ok(await scanner.count() === 0 && await field.isVisible() && await camerasOn() === '2/0', `scan: "back" closes the scanner and stays in the app (${await camerasOn()} on)`);
+    ok(await steps() === at, `scan: and the history does not grow (${at}, ${await steps()})`);
+    // opened again in the very moment it closes: it stays open, and "back" still belongs to it
+    await scan();
+    await p.locator('.scanner video.on').waitFor();
+    await p.evaluate(async () => {
+      document.querySelector('.scanner-foot button').click();
+      while (document.querySelector('.scanner')) await Promise.resolve().then(() => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }));
+      document.querySelector('.join-actions .btn').click();
+    });
+    await p.waitForTimeout(400);
+    ok(await scanner.isVisible(), 'scan: opened again at once, it stays open');
+    await p.evaluate(() => history.back());
+    await scanner.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    ok(await scanner.count() === 0 && await field.isVisible(), 'scan: and "back" closes it');
+    await scan();
+    await p.locator('.scanner video.on').waitFor();
+    await p.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    });
+    await scanner.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    ok(/^\d\/0$/.test(await camerasOn()), `scan: the app goes into the background, the camera goes off (${await camerasOn()} on)`);
+    // a whole link pasted into the field is as good as its code
+    await field.fill(`https://flyer.example/#code=${code}`);
+    ok(await field.inputValue() === code, `join: a pasted link becomes its code (${await field.inputValue()})`);
+    await field.fill('abc');
+    ok(await field.inputValue() === 'ABC' && await p.getByLabel('Dein Name').count() === 0, 'join: half a code asks for nothing more');
+    ok(errors.length === 0, `scan: no errors: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    const { own, p, field, errors, scan, scanner } = await first(null);
+    await scan();
+    await scanner.getByText('Die Kamera ist für diese Seite gesperrt.').waitFor({ timeout: 5000 }).catch(() => {});
+    ok((await scanner.textContent()).includes('Die Kamera ist für diese Seite gesperrt.'), `scan: a camera that is not allowed says so (${await scanner.textContent()})`);
+    await shot(p, 'scanner-denied');
+    await scanner.getByRole('button', { name: 'Code eingeben' }).click();
+    await scanner.waitFor({ state: 'detached' });
+    ok(await field.evaluate((el) => el === document.activeElement), 'scan: and leads to the field instead');
+    await scan();
+    await scanner.waitFor();
+    await p.keyboard.press('Escape');
+    await scanner.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    ok(await scanner.count() === 0 && errors.length === 0, `scan: Escape closes it: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    // the menu of a restaurant: it says so, stays, and nothing of it gets into the field
+    const { own, p, field, errors, camerasOn, scan, scanner } = await first(withOther);
+    await scan();
+    await scanner.getByText('Keine Einladung').waitFor({ timeout: 8000 }).catch(() => {});
+    ok(await scanner.getByText('Keine Einladung').isVisible() && await camerasOn() === '1/1' && await field.inputValue() === '', `scan: a code that is no invitation is named, and it goes on (${await camerasOn()} on)`);
+    await shot(p, 'scanner-other');
+    // the camera is taken away
+    await p.evaluate(() => { for (const t of window.__tracks) t.stop(); });
+    await scanner.getByText('Keine freie Kamera gefunden.').waitFor({ timeout: 3000 }).catch(() => {});
+    ok(await scanner.getByText('Keine freie Kamera gefunden.').isVisible() && errors.length === 0, `scan: a camera that goes away is named: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    // somebody already known, with a link: let in without a tap (the rest of the way in is in app-flow.mjs), and the code is gone then
+    const { own, p, field, errors, sent } = await first(without, { signedIn: true, hash: `#code=${code}` });
+    ok(JSON.stringify(sent.map((s) => s.code.replace('-', ''))) === JSON.stringify([code.replace('-', '')]) && await field.inputValue() === '', `join: a link is redeemed once, without a question (${sent.length}, "${await field.inputValue()}")`);
+    ok(!p.url().includes('code'), `join: and leaves the address (${new URL(p.url()).hash})`);
+    ok(errors.length === 0, `join: no errors: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    // a link that is worth nothing: asked once, the code stands in its field with the reason, and no name is asked
+    const { own, p, field, errors, sent } = await first(without, { signedIn: true, refuses: true, hash: `#code=${code}` });
+    await p.getByText('Diesen Code gibt es nicht').waitFor({ timeout: 5000 }).catch(() => {});
+    ok(await p.getByText('Diesen Code gibt es nicht').isVisible() && await field.inputValue() === code && sent.length === 1, `join: a refused link says why (${sent.length}, "${await field.inputValue()}")`);
+    ok(await p.getByLabel('Dein Name').count() === 0 && errors.length === 0, `join: who is signed in is not asked for a name: ${errors.join(' | ')}`);
+    await own.close();
+  }
+}
+
+// 28. a link that comes while something is begun: it waits, longer than its message stands, until that is done or the person says so
+{
+  // (from now on there is a server, where nobody is signed in: its first screen takes the code)
+  const served = (page) => page.route('**/v6/me', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated"}}' }));
+  const link = (page) => page.evaluate(() => { location.hash = '#code=ABCDE-FGHJK'; });
+  const drawing = async () => {
+    const all = await open(360, 740, 'Leitung der Aktion');
+    const { page } = all;
+    await served(page);
+    await drawNew(page);
+    for (const [x, y] of [[100, 300], [200, 300], [200, 400]]) await page.mouse.click(x, y);
+    await link(page);
+    await page.locator('.snackbar.open', { hasText: 'Eine Einladung wartet' }).waitFor({ timeout: 5000 }).catch(() => {});
+    return all;
+  };
+  const corners = async (page) => (await page.locator('.bench-count').textContent().catch(() => '')).trim();
+  const arrived = (page) => page.getByLabel('Einladungscode').waitFor({ timeout: 5000 }).then(() => page.getByLabel('Einladungscode').inputValue(), () => '');
+  {
+    const { context, page, errors } = await drawing();
+    ok(await page.locator('.snackbar.open', { hasText: 'Eine Einladung wartet' }).isVisible() && await corners(page) === '3', 'link: a drawing goes on, and it is told that an invitation waits');
+    await page.waitForFunction(() => !document.querySelector('.snackbar.open'), null, { timeout: 15000 });
+    await page.waitForTimeout(1500);
+    ok(await corners(page) === '3' && await page.locator('.snackbar.open').count() === 0, 'link: it is told once, and the drawing stays');
+    await page.getByRole('button', { name: 'Abbrechen' }).click();
+    ok(await arrived(page) === 'ABCDE-FGHJK', 'link: the drawing done, it goes on by itself');
+    ok(errors.length === 0, `link: no errors: ${errors.join(' | ')}`);
+    await context.close();
+  }
+  {
+    const { context, page, errors } = await drawing();
+    await page.locator('.snackbar.open').getByRole('button', { name: 'Öffnen' }).click();
+    ok(await arrived(page) === 'ABCDE-FGHJK', 'link: or at once, when the person says so');
+    await page.getByRole('button', { name: /^Leitung der Aktion/ }).click();
+    await page.waitForSelector('.shell');
+    ok(await page.locator('.bench').count() === 0, 'link: and nothing of the drawing is left in the next Aktion');
+    ok(errors.length === 0, `link: no errors: ${errors.join(' | ')}`);
+    await context.close();
+  }
+  // nothing begun: a list beside the map, or over it, holds no link up
+  for (const width of [390, 1280]) {
+    const { context, page, errors } = await open(width, 800, 'Leitung der Aktion');
+    await served(page);
+    if (width < 600) {
+      await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+      await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+    }
+    await link(page);
+    ok(await arrived(page) === 'ABCDE-FGHJK' && errors.length === 0, `link: with the list open at ${width} it leads on at once: ${errors.join(' | ')}`);
+    await context.close();
+  }
+  // a finger drawing on the map: it draws to the end
+  {
+    const { context, page, errors } = await open(390, 844, 'Mitglied');
+    await served(page);
+    await work(page);
+    await page.locator('.bench-tool').tap();
+    await page.getByRole('radio', { name: 'Wischen' }).tap();
+    await page.waitForTimeout(400);
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
+    await touch('touchStart', [195, 380]);
+    await page.waitForTimeout(300);
+    await touch('touchMove', [200, 385]);
+    await link(page);
+    await page.waitForTimeout(1500);
+    ok(await page.locator('.bench').count() === 1, 'link: a line under the finger is not torn off');
+    for (let i = 1; i < 6; i++) await touch('touchMove', [200 + i * 8, 385]);
+    await touch('touchEnd');
+    ok(await arrived(page) === 'ABCDE-FGHJK' && errors.length === 0, `link: the finger lifted, it goes on: ${errors.join(' | ')}`);
+    await context.close();
+  }
+}
+
+// 26. how far everybody is (FEATURES.md W11): the feed with every Gebiet, the timeline of one whose shares add up to its number, and for the
+//     Leitung the comparison with a table to keep; a member is offered no comparison
+for (const persona of ['Leitung der Aktion', 'Mitglied']) {
+  const { context, page, errors } = await open(360, 780, persona);
+  const lead = persona !== 'Mitglied';
+  const feed = async () => {
+    const search = page.locator('.top .searchbar input');
+    await search.click();
+    await search.fill('Fortschritt');
+    await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click();
+    await page.locator('.bilanz-stand').waitFor();
+  };
+  await feed();
+  const rows = await page.locator('.bilanz .list-item').allTextContents();
+  ok(rows.length === 4 && rows.some((r) => /Südviertel.*2 Läufe, zuletzt/.test(r)) && rows.some((r) => /Nordstadt.*Läuft/.test(r)), `bilanz ${persona}: every Gebiet with its ended Läufe (${rows.join(' | ')})`);
+  ok(await page.locator('.bilanz').getByRole('button', { name: 'Auswertung' }).count() === (lead ? 1 : 0), `bilanz ${persona}: the comparison is ${lead ? 'offered' : 'not offered'}`);
+  await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).click();
+  await page.locator('.zeit-plus').first().waitFor();
+  // read at one moment: the others go on working
+  const line = await page.evaluate(() => ({ stand: document.querySelector('.bilanz-zahl').textContent, plus: [...document.querySelectorAll('.zeit-plus')].map((e) => e.textContent) }));
+  const sum = line.plus.reduce((a, p) => a + (p.startsWith('+') ? parseInt(p.slice(1), 10) : 0), 0);
+  ok(line.plus.length === 5 && sum === parseInt(line.stand, 10) && sum > 0, `bilanz ${persona}: the shares add up to the number on top (${line.plus.join(' ')} = ${line.stand})`);
+  await page.locator('.zeit').nth(1).click();
+  ok(await page.locator('.lauf-sheet').waitFor({ timeout: 4000 }).then(() => true, () => false), `bilanz ${persona}: a point opens its Lauf`);
+  if (lead) {
+    // the arrow goes back the way one came
+    const back = page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Zurück' });
+    await back.click();
+    ok(await page.locator('.zeitleiste').waitFor({ timeout: 4000 }).then(() => true, () => false), 'bilanz: back from the Lauf is its timeline');
+    await back.click();
+    ok(await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).waitFor({ timeout: 4000 }).then(() => true, () => false), 'bilanz: back from the timeline is the feed');
+    await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).click();
+    await page.locator('.zeit').nth(1).click();
+    await page.locator('.lauf-sheet').waitFor();
+  }
+  const when = await page.locator('.lauf-sheet .body').first().textContent();
+  ok(/\d+\.\d+\., \d\d:\d\d bis /.test(when), `bilanz ${persona}: a Lauf of another day says its day (${when})`);
+  if (!lead) {
+    // another Gruppe's: how far it is and its Läufe, not who did what, and nothing that keeps loading
+    await home(page);
+    await feed();
+    await page.locator('.bilanz .list-item', { hasText: 'Südviertel' }).click();
+    await page.locator('.zeit').first().waitFor();
+    ok(await page.evaluate(() => { const bar = document.querySelector('.bilanz-leiste'); return Math.abs(bar.firstElementChild.offsetWidth / bar.offsetWidth * 100 - parseInt(document.querySelector('.bilanz-zahl').textContent, 10)) < 2; }), "bilanz: another Gruppe's bar is as long as its number says");
+    ok(/^\d+ %$/.test(await page.locator('.bilanz-zahl').textContent()) && await page.locator('.zeit').count() === 2 && await page.locator('.zeit-plus').count() === 0, "bilanz: another Gruppe's Gebiet says how far it is and when its Läufe were, and no shares");
+    await page.locator('.zeit').first().click();
+    await page.locator('.lauf-sheet').waitFor();
+    ok(!/Wer hat wie viel|Wird geladen/.test(await page.locator('.lauf-sheet').textContent()), "bilanz: the page of another Gruppe's Lauf does not wait for marks that never come");
+  }
+  if (lead) {
+    await home(page);
+    await feed();
+    await page.locator('.bilanz').getByRole('button', { name: 'Auswertung' }).click();
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV speichern' }).click()]);
+    const table = await readFile(await file.path(), 'utf8');
+    const lines = table.trim().split('\r\n');
+    ok(file.suggestedFilename() === 'laeufe-verteilen.csv' && lines.length === 7 && lines.every((l) => l.split(';').length === 9), `bilanz: the table has a line for each of the six Läufe (${file.suggestedFilename()}, ${lines.length} lines)`);
+  }
+  ok(errors.length === 0, `bilanz ${persona}: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// the frame of the places (docs/ARCHITEKTUR.md §5c): what lies under an open one, and where the keyboard goes
+{
+  const { context, page, errors } = await open(390, 700, 'Leitung der Aktion', false, { alone: true });
+  const at = (x, y) => page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e?.closest('.page-back') ? 'back' : e?.closest('.acts') ? 'acts' : e?.closest('.list-item, .list-heading') ? 'line' : e?.closest('.map') ? 'map' : e?.className; }, [x, y]);
+  const focused = () => page.evaluate(() => { const e = document.activeElement; return e.closest('.shell ~ .page') ? 'page' : e.closest('.under .page') ? `list ${e.textContent}` : e.className || e.tagName; });
+  await page.locator('.top .searchbar input').click();
+  await page.locator('.start-place', { hasText: 'Gebiete' }).click();
+  await page.locator('.under .page').waitFor();
+  await page.waitForTimeout(400);
+  ok(await page.evaluate(() => document.querySelector('.shell').inert), 'frame: under a list the map cannot be reached');
+  // between back and the actions no line can be hit that nobody sees; the strip there still belongs to what scrolls
+  const back = await rect(page, '.page-back');
+  const beside = await at(back.x + back.w + 16, back.y + back.h / 2);
+  ok(beside === 'page-scroll', `frame: beside the buttons no hidden line takes the tap (${beside})`);
+  // from the list into a Gebiet and back: the keyboard is in the page, then on the line it came from
+  await page.locator('.page .list-item', { hasText: 'Nordstadt' }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  ok(await focused() === 'page', `frame: an open place has the keyboard (${await focused()})`);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  ok((await focused()).includes('Nordstadt'), `frame: back in the list it is on the line it came from (${await focused()})`);
+  // a question over a page: Escape answers it and nothing else
+  await page.getByRole('button', { name: 'Neue Gruppe' }).click();
+  await page.locator('.dialog.open').waitFor();
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  ok(await page.locator('.dialog.open').count() === 0 && await page.locator('.under .page').count() === 1, 'frame: Escape closes the dialog, the page stays');
+  ok(errors.length === 0, `frame: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+{
+  // on a desktop the list stays: looking at one after the other is no way, one step closes; what a page leads to is one
+  const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion');
+  if (!await page.locator('.panel').count()) await page.locator('.rail-nav').getByRole('button', { name: 'Gebiete' }).click();
+  for (const name of ['Nordstadt', 'Südviertel', 'Nordstadt']) {
+    await page.locator('.panel .list-item', { hasText: name }).first().click();
+    await page.waitForTimeout(200);
+  }
+  ok(await page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).count() === 0, 'frame: from line to line there is no way back');
+  await page.locator('.sheet.open').getByRole('button', { name: 'Hinweise' }).click();
+  await page.waitForTimeout(300);
+  ok(await page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).count() === 1, 'frame: from a Gebiet to its notes there is one');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  ok(await page.locator('.sheet.open').count() === 0, 'frame: and then it closes');
+  ok(errors.length === 0, `frame desktop: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

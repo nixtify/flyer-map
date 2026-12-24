@@ -13,7 +13,7 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Aktion | Eine Kampagne mit zwei Aufgaben: Verteilen und Einsammeln. Ihr Zustand ist ein Protokoll (§4). |
 | Aufgabe | Verteilen oder Einsammeln. Jede hat in einem Gebiet eigene Markierungen, eigene Läufe und eine eigene Zuteilung. |
 | Rahmen | Zeitfenster der Aktion und der Stand jeder Aufgabe: Aus, Geplant, Läuft, Abgeschlossen. |
-| Zuteilung | Welche Gruppe ein Gebiet für eine Aufgabe bearbeitet; einsammeln darf eine andere Gruppe als verteilen. Ohne Zuteilung zum Einsammeln übernehmen es Helfer. |
+| Zuteilung | Welche Gruppe ein Gebiet für eine Aufgabe bearbeitet; einsammeln darf eine andere Gruppe als verteilen. Ohne Zuteilung zum Einsammeln kann es jeder übernehmen, der einsammeln darf und dort lesen kann. |
 | Gruppe | Ein Team in einer Aktion, mit Farbe und Mitgliederzahl (trägt die Leitung ein, nicht jedes Mitglied hat ein Gerät). Hat Gebiete. |
 | Gebiet | Eine Fläche mit Umriss, darin Häuser und Straßenstücke. Gilt für beide Aufgaben oder ist nur zum Einsammeln gezeichnet (Art `Abholen`). |
 | Sammelgebiet, Teilgebiet | Abholen: ein Sammelgebiet ist in Teilgebiete geschnitten, die Helfer übernehmen und abarbeiten. |
@@ -95,7 +95,7 @@ Gerät (Browser)                                       Cloudflare
 - **Texte**: `fm-app/build.rs` macht mit `fluent-typed` aus jedem Text in `fm-app/i18n/<sprache>/` eine Funktion, die Ansichten rufen `t().…` auf
   (`fm-app/src/text`). Fehlt ein Text in einer Sprache, baut die App nicht.
 - **Was die Seite darf**, steht in `fm-app/web/index.html` (Content-Security-Policy: nur eigene Skripte, Verbindungen nur zu den dort
-  genannten Orten) und in `fm-app/web/_headers` (keine fremden Rahmen, keine Kamera, kein Mikrofon). Ein neuer fremder Dienst muss dort
+  genannten Orten) und in `fm-app/web/_headers` (keine fremden Rahmen, kein Mikrofon, die Kamera nur für die App selbst). Ein neuer fremder Dienst muss dort
   eingetragen werden, sonst sperrt ihn der Browser.
 
 ## 4. Daten und Sync
@@ -114,6 +114,16 @@ Gerät (Browser)                                       Cloudflare
   Geräte sie auch bringen. Beginn, Pause und Weitermachen sind Lebenszeichen, die Personenzahl nicht. `Lauf::clock` zeigt die Uhr mit diesen Pausen; was die
   Leitung daran berichtigt, gilt danach ganz. Einen Tag nach dem letzten Lebenszeichen ist der Lauf zu Ende. Dafür läutet kein Wecker, das stellt der nächste Befehl
   von irgendwem fest. Ist das ein Haus in diesem Lauf, geht er weiter.
+- **Gemeinsam einsammeln** (`judge/collect.rs`, `mit.rs`): `Collect` beginnt einen Lauf oder stellt den Absender in den, der dort schon läuft; ein zweiter
+  entsteht so nicht, auch wenn zwei Geräte ohne Netz übernommen haben. Kommen und Gehen ändert die Personenzahl ab dem Zeitpunkt, den das Gerät nennt (`uhr::moved_at`). Wie viele es sind, sagt nur,
+  wer dabei ist, und jeder nimmt beim Gehen seine Leute mit. Ein Verlassen, das erst nach dem Ende ankommt, gilt trotzdem ab seinem Zeitpunkt. Wer dabei ist, steht im Lauf (`Lauf.mit`: Kennung, Personenzahl, von, bis), nie mit
+  Namen. Daraus folgt das Recht, dort zu markieren; `Release` beendet es nur für den Absender, mit dem Letzten endet der Lauf. Von selbst wird nichts frei:
+  ein vergessenes Gebiet gibt die Leitung mit `RunEnd` frei. Jeder ist in höchstens einem Gebiet dabei, außer wer die Aktion leitet. Übernehmen
+  zeigt nie etwas Neues: man muss das Gebiet vorher schon lesen dürfen. Was das Gerät vor dem Verlassen oder „Gebiet fertig“ gesammelt hat, schickt es davor.
+- **Gebiet fertig** (`fertig.rs`, `judge/fertig.rs`): eine Aussage über ein ganzes Blatt (`World.fertig`), sie ändert keine Markierung und beendet die Läufe
+  dort. Sagen dürfen es, wer dabei ist und wer dort Läufe starten darf; zurücknehmen dieselben, dann laufen die Läufe mit denen weiter, die bis dahin dabei
+  waren (`Mitwirkend.blieb`) und nicht schon anderswo sind, außer das Gebiet gehört inzwischen einer anderen Gruppe. Solange es gilt, beginnt dort kein Lauf. Wie ein Gebiet für das Einsammeln steht (frei, übernommen,
+  fertig), sagt `World::sammelstand`, niemand rechnet es selbst aus.
 - **Nachtragen**: Wer dort Läufe starten darf, kann einem beendeten Lauf Häuser hinzufügen (`MarkIn.nachtrag`) und eine geschätzte Dauer nennen
   (`RunEstimate`). Die Häuser sagen nichts über die Zeit, und die Schätzung steht getrennt (`LaufTime.geschaetzt`).
   Kommt eine Änderung verspätet, steht sie an ihrer Zeit und gilt bis zur nächsten Änderung derselben Sache. Ein verspätetes Ende gilt frühestens
@@ -121,7 +131,7 @@ Gerät (Browser)                                       Cloudflare
   Von zwei Enden gilt das frühere.
 - **Stand der Aufgaben**: markiert wird nur in einer laufenden Aufgabe. Beim Abschließen enden ihre Läufe. Was laut Stempel vorher gemacht wurde,
   kommt auch danach noch an (ohne Netz gemacht oder zurückdatiert, das lässt sich nicht unterscheiden; die Grenze sind 60 Tage). Zuteilen,
-  Übernehmen, Hinweise, Aufräumen und Umziehen gehen in jedem Stand. Das Zeitfenster ist nur Plan und schaltet nichts. Der Name der Aktion steht im Verzeichnis.
+  Hinweise, Aufräumen und Umziehen gehen in jedem Stand, Übernehmen beginnt einen Lauf und braucht eine laufende Aufgabe. Das Zeitfenster ist nur Plan und schaltet nichts. Der Name der Aktion steht im Verzeichnis.
 - **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. Passt die Angabe nicht (anderes Gebiet, geschlossen, nach dem Ende), gilt
   die Markierung trotzdem, nur ohne Lauf. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
   berichtigen. Die Häuser eines Laufs zählt `handle` beim Anwenden der Ereignisse mit, über alle Blätter.
@@ -137,20 +147,29 @@ Gerät (Browser)                                       Cloudflare
   eine Person. Weitergeben entscheidet `hand_out`: keine Fähigkeit, die der Gebende dort nicht hat (auch keine, die erst aus dem Übernehmen folgt), keine Aufgabe, in der er nicht arbeitet, nicht länger
   als sein eigenes Recht. Eine Einladung wird beim Einlösen noch einmal daran gemessen, was ihr Ersteller dann vergeben darf. Ein Inhaber ist ohne Ende
   und ohne Abzug, und der letzte kann nicht entfernt werden (geprüft in derselben SQL-Anweisung).
+- **Schalter je Team** (`Gruppe.schalter`, `rights_team.rs`): Die Teamleitung ändert für ihre Mitglieder den Standard der Rolle: Markieren, Notizen,
+  Läufe starten, Personenzahl, Gäste einladen (alle an) und einen beendeten Lauf berichtigen (aus). Gespeichert ist nur, was abweicht. Kein Recht wird
+  dafür umgeschrieben, es folgt aus dem Zustand und gilt sofort, auch für später Beigetretene. `plus` und `minus` einer Person gehen vor. Kein Schalter ändert, was
+  jemand sieht. Einschalten kann nur, wer es dort selbst darf. Das Verzeichnis kennt die Schalter nicht, also gibt ein Mitglied, das Personen verwaltet, eine
+  dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende
+  eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
+  Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
 - **Gast eines Laufs**: ein Recht am Ort „Lauf“. Es gilt, solange der Lauf läuft, dort wo der Lauf ist, und nur in dessen
   Aufgabe; das folgt aus dem Zustand (`rights::effective`), niemand muss es beenden. Endet der Lauf, trennt der Akteur den Gast im selben Takt.
   Geht der Lauf weiter, gilt es wieder. Ein Recht als Gast wird nie für mehr als 24 Stunden vergeben, auch nicht auf Wunsch (`GUEST_MS`).
   In einen anderen Lauf im selben Gebiet kommt ein Gast nicht. Ein Gast sieht das Gebiet des Laufs und die Personen darin, sonst nichts der Aktion.
-  Hereinlassen darf, wer dort Läufe starten und in diesem Lauf sein darf. Den Lauf kennt nur der Akteur, also fragt das Verzeichnis ihn beim
+  Hereinlassen darf, wer dort Läufe starten, Gäste einladen und in diesem Lauf sein darf. Den Lauf kennt nur der Akteur, also fragt das Verzeichnis ihn beim
   Erstellen und beim Einlösen (`judge::guest`); der Gast bekommt nichts, was dem Einladenden dort fehlt.
 - **Wer einen Lauf sieht** (`Join`, `Ctx::sees_lauf`): solange er läuft bei „privat“ nur wer ihn begonnen hat, wer hereingelassen wurde und wer die Aktion
-  leitet, bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in
+  leitet, dazu wer darin einsammelt oder eingesammelt hat (sonst erführe sein Gerät nicht, dass es gegangen ist), bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in
   dem Gebiet, ohne gespeichertes Recht: es folgt aus dem Zustand und endet mit dem Lauf. Ein beendeter Lauf gehört zum Fortschritt, ihn sieht jeder, der die
-  Aktion und das Gebiet kennt. Von einem privaten Lauf erfahren andere höchstens die Kennung an seinen Markierungen, nicht wer darin unterwegs ist.
+  Aktion und das Gebiet kennt. Ebenso, wie weit ein Gebiet in jeder Aufgabe ist (`Ctx::sees_progress`, nur Zahlen je Status), auch das einer anderen Gruppe.
+  Gäste eines Laufs erfahren davon nichts. Beendete Läufe bleiben für immer im Schnappschuss und in der Kopie, mit Gebiet und Gruppe, auch wenn diese gelöscht sind. Von einem privaten Lauf erfahren andere höchstens die Kennung an seinen Markierungen, nicht wer darin unterwegs ist.
 - **Nachreichen**: War das Gerät eines Gastes beim Ende ohne Netz, nimmt der Akteur noch 2 Stunden lang (`LATE_MS`) an, was es davor markiert oder
   notiert hat, sonst nichts. Es zählt der Stempel der Änderung; was danach liegt, wird einzeln abgelehnt. Lesen und Verbinden bleiben zu. Das Gerät
   gibt seinen Ausgang deshalb über HTTP ab (`Do::HandIn`, `POST push`) und sagt erst danach, dass der Zugang beendet ist. Frist und
   Stempel rechnen ab dem gemeldeten Ende. Der Stempel kommt vom Gerät: geht dessen Uhr falsch und hatte es seit dem Start der App kein Netz, wird Richtiges abgelehnt oder etwas Späteres angenommen, beides nur im Gebiet des Laufs.
+  Wer beim Einsammeln dabei war, hat dafür einen Tag (`SAMMELN_LATE_MS`): sein Recht, das Gebiet zu übernehmen, gilt ja weiter.
 
 ### 4.2 Das Gerät als Kopie
 
@@ -194,7 +213,8 @@ Gerät (Browser)                                       Cloudflare
 - **Verbinden** wird nach jedem Versuch seltener (1 s bis 60 s), bis der Strom wieder läuft, auch wenn der Kanal aufgeht und dann nichts passt.
 - **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.
 - **Format**: JSON über serde, Protokollversion in jedem Rahmen; neue Felder sind verträglich, weil ein gespeicherter Ausgang auch die nächste
-  App-Version überstehen muss.
+  App-Version überstehen muss. Wer ein Gebiet noch aus der Zeit vor dem gemeinsamen Einsammeln hält, bekommt beim ersten Lesen den Lauf dazu
+  (`World::bring_up_to_date`), auf dem Server und auf dem Gerät denselben.
 
 ### 4.4 Was der Server gegen Missbrauch tut
 
@@ -222,16 +242,30 @@ Gerät (Browser)                                       Cloudflare
 
 - **Unstable baut nicht selbst.** Es bekommt genau die App, mit der die Prüfungen gelaufen sind, und lädt sie unverändert hoch. So trifft der
   Cloudflare-Token auf dem Runner nur auf die Skripte von `main`. Installiert heißt sie „FM Unstable“. Von Hand lässt sich jeder Lauf von „Prüfen“ der letzten
-  sieben Tage dorthin bringen.
+  sieben Tage dorthin bringen. Entwürfe prüft GitHub nicht, sie kommen also auch nicht nach Unstable.
 - **Nach jedem Ausliefern** fragt `fm-edge-live.sh` den Link: Ist die neue App da, und ergibt ein falsches Passwort 401?
 - **Zurück**: GitHub Actions, „Zurück zu einer früheren Version“, Link wählen, Commit oder Tag angeben (leer: die Version davor). Es wird nichts
   gebaut, Cloudflare hält die letzten 100 Versionen vor. Der nächste Merge liefert wieder die neueste aus: den Fehler vorher in `main`
   zurücknehmen.
 - **Daten gehen nicht mit zurück.** Migrationen ergänzen deshalb nur, damit ein älterer Worker weiterläuft. Über eine Änderung an den Secrets oder
   den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
+- **Ein neues Format der Kartenstücke geht auch nicht mit zurück.** Eine App von vor Format 2 (§5) öffnet kein Gebiet, das inzwischen damit
+  angeheftet wurde; das gilt nach einem Zurück und für Geräte, die das Update noch nicht übernommen haben. Neuere Apps lesen beide Formate.
 - Beide Links teilen sich die Tagesgrenzen des Kontos (§5a). Auf Unstable sammeln sich die Migrationen aller Pull Requests an, und jede läuft nach
   ihrem Dateinamen genau einmal. Wird eine nach dem Prüfen noch umbenannt oder geändert, passt die Datenbank dort nicht mehr (eine Änderung am Inhalt
   meldet niemand) und muss neu angelegt werden.
+
+### 4.6 Die erste Einrichtung
+
+- Solange es keine Organisation gibt, zeigt die App statt der Anmeldung „Einrichten“ (`screens/einrichten.rs`): Konto, Organisation und erste
+  Aktion entstehen zusammen oder gar nicht. Das geht nur mit dem **Einrichtungsschlüssel**, damit kein Fremder zuvorkommt.
+- **Der Schlüssel öffnet genau einmal.** Eingerichtet ist, sobald es eine Organisation gibt, auch eine, die ein älterer Worker angelegt hat. Von zwei
+  gleichzeitigen Versuchen lässt die eine Zeile in `einrichtung` (Migration 0008) nur einen durch. Weitere Organisationen gibt es nur, wenn der
+  Betreiber `OPEN_SIGNUP=1` setzt.
+- `GET /v6/setup` sagt jedem, ob noch einzurichten ist, und wenn ja, welche Secrets fehlen (nur ihre Namen). Fehlende (`SEAL_KEY`,
+  `SETUP_KEY_SHA256`) würfelt die App auf dem Gerät aus, der Mensch trägt sie bei Cloudflare ein. Der Server erfährt vom Schlüssel nur den Hash,
+  bis er benutzt wird. Bis dahin liegen beide im Speicher dieses einen Tabs. Sobald die App sieht, dass eingerichtet ist, löscht sie sie dort.
+- Ist der Schlüssel verloren, bevor er benutzt wurde: `SETUP_KEY_SHA256` bei Cloudflare löschen, dann macht die App einen neuen.
 
 ## 5. Karte
 
@@ -240,16 +274,31 @@ Gerät (Browser)                                       Cloudflare
   nacheinander, `fm-app/src/core/source.rs`), leitet im Hintergrund-Thread Straßennetz und Häuser ab (`fm-maps` mit `fm-engine`) und lädt
   das Stück einmal hoch. Alle anderen laden nur Fertiges. Dieselben Rohdaten ergeben dieselben Bytes.
 - **Workers KV, nach Inhalt benannt** (R2 bräuchte eine Zahlungskarte). Ein Stück ist unter seinem SHA-256 unveränderlich und für immer
-  cachebar. Der Rand prüft beim Hochladen Recht, Größe, Namen und den Kopf `{"v":1,` (`fm_maps::looks_like_piece`), nicht den ganzen Inhalt;
+  cachebar. Der Rand prüft beim Hochladen Recht, Größe, Namen und den Kopf (`fm_maps::looks_like_piece`), nicht den ganzen Inhalt;
   jedes Gerät liest ein Stück beim Laden ganz.
+- **Ein Stück ist binär** (Format 2, `fm-maps/src/binary/`): ganze Zahlen im Raster von OpenStreetMap (1e-7 Grad), als Differenzen, jeder Name
+  einmal. Die Reihenfolge legt das Format fest, nicht die Eingabe. Format 1 (JSON) wird nicht mehr geschrieben, aber immer gelesen: Gebiete
+  haben solche Stücke für immer angeheftet. Der Stand der Kartendaten steht nicht im Stück, sonst bekäme jeder Stand neue Namen.
 - **Im Protokoll angeheftet**: welche Stücke ein Gebiet benutzt, ist ein Ereignis (`MapPin`). Anheften darf, wer das Gebiet zeichnen darf,
   und nur, was in dieser Aktion hochgeladen wurde. Ein neuer Umriss löst die Anheftung.
 - Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.
+- **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
+  übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist
+  sein ganzer Umriss ein Weg, der selbst schon Gebäude ist, zählt nur dieser und übernimmt Adresse, Art und Innenhöfe. Innenhöfe (`holes`)
+  gehören nicht zum Haus: was darin steht, ist eigen. Sein Platz (`at`) ist die Mitte, oder der Eingang, wenn die Mitte nicht im Gebäude
+  liegt. Ein Tipp zählt auf der ganzen Fläche, bei übereinander gezeichneten Gebäuden für das kleinere.
+- **Schlüssel gelten für den Stand, mit dem ein Gebiet angeheftet wurde.** Wird es neu geladen, kann ein Haus einen anderen Schlüssel haben
+  (aus dem Adresspunkt `h:a…` wird das Gebäude `h:r…`); Markierungen am alten Schlüssel passen dann nicht mehr.
 - **Die Straßenkarte im Hintergrund ist Gast** (OpenFreeMap, `fm-app/src/map/basemap.rs`): die eigene Karte steht zuerst und kommt ohne sie
   aus. Antwortet der fremde Server, wird sie daruntergelegt, sonst wird weiter gefragt.
+- **Eine Stadt vorab** (`fm-city`, von Hand auf einem Rechner): aus einem Auszug von OpenStreetMap leitet es alles auf einmal ab, mit demselben
+  Code wie das Gerät (`fm_maps::pieces`), und legt die Stücke als einfache Dateien ab: `s/<Name>` das Stück, `b/<x>_<y>.json` für je 16 × 16
+  Zellen, welche Zelle welches Stück hat und von welchem Tag die Daten sind (`fm_maps::prepared`). Vorbereitet wird nur, was der Auszug ganz
+  enthält; bei einem Auszug entlang einer Grenze (Geofabrik) muss dazu ein Kasten innerhalb der Grenze genannt werden. Die Bytes sind nicht
+  dieselben wie vom Gerät, weil die ganze Stadt auf einmal gerechnet wird: der Platz eines Hauses kann in der letzten Stelle abweichen, und
+  einzelne Häuser liegen an einem anderen Straßenstück. Noch benutzt das kein Gerät: die Quelle ist weiter Overpass.
 - **Die Karte nennt ihre Quellen** (`fm-app/src/screens/credit.rs`): Die Lizenz von OpenStreetMap verlangt Namen und Link auf der Karte, auch wenn
   nur unsere eigenen Häuser und Straßen zu sehen sind. Jede weitere Kartenquelle kommt in dieselbe Zeile.
-- **Quelle austauschbar**: heute Overpass vom Gerät; später ein vorab verarbeiteter Länderauszug, ohne dass sich am Rest etwas ändert.
 
 ## 5a. Die Grenzen des kostenlosen Cloudflare-Tarifs
 
@@ -273,16 +322,33 @@ liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschrieb
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
 
-## 5b. Oberfläche: ein neuer Bereich
+## 5b. QR-Codes und Kamera
+
+- `fm-qr` zeichnet einen Text als QR-Code (`qrcodegen`) und findet Codes in einem Bild (`rqrr`). Den `BarcodeDetector` der Browser nutzt die
+  App nicht: in Safari auf dem iPhone ist er ab Werk aus, in Firefox fehlt er. So geht überall derselbe Weg.
+- Die Kamera (`fm-app/src/platform/camera.rs`) ist nur an, solange der Scanner offen ist. Rund alle 120 ms geht die Mitte des Bilds (höchstens
+  600 × 600) an den Hintergrund-Thread, gelesen wird nie im Haupt-Thread. Die Bilder verlassen das Gerät nicht, in die Diagnose kommt nur,
+  wie lange das Lesen dauert.
+- Was ein Code bringt, wertet `fm_protocol::code_in` aus: den Code selbst oder einen Link mit `#code=…`. Alles andere ist „keine Einladung“,
+  einer fremden Adresse folgt die App nie.
+- Ein Link kommt in `fm-app/src/app/arrive.rs` an, beim Start oder über `hashchange` in der offenen App (`launch_handler` im Manifest holt auf
+  Android das offene Fenster). Beim Einlösen fragt das Verzeichnis zuerst den Akteur, ob die Person schon in den Lauf darf (`judge::may_join`):
+  Dann vergibt es kein Recht und zählt keinen Platz, die Antwort nennt nur Aktion und Lauf.
+- Vor jedem Schritt, der die Person woandershin bringt, fragt `arrive.rs`, ob etwas Angefangenes verloren ginge (`app/unsaved.rs`: Zeichnung,
+  Umriss, Strecke, Getipptes). Dann wartet der Link, bis das fertig ist oder die Person „Öffnen“ tippt. Dieselbe Frage stellt `update.rs`.
+
+## 5c. Oberfläche: ein neuer Bereich
 
 - **Ein Bereich ist ein `Place`** (`fm-app/src/app/state.rs`) mit je einer Zeile in `title` und `body` (`screens/shell.rs`), eigenen Dateien
   unter `screens/<bereich>/`, eigenen Texten in `i18n/` und, wenn nötig, eigenem CSS. Was ohne Bildschirm zu rechnen ist, steht in `model/`.
 - **Rahmen, Titel und Zurück kommen vom Gerüst**: am Handy `ui::Page` über den ganzen Bildschirm, am Desktop die Spalte rechts. Nur ein Haus
   ist auch am Handy ein Blatt, weil man es auf der Karte ansieht. Der Inhalt ist ein `<div class="stack">` ohne eigenen Rahmen.
-- **Der Weg** steht in `Ui::trail`: `ui.show(…)` öffnet, `ui.back()` geht einen Schritt zurück, `ui.close()` schließt den Bereich,
+- **Der Weg** steht in `Ui::trail`: `ui.show(…)` öffnet als nächsten Schritt, `ui.enter(…)` beginnt neu (aus Leiste, Liste, Karte oder Suche
+  gewählt), `ui.back()` geht einen Schritt zurück, `ui.close()` schließt den Bereich,
   `ui.to_map()` räumt auch die Liste weg, wenn es auf der Karte weitergeht. Ein Bereich baut keinen eigenen Zurück-Knopf.
 - **Aktionen sind `ui::Acts`**, irgendwo im Inhalt geschrieben, immer unten rechts zu sehen: höchstens drei, die letzte ist gefüllt und die
-  Hauptaktion, Löschen (`danger`) steht nie an letzter Stelle. Was jemand nicht darf, fehlt.
+  Hauptaktion, Löschen (`danger`) ist rot und nie gefüllt. Was jemand nicht darf, fehlt. Dazwischen darf kein Vorfahr `position` oder
+  `transform` haben, sonst hängen sie dort (`design-check.mjs` prüft es).
 
 ## 6. Crates und Ringe
 
@@ -294,8 +360,10 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 0 | `fm-rights` | `decide`, Rollen, Bereiche, Grants |
 | 0 | `fm-protocol` | Befehle, Ereignisse, Antworten, Rahmen, Seiten |
 | 0 | `fm-area` | Gebiete zeichnen: Einrasten, verbundenes Zeichnen, Teilen, Prüfen |
+| 0 | `fm-bilanz` | Fortschritt, Verlauf eines Gebiets je Lauf, Feed, Auswertung je Gruppe, CSV; nur gezählt, nichts gespeichert |
 | 0 | `fm-field` | Häuser und Straßenstücke eines Gebiets; was ein Werkzeug trifft; Weg entlang der Straßen |
 | 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen, Log über die Seite hinaus |
+| 0 | `fm-qr` | QR-Codes zeichnen und in einem Bild finden |
 | 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
 | 1 | `fm-aktion` | der Akteur: Takte, Log, Blätter, Sichern, Live-Kanal; über `Journal` |
 | 1 | `fm-client` | das Gerät: Kopie, Ausgang, Sync, Speicherplan |
@@ -307,7 +375,8 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 1 | `fm-host` | Traits für Datenbank, HTTP, Plattform (die D1-Seite liegt noch darin, siehe `docs/FEATURES.md`, Abschnitt I) |
 | 2 | `fm-edge` | Cloudflare: Rand-Worker, Akteur als Durable Object, D1, KV |
 | 2 | `fm-app` | Leptos-Oberfläche, MapLibre-Brücke, Gerätewirt (`core`) |
-| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen |
+| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen, QR-Codes lesen |
+| 2 | `fm-city` | Werkzeug: eine ganze Stadt aus einem Auszug vorbereiten; weder App noch Server sind daraus gebaut |
 
 ## 7. Feste Entscheidungen
 

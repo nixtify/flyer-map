@@ -279,6 +279,9 @@ pub fn Gallery() -> impl IntoView {
                     />
                 </div>
             </Part>
+            <Part title="QR-Code">
+                <QrCode text="https://flyer.example/#code=ABCDE-FGHJK" label="QR-Code" />
+            </Part>
         </main>
 
         <Overlays sheet_open=sheet_open dialog_open=dialog_open page_open=page_open done=done />

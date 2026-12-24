@@ -1,19 +1,22 @@
 /* The frame of a place (src/ui/page.rs): a page over the whole screen, back at the bottom start, what can be done at the bottom end.
    The scrolling part carries no `position` and no `transform`, so that the actions written anywhere in it stand in the corner of the page. */
-.page { position: fixed; z-index: 35; inset: 0; display: flex; flex-direction: column; background: var(--surface); animation: page-in var(--move-fast); }
+.page { position: fixed; z-index: 35; inset: 0; display: flex; flex-direction: column; --sheet-bg: var(--surface); background: var(--sheet-bg); outline: none; animation: page-in var(--move-fast); }
 @keyframes page-in { from { opacity: 0; transform: translateY(0.75rem); } }
 .page-scroll {
+  --notch: var(--safe-top); --pad-top: calc(var(--safe-top) + 1.5rem);
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 1rem;
-  padding: calc(var(--safe-top) + 1.5rem) calc(1rem + var(--safe-right)) calc(var(--safe-bottom) + 6.5rem) calc(1rem + var(--safe-left));
+  padding: var(--pad-top) calc(1rem + var(--safe-right)) 0 calc(1rem + var(--safe-left));
 }
 .page-scroll > * { flex: none; }
-.page-title { padding-inline: 0.25rem; font: var(--type-headline-l); letter-spacing: -0.01em; overflow-wrap: anywhere; }
-/* the content fades out under the buttons, and takes the taps beside them */
-.page::after {
-  content: ""; position: absolute; inset-inline: 0; bottom: 0; height: calc(var(--safe-bottom) + 6rem); pointer-events: none;
-  background: linear-gradient(transparent, var(--surface) 45%);
+.page-title { padding-inline: 0.25rem; font: var(--type-headline-l); letter-spacing: -0.01em; overflow-wrap: anywhere; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+/* The end of what scrolls: room to bring the last line free of the buttons, and until then a strip under them that covers the lines and takes
+   the taps beside the buttons (nobody hits what cannot be seen); it belongs to what scrolls, so a finger on it still scrolls. */
+:is(.page-scroll, .sheet:has(.acts) .sheet-body, .panel:has(.acts) .studio-body) { padding-bottom: 0; scroll-padding-bottom: calc(var(--safe-bottom) + 6.5rem); }
+:is(.page-scroll, .sheet:has(.acts) .sheet-body, .panel:has(.acts) .studio-body)::after {
+  content: ""; flex: none; position: sticky; z-index: 1; bottom: 0; height: calc(var(--safe-bottom) + 3.5rem); margin: 2rem -1rem 0;
+  background: var(--sheet-bg); box-shadow: 0 -0.5rem 1rem 0.5rem var(--sheet-bg);
 }
-.page-back, .acts { position: absolute; z-index: 1; bottom: calc(var(--safe-bottom) + 1rem); background: var(--surface-container); color: var(--on-surface); --ink: var(--on-surface); }
+.page-back, .acts { position: absolute; z-index: 2; bottom: calc(var(--safe-bottom) + 1rem); box-shadow: 0 0 0 0.375rem var(--sheet-bg); background: var(--surface-container); color: var(--on-surface); --ink: var(--on-surface); }
 .page-back {
   inset-inline-start: calc(1rem + var(--safe-left)); display: grid; place-items: center; width: 3.75rem; height: 3.75rem; border-radius: var(--shape-lg-inc);
   transition: border-radius var(--move-fast);
@@ -29,7 +32,7 @@
 .act.danger { color: var(--error); --ink: var(--error); }
 .act:disabled { opacity: 0.38; pointer-events: none; }
 .page-back .icon, .act .icon { width: 1.5rem; height: 1.5rem; }
-/* in a sheet or a panel the same corner: room to scroll the last line free of it */
-.sheet:has(.acts) .sheet-body, .panel:has(.acts) .studio-body { padding-bottom: calc(var(--safe-bottom) + 6rem); }
 :is(.sheet, .panel) .acts { background: var(--surface-high); }
+/* the list while a house lies on the map (screens/shell.rs) */
+.under.aside { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .page { animation: none; } }

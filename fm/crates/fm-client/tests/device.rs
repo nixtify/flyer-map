@@ -95,18 +95,18 @@ fn a_page_that_arrives_late_is_completed_by_what_came_meanwhile() {
 fn the_same_entries_again_change_nothing() {
     let mut rig = Rig::live(helper("hugo"));
     let head = rig.server.head();
-    rig.other(&helper("heidi"), Body::Collect { gebiet: gebiet("h1") });
+    rig.other(&helper("heidi"), collect("s1", "h1"));
     rig.beat();
-    rig.other(&helper("heidi"), Body::Release { gebiet: gebiet("h1") });
+    rig.other(&helper("heidi"), release("h1"));
     rig.beat();
-    assert_eq!(rig.device.world().gebiet(&gebiet("h1")).and_then(|g| g.collected.clone()), None);
+    assert_eq!(rig.device.world().sammelt("heidi"), None);
     let Ok(fm_protocol::Catchup::Entries { mut entries, .. }) = rig.server.catchup(&rig.who, head, 10, rig.now) else { panic!("entries") };
     // the frame with the taking arrives a second time
     entries.truncate(1);
-    assert_eq!(entries[0].event.kind(), "collected");
+    assert_eq!(entries[0].event.kind(), "lauf-set");
     let dos = rig.device.frame(ServerMsg::Entries { from: head, entries, head: head + 1 }, rig.now);
     rig.run(dos);
-    assert_eq!(rig.device.world().gebiet(&gebiet("h1")).and_then(|g| g.collected.clone()), None, "an entry it has is skipped: the Gebiet is not taken again");
+    assert_eq!(rig.device.world().sammelt("heidi"), None, "an entry it has is skipped: the Gebiet is not taken again");
     assert_eq!(rig.device.cursor(), rig.server.head());
 }
 
@@ -136,7 +136,7 @@ fn when_what_she_may_read_changes_the_device_starts_over_even_if_the_app_is_kill
 #[test]
 fn a_command_the_server_refuses_is_told_and_gone_from_the_view() {
     let mut rig = Rig::live(admin());
-    let rename = |name: &str| Body::Gruppe { gruppe: GruppeIn { id: gruppe("nord"), name: name.into(), color: 1, size: None, base_rev: 1 } };
+    let rename = |name: &str| Body::Gruppe { gruppe: GruppeIn { id: gruppe("nord"), name: name.into(), color: 1, size: None, schalter: None, base_rev: 1 } };
     let (cid, dos) = rig.device.act(rename("Mitte"), rig.now);
     rig.run(dos);
     assert_eq!(rig.device.world().gruppe(&gruppe("nord")).map(|g| g.name.as_str()), Some("Mitte"), "judged ahead by the same rules, shown at once");
@@ -188,7 +188,7 @@ fn a_server_of_another_version_means_update_and_the_edits_are_kept() {
 #[test]
 fn a_command_is_judged_on_the_device_before_it_is_sent() {
     let rig = Rig::live(anna());
-    let taken = Body::Gruppe { gruppe: GruppeIn { id: fm_domain::GruppeId::new("x"), name: "X".into(), color: 1, size: None, base_rev: 0 } };
+    let taken = Body::Gruppe { gruppe: GruppeIn { id: fm_domain::GruppeId::new("x"), name: "X".into(), color: 1, size: None, schalter: None, base_rev: 0 } };
     assert!(matches!(rig.device.check(&taken, rig.now), Err(Reason::Forbidden { .. })), "a Member makes no Gruppe");
     let admin = Rig::live(admin());
     assert_eq!(admin.device.check(&taken, admin.now), Ok(()));

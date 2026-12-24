@@ -4,6 +4,7 @@
 //! One module per kind of command. Each one: look at the shape, ask the rights ([`Ctx`]), look at the state, list the events.
 mod cleanup;
 mod collect;
+mod fertig;
 mod gebiet;
 mod geometry;
 mod gruppe;
@@ -58,7 +59,7 @@ pub struct Judged {
     pub refused: Vec<Refused>,
     /// A Gebiet is deleted: what then hangs on it without an owner.
     pub orphans: Option<Counts>,
-    /// The command changes who may read a Gebiet (it is given to another Gruppe).
+    /// The command changes who may read a Gebiet (it is given to another Gruppe), or who may be in a Lauf.
     pub rights_moved: bool,
 }
 
@@ -117,8 +118,9 @@ pub fn judge(world: &World, sheets: &impl Sheets, cx: &Ctx, clock: &mut ClockSta
         Body::GruppeRemove { id, base_rev } => Ok(gruppe::remove(world, cx, id, *base_rev)?),
         Body::Gebiet { gebiet } => Ok(gebiet::upsert(world, cx, gebiet)?),
         Body::GebietRemove { id, base_rev } => gebiet::remove(world, sheets, cx, id, *base_rev),
-        Body::Collect { gebiet } => Ok(collect::take(world, cx, gebiet)?),
-        Body::Release { gebiet } => Ok(collect::give_back(world, cx, gebiet)?),
+        Body::Collect(input) => Ok(collect::take(world, cx, input)?),
+        Body::Release { gebiet, at } => Ok(collect::leave(world, cx, gebiet, *at)?),
+        Body::Fertig(input) => Ok(fertig::set(world, cx, input)?),
         Body::RunStart { run } => Ok(lauf::start(world, cx, run)?),
         Body::RunUpdate { id, persons, join, paused, at } => {
             Ok(lauf::update(world, cx, id, lauf::Update { persons: *persons, join: *join, paused: *paused, at: *at })?)

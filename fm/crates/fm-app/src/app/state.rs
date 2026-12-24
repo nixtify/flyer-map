@@ -76,6 +76,12 @@ pub enum Place {
     SaveDrawing,
     /// Start a Lauf in a Gebiet, and go marking in it at once (FEATURES.md N5).
     StartLauf(GebietId),
+    /// How far everybody is (FEATURES.md W11).
+    Fortschritt,
+    /// How one Gebiet got there, in one task.
+    Verlauf(fm_domain::BlattId),
+    /// What the Läufe took, for the Leitung.
+    Auswertung,
 }
 
 /// What the map is asked to do.
@@ -143,6 +149,10 @@ pub struct Ui {
     pub drawing: RwSignal<Option<Vec<[f64; 2]>>>,
     /// The drawing is a new outline of this Gebiet (P4), not a new Gebiet.
     pub reshaping: RwSignal<Option<GebietId>>,
+    /// The code of an invitation a link brought, for the first screen to redeem, and the way such a link still has to go
+    /// (`app/arrive.rs`).
+    pub invited: RwSignal<Option<String>>,
+    pub arriving: RwSignal<Option<super::arrive::Arriving>>,
     /// The drawing is a part of this collecting area (Abholen, P9).
     pub part_of: RwSignal<Option<GebietId>>,
     /// Strecke (as in v5): the street pieces tapped, in order, and houses tapped one by one (their keys). The way between the pieces and
@@ -180,6 +190,8 @@ pub struct Ui {
     pub picker: RwSignal<Option<Picker>>,
     /// A finger works on the map (a stroke, a drag): the bars step back.
     pub gesture: RwSignal<bool>,
+    /// The line a finger draws right now with Wischen or Lasso.
+    pub stroke: RwSignal<Vec<[f64; 2]>>,
     pub flash: RwSignal<Option<Flash>>,
     /// The quiet word about something that went well (`note`), with a counter so that the same words twice show twice.
     pub noted: RwSignal<Option<(u32, String)>>,
@@ -201,6 +213,8 @@ impl Ui {
             trail: RwSignal::new(Vec::new()),
             drawing: RwSignal::new(None),
             reshaping: RwSignal::new(None),
+            invited: RwSignal::new(None),
+            arriving: RwSignal::new(None),
             part_of: RwSignal::new(None),
             walk: RwSignal::new(Vec::new()),
             selected: RwSignal::new(None),
@@ -223,6 +237,7 @@ impl Ui {
             rotated: RwSignal::new(false),
             bare: RwSignal::new(false),
             gesture: RwSignal::new(false),
+            stroke: RwSignal::new(Vec::new()),
             flash: RwSignal::new(None),
             noted: RwSignal::new(None),
             studio: RwSignal::new(false),
@@ -262,6 +277,18 @@ impl Ui {
         let kind = format!("{place:?}");
         fm_diag::breadcrumb(&format!("open.{}", kind.split(['(', ' ', '{']).next().unwrap_or("").to_lowercase()), None);
         self.trail.update(|t| step(t, self.place.get_untracked(), &place));
+        self.stand_at(place);
+    }
+
+    /// Open a place that is no step on from the open one: chosen in the rail, in a list beside the map, on the map or in the search.
+    pub fn enter(self, place: Place) {
+        self.place.set(None);
+        self.trail.set(Vec::new());
+        self.show(place);
+    }
+
+    fn stand_at(self, place: Place) {
+        self.selected.set(marked(&place));
         self.place.set(Some(place));
     }
 
@@ -277,8 +304,7 @@ impl Ui {
         match self.trail.try_update(Vec::pop).flatten() {
             Some(place) => {
                 fm_diag::breadcrumb("back", None);
-                self.selected.set(None);
-                self.place.set(Some(place));
+                self.stand_at(place);
             }
             None => self.close(),
         }
@@ -296,12 +322,25 @@ impl Ui {
         self.place.with_untracked(|p| matches!((p, self.form.get_untracked()), (Some(Place::House(..)), _) | (Some(_), Form::Desktop)))
     }
 
+    /// The open place lies over the whole screen: nothing under it can be reached.
+    pub fn covered(self) -> bool {
+        self.form.get() == Form::Phone && self.place.with(|p| p.as_ref().is_some_and(|p| !matches!(p, Place::House(..))))
+    }
+
     /// To the map: on a phone everything lies over it.
     pub fn to_map(self) {
         self.close();
         if self.form.get_untracked() == Form::Phone {
             self.studio.set(false);
         }
+    }
+}
+
+/// The house on the map that is marked is always the one whose sheet is open.
+fn marked(place: &Place) -> Option<Key> {
+    match place {
+        Place::House(_, key) => Some(key.clone()),
+        _ => None,
     }
 }
 
@@ -317,7 +356,7 @@ fn step(trail: &mut Vec<Place>, now: Option<Place>, next: &Place) {
 
 #[cfg(test)]
 mod tests {
-    use super::{step, Form, Place};
+    use super::{marked, step, Form, Place};
     use fm_domain::{GebietId, Key, LaufId};
 
     #[test]
@@ -340,6 +379,12 @@ mod tests {
         let mut trail = Vec::new();
         step(&mut trail, Some(house("a")), &house("b"));
         assert!(trail.is_empty());
+    }
+
+    #[test]
+    fn the_marked_house_is_the_open_one() {
+        assert_eq!(marked(&Place::House(GebietId::new("g"), Key::new("a"))), Some(Key::new("a")));
+        assert_eq!(marked(&Place::Gebiet(GebietId::new("g"))), None);
     }
 
     #[test]

@@ -16,7 +16,10 @@ use crate::{
     directory::aktionen::{self, AktionRow},
     error::{fail, Code, Done, Failure},
 };
-use fm_host::{db::Db, http::request::Request};
+use fm_host::{
+    db::Db,
+    http::{request::Request, response::Response},
+};
 use fm_identity::{may_enter, AccessSet, AktionId, Grant, LaufId, OrgId};
 
 /// A push of commands may be this large (the protocol bounds the commands; this bounds what is read before they are looked at).
@@ -60,21 +63,39 @@ pub async fn forward<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, aktion: &st
     akteure.call(&row.id, internal).await.map_err(unavailable)
 }
 
-/// The grant a guest joins `lauf` with, by a link of `who`. Only the Akteur knows the Lauf, so it decides (`fm_domain::judge::guest`).
-pub async fn guest<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, who: (&str, &AccessSet), org: &str, aktion: &str, lauf: &LaufId) -> Done<Grant> {
-    let no = || fail(Code::Forbidden, "nobody can be let into this Lauf now");
+/// Asks the Akteur something about `lauf` on behalf of `who` (only it knows the Lauf). `None` is a no. Whoever may not enter
+/// the Aktion at all gets `not_found` and wakes nothing.
+async fn ask<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, who: (&str, &AccessSet), what: &str, at: (&str, &str, &LaufId)) -> Done<Option<Response>> {
+    let (org, aktion, lauf) = at;
     if !is_id(lauf.as_str()) {
-        return Err(no());
+        return Ok(None);
     }
-    let row = aktionen::get(c.db, aktion).await?.filter(|r| r.org_id == org && r.archived_at.is_none());
-    let row = row.filter(|r| may_enter(who.1, c.now(), &OrgId::new(org), &AktionId::new(&r.id))).ok_or_else(|| fail(Code::NotFound, "not found"))?;
-    let link = Link::new(org, &row.id, who.0, "invite", who.1);
-    let request = Request::new("GET", &format!("https://akteur.internal/guest?lauf={lauf}")).with_header(HEADER, &link.encode());
-    let answer = akteure.call(&row.id, request).await.map_err(unavailable)?;
+    let open = aktionen::get(c.db, aktion).await?.is_some_and(|r| r.org_id == org && r.archived_at.is_none());
+    if !open || !may_enter(who.1, c.now(), &OrgId::new(org), &AktionId::new(aktion)) {
+        return Err(fail(Code::NotFound, "not found"));
+    }
+    let link = Link::new(org, aktion, who.0, "invite", who.1);
+    let request = Request::new("GET", &format!("https://akteur.internal/{what}?lauf={lauf}")).with_header(HEADER, &link.encode());
+    let answer = akteure.call(aktion, request).await.map_err(unavailable)?;
     match answer.status {
-        200 => serde_json::from_slice(&answer.body).map_err(|e| unavailable(e.to_string())),
-        400..=404 => Err(no()),
+        200 => Ok(Some(answer)),
+        400..=404 => Ok(None),
         status => Err(unavailable(format!("status {status}"))),
+    }
+}
+
+/// The grant a guest joins the Lauf with, by a link of `who`'s (`fm_domain::judge::guest`).
+pub async fn guest<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, who: (&str, &AccessSet), at: (&str, &str, &LaufId)) -> Done<Grant> {
+    let answer = ask(c, akteure, who, "guest", at).await?.ok_or_else(|| fail(Code::Forbidden, "nobody can be let into this Lauf now"))?;
+    serde_json::from_slice(&answer.body).map_err(|e| unavailable(e.to_string()))
+}
+
+/// May `who` be in the Lauf with the rights they hold already (`fm_domain::judge::may_join`)?
+pub async fn may_join<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, who: (&str, &AccessSet), at: (&str, &str, &LaufId)) -> Done<bool> {
+    match ask(c, akteure, who, "join", at).await {
+        Ok(answer) => Ok(answer.is_some()),
+        Err(failure) if failure.code == Code::NotFound => Ok(false),
+        Err(failure) => Err(failure),
     }
 }
 

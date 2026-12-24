@@ -33,6 +33,17 @@ impl Street {
     }
 }
 
+/// A further address of a house: a number, and the street when it is not the one the house stands on.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Address {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub street: Option<String>,
+    pub number: String,
+}
+
+/// So many further addresses of a house are written out: a block of flats can have dozens, and an address stands on one line.
+const MORE_SHOWN: usize = 3;
+
 /// A house with an address.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct House {
@@ -41,6 +52,9 @@ pub struct House {
     pub at: LngLat,
     /// Its outline, closed (the first point again at the end).
     pub ring: Vec<LngLat>,
+    /// Its courtyards, closed rings inside `ring`: open ground, or room for another house.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<Vec<LngLat>>,
     /// The street piece it belongs to: an index into [`Field::streets`]. Real map data has houses no street is near enough to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub street: Option<u32>,
@@ -48,6 +62,16 @@ pub struct House {
     /// The street its address names, when that is not the name of its piece (a house on a path, an address node).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub addr: Option<String>,
+    /// Further addresses in the same building. It is still one house: one key, one mark, counted once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<Address>,
+}
+
+impl House {
+    /// Does `p` lie in the building, not beside it and not in a courtyard?
+    pub fn covers(&self, p: LngLat) -> bool {
+        geo::contains(&self.ring, p) && !self.holes.iter().any(|hole| geo::contains(hole, p))
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -89,14 +113,32 @@ impl Field {
         out
     }
 
-    /// The address of a house: street name and number (the street its address names, else its piece's).
+    /// The street of a house: the one its address names, else its piece's; empty when neither has a name.
+    pub fn street_of<'a>(&'a self, house: &'a House) -> &'a str {
+        house.addr.as_deref().or_else(|| house.street.and_then(|s| self.streets.get(s as usize)).map(|s| s.name.as_str())).unwrap_or("")
+    }
+
+    /// The address of a house: street name and number, then the first of its further ones ("Marktstraße 5, 5a, Am Wall 2, …").
     pub fn address(&self, house: &House) -> String {
-        let street = house.addr.as_deref().or_else(|| house.street.and_then(|s| self.streets.get(s as usize)).map(|s| s.name.as_str())).unwrap_or("");
-        match (street.is_empty(), house.number.is_empty()) {
-            (false, false) => format!("{street} {}", house.number),
-            (false, true) => street.to_string(),
-            (true, false) => house.number.clone(),
-            (true, true) => "Haus ohne Adresse".to_string(),
+        let street = self.street_of(house);
+        let mut text = [street, &house.number].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+        for a in house.more.iter().take(MORE_SHOWN) {
+            if !text.is_empty() {
+                text.push_str(", ");
+            }
+            if let Some(other) = &a.street {
+                text.push_str(other);
+                text.push(' ');
+            }
+            text.push_str(&a.number);
+        }
+        if house.more.len() > MORE_SHOWN {
+            text.push_str(", …");
+        }
+        if text.is_empty() {
+            "Haus ohne Adresse".to_string()
+        } else {
+            text
         }
     }
 }

@@ -1,6 +1,9 @@
 //! New versions of the app: looked for at the start, on coming back to it and every ten minutes, loaded in the background, and taken when
 //! it interrupts nobody (`model/update.rs`). Edits lie in the outbox on the device before and after; the Aktion that was open opens again.
-use super::state::{Form, Locate, Ui};
+use super::{
+    state::{Form, Locate, Ui},
+    unsaved::{begun, writing},
+};
 use crate::{
     core::{kept_on_device, store, Core, Server},
     model::{
@@ -98,19 +101,19 @@ impl Waiting {
 
     fn moment(self) -> Moment {
         let ui = self.ui;
-        let marking = ui.working.with_untracked(Option::is_some) || ui.walk.with_untracked(|w| !w.is_empty());
-        let drawing = ui.drawing.with_untracked(Option::is_some) || ui.reshaping.with_untracked(Option::is_some);
+        let marking = ui.working.with_untracked(Option::is_some);
         let out = self.core.peek(|i| i.device.lauf().is_some()).unwrap_or(false);
-        let making = self.core.making.with_untracked(|m| m.values().any(|x| !x.failed()));
         Moment {
             unsaved: writing() || !store::outbox_safe(),
             wanted: self.wanted.get_value(),
-            at_work: marking || drawing || out || making || kept_on_device() == Some(false),
+            at_work: marking || begun(self.core, ui) || out || kept_on_device() == Some(false),
             reading: ui.place.with_untracked(Option::is_some)
                 || (ui.studio.get_untracked() && ui.form.get_untracked() == Form::Phone)
                 || ui.searching.get_untracked()
                 || ui.choosing.get_untracked()
                 || ui.locate.get_untracked() != Locate::Off
+                // a window of the browser's own kind (the QR scanner)
+                || document().query_selector("dialog[open]").ok().flatten().is_some()
                 // the browser asks something of its own (a passkey), or another window is in front
                 || !document().has_focus().unwrap_or(true),
             hidden: document().hidden(),
@@ -128,19 +131,6 @@ impl Waiting {
         if self.taken.get_value() || !worker::take_over() {
             let _ = window().location().reload();
         }
-    }
-}
-
-/// Something typed that a new start would lose: a field in use or filled, or an open dialog.
-fn writing() -> bool {
-    let found = |css: &str| document().query_selector(css).ok().flatten().is_some();
-    found("input:focus, textarea:focus, .dialog.open") || {
-        let fields = document().query_selector_all("input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea").ok();
-        fields.is_some_and(|all| {
-            (0..all.length())
-                .filter_map(|i| all.get(i))
-                .any(|n| js_sys::Reflect::get(&n, &"value".into()).ok().and_then(|v| v.as_string()).is_some_and(|v| !v.trim().is_empty()))
-        })
     }
 }
 

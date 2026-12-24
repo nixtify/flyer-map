@@ -107,7 +107,7 @@ fn base_streets(map: &MlMap) {
 pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>, #[prop(into)] on_stroke: Callback<Vec<LngLat>>) -> impl IntoView {
     let host = NodeRef::<html::Div>::new();
     let epoch = RwSignal::new(0u32);
-    let stroke = RwSignal::new(Vec::<LngLat>::new());
+    let stroke = ui.stroke;
     let dark = Memo::new(move |_| ui.dark.get());
     // a real Aktion has the real map under it; the try-out its made-up streets (decided once: the map lives as long as the Aktion is open)
     let real = core.is_remote();
@@ -118,6 +118,10 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         spawn_local(async move {
             if bridge::load().await.is_err() {
                 ui.say("Die Karte konnte nicht geladen werden.");
+                return;
+            }
+            // (the Aktion was left while the map was loading)
+            if host.try_get_untracked().flatten().is_none() {
                 return;
             }
             let d = dark.get_untracked();
@@ -164,13 +168,15 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
                     ([p[0], p[1]], crate::app::tools::metres_per_px(p[1], v[2]))
                 });
                 if let Some(point) = point {
-                    later(move || on_tap.run(point));
+                    later(move || {
+                        on_tap.try_run(point);
+                    });
                 }
             });
             measure::follow(&map);
             bridge::on(&map, "click", tap.as_ref().unchecked_ref());
             tap.forget();
-            super::strokes::wire(&map, ui, stroke, on_stroke);
+            super::strokes::wire(&map, ui, on_stroke);
             MAP.with(|m| {
                 *m.borrow_mut() =
                     Some(Held { map, painted: Painted::default(), sel: Marked::default(), hint: Marked::default(), way: Vec::new(), note: Marked::default() })
@@ -286,6 +292,16 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         epoch.track();
         let fix = ui.me.get();
         with(|h| measure::feed(&h.map, layers::ME, &layers::me(fix)));
+    });
+
+    // the map goes with its Aktion: the next one would otherwise be asked to move a map that is no longer on the screen
+    // (a finger still on it is told no more: what it had begun is over)
+    on_cleanup(move || {
+        ui.stroke.set(Vec::new());
+        ui.gesture.set(false);
+        if let Some(held) = MAP.with(|m| m.borrow_mut().take()) {
+            bridge::remove(&held.map);
+        }
     });
 
     // one finger draws with Wischen and Lasso; otherwise it moves the map

@@ -21,14 +21,6 @@ impl Meter {
     }
 }
 
-/// `part` of `whole` in percent, rounded down so that "100" is only said when it is all; nothing of nothing is 0.
-pub fn percent(part: u32, whole: u32) -> u32 {
-    if whole == 0 {
-        return 0;
-    }
-    (u64::from(part.min(whole)) * 100 / u64::from(whole)) as u32
-}
-
 /// A line that fills. The filled part is a wave while there is still something to do.
 #[component]
 pub fn Progress(
@@ -101,29 +93,15 @@ pub fn Banner(
 pub fn Empty(
     icon: IconName,
     #[prop(into)] title: Signal<String>,
-    #[prop(into)] text: Signal<String>,
+    #[prop(optional, into)] text: Option<Signal<String>>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     view! {
         <div class="empty">
             <span class="shape"><Icon name=icon /></span>
             <h3 class="title-l">{move || title.get()}</h3>
-            <p class="body">{move || text.get()}</p>
+            {text.map(|text| view! { <p class="body">{move || text.get()}</p> })}
             {children.map(|c| c())}
         </div>
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::percent;
-
-    #[test]
-    fn a_hundred_percent_is_only_said_when_it_is_all() {
-        assert_eq!(percent(0, 0), 0);
-        assert_eq!(percent(1, 3), 33);
-        assert_eq!(percent(199, 200), 99);
-        assert_eq!(percent(200, 200), 100);
-        assert_eq!(percent(5, 3), 100);
     }
 }

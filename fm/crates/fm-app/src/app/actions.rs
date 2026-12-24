@@ -85,6 +85,21 @@ pub fn stop_working(core: Core, ui: Ui) {
     ui.tool.set(Tool::Look);
 }
 
+/// Give up what is being drawn (`reshape::watch` clears what the drawing was for).
+pub fn stop_drawing(ui: Ui) {
+    ui.drawing.set(None);
+    ui.reshaping.set(None);
+}
+
+/// Out of the Aktion, back to the first screen.
+pub fn leave(core: Core, ui: Ui) {
+    ui.close();
+    stop_drawing(ui);
+    stop_working(core, ui);
+    ui.arriving.set(None);
+    core.stop();
+}
+
 /// Set keys of the Gebiet being worked in, remember the step, and say it.
 pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle: bool) {
     let paint = ui.paint.get_untracked();
@@ -163,11 +178,10 @@ pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
             let tool = ui.tool.get_untracked();
             // Strecke only cares for streets: a tap close to one takes the street, not a house beside it (as in v5)
             let street_first = (tool == Tool::Walk).then(|| ground.index.street_at(at, tools::STREET_FIRST_PX * m_per_px)).flatten().map(Hit::Street);
-            let hit = street_first.unwrap_or_else(|| tools::hit(&ground.index, at, reach));
+            let hit = street_first.unwrap_or_else(|| tools::hit(&ground.index, &ground.field, at, reach));
             match (&hit, tool) {
                 (Hit::House(h), Tool::Look) => {
                     let key = ground.field.houses[*h as usize].key.clone();
-                    ui.selected.set(Some(key.clone()));
                     ui.show(Place::House(gebiet, key));
                     return;
                 }
@@ -206,7 +220,7 @@ pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
     match gebiet_at(core, at) {
         Some(g) if ui.working.get_untracked().as_ref() != Some(&g) => {
             ui.bare.set(false);
-            ui.show(Place::Gebiet(g));
+            ui.enter(Place::Gebiet(g));
         }
         Some(_) => {}
         // an empty spot: an open sheet closes; with nothing open and nothing being worked on, the floating things go away or come back

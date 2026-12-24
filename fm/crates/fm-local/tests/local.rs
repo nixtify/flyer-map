@@ -1,6 +1,6 @@
 //! The try-out Aktion runs the real server; a real device (fm-client) talks to it.
 use fm_client::{Config, Device, Do};
-use fm_domain::{Action, BlattId, GebietId, Key, Status};
+use fm_domain::{Action, BlattId, Body, GebietId, Key, LaufId, LaufStatus, Status};
 use fm_local::{frame, Local, Persona};
 use fm_protocol::{PeopleAsk, ServerMsg};
 use fm_rights::{Grant, Role, Scope};
@@ -182,7 +182,7 @@ fn people_are_managed_by_the_rule_of_the_server() {
     let nord = Scope::Gruppe { org: fm_local::org(), aktion: fm_local::aktion(), gruppe: fm_domain::GruppeId::new("nord") };
     let list = lead.people(PeopleAsk::Invite { role: Role::Member, scope: nord.clone(), label: String::new() }, NOW).unwrap();
     assert_eq!(list.invites.len(), 1);
-    assert!(fm_protocol::is_code(&list.invites[0].code));
+    assert!(fm_protocol::normalize_code(&list.invites[0].code).is_some());
     // a Lead does not hand out Admin, nor anything in another Gruppe
     assert!(lead
         .people(PeopleAsk::Invite { role: Role::Admin, scope: Scope::Aktion { org: fm_local::org(), aktion: fm_local::aktion() }, label: String::new() }, NOW)
@@ -235,4 +235,55 @@ fn the_city_is_large_and_still() {
     assert!(!pair.device.online().is_empty(), "the device follows the feed");
     assert_eq!(pair.messages_in(20), 0, "nobody works in the city");
     assert!(Pair::new(Persona::Admin).messages_in(20) > 0, "in the town people do");
+}
+
+/// There is something to look back on: Läufe that ended days ago, each with the houses done in it (FEATURES.md W11).
+#[test]
+fn the_past_laeufe_are_there_for_everybody_with_their_houses() {
+    for persona in [Persona::Admin, Persona::Member] {
+        let pair = Pair::new(persona);
+        let world = pair.device.world();
+        let of = |id: &str| world.laeufe.get(&fm_domain::LaufId::new(id)).unwrap_or_else(|| panic!("{persona:?} sees {id}"));
+        for id in ["nord-1", "nord-2", "nord-3", "sued-1", "sued-2", "hang-1"] {
+            let lauf = of(id);
+            assert!(lauf.ended_at.is_some_and(|end| pair.now - end > 12 * 60 * 60 * 1000) && lauf.houses > 0, "{id}: {lauf:?}");
+        }
+        assert_eq!((of("nord-1").time(pair.now).ran, of("nord-3").time(pair.now).geschaetzt), (95 * 60_000, 60 * 60_000));
+    }
+}
+
+#[test]
+fn the_answer_that_comes_while_a_gebiet_opens_is_heard() {
+    let mut pair = Pair::new(Persona::Admin);
+    let id = LaufId::new("lauf-nordstadt");
+    // the end is on its way when the Gebiet is opened, which makes the server store and answer it; then it goes on
+    let (_, dos) = pair.device.act(Body::RunEnd { id: id.clone(), at: None }, pair.now);
+    pair.run(dos);
+    pair.now += u64::from(fm_local::PACE_MS);
+    let dos = pair.device.tick(pair.now);
+    pair.run(dos);
+    assert_eq!(pair.device.waiting(), 1, "the end is sent and not answered");
+    let dos = pair.device.open(&BlattId::own(&GebietId::new("nordstadt")), pair.now);
+    pair.run(dos);
+    let (_, dos) = pair.device.act(Body::RunResume { id: id.clone(), at: None }, pair.now);
+    pair.run(dos);
+    for _ in 0..3 {
+        pair.beat();
+        assert_eq!(pair.device.world().laeufe[&id].status, LaufStatus::Active, "it goes on, and stays so");
+    }
+    assert_eq!(pair.device.waiting(), 0, "both are answered");
+}
+
+#[test]
+fn what_is_said_while_a_snapshot_is_made_comes_with_the_next_word() {
+    let mut pair = Pair::new(Persona::Admin);
+    let end = Body::RunEnd { id: LaufId::new("lauf-nordstadt"), at: None };
+    let (_, dos) = pair.device.act(end, pair.now);
+    pair.run(dos);
+    pair.now += u64::from(fm_local::PACE_MS);
+    let dos = pair.device.tick(pair.now);
+    pair.run(dos);
+    pair.local.snapshot(pair.now).expect("the Admin may have it");
+    let said = pair.local.beat(pair.now);
+    assert!(said.iter().any(|m| matches!(m, ServerMsg::Answers { answers, .. } if answers.len() == 1)), "the answer to the end: {said:?}");
 }

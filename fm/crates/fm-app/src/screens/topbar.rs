@@ -27,15 +27,19 @@ fn entries(core: Core) -> Vec<Entry> {
         let world = i.device.world().clone();
         let draw = crate::app::rights::may_draw(&i.device, now);
         let manage = crate::app::rights::may_manage_people(&i.device, now);
-        (world, draw, manage)
+        let progress = crate::app::rights::may_see_progress(&i.device, now);
+        (world, draw, manage, progress)
     });
-    let Some((world, draw, manage)) = world_and_more else { return out };
+    let Some((world, draw, manage, progress)) = world_and_more else { return out };
     let t = t();
     let cmd = |title: String, also: String, c: Cmd| Entry::new(Kind::Command, title, "", Target::Cmd(c)).also(&also);
     if draw {
         out.push(cmd(t.suche_neues_gebiet(), t.suche_neues_gebiet_auch(), Cmd::NewGebiet));
     }
     out.push(cmd(t.navigation_gebiete(), t.suche_gebiete_auch(), Cmd::Studio));
+    if progress {
+        out.push(cmd(t.bilanz_fortschritt(), t.bilanz_suchwoerter(), Cmd::Progress));
+    }
     if manage {
         out.push(cmd(t.allgemein_einladen(), t.suche_einladen_auch(), Cmd::People));
     }
@@ -51,7 +55,10 @@ fn entries(core: Core) -> Vec<Entry> {
         out.push(Entry::new(Kind::Gebiet, g.name.clone(), overview::gebiet_line(&world, g, houses), Target::Gebiet(g.id.clone())));
         if let Some(ground) = core.ground(&g.id) {
             for house in &ground.field.houses {
-                out.push(Entry::new(Kind::Street, ground.field.address(house), g.name.clone(), Target::House(g.id.clone(), house.key.clone())));
+                // the shown address names only the first few; the house is found by each
+                let more: Vec<String> = house.more.iter().map(|a| format!("{} {}", a.street.as_deref().unwrap_or_default(), a.number)).collect();
+                let found = Entry::new(Kind::Street, ground.field.address(house), g.name.clone(), Target::House(g.id.clone(), house.key.clone()));
+                out.push(found.also(&more.join(" ")));
             }
         }
     }
@@ -96,8 +103,9 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
             open_studio(ui, StudioTab::Personen);
             crate::screens::access::open(ui);
         }
-        Cmd::Settings => ui.show(Place::Settings),
-        Cmd::Help => ui.show(Place::Help),
+        Cmd::Progress => ui.enter(Place::Fortschritt),
+        Cmd::Settings => ui.enter(Place::Settings),
+        Cmd::Help => ui.enter(Place::Help),
         Cmd::Dark => ui.theme.set(Theme::Dark),
         Cmd::Light => ui.theme.set(Theme::Light),
         Cmd::ShowAll => {
@@ -108,11 +116,7 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
                 ui.camera.set(Some(Camera::Fit([b.min[0], b.min[1], b.max[0], b.max[1]])));
             }
         }
-        Cmd::Leave => {
-            ui.close();
-            actions::stop_working(core, ui);
-            core.stop();
-        }
+        Cmd::Leave => actions::leave(core, ui),
     }
 }
 
@@ -128,7 +132,7 @@ fn pick(core: Core, ui: Ui, target: Target) {
     match target {
         Target::Gebiet(g) | Target::Lauf(g) => {
             actions::show_gebiet(core, ui, &g);
-            ui.show(Place::Gebiet(g));
+            ui.enter(Place::Gebiet(g));
         }
         Target::House(g, key) => {
             if ui.working.get_untracked().as_ref() != Some(&g) {
@@ -138,8 +142,7 @@ fn pick(core: Core, ui: Ui, target: Target) {
                 let d = 0.0006;
                 ui.camera.set(Some(Camera::Fit([at[0] - d, at[1] - d, at[0] + d, at[1] + d])));
             }
-            ui.selected.set(Some(key.clone()));
-            ui.show(Place::House(g, key));
+            ui.enter(Place::House(g, key));
         }
         Target::Person(_) => open_studio(ui, StudioTab::Personen),
         Target::Cmd(cmd) => run_cmd(core, ui, cmd),
@@ -204,7 +207,7 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
                             <Show when=move || phone.get()>
                                 <LiveDot ui=ui runs=runs />
                             </Show>
-                            <button type="button" class="avatar-btn state" aria-label=t().navigation_konto() title=t().navigation_konto() on:click=move |_| ui.show(Place::Settings)>
+                            <button type="button" class="avatar-btn state" aria-label=t().navigation_konto() title=t().navigation_konto() on:click=move |_| ui.enter(Place::Settings)>
                                 <Avatar name=my_name />
                             </button>
                         }

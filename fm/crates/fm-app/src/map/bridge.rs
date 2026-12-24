@@ -48,6 +48,7 @@ extern "C" {
     pub fn fit(map: &MlMap, w: f64, s: f64, e: f64, n: f64, top: f64, right: f64, bottom: f64, left: f64, animate: bool);
     #[wasm_bindgen(js_name = flyTo)]
     pub fn fly_to(map: &MlMap, lng: f64, lat: f64, zoom: f64);
+    pub fn remove(map: &MlMap);
     pub fn resize(map: &MlMap);
 
     pub fn canvas(map: &MlMap) -> web_sys::HtmlElement;

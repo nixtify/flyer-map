@@ -1,0 +1,52 @@
+//! Where the keyboard and a screen reader stand when something opens over the rest, and where they go on when it is gone.
+use leptos::prelude::*;
+use wasm_bindgen::JsCast;
+use web_sys::{Element, FocusOptions, HtmlElement};
+
+fn focus(el: &HtmlElement) {
+    let quietly = FocusOptions::new();
+    quietly.set_prevent_scroll(true);
+    let _ = el.focus_with_options(&quietly);
+}
+
+/// What has the focus now.
+pub fn held() -> Option<HtmlElement> {
+    document().active_element().and_then(|el| el.dyn_into().ok())
+}
+
+/// What just opened takes the focus, unless a field in it has it already. `on` needs a `tabindex`.
+pub fn focus_on(on: impl AsRef<Element> + 'static) {
+    request_animation_frame(move || {
+        let on = on.as_ref();
+        if on.is_connected() && !on.contains(document().active_element().as_deref()) {
+            focus(on.unchecked_ref());
+        }
+    });
+}
+
+/// Where someone was: the thing itself, and the page around it for when the thing has gone meanwhile (a list was sorted anew).
+#[derive(Clone)]
+pub struct Spot {
+    on: HtmlElement,
+    page: Option<HtmlElement>,
+}
+
+impl Spot {
+    pub fn new(on: HtmlElement) -> Spot {
+        let page = on.closest(".page").ok().flatten().and_then(|el| el.dyn_into().ok());
+        Spot { on, page }
+    }
+}
+
+/// It closed: go on where the person was. Never into a text field, that would open the keyboard of a phone.
+pub fn focus_back(to: Spot) {
+    request_animation_frame(move || {
+        if held().is_some_and(|el| el.tag_name() != "BODY") {
+            return;
+        }
+        let fits = to.on.is_connected() && !matches!(to.on.tag_name().as_str(), "INPUT" | "TEXTAREA");
+        if let Some(el) = if fits { Some(to.on) } else { to.page.filter(|p| p.is_connected()) } {
+            focus(&el);
+        }
+    });
+}

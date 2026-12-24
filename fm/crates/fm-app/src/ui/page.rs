@@ -30,7 +30,7 @@ impl Act {
         self
     }
 
-    /// Deletes or ends something. Never the last one: the last is the main one.
+    /// Deletes or ends something: red and never filled, also where it is the only thing left to do.
     pub fn danger(mut self) -> Act {
         self.danger = true;
         self
@@ -43,14 +43,14 @@ impl Act {
 
     fn class(&self, main: bool) -> &'static str {
         match (main, self.danger) {
-            (true, _) => "act state main",
             (_, true) => "act state danger",
+            (true, _) => "act state main",
             _ => "act state",
         }
     }
 }
 
-/// What can be done here: up to three symbols in one group, the last one filled, the main one. Leave out what the person may not do.
+/// What can be done here: up to three symbols in one group, the last one filled, the main one (never a red one). Leave out what the person may not do.
 #[component]
 pub fn Acts(#[prop(into)] acts: Signal<Vec<Act>>) -> impl IntoView {
     let buttons = move || {
@@ -76,8 +76,11 @@ pub fn Acts(#[prop(into)] acts: Signal<Vec<Act>>) -> impl IntoView {
 /// A place over the whole screen: its title, its content, and the way back under the thumb.
 #[component]
 pub fn Page(#[prop(into)] title: Signal<String>, #[prop(into)] on_back: Callback<()>, children: Children) -> impl IntoView {
+    // the keyboard and a screen reader go on here, not on what lies under it
+    let page = NodeRef::<leptos::html::Section>::new();
+    page.on_load(crate::platform::focus::focus_on);
     view! {
-        <section class="page" aria-label=move || title.get()>
+        <section node_ref=page class="page" tabindex="-1" aria-label=move || title.get()>
             <div class="page-scroll">
                 <h2 class="page-title">{move || title.get()}</h2>
                 {children()}
@@ -97,6 +100,6 @@ mod tests {
     fn the_main_one_is_never_the_red_one() {
         let act = Act::new(IconName::Trash, "Löschen", || {}).danger();
         assert_eq!(act.class(false), "act state danger");
-        assert_eq!(act.class(true), "act state main");
+        assert_eq!(act.class(true), "act state danger", "all that is left to do is still no invitation to do it");
     }
 }
