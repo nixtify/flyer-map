@@ -1,0 +1,30 @@
+/* Joining (src/screens/beitreten/): the card of the first screen and the QR scanner over everything. */
+.join-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.join-actions > :only-child { grid-column: 1 / -1; }
+
+/* the same in both colour schemes: what the camera sees, quiet black around it, and white controls that stand out from any picture */
+.scanner {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden;
+  background: #000000; color: #ffffff;
+}
+.scanner::backdrop { background: #000000; }
+/* the page behind stays where it is */
+html:has(.scanner[open]) { overflow: hidden; }
+.scanner { --primary: #ffffff; }
+.scanner .btn { --bg: #ffffff; --ink: #171d1a; }
+.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--fade); }
+.scanner video.on { opacity: 1; }
+.scanner-frame, .scanner-wait { position: absolute; inset: 0; margin: auto; }
+.scanner-frame { width: min(70vw, 60dvh, 22rem); aspect-ratio: 1; border-radius: var(--shape-xl); box-shadow: 0 0 0 0.1875rem #ffffff, 0 0 0 100vmax rgb(0 0 0 / 45%); }
+.scanner-wait { display: grid; place-items: center; }
+.scanner-says {
+  position: absolute; inset-inline: 1rem; bottom: calc(6rem + var(--safe-bottom)); width: fit-content; max-width: 24rem; margin-inline: auto;
+  padding: 0.5rem 1rem; border-radius: var(--shape-full); background: rgb(0 0 0 / 70%); font: var(--type-title); text-align: center;
+}
+.scanner-says:has(> p:empty) { display: none; }
+.scanner-says.failed { inset-block: 0; height: fit-content; margin-block: auto; display: grid; justify-items: center; gap: 1rem; }
+.scanner-foot { position: absolute; inset-inline-start: calc(1rem + var(--safe-left, 0px)); bottom: calc(1rem + var(--safe-bottom)); }
+/* a phone held across: the words beside the frame, not on it */
+@media (max-height: 30rem) and (orientation: landscape) {
+  .scanner-says:not(.failed) { inset: 0 1rem 0 auto; height: fit-content; max-width: calc(50vw - 30dvh - 2rem); margin: auto 0; }
+}

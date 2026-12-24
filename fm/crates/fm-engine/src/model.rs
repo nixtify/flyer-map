@@ -1,4 +1,5 @@
 //! Wire types (camelCase JSON, as the TypeScript engine of v5 had them).
+use crate::geo::point_in_ring;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -22,6 +23,22 @@ pub struct RawBuilding {
     #[serde(default)]
     pub tags: Tags,
     pub ring: Vec<LngLat>,
+    /// The courtyards: closed rings inside `ring` that are not part of the building.
+    #[serde(default)]
+    pub holes: Vec<Vec<LngLat>>,
+    /// Drawn as a relation: the id is that of the relation.
+    #[serde(default)]
+    pub relation: bool,
+}
+
+impl RawBuilding {
+    pub fn in_hole(&self, p: LngLat) -> bool {
+        self.holes.iter().any(|hole| point_in_ring(p, hole))
+    }
+    /// Does `p` lie in the building itself, not in one of its courtyards?
+    pub fn holds(&self, p: LngLat) -> bool {
+        point_in_ring(p, &self.ring) && !self.in_hole(p)
+    }
 }
 
 #[derive(Deserialize)]
@@ -86,6 +103,13 @@ pub enum Evidence {
     AddressNode,
 }
 
+/// One address: the street it names, when it names one, and the number.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Address {
+    pub street: Option<String>,
+    pub number: String,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct House {
@@ -94,7 +118,12 @@ pub struct House {
     pub source: Source,
     pub number: Option<String>,
     pub street: Option<String>,
+    /// Further addresses inside the building (an entrance each, or the other street of a corner house), beside `street` and `number`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<Address>,
     pub ring: Vec<LngLat>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<Vec<LngLat>>,
     pub center: LngLat,
     pub parent: Option<String>,
     pub measure: Option<f64>,

@@ -2,6 +2,7 @@
 //! street piece to the cell it starts in, so the pieces of neighbouring cells never hold the same thing twice.
 use crate::derive::MapError;
 use fm_domain::{map::CellId, Key};
+use fm_field::Address;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -32,6 +33,9 @@ pub struct PieceHouse {
     pub key: Key,
     pub at: [f64; 2],
     pub ring: Vec<[f64; 2]>,
+    /// Its courtyards.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<Vec<[f64; 2]>>,
     /// The street piece it belongs to; it may lie in a neighbouring cell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub street: Option<Key>,
@@ -39,6 +43,9 @@ pub struct PieceHouse {
     pub number: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub addr: Option<String>,
+    /// Further addresses in the same building; one without a street stands on the street of the house.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<Address>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -73,7 +80,9 @@ impl Piece {
         }
         for h in &mut piece.houses {
             h.at = round(h.at);
-            h.ring = h.ring.iter().map(|p| round(*p)).collect();
+            for ring in std::iter::once(&mut h.ring).chain(&mut h.holes) {
+                *ring = ring.iter().map(|p| round(*p)).collect();
+            }
         }
         serde_json::to_vec(&piece).unwrap_or_default()
     }
