@@ -202,6 +202,11 @@ for (const [width, height] of SIZES) {
     const s = await setup(width, height, dark);
     await step(s.page, `${tag} setup secrets`, () => s.page.locator('.start-card .list-item').first().waitFor());
     await step(s.page, `${tag} setup form`, () => { s.answer.missing = []; return press(s.page, 'Weiter'); });
+    await step(s.page, `${tag} setup form wrong`, async () => {
+      for (const [label, value] of Object.entries({ Einrichtungsschlüssel: 'x', Organisation: 'Verein', 'Erste Aktion': 'Herbst', Anmeldename: 'a!', Passwort: 'kurz', 'Passwort wiederholen': 'lang' })) await s.page.getByLabel(label).first().fill(value);
+      await press(s.page, 'Einrichten');
+      await s.page.locator('.field.bad').first().waitFor();
+    });
     await step(s.page, `${tag} setup form end`, () => s.page.getByRole('button', { name: 'Einrichten', exact: true }).scrollIntoViewIfNeeded());
     await s.context.close();
   }

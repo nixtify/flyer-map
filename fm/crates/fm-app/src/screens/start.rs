@@ -31,6 +31,8 @@ enum Found {
     Alone,
     /// Nothing is set up yet, with the secrets still missing.
     New(Vec<String>),
+    /// Signed out, and whether it is set up is not known: signing in is offered.
+    Unsure,
     SignedOut,
     SignedIn(Me, Vec<AktionRow>),
 }
@@ -39,17 +41,23 @@ enum Found {
 /// person went into the try-out), so nothing here may count on it: every write after an `await` is a `try_`.
 fn look(found: RwSignal<Found>) {
     spawn_local(async move {
-        found.try_set(match directory::me().await {
+        let now = match directory::me().await {
             Err(()) => Found::Alone,
             Ok(None) => match setup::ask().await {
                 Some(s) if s.open => Found::New(s.missing),
-                _ => Found::SignedOut,
+                Some(_) => Found::SignedOut,
+                None => Found::Unsure,
             },
             Ok(Some(me)) => {
                 let list = directory::aktionen().await;
                 Found::SignedIn(me, list)
             }
-        });
+        };
+        // set up, whoever did it and whether or not the answer reached this tab
+        if matches!(now, Found::SignedOut | Found::SignedIn(..)) {
+            setup::forget();
+        }
+        found.try_set(now);
     });
 }
 
@@ -88,7 +96,7 @@ pub fn Start(core: Core) -> impl IntoView {
                 }
                 .into_any(),
                 Found::New(missing) => view! { <super::einrichten::Einrichten missing=missing on_done=move |()| look(found) /> }.into_any(),
-                Found::SignedOut => match l2.clone() {
+                Found::SignedOut | Found::Unsure => match l2.clone() {
                     Some(c) => view! { <Join found=found code=c /> <SignIn found=found /> }.into_any(),
                     None => view! { <SignIn found=found /> <Join found=found /> }.into_any(),
                 },

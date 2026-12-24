@@ -54,29 +54,28 @@ fn the_key_opens_the_door_once() {
     assert_eq!((count(&w, "organisations"), count(&w, "persons")), (1, 1));
 }
 
-/// Two setups at the same moment: both found the door open before either wrote. The note that is already there refuses the whole second batch.
+/// Two setups at the same moment: both find the door open, and both derive their password before either writes. The second leaves nothing.
 #[test]
 fn of_two_setups_at_once_one_leaves_nothing_behind() {
     let w = deployment(&[]);
-    let first = directory::einrichtung::mark_stmt("o_first", 1, true);
-    let person = directory::persons::Person {
-        id: "p_second".into(),
-        kind: "person".into(),
-        handle: Some("bernd".into()),
-        display_name: "Bernd".into(),
-        created_at: 1,
-        disabled_at: None,
-    };
-    assert!(!block_on(directory::einrichtung::done(&w.app.db)).unwrap());
-    block_on(w.app.db.batch(&[first])).unwrap();
-    let second = [
-        directory::aktionen::insert_organisation_stmt("o_second", "Verein", 1),
-        directory::persons::insert_stmt(&person),
-        directory::einrichtung::mark_stmt("o_second", 1, true),
-    ];
-    let refused = block_on(w.app.db.batch(&second)).unwrap_err();
-    assert!(directory::einrichtung::is_taken(&refused), "{}", refused.message);
-    assert_eq!((count(&w, "organisations"), count(&w, "persons")), (0, 0));
+    let key = [("x-setup-key", SETUP_KEY)];
+    let (a, b) = block_on(futures::future::join(
+        w.ask("POST", "/v6/organisations", Some(owner("anna")), None, &key),
+        w.ask("POST", "/v6/organisations", Some(owner("bernd")), None, &key),
+    ));
+    assert_eq!((a.status, b.status, b.code()), (201, 409, "already_set_up"));
+    assert_eq!((count(&w, "organisations"), count(&w, "persons"), count(&w, "einrichtung")), (1, 1, 1));
+}
+
+/// Going back to a Worker from before this table and setting up there: no row, but an Organisation. The key stays used, the app asks to sign in.
+#[test]
+fn an_organisation_an_older_worker_made_counts() {
+    let w = deployment(&[("SETUP_KEY_SHA256", "")]);
+    block_on(w.app.db.batch(&[directory::aktionen::insert_organisation_stmt("o_old", "Verein", 1)])).unwrap();
+    assert_eq!(state(&w), json!({ "open": false }));
+    let w = deployment(&[]);
+    block_on(w.app.db.batch(&[directory::aktionen::insert_organisation_stmt("o_old", "Verein", 1)])).unwrap();
+    assert_eq!(found(&w, owner("anna"), SETUP_KEY).code(), "already_set_up");
 }
 
 #[test]

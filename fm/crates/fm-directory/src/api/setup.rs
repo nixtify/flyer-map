@@ -7,13 +7,14 @@ use crate::{
         aktionen::{self, AktionRow},
         audit::{self, Event},
         credentials, einrichtung, grants,
-        persons::{self, clean_handle, clean_name, Person},
+        persons::{self, clean_name, Person},
     },
     error::{fail, Code, Done},
     kdf, seal,
 };
 use fm_host::{db::Db, http::response::Response};
 use fm_identity::{
+    account::{clean_handle, PASSWORD_MAX},
     token::{constant_time_eq, hash_token},
     Grant, OrgId, Role, Scope,
 };
@@ -60,7 +61,7 @@ pub async fn create_organisation<D: Db>(c: &Ctx<'_, D>) -> Done {
     let owner = body.get("owner").and_then(Value::as_object).ok_or_else(|| fail(Code::InvalidRequest, "owner missing"))?;
     let handle = clean_handle(&text(owner, "handle", 80)?).ok_or_else(|| fail(Code::InvalidRequest, "handle: 3 to 40 letters, digits, . _ - @ +"))?;
     let display = clean_name(&opt_text(owner, "display_name", 60)?.unwrap_or_default(), &handle);
-    let password = text(owner, "password", super::accounts::PASSWORD_MAX)?;
+    let password = text(owner, "password", PASSWORD_MAX)?;
     super::accounts::check_password(&password)?;
 
     let now = c.now();

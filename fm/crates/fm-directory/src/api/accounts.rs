@@ -12,14 +12,11 @@ use crate::{
     kdf,
 };
 use fm_host::{db::Db, http::response::Response};
+use fm_identity::account::{password_fits, PASSWORD_MAX, PASSWORD_MIN};
 use serde_json::{json, Value};
 
-pub const PASSWORD_MIN: usize = 10;
-pub const PASSWORD_MAX: usize = 200;
-
 pub fn check_password(password: &str) -> Done<()> {
-    let n = password.chars().count();
-    if (PASSWORD_MIN..=PASSWORD_MAX).contains(&n) {
+    if password_fits(password) {
         Ok(())
     } else {
         Err(fail(Code::InvalidRequest, format!("password needs {PASSWORD_MIN} to {PASSWORD_MAX} characters")))

@@ -1,11 +1,13 @@
-//! Whether this deployment has been set up: one row, made together with the first Organisation. There is no second one (the primary key).
+//! Whether this deployment has been set up. The row in `einrichtung` lets only one of two setups at the same moment through (the primary key).
 use fm_host::{
     db::{stmt, Db, DbError, Stmt},
     params,
 };
 
+/// An Organisation counts by itself: a Worker from before this table (after going back to an earlier version, or on the test link) makes one
+/// without the row.
 pub async fn done<D: Db>(db: &D) -> Result<bool, DbError> {
-    Ok(db.first(&stmt("SELECT one FROM einrichtung", params![])).await?.is_some())
+    Ok(db.first(&stmt("SELECT 1 FROM organisations UNION ALL SELECT 1 FROM einrichtung LIMIT 1", params![])).await?.is_some())
 }
 
 /// `only_one`: fails when it was set up before, and with it the whole batch ([`is_taken`]). Otherwise the first one stays noted.

@@ -48,7 +48,19 @@ impl Kdf for TestKdf {
         if self.0.get() {
             return Box::pin(async { Err(KdfError("refused".into())) });
         }
-        SoftKdf.derive(password, salt, iterations)
+        Box::pin(async move {
+            // the platform derives beside us: another request may come in between, as it does on a Worker
+            let mut waited = false;
+            std::future::poll_fn(|cx| {
+                if std::mem::replace(&mut waited, true) {
+                    return std::task::Poll::Ready(());
+                }
+                cx.waker().wake_by_ref();
+                std::task::Poll::Pending
+            })
+            .await;
+            SoftKdf.derive(password, salt, iterations).await
+        })
     }
 }
 
@@ -113,6 +125,11 @@ impl World {
     }
 
     pub fn call_with(&self, method: &str, path: &str, body: Option<Value>, cookie: Option<&str>, headers: &[(&str, &str)]) -> Reply {
+        futures::executor::block_on(self.ask(method, path, body, cookie, headers))
+    }
+
+    /// [`World::call_with`], to be waited for beside another one.
+    pub async fn ask(&self, method: &str, path: &str, body: Option<Value>, cookie: Option<&str>, headers: &[(&str, &str)]) -> Reply {
         let mut request = Request::new(method, &format!("{ORIGIN}{path}"));
         if method != "GET" && !headers.iter().any(|(k, _)| *k == "origin") {
             request = request.with_header("origin", ORIGIN);
@@ -126,7 +143,7 @@ impl World {
         if let Some(b) = body {
             request = request.with_header("content-type", "application/json").with_body(b.to_string().into_bytes());
         }
-        let response = futures::executor::block_on(self.app.handle(&request)).expect("a /v6 route");
+        let response = self.app.handle(&request).await.expect("a /v6 route");
         let set: Vec<_> = response.headers.iter().filter(|(n, _)| n == "set-cookie").filter_map(|(_, c)| c.split(';').next()).collect();
         Reply { status: response.status, json: response.body_json(), cookie: set.first().map(|c| c.to_string()), cookies: set.join("; ") }
     }
