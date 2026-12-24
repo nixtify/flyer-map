@@ -142,6 +142,12 @@ ok(of(mio.inbox, 'error').length > 0, 'and told why');
 ok(kim.ws.readyState === WebSocket.OPEN, 'the owner stays');
 is((await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: member })).status, 404, 'and the way in is gone');
 
+// only the right password opens the door. Against a real instance this shows that the platform's derivation works there, not only locally
+for (const password of ['wrong horse battery', 'x', PASSWORD.toUpperCase()]) {
+  const refused = await call('POST', '/v6/session/password', { body: { handle: KIM, password } });
+  is([refused.status, refused.json.error.code, refused.cookie], [401, 'invalid_credentials', null], 'a wrong password is refused');
+}
+
 // signing one device out ends that device's connection and no other (the directory's kick rule, in the Durable Object)
 const again = await call('POST', '/v6/session/password', { body: { handle: KIM, password: PASSWORD, label: 'Tablet' } });
 is(again.status, 200, 'the owner signs in on a second device');

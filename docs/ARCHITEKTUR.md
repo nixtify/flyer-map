@@ -219,6 +219,8 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 ## 9. Offene Risiken
 
 1. **Rechenzeit im Worker**: einige Anfragen liegen über 10 ms (Anmelden, Aktion anlegen). Cloudflare hat bisher nichts abgewiesen.
+   Passwörter werden mit PBKDF2 und 100 000 Runden abgeleitet: mehr lehnt Cloudflare ab, ein lokales workerd dagegen nicht
+   (`fm-directory/src/kdf.rs`). OWASP empfiehlt 600 000; Passkeys sind deshalb der bessere Weg.
 2. **Echte Geräte**: fast alles ist nur in der Sandbox geprüft (nativ, workerd, Headless-Chromium). iOS (Speicher, Schlafen der PWA),
    Vibration, Ton und flüssiges Aufklappen zeigt erst ein Telefon.
 3. **Overpass vom Gerät**: ob alle Server Anfragen aus dem Browser zulassen (CORS), ist ungeprüft; wer es nicht tut, gilt als „keine

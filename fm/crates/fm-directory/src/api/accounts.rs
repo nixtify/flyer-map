@@ -84,7 +84,7 @@ pub async fn change_password<D: Db>(c: &Ctx<'_, D>) -> Done {
     brake::check(c.db, c.env, &keys).await?;
     let stored = credentials::password_hash(c.db, &me.person.id).await?;
     let ok = match stored {
-        Some(hash) => kdf::verify_password(c.env.kdf.as_ref(), &c.env.config, &current, &hash).await,
+        Some(hash) => kdf::verify_password(c.env.kdf.as_ref(), &c.env.config, &current, &hash).await?,
         None => false,
     };
     if !ok {
@@ -92,7 +92,7 @@ pub async fn change_password<D: Db>(c: &Ctx<'_, D>) -> Done {
         return Err(fail(Code::InvalidCredentials, "current password wrong"));
     }
     brake::succeeded(c.db, &keys).await?;
-    let hash = kdf::hash_password(c.env.kdf.as_ref(), &c.env.config, &new, &c.env.bytes::<16>()).await;
+    let hash = kdf::hash_password(c.env.kdf.as_ref(), &c.env.config, &new, &c.env.bytes::<16>()).await?;
     credentials::set_password(c.db, &me.person.id, &hash, c.now()).await?;
     let others = revoke_other_sessions(c, &me.person.id, &me.session.id).await?;
     super::akteur::kick_session(c, &me.access, &Kick::others(&me.person.id, &me.session.id)).await?;
@@ -139,7 +139,7 @@ pub async fn create_organisation<D: Db>(c: &Ctx<'_, D>) -> Done {
     let now = c.now();
     let (org_id, person_id) = (c.env.id("o"), c.env.id("p"));
     let person = Person { id: person_id.clone(), kind: "person".into(), handle: Some(handle), display_name: display, created_at: now, disabled_at: None };
-    let hash = kdf::hash_password(c.env.kdf.as_ref(), &c.env.config, &password, &c.env.bytes::<16>()).await;
+    let hash = kdf::hash_password(c.env.kdf.as_ref(), &c.env.config, &password, &c.env.bytes::<16>()).await?;
     let grant = Grant::new(Role::Owner, Scope::Organisation { org: OrgId::new(&org_id) });
     let batch = [
         aktionen::insert_organisation_stmt(&org_id, &name, now),
