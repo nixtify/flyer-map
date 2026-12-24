@@ -57,8 +57,6 @@ impl<J: Journal> Aktion<J> {
         // (also by a Lauf the caller does not see yet: when it ends they do, and are told nothing of the Gruppe then)
         let named: BTreeSet<_> = world.laeufe.values().filter_map(|l| l.gruppe.as_ref()).collect();
         let overview = cx.overview();
-        // the same question as for the event ([`Ctx::sees`])
-        let reads = |blatt: &BlattId| world.gebiete.get(&blatt.gebiet).is_some_and(|h| cx.may_in(Action::Read, &h.value, blatt));
         let seen = World {
             rahmen: world.rahmen.clone(),
             gruppen: world.gruppen.iter().filter(|(id, h)| overview && (!h.deleted || named.contains(id))).map(|(id, h)| (id.clone(), h.clone())).collect(),
@@ -69,7 +67,7 @@ impl<J: Journal> Aktion<J> {
                 .map(|(id, h)| (id.clone(), h.clone()))
                 .collect(),
             laeufe,
-            fertig: world.fertig.iter().filter(|(blatt, _)| reads(blatt)).map(|(blatt, fertig)| (blatt.clone(), fertig.clone())).collect(),
+            fertig: world.fertig.iter().filter(|(blatt, _)| cx.sees_progress(world, blatt)).map(|(blatt, fertig)| (blatt.clone(), fertig.clone())).collect(),
         };
         let blaetter = seen.gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| blatt);
         let tallies: BTreeMap<_, _> = blaetter.filter(|blatt| cx.sees_progress(world, blatt)).map(|blatt| (blatt.clone(), self.state.tally(&blatt))).collect();

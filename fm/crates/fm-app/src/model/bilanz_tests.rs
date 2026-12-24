@@ -14,6 +14,7 @@ fn eintrag(lauf: &str, started_at: u64, houses: u32, percent: u32, geschaetzt: u
         until: started_at,
         under_way: false,
         time: LaufTime { ran: 95 * 60_000, persons: 0, geschaetzt },
+        vergessen: false,
         persons: 3,
         anteil: Anteil { done: houses, nope: 0, percent },
     }
@@ -31,9 +32,10 @@ fn the_timeline_is_newest_first_with_the_rest_at_its_foot() {
     let v = Verlauf {
         stand: Progress::default(),
         eintraege: vec![eintrag("a", 0, 10, 10, 0), eintrag("b", 3, 1, 0, 1)],
+        meldung: None,
         uebrige: Anteil { done: 2, nope: 3, percent: 5 },
     };
-    let points = punkte(&v, true, at);
+    let points = punkte(&v, true, at(21), at);
     let said: Vec<_> = points.iter().map(|p| (p.title.as_str(), p.line.as_str(), p.plus.as_deref(), p.houses)).collect();
     assert_eq!(
         said,
@@ -43,7 +45,7 @@ fn the_timeline_is_newest_first_with_the_rest_at_its_foot() {
             ("Ohne Lauf", "", Some("+5 %"), 5),
         ]
     );
-    let points = punkte(&v, false, at);
+    let points = punkte(&v, false, at(21), at);
     assert!(points.len() == 2 && points.iter().all(|p| p.plus.is_none()), "without the marks no share is said, also no 0 %");
 }
 
@@ -62,7 +64,15 @@ fn the_feed_puts_what_is_open_first_and_says_what_it_does_not_know() {
         map: houses.map(|houses| MapPins { pins: Vec::new(), engine: String::new(), houses }),
     };
     let all = [gebiet("1", "West", Some(10)), gebiet("2", "alt", None), gebiet("3", "Ost", Some(1_300)), gebiet("4", "Teil", Some(5))];
-    let zeile = |i: usize, stand, mindestens, teile| Zeile { gebiet: &all[i], stand, mindestens, laeufe: Vec::new(), unterwegs: (i == 0).then_some(3), teile };
+    let zeile = |i: usize, stand, mindestens, teile| Zeile {
+        gebiet: &all[i],
+        stand,
+        mindestens,
+        gemeldet: None,
+        laeufe: Vec::new(),
+        unterwegs: (i == 0).then_some(3),
+        teile,
+    };
     let done = |houses, done| Some(Progress { houses, done, ..Progress::default() });
     let feed = Feed {
         gebiete: vec![
@@ -108,4 +118,23 @@ fn a_lauf_says_its_day_unless_it_is_today() {
     assert_eq!([21, 14].map(|began| lauf_began(began, today, at)), ["09:05", "15.12."]);
     let next_year = Moment { year: 2027, ..today };
     assert_eq!(lauf_when(21, Some(21), next_year, at), "22.12., 09:05 bis 09:05", "the same day of another year is not today");
+}
+
+#[test]
+fn the_timeline_says_what_is_no_ordinary_lauf() {
+    let v = Verlauf {
+        eintraege: vec![Eintrag { vergessen: true, ..eintrag("a", 0, 1, 1, 0) }, Eintrag { under_way: true, ..eintrag("b", 3, 1, 1, 0) }],
+        meldung: Some(Meldung { at: 5, geschaetzt: 7_200_000, anteil: Anteil { done: 90, nope: 0, percent: 98 } }),
+        ..Verlauf::default()
+    };
+    let said = |today| punkte(&v, true, today, at).into_iter().map(|p| format!("{}: {} {}", p.title, p.line, p.plus.unwrap_or_default())).collect::<Vec<_>>();
+    assert_eq!(
+        said(at(5)),
+        [
+            "6.12., 09:05: als Ganzes fertig gemeldet · etwa 2\u{a0}h\u{a0}00\u{a0}min +98 %",
+            "Läuft seit 4.12., 09:05: 3 Personen · 1\u{a0}h\u{a0}35\u{a0}min +1 %",
+            "1.12., 09:05: 3 Personen · nicht beendet +1 %",
+        ]
+    );
+    assert!(said(at(3))[1].starts_with("Läuft seit 09:05"), "today needs no day");
 }

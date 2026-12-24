@@ -87,3 +87,12 @@ bilanz-ohne-netz = Die Anteile kommen, sobald wieder Netz da ist.
 bilanz-laeuft = Läuft · { $personen }
 # $zahl (String) - eine Zahl, in der etwas geschätzt ist
 bilanz-ungefaehr = ≈ { $zahl }
+bilanz-gemeldet = als Ganzes fertig gemeldet
+# statt der Dauer eines Laufs, den niemand beendet hat
+bilanz-vergessen = nicht beendet
+# $n (Number) - wie viele Läufe
+bilanz-vergessene = { $n ->
+    [one] { $n } vergessener Lauf ohne Zeit
+   *[other] { $n } vergessene Läufe ohne Zeit
+}
+bilanz-spalte-hinweis = Hinweis

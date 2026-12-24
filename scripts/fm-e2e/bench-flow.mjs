@@ -2034,7 +2034,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   }
 }
 
-// 26. how far everybody is (FEATURES.md W11): the feed with every Gebiet, the timeline of one whose shares add up to its number, and for the
+// 27. how far everybody is (FEATURES.md W11): the feed with every Gebiet, the timeline of one whose shares add up to its number, and for the
 //     Leitung the comparison with a table to keep; a member is offered no comparison
 for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const { context, page, errors } = await open(360, 780, persona);
@@ -2090,7 +2090,22 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV speichern' }).click()]);
     const table = await readFile(await file.path(), 'utf8');
     const lines = table.trim().split('\r\n');
-    ok(file.suggestedFilename() === 'laeufe-verteilen.csv' && lines.length === 7 && lines.every((l) => l.split(';').length === 9), `bilanz: the table has a line for each of the six Läufe (${file.suggestedFilename()}, ${lines.length} lines)`);
+    ok(file.suggestedFilename() === 'laeufe-verteilen.csv' && lines.length === 7 && lines.every((l) => l.split(';').length === 10), `bilanz: the table has a line for each of the six Läufe (${file.suggestedFilename()}, ${lines.length} lines)`);
+    // collecting: somebody forgot to end a Lauf, and later the whole Gebiet was said to be done
+    await page.locator('.bilanz').getByRole('radio', { name: 'Einsammeln' }).click();
+    await page.getByText('1 vergessener Lauf ohne Zeit').waitFor({ timeout: 4000 }).catch(() => {});
+    ok(await page.getByText('1 vergessener Lauf ohne Zeit').isVisible(), 'bilanz: a forgotten Lauf is named and its time left out');
+    await page.keyboard.press('Escape');
+    await feed();
+    await page.locator('.bilanz').getByRole('radio', { name: 'Einsammeln' }).click();
+    const ost = page.locator('.bilanz .list-item', { hasText: 'Ost 2' });
+    await ost.waitFor();
+    const row = await ost.textContent();
+    ok(/als Ganzes fertig gemeldet/.test(row) && /100 %/.test(row), `bilanz: what was said to be done as a whole is done (${row})`);
+    await ost.click();
+    await page.locator('.zeit-plus').first().waitFor();
+    const points = await page.locator('.zeit').allTextContents();
+    ok(points.length === 2 && /als Ganzes fertig gemeldet.*\+100 %/.test(points[0]) && /nicht beendet/.test(points[1]), `bilanz: its timeline says both (${points.join(' | ')})`);
   }
   ok(errors.length === 0, `bilanz ${persona}: no errors: ${errors.join(' | ')}`);
   await context.close();

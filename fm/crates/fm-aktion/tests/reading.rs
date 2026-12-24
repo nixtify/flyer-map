@@ -61,6 +61,19 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
     assert!(snapshot.world.gebiete.values().all(|h| !h.deleted));
 }
 
+/// That a Gebiet is done is part of how far it is: whoever is told the one is told the other, in a snapshot as by an event.
+#[test]
+fn whoever_knows_how_far_a_gebiet_is_knows_that_it_is_done() {
+    let mut a = furnished(Config::default());
+    beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
+    assert!(!beat(&mut a, "done", &admin(), fertig("a2", true)).answers.is_empty() && a.world().fertig.contains_key(&blatt("a2")));
+    let event = Event::FertigSet { blatt: blatt("a2"), fertig: a.world().fertig.get(&blatt("a2")).cloned() };
+    for (who, knows) in [(admin(), true), (anna(), true), (ben(), true), (helper("hugo"), true), (guest("gast", &["l1"]), false)] {
+        let snapshot = a.snapshot(&who, NOW).expect("snapshot");
+        assert_eq!((snapshot.world.fertig.contains_key(&blatt("a2")), a.ctx(&who, NOW).sees(a.world(), &event)), (knows, knows), "{who:?}");
+    }
+}
+
 /// What was done stays part of how far the Aktion is, however long ago it was (FEATURES.md W11).
 #[test]
 fn a_lauf_that_ended_long_ago_is_still_in_the_snapshot() {

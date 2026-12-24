@@ -1,14 +1,16 @@
 //! The ended Läufe as a table that a German Excel opens with a double click: semicolons, decimal commas, and a mark at the start that says UTF-8.
-use crate::{auswertung::HOUR_MS, counts_until, ended, most_persons};
+use crate::{auswertung::HOUR_MS, counts_until, ended, most_persons, vergessen};
 use fm_domain::{Aufgabe, Lauf, World};
 
-pub const SPALTEN: usize = 9;
+pub const SPALTEN: usize = 10;
 
 /// The words of the table, in the language of whoever saves it. The columns: Gebiet, Gruppe, begin, until when it counts, minutes it ran, minutes of these that were
-/// guessed, people (the most at once), hours of all people together, houses.
+/// guessed, people (the most at once), hours of all people together, houses, and
+/// a word where the Lauf was most likely forgotten and its time says nothing.
 pub struct Koepfe<'a> {
     pub spalten: [&'a str; SPALTEN],
     pub ohne_gruppe: &'a str,
+    pub vergessen: &'a str,
 }
 
 /// One line per ended Lauf of the task, oldest first. `moment` writes a time (ms) as the clock on the wall showed it then.
@@ -29,6 +31,7 @@ pub fn laeufe_csv(world: &World, aufgabe: Aufgabe, koepfe: &Koepfe, moment: impl
             most_persons(lauf, end).to_string(),
             format!("{:.2}", time.persons as f64 / HOUR_MS).replace('.', ","),
             lauf.houses.to_string(),
+            text(if vergessen(lauf) { koepfe.vergessen } else { "" }),
         ]
     };
     let lines = std::iter::once(koepfe.spalten.map(text)).chain(laeufe.into_iter().map(zeile));
