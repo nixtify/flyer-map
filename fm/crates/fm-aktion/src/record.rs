@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 pub const VERSION: u8 = 1;
 
-/// The answer to a command that changed something, kept so that the same command sent again (a lost answer) gets the same answer and is not
+/// The answer to a command, kept so that the same command sent again (a lost answer) gets the same answer and is not
 /// judged a second time against a state it has already changed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Ack {

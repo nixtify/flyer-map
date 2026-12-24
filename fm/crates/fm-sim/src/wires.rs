@@ -3,7 +3,7 @@ use crate::{
     phone::{Arrival, Fetch},
     Sim,
 };
-use fm_aktion::{Fault, Out};
+use fm_aktion::{Fault, Out, Read};
 use fm_client::{Do, Notice};
 use fm_domain::Body;
 use fm_protocol::{ClientFrame, ServerMsg};
@@ -122,7 +122,12 @@ impl Sim {
             self.server.journal_mut().fail_in = Some((1, if self.rng.chance(30) { Fault::Quota } else { Fault::Failed("sim".into()) }));
             self.count("storage faults");
         }
+        // now and then it is gone for longer: the state cannot be read again either, until the next command comes
+        self.server.journal_mut().down = self.rough && self.rng.chance(1);
         let outs = self.channel.commit(&mut self.server, self.now);
+        if std::mem::take(&mut self.server.journal_mut().down) {
+            self.count("storage outages");
+        }
         if self.server.journal_mut().fail_in.take().is_none() && self.stats.get("storage faults") != self.stats.get("armed") {
             self.count("storage faults felt");
         }
@@ -135,11 +140,11 @@ impl Sim {
         if self.phones[p].offline || self.rough && self.rng.chance(20) {
             return self.count("fetches lost");
         }
-        // when the host stores the open beat before it answers (fm-edge, `serve`)
+        // the host stores the open beat before it answers, when it must (fm-edge, `serve`)
         let early = match fetch {
             Fetch::HandIn(_) => false,
-            Fetch::Snapshot => self.server.has_open(),
-            Fetch::Sheet(_) => self.server.store_to_read(),
+            Fetch::Snapshot => self.server.store_first(Read::World),
+            Fetch::Sheet(_) => self.server.store_first(Read::Stored),
         };
         if early {
             self.commit();

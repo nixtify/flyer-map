@@ -182,10 +182,10 @@ Gerät (Browser)                                       Cloudflare
 - **Reihenfolge**: Ein Befehl überholt nie die Markierungen und Notizen, die davor gemacht wurden (`fm-client/src/gather.rs`). Ist ein Befehl über die
   Welt dabei (ein Gebiet übernehmen oder zurückgeben), geht alles Unbeantwortete noch einmal mit, in einer Sendung (bis 100 Befehle): Verliert der
   Server einen Takt, hört er nicht nur die zweite Hälfte.
-- **Nochmal gesendet**: Der Server behält je Gerät die Antworten seiner letzten sechs Takte, zusammen höchstens 1 000 (`fm-aktion/src/acks.rs`). So bekommt auch
+- **Nochmal gesendet**: Der Server behält je Gerät (je Start der App) die Antworten seiner letzten sechs Takte, zusammen höchstens 1 000 (`fm-aktion/src/acks.rs`). So bekommt auch
   ein Gerät, das Stunden ohne Netz war, die Antwort von damals statt „gibt es schon“. Fragt es erneut, zählt die Antwort wieder als neu.
 - **Nein bleibt nein**: Auch Ablehnungen merkt sich der Server, aber nur im Arbeitsspeicher, denn sie sollen keine Zeile kosten. Kommt derselbe Befehl
-  doppelt an, wird er nicht neu beurteilt und nachträglich doch ausgeführt. Wer mit dem Stand eines Takts abgelehnt wurde, der nicht gespeichert
+  doppelt an, wird er nicht neu beurteilt und nachträglich doch ausgeführt. Nur wenn der Server genau dazwischen ersetzt wird oder abstürzt, ist das vergessen. Wer mit dem Stand eines Takts abgelehnt wurde, der nicht gespeichert
   werden konnte, hört „nicht gespeichert“ und sendet erneut.
 - **Aufholen** ab Nummer `n`; liegt `n` hinter der verdichteten Stelle, kommt ein billiges `Resync` (Welt und Blätter der sichtbaren Gebiete).
   Jede Lieferung nennt die Nummer, ab der sie gilt. Endet die Kopie davor, fragt das Gerät nach, statt eine Lücke zu überspringen.

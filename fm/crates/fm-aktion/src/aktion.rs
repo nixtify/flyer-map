@@ -18,6 +18,15 @@ pub(crate) fn reason_of(fault: &Fault) -> Reason {
     }
 }
 
+/// What somebody wants to read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Read {
+    /// The world (a snapshot, a question about a Lauf): it lies in memory, with what the open beat did to it.
+    World,
+    /// A sheet, or what happened since a position: they come from the storage.
+    Stored,
+}
+
 /// The beat that is being gathered.
 #[derive(Default)]
 struct Open {
@@ -52,8 +61,8 @@ pub struct Aktion<J: Journal> {
     pub(crate) state: State,
     open: Open,
     /// The answers to commands that changed nothing, above all the refusals: a "no" that a device heard stays one, also when the command comes a
-    /// second time (it was sent again before the answer was there) and would be possible by then. They cost no row and are gone when the server
-    /// sleeps; until then every command that was under way has long arrived.
+    /// second time (it was sent again before the answer was there) and would be possible by then. They cost no row and are gone with the memory:
+    /// when the server falls asleep every command that was under way has long arrived, but not when it is replaced or crashes.
     told: Acks,
     /// The state was read again since [`Aktion::read_again`] was last asked.
     read_again: bool,
@@ -90,10 +99,13 @@ impl<J: Journal> Aktion<J> {
     pub fn has_open(&self) -> bool {
         !self.open.answers.is_empty()
     }
-    /// Must the open beat be stored before somebody reads a sheet or what they missed? Both are read as they are stored, whatever is open. Only when
-    /// the open beat changes who may read what does it come first: nobody reads by rights that are not stored, nor by those that just ended.
-    pub fn store_to_read(&self) -> bool {
-        self.open.rights_moved
+    /// Must the open beat be stored before this is read? What is stored is read as it is, whatever is open. Only when the open beat changes who may
+    /// read what does it come first: nobody reads by rights that are not stored, nor by those that just ended. It then costs a row of its own.
+    pub fn store_first(&self, read: Read) -> bool {
+        match read {
+            Read::World => self.has_open(),
+            Read::Stored => self.open.rights_moved,
+        }
     }
     /// The storage, for the host to measure, or to break on purpose in a test.
     pub fn journal_mut(&mut self) -> &mut J {
@@ -144,7 +156,7 @@ impl<J: Journal> Aktion<J> {
         self.open.entries.is_empty().then_some(()).ok_or(Reason::Storage)
     }
 
-    /// Can a sheet and the log be read ([`Aktion::store_to_read`])?
+    /// Can a sheet and the log be read ([`Aktion::store_first`])?
     pub(crate) fn sound(&mut self) -> Result<(), Reason> {
         if self.broken {
             self.reload();

@@ -1,7 +1,7 @@
 //! What the Durable Object of an Aktion answers over HTTP: the snapshot, a sheet, what happened since a position, and commands
 //! pushed by a device that has no socket (their answers come back in the same request, once they are stored). The paths are those the edge
 //! of 6 forwards to (`fm_directory::api::route::Part`).
-use fm_aktion::{Aktion, Channel, Journal, Out};
+use fm_aktion::{Aktion, Channel, Journal, Out, Read};
 use fm_domain::{BlattId, Caller, LaufId, Reason};
 use fm_protocol::{Push, Pushed, MAX_COMMANDS, MAX_PAGE_ENTRIES};
 use serde_json::json;
@@ -66,8 +66,8 @@ pub fn serve<J: Journal>(aktion: &mut Aktion<J>, channel: &mut Channel, caller: 
     // that is stored now, early: the sockets hear it as with any beat, and the next beat simply has less to do. It costs a row of its own.
     let early = match part {
         Part::Push => false,
-        Part::Snapshot | Part::Guest(_) => aktion.has_open(),
-        Part::Sheet(_) | Part::Catchup(_) => aktion.store_to_read(),
+        Part::Snapshot | Part::Guest(_) => aktion.store_first(Read::World),
+        Part::Sheet(_) | Part::Catchup(_) => aktion.store_first(Read::Stored),
     };
     let early = if early { channel.commit(aktion, now) } else { Vec::new() };
     let mut served = answer(aktion, channel, caller, part, body, now);

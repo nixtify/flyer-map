@@ -182,6 +182,22 @@ fn what_a_lost_beat_did_does_not_decide_who_hears_how_far_it_is() {
     assert!(told(&live.commit(), ANNA).contains("progress[a1]"), "it was never deleted");
 }
 
+/// The storage fails for longer: the beat is lost, and the state can only be read again with the next command.
+#[test]
+fn whoever_loses_sight_right_after_an_outage_is_told_to_start_over() {
+    let mut live = Live::new();
+    let (head, base_rev) = (live.aktion.head(), live.aktion.world().gebiete[&gebiet("a1")].value.rev);
+    // (and Anna comes back while the lost beat had deleted it: what she was seen to see then is no measure)
+    live.send(ADMIN, Body::GebietRemove { id: gebiet("a1"), base_rev });
+    live.say(ANNA, ClientMsg::Subscribe { since: Some(head) });
+    live.aktion.journal_mut().down = true;
+    live.commit();
+    live.aktion.journal_mut().down = false;
+    live.send(ADMIN, area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 1));
+    let out = live.commit();
+    assert!(told(&out, ANNA).contains("resync") && told(&out, BEN).contains("resync"), "a1 went from one Gruppe to the other: {}", told(&out, ANNA));
+}
+
 #[test]
 fn who_may_not_enter_is_turned_away_and_who_loses_access_is_closed() {
     let mut live = Live::new();

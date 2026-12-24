@@ -83,7 +83,7 @@ fn a_sheet_goes_out_as_it_is_stored_plus_what_came_after() {
     a.submit(0, &anna(), command("open", one("a1", 3, NOW)), NOW);
     let (stored, rows) = (a.head(), a.journal_mut().rows_written);
     assert_eq!((read(&mut a), stored), (page, 10), "what is stored, and nothing of the open beat");
-    assert!(!a.store_to_read() && a.journal_mut().rows_written == rows && a.has_open(), "it costs no row, and the beat goes on");
+    assert!(!a.store_first(fm_aktion::Read::Stored) && a.journal_mut().rows_written == rows && a.has_open(), "it costs no row, and the beat goes on");
     assert_eq!(a.snapshot(&anna(), NOW), Err(Reason::Storage), "the world holds the open beat: that is stored first");
 }
 

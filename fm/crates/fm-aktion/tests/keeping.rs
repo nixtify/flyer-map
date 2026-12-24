@@ -209,6 +209,20 @@ fn a_phone_that_was_away_for_hours_still_gets_the_answer_it_missed() {
     }
 }
 
+#[test]
+fn a_phone_that_goes_on_sending_without_an_answer_still_gets_the_first() {
+    let mut s = Server::furnished(Config::default());
+    s.aktion.submit(1, &lead(), command("lea-1", run_start("l1", "a1")), NOW);
+    let first = s.aktion.commit().answers;
+    // 20 seconds go by before it asks again: five beats, in each of which it did something
+    for beat in 2..7 {
+        s.aktion.submit(1, &lead(), command(&format!("lea-{beat}"), one("a1", beat, NOW)), NOW);
+        s.aktion.commit();
+    }
+    s.aktion.submit(1, &lead(), command("lea-1", run_start("l1", "a1")), NOW);
+    assert_eq!(s.aktion.commit().answers, first);
+}
+
 /// `a1` gets another name, as somebody who saw revision `rev` of it asks.
 fn new_name(rev: u64) -> Body {
     area("a1", fm_domain::Art::Austeilen, Some("nord"), None, square(0, 0), rev)

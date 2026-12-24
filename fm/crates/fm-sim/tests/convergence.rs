@@ -50,7 +50,8 @@ fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_los
         made[..7].iter().all(|n| *n >= 60) && made[7] == 0 && made[8..].iter().all(|n| *n >= 20),
         "marks that stand, per phone: {made:?} (vera only looks, gerd and gero mark as guests)"
     );
-    for what in ["crashes", "sleeps", "connections lost", "storage faults felt", "fetches lost", "rights changed", "handed in after the end"] {
+    for what in ["crashes", "sleeps", "connections lost", "storage faults felt", "storage outages", "fetches lost", "rights changed", "handed in after the end"]
+    {
         assert!(seen.get(what).copied().unwrap_or(0) >= 20, "{what} happened often enough: {seen:?}");
     }
 }

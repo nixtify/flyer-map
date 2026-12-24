@@ -109,7 +109,7 @@ fn a_change_of_rights_is_stored_before_a_sheet_is_read() {
     let _ = ch.connect(&a, 1, admin(), NOW);
     let away = command("m1", area("a1", fm_domain::Art::Austeilen, Some("sued"), None, square(0, 0), 1));
     let _ = ch.frame(&mut a, 1, ClientFrame::new(ClientMsg::Commands { commands: vec![away] }), NOW);
-    assert!(a.has_open() && a.store_to_read());
+    assert!(a.has_open() && a.store_first(fm_aktion::Read::Stored));
     assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(blatt("a1")), b"", NOW + 10).status, 403);
     assert!(!a.has_open(), "stored first");
     assert_eq!(serve(&mut a, &mut ch, &ben(), Part::Sheet(blatt("a1")), b"", NOW + 20).status, 200, "it is Ben's Gruppe's now");
