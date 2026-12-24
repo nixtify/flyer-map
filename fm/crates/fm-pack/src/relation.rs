@@ -13,16 +13,18 @@ fn area(ring: &[LngLat]) -> f64 {
     ring.windows(2).map(|w| (w[0][0] - x) * (w[1][1] - y) - (w[1][0] - x) * (w[0][1] - y)).sum::<f64>().abs()
 }
 
-/// The closed rings the lines make. Lines meet where they share a node, so their ends are equal to the last digit.
-fn rings(lines: &[Vec<LngLat>]) -> Vec<Vec<LngLat>> {
-    let mut open: Vec<&[LngLat]> = lines.iter().map(Vec::as_slice).filter(|l| l.len() >= 2).collect();
+/// The closed rings the lines make, each with the line it is made of when that is only one. Lines meet where they share a node, so their ends are equal to the last digit.
+fn rings(lines: &[Vec<LngLat>]) -> Vec<(Vec<LngLat>, Option<usize>)> {
+    let mut open: Vec<(usize, &[LngLat])> = lines.iter().map(Vec::as_slice).enumerate().filter(|(_, l)| l.len() >= 2).collect();
     let mut rings = Vec::new();
     while !open.is_empty() {
-        let mut ring = open.remove(0).to_vec();
+        let (first, line) = open.remove(0);
+        let (mut ring, mut only) = (line.to_vec(), Some(first));
         while ring.first() != ring.last() {
             let end = ring[ring.len() - 1];
-            let Some(next) = open.iter().position(|l| l.first() == Some(&end) || l.last() == Some(&end)) else { break };
-            let line = open.remove(next);
+            let Some(next) = open.iter().position(|(_, l)| l.first() == Some(&end) || l.last() == Some(&end)) else { break };
+            let (_, line) = open.remove(next);
+            only = None;
             if line.first() == Some(&end) {
                 ring.extend(&line[1..]);
             } else {
@@ -30,21 +32,21 @@ fn rings(lines: &[Vec<LngLat>]) -> Vec<Vec<LngLat>> {
             }
         }
         if ring.len() >= 4 && ring.first() == ring.last() {
-            rings.push(ring);
+            rings.push((ring, only));
         }
     }
     rings
 }
 
 /// The largest ring stands for a building of several parts. `None` when none closes.
-fn outline(lines: &[Vec<LngLat>]) -> Option<Vec<LngLat>> {
-    rings(lines).into_iter().reduce(|best, ring| if area(&ring) > area(&best) { ring } else { best })
+fn outline(lines: &[Vec<LngLat>]) -> Option<(Vec<LngLat>, Option<usize>)> {
+    rings(lines).into_iter().reduce(|best, ring| if area(&ring.0) > area(&best.0) { ring } else { best })
 }
 
 pub(crate) struct Relation {
     building: Building,
-    /// The ways of its outline.
-    outer: Vec<f64>,
+    /// The way that is its whole outline, when it is one.
+    way: Option<f64>,
 }
 
 impl Relation {
@@ -65,32 +67,32 @@ impl Relation {
                 outer.push(number(m.get("ref")));
             }
         }
-        let building = Building { id: JsNum(id), tags, ring: outline(&walls)?, holes: rings(&courts), relation: true };
-        Some(Relation { building, outer })
+        let (ring, only) = outline(&walls)?;
+        let holes = rings(&courts).into_iter().map(|(ring, _)| ring).collect();
+        Some(Relation { building: Building { id: JsNum(id), tags, ring, holes, relation: true }, way: only.map(|i| outer[i]) })
     }
 }
 
-/// Add the relations to the buildings drawn as one way each. Where a way of the outline is a building itself, that one stands for both (one
-/// house, one key); it takes over the address and the courtyards it does not have when it is the whole outline. How many went that way.
+/// Add the relations to the buildings drawn as one way each. Where the way that is the whole outline is a building itself, that one stands
+/// for both (one house, one key) and takes over what only the relation says: its address, what kind of building it is, its courtyards.
+/// How many went that way.
 pub(crate) fn add(relations: Vec<Relation>, buildings: &mut Vec<Building>) -> usize {
     let known: HashMap<u64, usize> = buildings.iter().enumerate().map(|(i, b)| (b.id.0.to_bits(), i)).collect();
     let mut merged = 0;
-    for Relation { building: relation, outer } in relations {
-        let Some(&at) = outer.iter().find_map(|id| known.get(&id.to_bits())) else {
+    for Relation { building: relation, way } in relations {
+        let Some(&at) = way.and_then(|id| known.get(&id.to_bits())) else {
             buildings.push(relation);
             continue;
         };
         merged += 1;
         let building = &mut buildings[at];
-        if outer.len() == 1 {
-            let numbered = |tags: &[(String, String)]| tag(tags, "addr:housenumber").is_some();
-            if numbered(&relation.tags) && !numbered(&building.tags) {
-                // whole or not at all: a number of the one on a street of the other would be an address nobody has
-                building.tags.retain(|(k, _)| !k.starts_with("addr:"));
-                building.tags.extend(relation.tags.into_iter().filter(|(k, _)| k.starts_with("addr:")));
-            }
-            building.holes = relation.holes;
-        }
+        building.holes = relation.holes;
+        // an address whole or not at all: a number of the one on a street of the other would be an address nobody has
+        let address = tag(&relation.tags, "addr:housenumber").is_some() && tag(&building.tags, "addr:housenumber").is_none();
+        let kind = tag(&building.tags, "building") == Some("yes");
+        let taken = |key: &str| (address && key.starts_with("addr:")) || (kind && key == "building");
+        building.tags.retain(|(k, _)| !taken(k));
+        building.tags.extend(relation.tags.into_iter().filter(|(k, _)| taken(k)));
     }
     merged
 }
@@ -98,6 +100,10 @@ pub(crate) fn add(relations: Vec<Relation>, buildings: &mut Vec<Building>) -> us
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn outline(lines: &[Vec<LngLat>]) -> Option<Vec<LngLat>> {
+        super::outline(lines).map(|(ring, _)| ring)
+    }
 
     const A: LngLat = [0.0, 0.0];
     const B: LngLat = [2.0, 0.0];

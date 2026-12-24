@@ -95,11 +95,20 @@ impl Index {
         (lo.0..=hi.0).flat_map(move |x| (lo.1..=hi.1).map(move |y| (x, y))).filter_map(|c| cells.get(&c)).flatten().copied()
     }
 
-    /// The house `p` lies in, however large it is; else the one whose place is nearest, if that is within `reach` metres. `field` is the
+    /// The house `p` lies in, however large it is (of several drawn over each other the smallest: the large one can be hit beside it); else the one whose place is nearest, if that is within `reach` metres. `field` is the
     /// one the index was made from.
     pub fn house_at(&self, field: &Field, p: LngLat, reach: f64) -> Option<u32> {
         let m = self.frame.xy(p);
-        if let Some(i) = self.outline_cells.get(&cell(m)).into_iter().flatten().copied().find(|i| field.houses[*i as usize].covers(p)) {
+        let size = |i: u32| Bounds::of(&field.houses[i as usize].ring).span();
+        if let Some(i) = self
+            .outline_cells
+            .get(&cell(m))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|i| field.houses[*i as usize].covers(p))
+            .min_by(|a, b| size(*a).total_cmp(&size(*b)))
+        {
             return Some(i);
         }
         let dist = |i: u32| (self.houses[i as usize][0] - m[0]).hypot(self.houses[i as usize][1] - m[1]);

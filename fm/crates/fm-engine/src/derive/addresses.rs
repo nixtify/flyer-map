@@ -87,7 +87,11 @@ impl<'a> Addresses<'a> {
             .filter_map(|n| Some(Address { street: street_of(n).or_else(|| street.clone()), number: number_of(n)? }))
             .filter(|a| a.street != street || !numbers.contains(&a.number.as_str()))
             .collect();
-        more.sort();
+        // its own street first, then the others; the numbers as one counts them
+        more.sort_by_cached_key(|a| {
+            let digits = a.number.bytes().take_while(u8::is_ascii_digit).count();
+            (a.street != street, a.street.clone(), a.number[..digits].parse::<u32>().unwrap_or(u32::MAX), a.number.clone())
+        });
         more.dedup();
         Said { number, street, more, entrance }
     }

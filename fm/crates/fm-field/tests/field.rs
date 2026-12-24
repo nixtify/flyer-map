@@ -263,3 +263,15 @@ fn a_tap_on_the_wall_of_a_block_finds_the_block_and_in_its_courtyard_what_stands
     assert_eq!(index.house_at(&field, frame.lnglat([2.0, 1.0]), 8.0), Some(0));
     assert_eq!(index.house_at(&field, frame.lnglat([40.0, 40.0]), 8.0), None, "open ground");
 }
+
+#[test]
+fn of_two_houses_drawn_over_each_other_a_tap_finds_the_smaller() {
+    let mut field = block_field();
+    let frame = Frame::at(field.houses[0].at);
+    let mut around = field.houses[0].clone();
+    around.ring = [[-50.0, -50.0], [50.0, -50.0], [50.0, 50.0], [-50.0, 50.0], [-50.0, -50.0]].map(|p| frame.lnglat(p)).to_vec();
+    field.houses = vec![around, field.houses[0].clone()];
+    let index = Index::new(&field);
+    assert_eq!(index.house_at(&field, field.houses[1].at, 8.0), Some(1));
+    assert_eq!(index.house_at(&field, frame.lnglat([40.0, 40.0]), 8.0), Some(0));
+}

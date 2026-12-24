@@ -51,7 +51,7 @@ fn a_building_keeps_every_address_inside_it_once_and_stays_one_house() {
     ]);
     let h = house(&piece, "h:h5");
     assert_eq!(h.number, "5;7");
-    assert_eq!(h.more, vec![more(Some("Am Wall"), "2"), more(None, "5a")], "5 and 7 are said already, 5a is there once, 11 stands outside");
+    assert_eq!(h.more, vec![more(None, "5a"), more(Some("Am Wall"), "2")], "5 and 7 are said already, 5a is there once, 11 stands outside");
     assert_eq!(piece.houses.len(), 2, "and 11 is a house of its own");
 }
 
@@ -195,4 +195,31 @@ fn a_way_keeps_its_own_street_when_its_relation_has_no_address() {
     (way["id"], way["tags"]) = (71.into(), json!({"building": "house", "addr:street": "Am Wall"}));
     let piece = piece(vec![road(), way, block(json!({"building": "yes"}))]);
     assert_eq!(house(&piece, "h:h71").addr.as_deref(), Some("Am Wall"));
+}
+
+#[test]
+fn an_address_written_out_names_the_own_street_first_and_counts_its_numbers() {
+    let entrances = [(101, 0.5, "10"), (102, 1.0, "7"), (103, 2.0, "5a")].map(|(id, x, n)| entrance(id, x, Some("Marktstraße"), n));
+    let mut elements = vec![road(), building(5, 0.0, json!({"building": "yes", "addr:street": "Marktstraße", "addr:housenumber": "5"}))];
+    elements.extend(entrances);
+    elements.push(entrance(104, 2.5, Some("Am Wall"), "2"));
+    let square = [[13.0, 51.2], [13.02, 51.2], [13.02, 51.21], [13.0, 51.21], [13.0, 51.2]];
+    let field = fm_maps::assemble(&[piece(elements)], &square);
+    assert_eq!(field.address(&field.houses[0]), "Marktstraße 5, 5a, 7, 10, …");
+}
+
+#[test]
+fn a_way_that_is_only_some_building_becomes_what_its_relation_says_it_is() {
+    let mut way = block(json!({}))["members"][0].clone();
+    (way["id"], way["tags"]) = (71.into(), json!({"building": "yes"}));
+    assert_eq!(keys(&piece(vec![road(), way, block(json!({"building": "apartments"}))])), vec!["h:h71"]);
+}
+
+#[test]
+fn a_part_of_a_relation_that_is_a_building_itself_does_not_stand_for_the_whole() {
+    let ring = line(&[(32.0, 1.0), (34.0, 1.0), (34.0, 3.0), (32.0, 1.0)]);
+    let garage = json!({"type": "way", "id": 74, "tags": {"building": "garage"}, "geometry": ring});
+    let mut whole = block(json!({"building": "apartments", "addr:housenumber": "9"}));
+    whole["members"].as_array_mut().unwrap().push(json!({"type": "way", "ref": 74, "role": "outer", "geometry": ring}));
+    assert_eq!(keys(&piece(vec![road(), garage, whole])), vec!["h:r5"]);
 }
