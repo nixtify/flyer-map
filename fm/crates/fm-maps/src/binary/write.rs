@@ -6,7 +6,7 @@ use super::{
 };
 use crate::piece::{Piece, PieceHouse, PieceStreet, HEAD};
 use fm_domain::Key;
-use std::collections::HashMap;
+use std::{cmp::Ordering, collections::HashMap};
 
 fn step(p: [f64; 2]) -> Point {
     p.map(|x| (x * SCALE).round() as i64)
@@ -129,10 +129,18 @@ struct Group<'a> {
     parts: bool,
 }
 
-/// The street pieces in their order, and the place of each. Several with the same key can only be the same piece.
+/// Each key once, whatever the order was.
+fn unique<T: PartialOrd>(all: &[T], key: impl Fn(&T) -> &Key) -> Vec<&T> {
+    let mut all: Vec<&T> = all.iter().collect();
+    all.sort_by(|a, b| key(a).cmp(key(b)).then_with(|| a.partial_cmp(b).unwrap_or(Ordering::Equal)));
+    all.dedup_by(|a, b| key(a) == key(b));
+    all
+}
+
+/// The street pieces in their order, and the place of each.
 fn streets<'a>(out: &mut Out<'a>, streets: &'a [PieceStreet]) -> HashMap<&'a Key, u64> {
-    let mut order: Vec<(Group, u64, &PieceStreet)> = streets
-        .iter()
+    let mut order: Vec<(Group, u64, &PieceStreet)> = unique(streets, |s| &s.key)
+        .into_iter()
         .map(|s| {
             let (id, part) = part_of(s.key.id());
             let stem = Stem::parse(id);
@@ -140,7 +148,6 @@ fn streets<'a>(out: &mut Out<'a>, streets: &'a [PieceStreet]) -> HashMap<&'a Key
         })
         .collect();
     order.sort_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));
-    order.dedup_by(|a, b| a.2.key == b.2.key);
     let groups: Vec<_> = order.chunk_by(|a, b| a.0 == b.0).collect();
     out.number(groups.len() as u64);
     let (mut way, mut node) = (0, 0);
@@ -186,12 +193,11 @@ fn streets<'a>(out: &mut Out<'a>, streets: &'a [PieceStreet]) -> HashMap<&'a Key
 pub fn write(piece: &Piece) -> Vec<u8> {
     let mut out = Out { at: step([piece.cell.bounds()[0], piece.cell.bounds()[1]]), ..Out::default() };
     let places = streets(&mut out, &piece.streets);
-    let mut houses: Vec<&PieceHouse> = piece.houses.iter().collect();
+    let mut houses: Vec<&PieceHouse> = unique(&piece.houses, |h| &h.key);
     houses.sort_by_cached_key(|h| {
         let place = h.street.as_ref().and_then(|s| places.get(s)).copied().unwrap_or(u64::MAX);
         (place, house_of(h.key.id()).unwrap_or((house::TEXT, 0)), h.key.as_str())
     });
-    houses.dedup_by(|a, b| a.key == b.key);
     out.number(houses.len() as u64);
     let mut last = (0, 0);
     for h in houses {

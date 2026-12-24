@@ -31,7 +31,7 @@ pub fn content_type(bytes: &[u8]) -> &'static str {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, PartialOrd, Deserialize)]
 pub struct PieceStreet {
     pub key: Key,
     pub name: String,
@@ -40,7 +40,7 @@ pub struct PieceStreet {
     pub path: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, PartialOrd, Deserialize)]
 pub struct PieceHouse {
     pub key: Key,
     pub at: [f64; 2],
