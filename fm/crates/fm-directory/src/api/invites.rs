@@ -16,7 +16,7 @@ use fm_host::{db::Db, http::response::Response};
 use fm_identity::{hand_out, invite, AccessSet, Action, Denial, Grant, Resource, Role, Scope};
 use serde_json::{json, Value};
 
-fn public(row: &InviteRow) -> Value {
+pub(super) fn public(row: &InviteRow) -> Value {
     json!({
         "id": row.id, "role": row.role, "scope": row.invite().map(|i| i.scope), "label": row.label, "max_uses": row.max_uses, "uses": row.uses,
         "not_after": row.not_after, "grant_ttl_ms": row.grant_ttl_ms, "created_by": row.created_by, "created_at": row.created_at, "revoked_at": row.revoked_at,
@@ -33,7 +33,7 @@ pub(super) fn refusal(d: Denial) -> crate::error::Failure {
 }
 
 /// The grant as `giver` may hand it out now. Guests of a Lauf are let in by whoever may start Läufe there, which the Akteur knows.
-async fn handed_out<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, giver: (&str, &AccessSet), wanted: Grant) -> Done<Grant> {
+pub(super) async fn handed_out<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, giver: (&str, &AccessSet), wanted: Grant) -> Done<Grant> {
     let Scope::Lauf { org, aktion, lauf } = &wanted.scope else { return hand_out(giver.1, c.now(), wanted).map_err(refusal) };
     if !wanted.is_sound() || !wanted.plus.is_empty() {
         return Err(refusal(Denial::RoleScopeMismatch));
@@ -127,7 +127,7 @@ pub async fn list<D: Db>(c: &Ctx<'_, D>) -> Done {
 }
 
 /// The invitation, if `me` may withdraw or change it: their own, or one into a place whose people they manage.
-async fn managed<D: Db>(c: &Ctx<'_, D>, me: &Caller, id: &str) -> Done<InviteRow> {
+pub(super) async fn managed<D: Db>(c: &Ctx<'_, D>, me: &Caller, id: &str) -> Done<InviteRow> {
     let row = invites::get(c.db, id).await?.ok_or_else(|| fail(Code::NotFound, "not found"))?;
     let scope = row.invite().map(|i| i.scope).ok_or_else(|| fail(Code::Internal, "invitation unreadable"))?;
     if row.created_by != me.person.id {
@@ -226,7 +226,7 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let maker = access_of(c.db, &row.created_by, now).await?;
     let grant = handed_out(c, akteure, (&row.created_by, &maker), invitation.grant_for(now)).await;
     let grant = grant.map_err(|failure| if failure.code == Code::Unavailable { failure } else { invalid() })?;
-    if !invites::take_place(c.db, &row.id, now).await? {
+    if !invites::take_place(c.db, &row, now).await? {
         return Err(invalid());
     }
     // a signed-in device keeps its person and session; a device without account becomes a guest with a new session

@@ -155,6 +155,10 @@ Gerät (Browser)                                       Cloudflare
   dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende
   eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
   Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
+- **Link erneuern** (`POST /v6/invites/:id/renew`): Dieselbe Einladung bekommt einen neuen Code, der alte gilt sofort nicht mehr. Sie gehört dann dem, der
+  sie erneuert hat, also muss er sie selbst vergeben dürfen. Wer schon da ist, bleibt. Mit `rejoin` sind alle draußen, die an genau diesem Ort in dieser Rolle
+  über irgendeinen Link kamen, außer dem Aufrufer; das braucht das Recht, diese Personen zu verwalten. Die Personenliste nennt, wann zuletzt ein Gerät
+  einer Person da war, auf die Minute und über alle Aktionen hinweg. Wer ohne Konto beitritt, ist mit jedem Gerät eine eigene Person.
 - **Gast eines Laufs**: ein Recht am Ort „Lauf“. Es gilt, solange der Lauf läuft, dort wo der Lauf ist, und nur in dessen
   Aufgabe; das folgt aus dem Zustand (`rights::effective`), niemand muss es beenden. Endet der Lauf, trennt der Akteur den Gast im selben Takt.
   Geht der Lauf weiter, gilt es wieder. Ein Recht als Gast wird nie für mehr als 24 Stunden vergeben, auch nicht auf Wunsch (`GUEST_MS`).

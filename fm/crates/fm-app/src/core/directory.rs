@@ -123,7 +123,7 @@ pub fn refresh(core: Core) {
                     let at = match list.iter().position(|p| p.principal == person) {
                         Some(at) => at,
                         None => {
-                            list.push(Person { principal: person.clone(), name, grants: Vec::new() });
+                            list.push(Person { principal: person.clone(), name, grants: Vec::new(), last_seen: row["last_seen_at"].as_u64() });
                             list.len() - 1
                         }
                     };
@@ -179,6 +179,7 @@ pub fn ask(core: Core, ask: PeopleAsk) {
                 net::json("PATCH", &format!("/v6/invites/{id}"), Some(json!({ "label": label, "valid_hours": hours }))).await
             }
             PeopleAsk::Withdraw { id } => net::json("DELETE", &format!("/v6/invites/{id}"), None).await,
+            PeopleAsk::Renew { id, rejoin } => net::json("POST", &format!("/v6/invites/{id}/renew"), Some(json!({ "rejoin": rejoin }))).await,
             PeopleAsk::Revoke { .. } => match grant_of {
                 Some(id) => net::json("DELETE", &format!("/v6/grants/{id}"), None).await,
                 None => Ok((404, Value::Null)),

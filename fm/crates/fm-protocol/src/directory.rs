@@ -9,6 +9,9 @@ pub struct Person {
     pub name: String,
     /// The rights in this Aktion. Empty for callers who may not manage people: they learn the names of those they work with, nothing more.
     pub grants: Vec<Grant>,
+    /// When a device of theirs last spoke to the server (ms, to the minute). `None`: not known, or none is signed in any more.
+    #[serde(default)]
+    pub last_seen: Option<u64>,
 }
 
 /// An invitation: whoever comes with the code gets the role at the scope.
@@ -88,6 +91,13 @@ pub enum PeopleAsk {
     /// Take an open invitation back.
     Withdraw {
         id: String,
+    },
+    /// Give an open invitation another code: the old link is worth nothing at once. With `rejoin`, whoever came into that place in that role by a link is
+    /// out and comes back with the new one.
+    Renew {
+        id: String,
+        #[serde(default)]
+        rejoin: bool,
     },
     /// Take one right of a person away.
     Revoke {

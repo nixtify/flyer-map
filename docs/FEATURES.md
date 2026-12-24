@@ -63,6 +63,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   Läufe berichtigen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
 - W7b Läufe verwalten: die Teamleitung benennt einen Lauf, nimmt einen beendeten ganz zurück (jedes Haus ist dann wie ohne ihn), lässt ihn wieder zählen
   oder löscht ihn. Im Kern und am Server gebaut, die Bedienung fehlt noch.
+- W7c Link und Geräte: ein Team-Link bekommt einen neuen Code, auf Wunsch müssen alle neu beitreten. Die Personenliste kennt die letzte Aktivität, einzelne
+  Geräte lassen sich entfernen. Am Server gebaut, die Bedienung fehlt noch.
 
 **Notizen und Abholen**
 - P8 Hinweise am Haus als Schalter und Notiz, Ring auf der Karte; alle Hinweise eines Gebiets als Liste mit Filter; „Nochmal“ zum Abhaken;

@@ -8,6 +8,7 @@ pub mod meldungen;
 pub mod passkeys;
 pub mod people;
 pub mod recovery;
+pub mod renew;
 pub mod route;
 pub mod second_factor;
 pub mod sign_in;
