@@ -205,7 +205,8 @@ Gerät (Browser)                                       Cloudflare
 - **Verbinden** wird nach jedem Versuch seltener (1 s bis 60 s), bis der Strom wieder läuft, auch wenn der Kanal aufgeht und dann nichts passt.
 - **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.
 - **Format**: JSON über serde, Protokollversion in jedem Rahmen; neue Felder sind verträglich, weil ein gespeicherter Ausgang auch die nächste
-  App-Version überstehen muss.
+  App-Version überstehen muss. Wer ein Gebiet noch aus der Zeit vor dem gemeinsamen Einsammeln hält, bekommt beim ersten Lesen den Lauf dazu
+  (`World::bring_up_to_date`), auf dem Server und auf dem Gerät denselben.
 
 ### 4.4 Was der Server gegen Missbrauch tut
 

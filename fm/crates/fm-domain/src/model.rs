@@ -52,6 +52,9 @@ pub struct Gebiet {
     pub name: String,
     pub ring: Ring,
     pub rev: u64,
+    /// Who had taken it over before there were Läufe for that ([`World::bring_up_to_date`](crate::World::bring_up_to_date)).
+    #[serde(default, rename = "collected", skip_serializing_if = "Option::is_none")]
+    pub uebernommen: Option<crate::past::Uebernahme>,
     /// The pieces of map its houses come from. Gone when the outline changes: the new one may need other cells and holds other houses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<crate::map::MapPins>,

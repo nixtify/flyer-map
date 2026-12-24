@@ -147,6 +147,7 @@ fn area(id: &str, rev: u64, name: &str) -> Gebiet {
         name: name.into(),
         ring: vec![[13.0, 51.0], [13.01, 51.0], [13.01, 51.01], [13.0, 51.0]],
         rev,
+        uebernommen: None,
         map: None,
     }
 }

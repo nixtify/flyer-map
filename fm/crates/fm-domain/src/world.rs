@@ -5,6 +5,7 @@ use crate::{
     fertig::Fertig,
     ids::LaufId,
     model::{Gebiet, Gruppe, Lauf},
+    past::Uebernahme,
     rahmen::Rahmen,
 };
 use fm_rights::{GebietId, GruppeId};
@@ -77,7 +78,16 @@ impl World {
             Event::FertigSet { blatt, fertig: None } => {
                 self.fertig.remove(blatt);
             }
-            Event::Past => {}
+            Event::Collected { gebiet, by, at } => {
+                if let Some(held) = self.gebiete.get_mut(gebiet) {
+                    held.value.uebernommen = Some(Uebernahme { by: by.clone(), at: *at });
+                }
+            }
+            Event::Released { gebiet } => {
+                if let Some(held) = self.gebiete.get_mut(gebiet) {
+                    held.value.uebernommen = None;
+                }
+            }
             Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => {
                 if self.laeufe.get(&lauf.id).is_none_or(|old| old.rev <= lauf.rev) {
                     self.laeufe.insert(lauf.id.clone(), lauf.clone());
