@@ -296,7 +296,13 @@ Gerät (Browser)                                       Cloudflare
   Zellen, welche Zelle welches Stück hat und von welchem Tag die Daten sind (`fm_maps::prepared`). Vorbereitet wird nur, was der Auszug ganz
   enthält; bei einem Auszug entlang einer Grenze (Geofabrik) muss dazu ein Kasten innerhalb der Grenze genannt werden. Die Bytes sind nicht
   dieselben wie vom Gerät, weil die ganze Stadt auf einmal gerechnet wird: der Platz eines Hauses kann in der letzten Stelle abweichen, und
-  einzelne Häuser liegen an einem anderen Straßenstück. Noch benutzt das kein Gerät: die Quelle ist weiter Overpass.
+  einzelne Häuser liegen an einem anderen Straßenstück.
+- **Vorbereitetes zuerst**: Wer ein Gebiet anlegt, fragt je Zelle den eigenen Server danach (`GET /v7/karte/…`,
+  `fm-app/src/core/prepared.rs`) und erst dann Overpass: wenn nichts vorbereitet, etwas kaputt, das Format neuer als die App oder nach
+  15 Sekunden keine Antwort da ist. Das Stück geht danach denselben Weg wie ein selbst abgeleitetes: hochladen, anheften. So bleibt ein
+  Gebiet vollständig, auch wenn die Stadt neu vorbereitet wird. Der Rand holt die Dateien über die Bindung `KARTEN` von einem eigenen Worker
+  (`fm-edge/src/maps.rs`); ohne sie gibt es nichts Vorbereitetes. Lesen darf nur, wer Gebiete zeichnen darf: Welche Orte vorbereitet sind,
+  verrät, wo eine Gruppe arbeitet.
 - **Die Karte nennt ihre Quellen** (`fm-app/src/screens/credit.rs`): Die Lizenz von OpenStreetMap verlangt Namen und Link auf der Karte, auch wenn
   nur unsere eigenen Häuser und Straßen zu sehen sind. Jede weitere Kartenquelle kommt in dieselbe Zeile.
 
