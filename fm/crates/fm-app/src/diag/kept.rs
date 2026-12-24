@@ -25,7 +25,7 @@ extern "C" {
 }
 
 /// The lines set aside in `localStorage`, until IndexedDB has them.
-const ASIDE_KEY: &str = "fm-diag-tail";
+pub const ASIDE_KEY: &str = "fm-diag-tail";
 const ASIDE: usize = 200;
 const EVERY: Duration = Duration::from_secs(20);
 
@@ -60,6 +60,8 @@ pub(super) fn at_once(e: &Event) {
 /// Begin to keep the log of this page.
 pub(super) fn start() {
     let left = aside();
+    // also without what cannot be read: `at_once` adds to the text as it is
+    set_aside(&left);
     LEFT.with(|l| l.borrow_mut().clone_from(&left));
     PREVIOUS.with(|p| *p.borrow_mut() = events(left.clone()));
     if !supported() {
@@ -106,16 +108,16 @@ fn write() {
                 fm_diag::count("diag.write.failed", 1);
                 continue;
             }
-            WRITER.with(|w| {
-                if let Some(w) = w.borrow_mut().as_mut() {
-                    w.written(&put);
-                }
+            let before = aside();
+            let had = before.len();
+            let needed = WRITER.with(|w| {
+                let mut w = w.borrow_mut();
+                let w = w.as_mut()?;
+                w.written(&put);
+                super::with(|r| w.still_needed(r, before, &put))
             });
-            let mut lines = aside();
-            let before = lines.len();
-            lines.retain(|l| l.t() > put.until);
-            if lines.len() < before {
-                set_aside(&lines);
+            if let Some(needed) = needed.filter(|n| n.len() < had) {
+                set_aside(&needed);
             }
             if put.begins {
                 let gone = kept::surplus(&all_keys().await, super::wall());

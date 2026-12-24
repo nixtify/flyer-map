@@ -148,7 +148,8 @@ Gerät (Browser)                                       Cloudflare
   hält. Ein Abbruch an beliebiger Stelle kostet nichts, was als gespeichert gezeigt wurde.
 - **Log** (`fm-diag/src/kept.rs`, `fm-app/src/diag/kept.rs`): alle 20 Sekunden und beim Weglegen der App geht Neues als Stück aus Zeilen nach IndexedDB,
   höchstens 1 MB und sieben Tage. Was der Schlüssel eines Stücks sagt (Seite, Nummer, Zeit, Größe), genügt zum Aufräumen. Weil IndexedDB beim
-  Neuladen nicht mehr fertig wird, liegen Warnungen sofort und beim Weglegen alles Ungeschriebene in `localStorage`, bis es übernommen ist.
+  Neuladen nicht mehr fertig wird, liegen Warnungen sofort und beim Weglegen alles Ungeschriebene (die neuesten 200 Zeilen) in `localStorage`, bis IndexedDB
+  den Empfang bestätigt.
 - **Ein Schreiber je Gerät**: der Stempel enthält die Geräte-Id; zwei Tabs mit derselben Id würden gleiche Stempel für verschiedene
   Änderungen erzeugen. Eine Sperre dagegen (Web Lock, „hier übernehmen“) ist noch nicht gebaut (`docs/FEATURES.md`, Abschnitt I).
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.

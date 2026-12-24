@@ -72,7 +72,6 @@ fn every_line_is_there_once_in_order_and_a_growing_chunk_is_one_text() {
     let mut d = Device::new();
     let r = d.recorder();
     let mut w = Writer::new(d.now.get(), "Version 1", Vec::new());
-    assert_eq!(w.next(&r), [], "nothing happened: nothing is written");
     log(&r, "a");
     d.pass(5);
     r.breadcrumb("mark.tap", Some(3));
@@ -82,7 +81,7 @@ fn every_line_is_there_once_in_order_and_a_growing_chunk_is_one_text() {
     d.pass(5);
     log(&r, "c");
     d.write(&mut w, &r);
-    assert_eq!(w.next(&r), [], "and nothing twice");
+    assert_eq!(w.next(&r), [], "nothing happened: nothing is written");
     assert_eq!(d.kept.len(), 1);
     d.pass(1);
     let before = page_before(&d.keys(), d.now.get());
@@ -103,6 +102,54 @@ fn a_write_that_failed_is_made_good_by_the_next() {
     log(&r, "c");
     d.write(&mut w, &r);
     assert_eq!(messages(&d.read(&d.keys())), ["[v]", "a", "b", "c"]);
+}
+
+#[test]
+fn nothing_is_lost_while_the_device_takes_nothing() {
+    let mut d = Device::new();
+    let r = d.recorder();
+    let mut w = Writer::new(d.now.get(), "v", Vec::new());
+    let text = "keine Antwort vom Server ".repeat(8);
+    let mut last = 0;
+    // more than one chunk holds, and no write arrives
+    for _ in 0..3 {
+        for _ in 0..100 {
+            last += 1;
+            log(&r, &format!("{last} {text}"));
+            d.pass(1);
+        }
+        assert!(!w.next(&r).is_empty());
+    }
+    assert_eq!(w.unwritten(&r).len(), 300 + 3, "all of it, with the page of each chunk");
+    // only the last of them arrives: the others are still open
+    let puts = w.next(&r);
+    let (newest, open) = puts.split_last().unwrap();
+    let aside = w.unwritten(&r);
+    d.put(newest);
+    w.written(newest);
+    assert_eq!(whole(w.still_needed(&r, aside, newest)), whole(w.unwritten(&r)), "what is still open stays aside, what arrived does not");
+    assert_eq!(w.next(&r), open);
+    d.write(&mut w, &r);
+    assert_eq!(w.unwritten(&r), []);
+    assert_eq!(messages(&whole(d.read(&d.keys()))).iter().filter(|m| m.contains("Antwort")).count(), 300);
+    log(&r, "a");
+    d.write(&mut w, &r);
+    assert_eq!(d.kept.len(), puts.len(), "every chunk is there once");
+}
+
+#[test]
+fn a_device_that_never_takes_anything_does_not_fill_the_memory() {
+    let d = Device::new();
+    let r = d.recorder();
+    let mut w = Writer::new(d.now.get(), "v", Vec::new());
+    let event = Event::new(0, Level::Info, "sync", None, &"keine Antwort vom Server ".repeat(8), &[]);
+    let sizes: Vec<usize> = (0..40)
+        .map(|_| {
+            (0..200).for_each(|_| r.record(event.clone()));
+            w.next(&r).iter().map(|p| p.text.len()).sum()
+        })
+        .collect();
+    assert!(sizes.iter().all(|s| *s < 200_000), "{sizes:?}");
 }
 
 #[test]
@@ -157,6 +204,8 @@ fn the_page_before_is_told_from_older_ones_and_what_it_left_behind_comes_first()
     let two = page_before(&d.keys(), d.now.get());
     assert_eq!(messages(&d.read(&two)), ["left behind", "[two]", "two"]);
     assert_eq!(page_before(&d.keys(), 0), Vec::<String>::new());
+    let many: Vec<String> = (0..12).map(|n| format!("{PREFIX}7-{n}-8-100")).collect();
+    assert_eq!(page_before(&many, 9), many[7..], "of a long one how it ended");
 }
 
 #[test]
@@ -171,7 +220,10 @@ fn what_was_kept_in_two_places_is_there_once() {
     }
     let aside = w.unwritten(&r);
     assert_eq!(lines(&text(&aside)), aside);
-    let written = lines(&w.next(&r)[0].text);
+    let put = w.next(&r).remove(0);
+    let written = lines(&put.text);
+    assert_eq!(w.unwritten(&r), aside, "handed over is not yet written");
+    w.written(&put);
     assert_eq!(w.unwritten(&r), []);
     assert_eq!(whole([aside, written.clone()].concat()), written);
 }

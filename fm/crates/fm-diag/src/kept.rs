@@ -9,6 +9,7 @@ use crate::{
     memory::{MemoryRecorder, Seen},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 
 pub const MOST_BYTES: usize = 1_000_000;
 pub const KEPT_MS: u64 = 7 * DAY_MS;
@@ -16,6 +17,10 @@ pub const KEPT_MS: u64 = 7 * DAY_MS;
 pub const PREFIX: &str = "log/";
 /// A chunk that has reached this is followed by the next one: what is written again and again stays small.
 const CHUNK_BYTES: usize = 32_000;
+/// So many chunks a device that takes nothing is offered again and again; older ones are given up.
+const WAITING: usize = 4;
+/// Of the page before, so many of its newest chunks are read: enough to see how it ended, and quick on any phone.
+const READ: usize = 5;
 const DAY_MS: u64 = 86_400_000;
 
 /// One line of the kept log.
@@ -102,12 +107,14 @@ pub fn surplus(keys: &[String], now: u64) -> Vec<String> {
     gone.into_iter().map(|(k, _)| k.clone()).collect()
 }
 
-/// The chunks of the page before `page`, oldest first.
+/// The newest [`READ`] chunks of the page before `page`, oldest first.
 pub fn page_before(keys: &[String], page: u64) -> Vec<String> {
     let mut earlier: Vec<(&String, Key)> = keys.iter().filter_map(|k| Some((k, Key::read(k)?))).filter(|(_, k)| k.page < page).collect();
     let last = earlier.iter().map(|(_, k)| k.page).max();
     earlier.retain(|(_, k)| Some(k.page) == last);
     earlier.sort_by_key(|(_, k)| k.n);
+    let older = earlier.len().saturating_sub(READ);
+    earlier.drain(..older);
     earlier.into_iter().map(|(k, _)| k.clone()).collect()
 }
 
@@ -122,27 +129,25 @@ pub struct Put {
     pub begins: bool,
     /// The time of its newest line.
     pub until: u64,
+    /// Which chunk of the page.
+    n: u32,
 }
 
-/// Gathers what a page recorded into chunks.
-pub struct Writer {
-    head: Line,
-    page: u64,
-    seen: Seen,
+struct Chunk {
     n: u32,
     text: String,
     until: u64,
-    /// The keys this chunk was put under and that are not known to be gone.
+    /// So much of the text is known to be on the device.
+    safe: usize,
+    /// The keys it was put under and that are not known to be gone.
     earlier: Vec<String>,
 }
 
-impl Writer {
-    /// `left`: what the page before could not write any more; it goes first.
-    pub fn new(page: u64, build: &str, left: Vec<Line>) -> Writer {
-        let head = Line::Page { page, build: build.to_string() };
-        let mut w = Writer { head: head.clone(), page, seen: Seen::default(), n: 0, text: String::new(), until: page, earlier: Vec::new() };
-        left.into_iter().chain([head]).for_each(|l| w.add(&l));
-        w
+impl Chunk {
+    fn new(n: u32, first: &[Line]) -> Chunk {
+        let mut c = Chunk { n, text: String::new(), until: 0, safe: 0, earlier: Vec::new() };
+        first.iter().for_each(|l| c.add(l));
+        c
     }
 
     fn add(&mut self, line: &Line) {
@@ -150,11 +155,31 @@ impl Writer {
         self.until = self.until.max(line.t());
     }
 
-    fn put(&mut self) -> Put {
-        let key = Key { page: self.page, n: self.n, until: self.until, bytes: self.text.len() }.text();
+    fn put(&mut self, page: u64) -> Put {
+        let key = Key { page, n: self.n, until: self.until, bytes: self.text.len() }.text();
+        // the same once more, when the first time was not confirmed
+        self.earlier.retain(|k| *k != key);
         let gone = self.earlier.clone();
         self.earlier.push(key.clone());
-        Put { key, text: self.text.clone(), begins: gone.is_empty(), gone, until: self.until }
+        Put { key, text: self.text.clone(), gone, begins: self.safe == 0, until: self.until, n: self.n }
+    }
+}
+
+/// Gathers what a page recorded into chunks. What is not known to be on the device stays here and is written again.
+pub struct Writer {
+    head: Line,
+    page: u64,
+    seen: Seen,
+    /// The last one still grows; those before it wait for their confirmation.
+    chunks: VecDeque<Chunk>,
+}
+
+impl Writer {
+    /// `left`: what the page before could not write any more; it goes first.
+    pub fn new(page: u64, build: &str, mut left: Vec<Line>) -> Writer {
+        let head = Line::Page { page, build: build.to_string() };
+        left.push(head.clone());
+        Writer { head, page, seen: Seen::default(), chunks: [Chunk::new(0, &left)].into() }
     }
 
     fn new_lines(&self, recorder: &MemoryRecorder) -> (Vec<Line>, Seen) {
@@ -164,35 +189,49 @@ impl Writer {
         (new, seen)
     }
 
-    /// What [`Writer::next`] would write as new.
+    /// Everything recorded that is not known to be on the device.
     pub fn unwritten(&self, recorder: &MemoryRecorder) -> Vec<Line> {
-        self.new_lines(recorder).0
+        let mut all: Vec<Line> = self.chunks.iter().flat_map(|c| lines(&c.text[c.safe..])).collect();
+        all.extend(self.new_lines(recorder).0);
+        all
     }
 
-    /// What to write now, in this order; nothing when nothing new was recorded.
+    /// What to write now, in this order; nothing when everything is on the device.
     pub fn next(&mut self, recorder: &MemoryRecorder) -> Vec<Put> {
         let (new, seen) = self.new_lines(recorder);
         self.seen = seen;
-        let mut puts = Vec::new();
         for line in &new {
-            self.add(line);
-            if self.text.len() >= CHUNK_BYTES {
-                puts.push(self.put());
-                self.n += 1;
-                self.text.clear();
-                self.earlier.clear();
-                let head = self.head.clone();
-                self.add(&head);
+            let full = self.chunks.back().filter(|c| c.text.len() >= CHUNK_BYTES).map(|c| c.n);
+            if let Some(n) = full {
+                self.chunks.push_back(Chunk::new(n + 1, std::slice::from_ref(&self.head)));
+            }
+            if let Some(c) = self.chunks.back_mut() {
+                c.add(line);
             }
         }
-        if !new.is_empty() {
-            puts.push(self.put());
+        let too_many = self.chunks.len().saturating_sub(WAITING);
+        self.chunks.drain(..too_many);
+        let page = self.page;
+        self.chunks.iter_mut().filter(|c| c.safe < c.text.len()).map(|c| c.put(page)).collect()
+    }
+
+    /// Which of the lines set aside elsewhere are still needed there after `put` arrived: the later ones (of another tab, too) and what is not written.
+    pub fn still_needed(&self, recorder: &MemoryRecorder, mut aside: Vec<Line>, put: &Put) -> Vec<Line> {
+        if !aside.is_empty() {
+            let open = self.unwritten(recorder);
+            aside.retain(|l| l.t() > put.until || open.contains(l));
         }
-        puts
+        aside
     }
 
     /// This write is on the device.
     pub fn written(&mut self, put: &Put) {
-        self.earlier.retain(|k| !put.gone.contains(k));
+        if let Some(c) = self.chunks.iter_mut().find(|c| c.n == put.n) {
+            c.safe = c.safe.max(put.text.len());
+            c.earlier.retain(|k| !put.gone.contains(k));
+        }
+        while self.chunks.len() > 1 && self.chunks.front().is_some_and(|c| c.safe == c.text.len()) {
+            self.chunks.pop_front();
+        }
     }
 }

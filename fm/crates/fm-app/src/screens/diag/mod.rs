@@ -85,6 +85,12 @@ pub fn Diagnose(core: Core, ui: Ui) -> impl IntoView {
             t.clear();
         }
     });
+    // read now and not when it is asked for: a report is copied in the moment of the tap (iOS allows it only then)
+    let older = RwSignal::new(diag::kept::previous());
+    leptos::task::spawn_local(async move {
+        diag::kept::read_previous().await;
+        let _ = older.try_set(diag::kept::previous());
+    });
     let tab = RwSignal::new(Tab::Status);
     let tabs = [
         (Tab::Status, "Status"),
@@ -105,7 +111,7 @@ pub fn Diagnose(core: Core, ui: Ui) -> impl IntoView {
             {move || {
                 // the log is made once and follows by itself: made anew every second it would forget its filters
                 if tab.get() == Tab::Log {
-                    return view! { <log::Log events=Memo::new(move |_| now.with(|s| s.as_ref().map(|s| s.report.events.clone()).unwrap_or_default())) /> }.into_any();
+                    return view! { <log::Log older=older events=Memo::new(move |_| now.with(|s| s.as_ref().map(|s| s.report.events.clone()).unwrap_or_default())) /> }.into_any();
                 }
                 let Some(s) = now.get() else { return view! { <p class="body muted">"Die Diagnose ist nicht eingerichtet."</p> }.into_any() };
                 match tab.get() {

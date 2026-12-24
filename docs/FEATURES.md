@@ -71,7 +71,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P1 „Linke Hand“ legt Marker und Werkbank nach links.
 - P1 Diagnose wie v5: Befunde in Worten, dann Engine, Sync, Netz, Karte (fps), Markieren, Log; Bericht kopieren oder herunterladen, ohne
   Namen, Orte oder Adressen. Diagnose-Modus mit `?diag=1`. Das Log bleibt bis 1 MB und sieben Tage auf dem Gerät, auch nach Neuladen und Absturz;
-  „Vorherige Sitzung“ zeigt die letzte vollständig. Abmelden löscht es.
+  „Vorherige Sitzung“ zeigt die letzte, höchstens ihre jüngsten rund 160 kB, und der Bericht nimmt sie mit. Abmelden löscht es.
 
 **Offline**
 - Start ohne Netz aus dem Service Worker, Weiterarbeiten in der zuletzt geöffneten Aktion; Änderungen im Ausgang, nachgeliefert beim

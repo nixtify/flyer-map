@@ -22,7 +22,12 @@ function db() {
 
 function ask(mode, act) {
   return db().then((d) => new Promise((resolve, reject) => {
-    const tx = d.transaction('kept', mode);
+    let tx;
+    try { tx = d.transaction('kept', mode); } catch (e) {
+      // the browser closed the connection (iOS does, after a while in the background): the next one asks for a new one
+      opened = null;
+      throw e;
+    }
     const req = act(tx.objectStore('kept'));
     // a write counts once its transaction is committed, not when the request succeeds
     tx.oncomplete = () => resolve(req.result ?? null);

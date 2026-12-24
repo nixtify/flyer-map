@@ -1,23 +1,21 @@
 //! The log (as v5): newest first, filtered by level and area, searched by text; a line opens to its fields. One tap shows what the
 //! page before recorded, also when it crashed or was reloaded.
 use super::level_icon;
-use crate::{diag::kept, model::search::fits, ui::*};
+use crate::{
+    model::{search::fits, words},
+    ui::*,
+};
 use fm_diag::{Event, Level};
 use leptos::prelude::*;
 
 const SHOWN: usize = 200;
 
 #[component]
-pub fn Log(#[prop(into)] events: Signal<Vec<Event>>) -> impl IntoView {
+pub fn Log(#[prop(into)] events: Signal<Vec<Event>>, older: RwSignal<Vec<Event>>) -> impl IntoView {
     let previous = RwSignal::new(false);
     let level = RwSignal::new(Level::Debug);
     let area = RwSignal::new(String::new());
     let find = RwSignal::new(String::new());
-    let older = RwSignal::new(kept::previous());
-    leptos::task::spawn_local(async move {
-        kept::read_previous().await;
-        let _ = older.try_set(kept::previous());
-    });
     let source = move || if previous.get() { older.get() } else { events.get() };
     let areas = Memo::new(move |_| {
         let mut a: Vec<String> = source().iter().map(|e| e.area.clone()).collect();
@@ -67,7 +65,7 @@ pub fn Log(#[prop(into)] events: Signal<Vec<Event>>) -> impl IntoView {
             {move || {
                 let lines = shown.get();
                 if lines.is_empty() {
-                    let text = if previous.get() { "Von der vorherigen Sitzung ist dazu nichts aufgehoben." } else { "Nichts gefunden." };
+                    let text = if previous.get() { words::NO_PREVIOUS_LOG } else { "Nichts gefunden." };
                     return view! { <li class="body muted">{text}</li> }.into_any();
                 }
                 lines

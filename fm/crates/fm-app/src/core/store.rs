@@ -61,6 +61,8 @@ fn write_outbox(key: &str, json: &str) -> Result<(), ()> {
     for k in old {
         let _ = store.remove_item(&k);
     }
+    // and what the log set aside: an edit is worth more
+    let _ = store.remove_item(crate::diag::kept::ASIDE_KEY);
     store.set_item(key, json).map_err(|_| ())
 }
 
