@@ -2,7 +2,8 @@
 mod scanner;
 
 use crate::{
-    core::{directory, scan},
+    app::{arrive, state::Ui},
+    core::{scan, Core},
     text::t,
     ui::*,
 };
@@ -11,11 +12,19 @@ use leptos::{html, prelude::*, task::spawn_local};
 use scanner::Scanner;
 use wasm_bindgen::JsCast;
 
-/// The card of the first screen. `known`: somebody is signed in on this device, so the others know them already.
+/// The card of the first screen. `known`: somebody is signed in on this device, so the others know them already. `refused`: why the code was not
+/// taken before. `on_joined`: it was, but leads into no single Aktion.
 #[component]
-pub fn Join(#[prop(optional, into)] code: String, #[prop(optional)] known: bool, #[prop(into)] on_joined: Callback<()>) -> impl IntoView {
+pub fn Join(
+    core: Core,
+    ui: Ui,
+    #[prop(optional, into)] code: String,
+    #[prop(optional_no_strip)] refused: Option<String>,
+    #[prop(optional)] known: bool,
+    #[prop(into)] on_joined: Callback<()>,
+) -> impl IntoView {
     let read = |text: &str| code_in(text).map_or_else(|| text.trim_start().to_uppercase(), |code| display_code(&code));
-    let (code, name, error, busy) = (RwSignal::new(read(&code)), RwSignal::new(String::new()), RwSignal::new(None::<String>), RwSignal::new(false));
+    let (code, name, error, busy) = (RwSignal::new(read(&code)), RwSignal::new(String::new()), RwSignal::new(refused), RwSignal::new(false));
     let scanning = RwSignal::new(false);
     let card = NodeRef::<html::Section>::new();
     let valid = Memo::new(move |_| code.with(|c| code_in(c).is_some()));
@@ -30,8 +39,10 @@ pub fn Join(#[prop(optional, into)] code: String, #[prop(optional)] known: bool,
         }
         busy.set(true);
         spawn_local(async move {
-            match directory::redeem(&code.get_untracked(), name.get_untracked().trim()).await {
-                Ok(()) => {
+            match arrive::redeem(core, ui, &code.get_untracked(), name.get_untracked().trim()).await {
+                // (into its Aktion: this screen is gone)
+                Ok(true) => {}
+                Ok(false) => {
                     on_joined.try_run(());
                 }
                 Err(e) => {

@@ -314,6 +314,11 @@ liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änder
   wie lange das Lesen dauert.
 - Was ein Code bringt, wertet `fm_protocol::code_in` aus: den Code selbst oder einen Link mit `#code=…`. Alles andere ist „keine Einladung“,
   einer fremden Adresse folgt die App nie.
+- Ein Link kommt in `fm-app/src/app/arrive.rs` an, beim Start oder über `hashchange` in der offenen App (`launch_handler` im Manifest holt auf
+  Android das offene Fenster). Beim Einlösen fragt das Verzeichnis zuerst den Akteur, ob die Person schon in den Lauf darf (`judge::may_join`):
+  Dann vergibt es kein Recht und zählt keinen Platz, die Antwort nennt nur Aktion und Lauf.
+- Vor jedem Schritt, der die Person woandershin bringt, fragt `arrive.rs`, ob etwas Angefangenes verloren ginge (`app/unsaved.rs`: Zeichnung,
+  Umriss, Strecke, Getipptes). Dann wartet der Link, bis das fertig ist oder die Person „Öffnen“ tippt. Dieselbe Frage stellt `update.rs`.
 
 ## 6. Crates und Ringe
 
