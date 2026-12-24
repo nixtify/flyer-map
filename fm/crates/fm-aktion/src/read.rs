@@ -94,9 +94,9 @@ impl<J: Journal> Aktion<J> {
         })
     }
 
-    /// A sheet the caller may read (also of a deleted Gebiet: its orphans are what a clean-up shows).
+    /// A sheet the caller may read (also of a deleted Gebiet: its orphans are what a clean-up shows), as it is stored.
     pub fn sheet(&mut self, caller: &Caller, blatt: &BlattId, now: u64) -> Result<SheetBytes, Reason> {
-        self.settled()?;
+        self.sound()?;
         let cx = Ctx::new(&self.frame.org, &self.frame.aktion, caller, &self.state.world, now, &self.frame.limits);
         cx.enter()?;
         let (held, resource) = cx.sheet(&self.state.world, blatt)?;
@@ -112,9 +112,9 @@ impl<J: Journal> Aktion<J> {
         Ok(SheetBytes { blatt: blatt.clone(), head: self.state.head, notes, parts, tail })
     }
 
-    /// The entries after position `since` that the caller may see, at most `limit` of them.
+    /// The stored entries after position `since` that the caller may see, at most `limit` of them.
     pub fn catchup(&mut self, caller: &Caller, since: u64, limit: u32, now: u64) -> Result<Catchup, Reason> {
-        self.settled()?;
+        self.sound()?;
         let cx = Ctx::new(&self.frame.org, &self.frame.aktion, caller, &self.state.world, now, &self.frame.limits);
         cx.enter()?;
         let (head, floor) = (self.state.head, self.state.floor);

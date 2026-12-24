@@ -3,7 +3,10 @@
 //!
 //! A server that sleeps forgets this. What it must know again on waking is one [`ConnState`] per connection, which the host keeps with the socket
 //! (not in the storage: nothing is written for a connection).
-use crate::{aktion::Aktion, journal::Journal};
+use crate::{
+    aktion::{Aktion, Read},
+    journal::Journal,
+};
 use fm_domain::{BlattId, Caller, LaufId, Reason, Tally};
 use fm_protocol::{Catchup, ClientFrame, ClientMsg, Online, ProtocolError, ServerMsg, You, MAX_COMMANDS, MAX_PAGE_ENTRIES, SIGHT};
 use serde::{Deserialize, Serialize};
@@ -133,8 +136,7 @@ impl Channel {
 
     /// A frame from a device. Commands go into the open beat; their answers come with [`Channel::commit`].
     pub fn frame<J: Journal>(&mut self, aktion: &mut Aktion<J>, id: u64, frame: ClientFrame, now: u64) -> Vec<Out> {
-        // reading (a device asking for what it missed) needs the open beat stored first
-        let mut out = if matches!(frame.msg, ClientMsg::Subscribe { .. }) && aktion.has_open() { self.commit(aktion, now) } else { Vec::new() };
+        let mut out = if matches!(frame.msg, ClientMsg::Subscribe { .. }) && aktion.store_first(Read::Stored) { self.commit(aktion, now) } else { Vec::new() };
         out.extend(self.take(aktion, id, frame, now));
         out
     }
@@ -220,6 +222,12 @@ impl Channel {
     /// them in its request.
     pub fn commit_answering<J: Journal>(&mut self, aktion: &mut Aktion<J>, now: u64, from: Option<u64>) -> (Vec<Out>, Vec<fm_domain::Answer>) {
         let done = aktion.commit();
+        if aktion.read_again() && !done.rights_moved {
+            // who subscribed while the lost beat was open was looked at by what it had done (when rights moved since, everybody is looked at below)
+            for conn in self.conns.values_mut() {
+                conn.sight = aktion.sight(&conn.caller, now);
+            }
+        }
         let mut out = Vec::new();
         let mut answers: BTreeMap<u64, Vec<fm_domain::Answer>> = BTreeMap::new();
         for (sender, answer) in done.answers {

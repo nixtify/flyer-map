@@ -6,6 +6,7 @@
 //! [`Device`] is a state machine. The host (a browser worker) tells it what happened (a tap, a frame, a tick of the clock) and does what it
 //! says ([`Do`]): open the channel, send a frame, fetch a page, store bytes. The rules are `fm_domain`, the same code the server runs.
 mod device;
+mod gather;
 mod pending;
 mod presence;
 mod stored;

@@ -30,7 +30,7 @@ impl Overlay {
         }
     }
 
-    /// Everything pending in an outbox, at whatever stage: answered and settling, sent, waiting, gathered.
+    /// Everything pending in an outbox, at whatever stage: answered and settling, sent, queued, gathered.
     pub fn of(out: &StoredOutbox) -> Overlay {
         let mut overlay = Overlay::default();
         out.settling.iter().for_each(|(_, c)| overlay.command(c));

@@ -43,11 +43,16 @@ pub struct MemJournal {
     pub calls: u64,
     /// Fail the n-th call from now (1: the next one), reads and writes counted together.
     pub fail_in: Option<(u64, Fault)>,
+    /// Fail every call.
+    pub down: bool,
 }
 
 impl MemJournal {
     fn tick(&mut self) -> Result<(), Fault> {
         self.calls += 1;
+        if self.down {
+            return Err(Fault::Failed("down".into()));
+        }
         match self.fail_in.take() {
             Some((1, fault)) => Err(fault),
             Some((n, fault)) => {
