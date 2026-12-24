@@ -83,10 +83,15 @@ fn run(seed: u64, steps: usize) -> Sim {
 
 #[test]
 fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_lost() {
-    // (seeds in which the admin does not switch both tasks off early on: then nobody marks anything any more, and little is shown)
+    // (seeds in which the admin does not switch both tasks off early on: then nobody marks anything any more, and little is shown. And enough of them: a
+    // helper is without a Lauf at the end of every third run, so a few runs say little about what helpers did)
+    let seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0xC0FFEE, 0xBAD5EED + 1, 20261115];
+    let runs: Vec<Sim> = std::thread::scope(|threads| {
+        let parts: Vec<_> = seeds.chunks(3).map(|part| threads.spawn(|| part.iter().map(|seed| run(*seed, 10_000)).collect::<Vec<_>>())).collect();
+        parts.into_iter().flat_map(|part| part.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))).collect()
+    });
     let (mut seen, mut made, mut back) = (std::collections::BTreeMap::new(), vec![0; 10], (0, 0));
-    for seed in [1, 2, 3, 4, 0xC0FFEE, 0xBAD5EED + 1, 20261115] {
-        let sim = run(seed, 10_000);
+    for (seed, sim) in seeds.iter().zip(&runs) {
         for (what, n) in &sim.stats {
             *seen.entry(*what).or_insert(0) += n;
         }
