@@ -6,3 +6,4 @@ laeufe-von-bis = { $von } to { $bis }
 laeufe-seit = since { $von }
 laeufe-keiner = No run
 laeufe-keiner-weg = Start a run with the button at the bottom right.
+laeufe-tag = { $tag }, { $uhrzeit }
