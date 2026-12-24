@@ -235,8 +235,7 @@ pub(crate) fn ended(lauf: &Lauf, at: u64) -> Event {
 
 /// Every Lauf under way in these tasks ends now.
 pub(super) fn end_all(world: &World, cx: &Ctx, tasks: &[Aufgabe]) -> Vec<Event> {
-    let of = |l: &Lauf| world.gebiete.get(&l.blatt.gebiet).and_then(|h| h.value.aufgabe(&l.blatt));
-    world.laeufe.values().filter(|l| active(l) && of(l).is_some_and(|a| tasks.contains(&a))).map(|l| ended(l, cx.now)).collect()
+    world.laeufe.values().filter(|l| active(l) && world.aufgabe(&l.blatt).is_some_and(|a| tasks.contains(&a))).map(|l| ended(l, cx.now)).collect()
 }
 
 /// Go on with an ended Lauf: who may start one in its Gebiet, within a day of its end. The time in between was a pause.
