@@ -4,7 +4,7 @@
 use fm_domain::{BlattId, Command, Key, LaufId, MarkIn, NoteId, NoteIn, OpId, Sheet, Tally, World};
 use fm_rights::AccessSet;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The edits that are not confirmed yet, and the clock that stamps them.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -51,6 +51,9 @@ pub struct StoredBase {
     pub cursor: u64,
     pub world: World,
     pub sheets: BTreeMap<BlattId, Sheet>,
+    /// Those of the sheets that were cut with their notes. Kept with the copy: an app killed before the notes came still knows that they are missing.
+    #[serde(default)]
+    pub with_notes: BTreeSet<BlattId>,
     pub tallies: BTreeMap<BlattId, Tally>,
 }
 

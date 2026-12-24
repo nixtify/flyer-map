@@ -5,3 +5,5 @@ eintrag-nicht-abgeholt = Noch nicht abgeholt
 eintrag-besonderheit = Besonderheit
 eintrag-offen = Offen
 eintrag-erledigt = Erledigt
+eintrag-keine = Keine Hinweise
+eintrag-nur-mitarbeit = Hinweise sehen nur die, die hier arbeiten.

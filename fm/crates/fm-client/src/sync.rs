@@ -211,7 +211,10 @@ impl Device {
                 self.live();
                 self.asked.remove(&None);
                 self.resend = !self.out.inflight.is_empty();
-                self.subscribe()
+                let mut out = self.subscribe();
+                // (an app that was killed while a sheet was on its way)
+                out.extend(self.notes_come_or_go(now));
+                out
             }
             ServerMsg::Entries { from, .. } if from > self.base.cursor => {
                 // a gap (while a snapshot is awaited the feed starts from that anyway)
@@ -289,7 +292,7 @@ impl Device {
 
     fn entries(&mut self, entries: Vec<Entry>, head: u64, now: u64) -> Vec<Do> {
         let mut world_changed = false;
-        let (could_read, knew, notes) = (self.readable(now), self.known(now), self.read_notes(now));
+        let (could_read, knew) = (self.readable(now), self.known(now));
         // the Lauf the person joined before the server knew it, or knew them in it (begun or joined on this device a moment ago): say it again
         let mut say_lauf = false;
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
@@ -329,37 +332,35 @@ impl Device {
             if come || can_read != could_read || self.any_unreadable(self.base.sheets.keys(), &can_read) {
                 out.extend(self.ask_snapshot(now));
             } else {
-                out.extend(self.notes_come_or_go(&notes, now));
+                out.extend(self.notes_come_or_go(now));
             }
         }
         out
-    }
-
-    /// The sheets this device holds or fetches whose notes the person may read.
-    fn read_notes(&self, now: u64) -> BTreeSet<BlattId> {
-        let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, &self.base.world, self.server_time(now), &self.frame.limits);
-        let reads = |b: &&BlattId| self.base.world.gebiete.get(&b.gebiet).is_some_and(|h| cx.reads_notes(&h.value, b));
-        self.base.sheets.keys().chain(self.opening.keys()).filter(reads).cloned().collect()
     }
 
     /// Whoever begins to collect in a Gebiet may read what is written there, and no longer once they left. What they may no longer read goes at once;
-    /// what they may read now is fetched with its sheet. A page that is on its way was cut by the rights of before, and is asked for again.
-    fn notes_come_or_go(&mut self, could: &BTreeSet<BlattId>, now: u64) -> Vec<Do> {
-        let can = self.read_notes(now);
-        let mut out = Vec::new();
-        for blatt in could.symmetric_difference(&can) {
-            let comes = can.contains(blatt);
-            if let Some(sheet) = self.base.sheets.get_mut(blatt).filter(|_| !comes) {
+    /// a sheet that came without the notes they may read now is fetched again. It asks how the sheets were cut, not what has just changed: they may
+    /// have come and left in one delivery, or the app may have been killed before the sheet came.
+    fn notes_come_or_go(&mut self, now: u64) -> Vec<Do> {
+        let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, &self.base.world, self.server_time(now), &self.frame.limits);
+        // (of a Gebiet that is not in the world, a deleted one, nothing changes any more)
+        let known = self.base.sheets.keys().filter_map(|b| Some((b, &self.base.world.gebiete.get(&b.gebiet)?.value)));
+        let (may, not): (Vec<_>, Vec<_>) = known.map(|(b, g)| (b.clone(), cx.reads_notes(g, b))).partition(|(_, reads)| *reads);
+        for (blatt, _) in not {
+            self.base.with_notes.remove(&blatt);
+            if let Some(sheet) = self.base.sheets.get_mut(&blatt) {
                 sheet.notes.clear();
             }
-            if comes || self.opening.contains_key(blatt) {
-                let since = self.base.cursor;
-                self.opening.entry(blatt.clone()).and_modify(|o| o.since = since).or_insert(Opening { since, kept: Vec::new() });
-                self.asked.insert(Some(blatt.clone()), now);
-                out.push(Do::FetchSheet(blatt.clone()));
-            }
         }
-        out
+        let missing: Vec<_> = may.into_iter().map(|(b, _)| b).filter(|b| !self.base.with_notes.contains(b) && !self.opening.contains_key(b)).collect();
+        missing.into_iter().map(|b| self.fetch(b, now)).collect()
+    }
+
+    /// Ask for a sheet. What happens in it from here on is kept until it comes.
+    pub(crate) fn fetch(&mut self, blatt: BlattId, now: u64) -> Do {
+        self.opening.insert(blatt.clone(), Opening { since: self.base.cursor, kept: Vec::new() });
+        self.asked.insert(Some(blatt.clone()), now);
+        Do::FetchSheet(blatt)
     }
 
     /// The sheets of the confirmed world the person may read. Deleted Gebiete count too: one that came to the person's Gruppe and was deleted while
@@ -408,6 +409,7 @@ impl Device {
         let readable = |b: &BlattId| self.base.world.gebiet(&b.gebiet).is_some_and(|gebiet| cx.may_in(Action::Read, gebiet, b));
         let again: Vec<_> = self.base.sheets.keys().chain(self.opening.keys()).filter(|b| readable(b)).cloned().collect();
         self.base.sheets.clear();
+        self.base.with_notes.clear();
         self.opening.clear();
         self.asked.clear();
         let mut out = vec![Do::SaveBase];
@@ -420,9 +422,7 @@ impl Device {
             out.extend(self.subscribe());
         }
         for blatt in again {
-            self.opening.insert(blatt.clone(), Opening { since: self.base.cursor, kept: Vec::new() });
-            self.asked.insert(Some(blatt.clone()), now);
-            out.push(Do::FetchSheet(blatt));
+            out.push(self.fetch(blatt, now));
         }
         out
     }
@@ -430,7 +430,7 @@ impl Device {
     /// The sheet the device asked for. The entries about it that came while it was fetched follow it, as far as the page did not
     /// already hold them.
     pub fn got_sheet(&mut self, page: SheetPage, now: u64) -> Vec<Do> {
-        let (blatt, head) = (page.blatt.clone(), page.head);
+        let (blatt, head, notes) = (page.blatt.clone(), page.head, page.notes);
         let mut sheet = Sheet::default();
         // Not kept, and what was asked for still comes (or is asked for again on a later tick): a page that is not one of ours, and one from before it
         // was asked for, the answer to an earlier question. What happened between that page and the question is not in `kept`.
@@ -446,7 +446,17 @@ impl Device {
         for entry in kept.iter().filter(|e| e.seq > head) {
             sheet.apply(&entry.by, &entry.event);
         }
-        self.base.sheets.insert(blatt, sheet);
-        vec![Do::SaveBase]
+        self.base.sheets.insert(blatt.clone(), sheet);
+        if notes {
+            self.base.with_notes.insert(blatt);
+        } else {
+            self.base.with_notes.remove(&blatt);
+        }
+        let mut out = vec![Do::SaveBase];
+        // (cut by rights that may have changed since. Of its own moment, and of what is still to come, a page knows better than the device.)
+        if self.base.cursor > head {
+            out.extend(self.notes_come_or_go(now));
+        }
+        out
     }
 }

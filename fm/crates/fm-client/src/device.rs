@@ -291,15 +291,14 @@ impl Device {
         if self.base.sheets.contains_key(blatt) || self.opening.contains_key(blatt) || validate::id(blatt.gebiet.as_str()).is_err() {
             return Vec::new();
         }
-        self.opening.insert(blatt.clone(), Opening { since: self.base.cursor, kept: Vec::new() });
-        self.asked.insert(Some(blatt.clone()), now);
-        vec![Do::FetchSheet(blatt.clone())]
+        vec![self.fetch(blatt.clone(), now)]
     }
 
     /// Let the marks and notes of a Gebiet go (it is no longer shown). Pending edits in it stay pending.
     pub fn close(&mut self, blatt: &BlattId) -> Vec<Do> {
         self.opening.remove(blatt);
         self.asked.remove(&Some(blatt.clone()));
+        self.base.with_notes.remove(blatt);
         if self.base.sheets.remove(blatt).is_some() {
             return vec![Do::SaveBase];
         }

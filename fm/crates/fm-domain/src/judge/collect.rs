@@ -15,7 +15,7 @@ use crate::{
     uhr::moved_at,
     world::World,
 };
-use fm_rights::{Action, Aufgabe, Capability, GebietId, LaufId, Resource};
+use fm_rights::{Action, Aufgabe, GebietId, LaufId, Resource};
 
 /// One Gebiet at a time: anybody can scan the poster, and nobody shall hold the whole town. Whoever runs the Aktion may.
 pub(super) fn not_elsewhere(world: &World, cx: &Ctx, here: Option<&Lauf>) -> Result<(), Reason> {
@@ -51,7 +51,7 @@ pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged,
     }
     free(cx, &resource)?;
     // (whose lead has switched marking off would hold it and could do nothing in it)
-    if resource.gruppe.is_none() && !cx.access.active(cx.now).any(|g| g.leads_to(Capability::Mark)) {
+    if resource.gruppe.is_none() && !cx.would_mark(&resource) {
         return Err(Reason::Forbidden { why: Why::MissingCapability });
     }
     if children(world, &gebiet.id).next().is_some() {

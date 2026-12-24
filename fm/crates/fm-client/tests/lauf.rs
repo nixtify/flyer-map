@@ -274,6 +274,77 @@ fn notes_come_with_collecting_and_go_with_leaving() {
     assert_eq!(held(&rig), Some((2, 0)));
 }
 
+/// Hugo shows `h1`, in which there is one note.
+fn before_a_note() -> Rig {
+    let mut rig = Rig::live(helper("hugo"));
+    let (id, rev) = (fm_domain::NoteId::new("n"), stamp(NOW, "n"));
+    let note = fm_domain::NoteIn { id, key: house(1), blatt: blatt("h1"), flag: None, text: "Hinterhof".into(), rev, deleted: false, pin: None };
+    rig.other(&admin(), Body::Note { note });
+    rig.open("h1");
+    assert_eq!(notes_held(&rig), Some(0));
+    rig
+}
+
+fn notes_held(rig: &Rig) -> Option<usize> {
+    rig.device.sheet(&blatt("h1")).map(|s| s.notes.len())
+}
+
+/// The app is killed after he took the Gebiet over and before its notes came: they come when it runs again.
+#[test]
+fn the_notes_come_also_when_the_app_was_killed_before_they_did() {
+    let mut rig = before_a_note();
+    rig.other(&helper("hugo"), collect("s1", "h1"));
+    rig.beat();
+    assert_eq!(rig.wants_sheets, [blatt("h1")]);
+    rig.restart();
+    rig.tick(PACE);
+    assert!(rig.device.is_live() && !rig.wants_snapshot);
+    rig.bring();
+    assert_eq!(notes_held(&rig), Some(1));
+    // and once they are there they are not asked for again
+    rig.restart();
+    rig.tick(PACE);
+    assert!(rig.device.is_live() && rig.wants_sheets.is_empty());
+}
+
+/// His other phone takes the Gebiet over and leaves it, or leaves it and takes it over again, and this one hears of both at once. The sheet it
+/// fetched in between was cut by rights he no longer has, or has again.
+#[test]
+fn a_sheet_from_in_between_does_not_decide_which_notes_are_held() {
+    let hugo = helper("hugo");
+    for back in [false, true] {
+        let mut rig = before_a_note();
+        if back {
+            rig.other(&hugo, collect("s1", "h1"));
+            rig.beat();
+            rig.bring();
+            assert_eq!(notes_held(&rig), Some(1));
+            // (shown anew, so that it is fetched)
+            rig.device.close(&blatt("h1"));
+        } else {
+            rig.device.close(&blatt("h1"));
+        }
+        rig.conn = None;
+        let (first, then) = if back { (release("h1"), collect("s2", "h1")) } else { (collect("s1", "h1"), release("h1")) };
+        rig.other(&hugo, first);
+        let dos = rig.device.open(&blatt("h1"), rig.now);
+        rig.run(dos);
+        rig.wants_sheets.clear();
+        let page = rig.page(&blatt("h1")).expect("read");
+        assert_eq!(page.notes, !back);
+        rig.now += 1_000;
+        rig.other(&hugo, then);
+        rig.beat();
+        let dos = rig.device.got_sheet(page, rig.now);
+        rig.run(dos);
+        rig.device.disconnected(rig.now);
+        rig.tick(PACE);
+        rig.bring();
+        assert!(rig.device.is_live());
+        assert_eq!(notes_held(&rig), Some(usize::from(back)), "back: {back}");
+    }
+}
+
 /// The app is updated while he holds a Gebiet as version 9 had it, without a network for days: what he had marked there, and marks until the network is
 /// back, arrives. Whether the server had saved that he holds it, or it still stood in the log.
 #[test]

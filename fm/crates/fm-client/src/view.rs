@@ -128,8 +128,14 @@ impl Device {
         Some(sheet)
     }
 
-    /// How far a Gebiet is in one task: counted from its sheet when that is held (pending edits included), else as the server last said.
+    /// How far a Gebiet is in one task: counted from its sheet when that is held (pending edits included), else as the server last said. `None`: the
+    /// server said nothing of it, because it is not for the person to know.
+    pub fn known_tally(&self, blatt: &BlattId) -> Option<Tally> {
+        self.sheet(blatt).map(|s| s.tally()).or_else(|| self.base.tallies.get(blatt).copied())
+    }
+
+    /// The same, with nothing done where nothing is known.
     pub fn tally(&self, blatt: &BlattId) -> Tally {
-        self.sheet(blatt).map(|s| s.tally()).or_else(|| self.base.tallies.get(blatt).copied()).unwrap_or_default()
+        self.known_tally(blatt).unwrap_or_default()
     }
 }

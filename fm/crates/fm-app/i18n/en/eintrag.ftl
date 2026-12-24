@@ -5,3 +5,5 @@ eintrag-nicht-abgeholt = Not collected yet
 eintrag-besonderheit = Something special
 eintrag-offen = Open
 eintrag-erledigt = Done
+eintrag-keine = No notes
+eintrag-nur-mitarbeit = Only those who work here can see the notes.

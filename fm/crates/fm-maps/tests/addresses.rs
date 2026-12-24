@@ -186,7 +186,32 @@ fn a_way_that_is_the_whole_outline_takes_the_address_and_the_courtyard_of_its_re
 fn a_piece_from_before_further_addresses_and_courtyards_is_still_read() {
     let old = br#"{"v":1,"cell":{"x":433,"y":2560},"engine":"engine-v5.6/maps-1","streets":[],"houses":[{"key":"h:h5","at":[13.005,51.205],"ring":[],"number":"5"}]}"#;
     let piece = Piece::read(old, &fm_maps::name_of(old)).unwrap();
-    assert_eq!(piece.bytes(), old, "and nothing new is written where there is nothing to say");
+    let h = house(&piece, "h:h5");
+    assert_eq!((h.number.as_str(), h.more.len(), h.holes.len()), ("5", 0, 0));
+}
+
+/// The bytes the app wrote until December 2026 (made with that build). Nothing writes them any more, but Gebiete have them pinned for good.
+#[test]
+fn a_piece_of_the_old_format_is_read_with_everything_in_it() {
+    let bytes = include_bytes!("data/format-1.json");
+    let old: Value = serde_json::from_slice(bytes).unwrap();
+    let piece = Piece::read(bytes, "0ac42fbd0d1cbbdc0351a95490b882d22d70a4279931eb2d4025ec6ce20a88f7").unwrap();
+    let or = |v: &Value, other: Value| if v.is_null() { other } else { v.clone() };
+    let streets: Vec<Value> = piece.streets.iter().map(|s| json!([s.key.as_str(), s.name, s.line, s.path])).collect();
+    let houses: Vec<Value> = piece
+        .houses
+        .iter()
+        .map(|h| {
+            let more: Vec<Value> = h.more.iter().map(|a| json!([a.street, a.number])).collect();
+            json!([h.key.as_str(), h.at, h.ring, h.holes, h.street.as_ref().map(|s| s.as_str()), h.number, h.addr, more])
+        })
+        .collect();
+    let said = |list: &str, of: &dyn Fn(&Value) -> Value| old[list].as_array().unwrap().iter().map(of).collect::<Vec<_>>();
+    assert_eq!(streets, said("streets", &|s| json!([s["key"], s["name"], s["line"], or(&s["path"], json!(false))])));
+    let more = |h: &Value| h["more"].as_array().into_iter().flatten().map(|a| json!([a["street"], a["number"]])).collect::<Vec<_>>();
+    let house = |h: &Value| json!([h["key"], h["at"], h["ring"], or(&h["holes"], json!([])), h["street"], or(&h["number"], json!("")), h["addr"], more(h)]);
+    assert_eq!(houses, said("houses", &house));
+    assert!(piece.streets.iter().any(|s| s.path) && piece.houses.iter().any(|h| !h.holes.is_empty()) && piece.houses.iter().any(|h| h.more.len() == 2));
 }
 
 #[test]

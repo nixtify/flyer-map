@@ -1,6 +1,6 @@
 //! From the raw data of a cell to its piece: the Overpass answer cleaned up (`fm_pack::normalize`), the network derived and cut to the
 //! cell (`fm_engine`), and turned into houses and street pieces with keys the server accepts.
-use crate::piece::{Piece, PieceHouse, PieceStreet, FORMAT};
+use crate::piece::{Piece, PieceHouse, PieceStreet};
 use fm_domain::{map::CellId, Key};
 use fm_field::Address;
 
@@ -73,5 +73,5 @@ pub fn derive(answer: &serde_json::Value, cell: CellId) -> Result<Piece, MapErro
             path: seg.cls != fm_engine::model::RoadClass::Street,
         })
         .collect();
-    Ok(Piece { v: FORMAT, cell, engine: ENGINE.into(), streets, houses })
+    Ok(Piece { cell, engine: ENGINE.into(), streets, houses })
 }

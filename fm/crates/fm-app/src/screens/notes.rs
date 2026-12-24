@@ -6,6 +6,7 @@ use crate::{
     app::state::{Place, Ui},
     core::Core,
     model::{overview, words},
+    text::t,
     ui::*,
 };
 use fm_domain::{note::Flag, Action, BlattId, EntityKind, GebietId, Key, Notiz};
@@ -110,7 +111,9 @@ pub fn NotesSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                 }
                 let list = shown();
                 if list.is_empty() {
-                    return view! { <p class="body muted">"Keine Hinweise"</p> }.into_any();
+                    let reads = core.read(|i| i.device.may(Action::ReadNotes, &g.get_value(), crate::core::now())).unwrap_or(false);
+                    let why = if reads { t().eintrag_keine() } else { t().eintrag_nur_mitarbeit() };
+                    return view! { <p class="body muted">{why}</p> }.into_any();
                 }
                 view! {
                     <ul class="list" aria-label="Hinweise">

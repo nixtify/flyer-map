@@ -4,10 +4,10 @@ use crate::{
     journal::{log_key, sheet_key, Journal},
     record::Beat,
 };
-use fm_domain::{block::Part, BlattId, Caller, Ctx, Entry, Event, Held, LaufStatus, Reason, World};
+use fm_domain::{block::Part, BlattId, Caller, Ctx, Entry, Event, Reason, World};
 use fm_protocol::{Catchup, SheetPage, Snapshot, MAX_PAGE_ENTRIES, SIGHT};
 use fm_rights::Action;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A sheet as it goes to a device: the stored parts, byte for byte, and the entries about it that came after they were stored. The
 /// server neither reads nor rewrites the parts to send them, but for those with notes in them, to somebody who may not read these.
@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 pub struct SheetBytes {
     pub blatt: BlattId,
     pub head: u64,
+    pub notes: bool,
     pub parts: Vec<Vec<u8>>,
     pub tail: Vec<Entry>,
 }
@@ -22,7 +23,7 @@ pub struct SheetBytes {
 impl SheetBytes {
     /// The JSON of a `fm_protocol::SheetPage`, put together around the parts as they are.
     pub fn to_json(&self) -> Vec<u8> {
-        let mut out = format!("{{\"gebiet\":{},\"head\":{},\"parts\":[", json(&self.blatt), self.head).into_bytes();
+        let mut out = format!("{{\"gebiet\":{},\"head\":{},\"notes\":{},\"parts\":[", json(&self.blatt), self.head, self.notes).into_bytes();
         for (i, part) in self.parts.iter().enumerate() {
             if i > 0 {
                 out.push(b',');
@@ -36,7 +37,7 @@ impl SheetBytes {
     /// The same as a typed page (what a device makes of [`SheetBytes::to_json`]); `None` when a part cannot be read.
     pub fn page(&self) -> Option<SheetPage> {
         let parts = self.parts.iter().map(|bytes| serde_json::from_slice::<Part>(bytes).ok()).collect::<Option<Vec<_>>>()?;
-        Some(SheetPage { blatt: self.blatt.clone(), head: self.head, parts, tail: self.tail.clone() })
+        Some(SheetPage { blatt: self.blatt.clone(), head: self.head, notes: self.notes, parts, tail: self.tail.clone() })
     }
 }
 
@@ -56,34 +57,34 @@ fn json<T: serde::Serialize>(value: &T) -> String {
 }
 
 impl<J: Journal> Aktion<J> {
-    /// The world as the caller may see it, and how far each Gebiet it may read is.
+    /// The world as the caller may see it, and how far each Gebiet is that it may be told of. Of what was deleted only that is in it which a Lauf
+    /// still names: where the work was done, and for which Gruppe.
     pub fn snapshot(&mut self, caller: &Caller, now: u64) -> Result<Snapshot, Reason> {
         self.settled()?;
         let cx = Ctx::new(&self.frame.org, &self.frame.aktion, caller, &self.state.world, now, &self.frame.limits);
         cx.enter()?;
         let world = &self.state.world;
-        let reads = |blatt: &BlattId| world.gebiete.get(&blatt.gebiet).is_some_and(|h| cx.may_in(Action::Read, &h.value, blatt));
+        let laeufe: BTreeMap<_, _> = world.laeufe.iter().filter(|(_, l)| cx.sees_lauf(world, l)).map(|(id, l)| (id.clone(), l.clone())).collect();
+        let worked: BTreeSet<_> = laeufe.values().map(|l| &l.blatt.gebiet).collect();
+        // (also by a Lauf the caller does not see yet: when it ends they do, and are told nothing of the Gruppe then)
+        let named: BTreeSet<_> = world.laeufe.values().filter_map(|l| l.gruppe.as_ref()).collect();
         let overview = cx.overview();
-        let recent = |ended: Option<u64>| ended.is_none_or(|at| at.saturating_add(self.config.recent_runs_ms) >= now);
+        // the same question as for the event ([`Ctx::sees`])
+        let reads = |blatt: &BlattId| world.gebiete.get(&blatt.gebiet).is_some_and(|h| cx.may_in(Action::Read, &h.value, blatt));
         let seen = World {
             rahmen: world.rahmen.clone(),
-            gruppen: world.gruppen.iter().filter(|(_, h)| overview && !h.deleted).map(|(id, h)| (id.clone(), h.clone())).collect(),
+            gruppen: world.gruppen.iter().filter(|(id, h)| overview && (!h.deleted || named.contains(id))).map(|(id, h)| (id.clone(), h.clone())).collect(),
             gebiete: world
                 .gebiete
                 .iter()
-                .filter(|(_, h)| !h.deleted && cx.knows(&h.value))
-                .map(|(id, h)| (id.clone(), Held { value: h.value.clone(), deleted: false }))
+                .filter(|(id, h)| (!h.deleted || worked.contains(id)) && cx.knows(&h.value))
+                .map(|(id, h)| (id.clone(), h.clone()))
                 .collect(),
-            laeufe: world
-                .laeufe
-                .iter()
-                .filter(|(_, l)| cx.sees_lauf(world, l) && (l.status == LaufStatus::Active || recent(l.ended_at)))
-                .map(|(id, l)| (id.clone(), l.clone()))
-                .collect(),
+            laeufe,
             fertig: world.fertig.iter().filter(|(blatt, _)| reads(blatt)).map(|(blatt, fertig)| (blatt.clone(), fertig.clone())).collect(),
         };
         let blaetter = seen.gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| blatt);
-        let tallies: BTreeMap<_, _> = blaetter.filter(reads).map(|blatt| (blatt.clone(), self.state.tally(&blatt))).collect();
+        let tallies: BTreeMap<_, _> = blaetter.filter(|blatt| cx.sees_progress(world, blatt)).map(|blatt| (blatt.clone(), self.state.tally(&blatt))).collect();
         Ok(Snapshot {
             head: self.state.head,
             floor: self.state.floor,
@@ -110,7 +111,7 @@ impl<J: Journal> Aktion<J> {
             }
         }
         let tail = self.state.tail.iter().filter(|e| e.event.sheet() == Some(blatt) && (notes || !matches!(e.event, Event::NoteSet { .. }))).cloned().collect();
-        Ok(SheetBytes { blatt: blatt.clone(), head: self.state.head, parts, tail })
+        Ok(SheetBytes { blatt: blatt.clone(), head: self.state.head, notes, parts, tail })
     }
 
     /// The entries after position `since` that the caller may see, at most `limit` of them.

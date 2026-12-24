@@ -270,6 +270,10 @@ fn whoever_works_there_collects_along_whatever_is_switched_off() {
             b.ok(&both, collect("s1", "a1"));
         } else {
             assert_eq!(b.no(&both, collect("s1", "a1")), NOT_ALLOWED);
+            // a right in another Aktion, where she may mark, changes nothing here
+            let scope = fm_rights::Scope::Gruppe { org: org(), aktion: fm_rights::AktionId::new("elsewhere"), gruppe: fm_rights::GruppeId::new("x") };
+            both.access.grants.push(fm_rights::Grant::new(fm_rights::Role::Member, scope));
+            assert_eq!(b.no(&both, collect("s1", "a1")), NOT_ALLOWED);
         }
     }
 }

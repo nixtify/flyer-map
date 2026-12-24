@@ -2,8 +2,8 @@
 //! who can name one (the bytes are their name, so they can be kept for good), `PUT` for a signed-in person who may draw somewhere,
 //! so many a day (`fm_directory::pieces`).
 //!
-//! The edge checks right, size, name (SHA-256 of the bytes) and that the bytes begin like a piece of this format; it does not read the
-//! whole piece: a dense cell is 2 MB of JSON, more than the 10 ms of CPU a request has on the free plan. Every device reads and checks a
+//! The edge checks right, size, name (SHA-256 of the bytes) and that the bytes begin like a piece; it does not read the whole
+//! piece: a request has 10 ms of CPU on the free plan. Every device reads and checks a
 //! piece in full when it loads one, so bytes that only look like a piece harm no one but who uploaded them. Nothing is derived here.
 use crate::convert;
 use fm_directory::{
@@ -14,7 +14,7 @@ use fm_directory::{
 };
 use fm_domain::map::is_name;
 use fm_host::{db::Db, http::request::Request};
-use fm_maps::{looks_like_piece, name_of};
+use fm_maps::{content_type, looks_like_piece, name_of};
 use worker::{kv::KvStore, Response, Result};
 
 /// `Some(name)` for a path under `/v7/pieces/`.
@@ -28,8 +28,9 @@ fn kv_failed(e: worker::kv::KvError) -> worker::Error {
 
 pub async fn get(store: &KvStore, name: &str) -> Result<Response> {
     let Some(bytes) = store.get(name).bytes().await.map_err(kv_failed)? else { return Response::error("not found", 404) };
+    let kind = content_type(&bytes);
     let mut response = Response::from_bytes(bytes)?;
-    response.headers_mut().set("content-type", "application/json")?;
+    response.headers_mut().set("content-type", kind)?;
     // anybody who may draw put these bytes there: they are data, whatever they look like
     response.headers_mut().set("x-content-type-options", "nosniff")?;
     response.headers_mut().set("cache-control", "public, max-age=31536000, immutable")?;

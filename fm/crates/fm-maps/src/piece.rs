@@ -1,67 +1,72 @@
 //! A piece: the houses and street pieces one cell owns, as bytes that name themselves. A house belongs to the cell its centre lies in, a
 //! street piece to the cell it starts in, so the pieces of neighbouring cells never hold the same thing twice.
-use crate::derive::MapError;
+use crate::{binary, derive::MapError};
 use fm_domain::{map::CellId, Key};
 use fm_field::Address;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-/// The version of the bytes; a piece of another version is not read.
-pub const FORMAT: u8 = 1;
+/// The version of the bytes this build writes.
+pub const FORMAT: u8 = 2;
+/// How the bytes of every piece of this format begin. The edge of the server checks only this much of what it is given (reading a dense
+/// piece whole may cost more than the 10 ms of a free request); every device reads a piece whole when it loads it.
+pub const HEAD: &[u8] = b"FMK\x02";
+/// The mark in front of the version, for every format from 2 on.
+const MARK: &[u8] = b"FMK";
+/// How a piece of format 1 begins: the same content as JSON, with the names of the fields below. Written until December 2026; Gebiete have
+/// such pieces pinned for good, so they are read for good.
+const HEAD_1: &[u8] = b"{\"v\":1,";
 
-/// How the bytes of every piece of this format begin: `v` is the first field and serde writes the fields in their order. The edge of the
-/// server checks only this much of what it is given (reading a dense piece whole costs more than the 10 ms of a free request); every device
-/// reads a piece whole when it loads it.
-pub const HEAD: &[u8] = b"{\"v\":1,";
-
-/// Do the bytes begin as a piece of this format does?
+/// Do the bytes begin as a piece does, of any format that is read? A device that has not taken its update yet still writes the old one.
 pub fn looks_like_piece(bytes: &[u8]) -> bool {
-    bytes.starts_with(HEAD)
+    bytes.starts_with(HEAD) || bytes.starts_with(HEAD_1)
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// What the bytes are to a browser. The old format is text, which the network packs on its way; the new one is small as it is.
+pub fn content_type(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(HEAD_1) {
+        "application/json"
+    } else {
+        "application/octet-stream"
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, PartialOrd, Deserialize)]
 pub struct PieceStreet {
     pub key: Key,
     pub name: String,
     pub line: Vec<[f64; 2]>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default)]
     pub path: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, PartialOrd, Deserialize)]
 pub struct PieceHouse {
     pub key: Key,
     pub at: [f64; 2],
     pub ring: Vec<[f64; 2]>,
     /// Its courtyards.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub holes: Vec<Vec<[f64; 2]>>,
     /// The street piece it belongs to; it may lie in a neighbouring cell.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub street: Option<Key>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(default)]
     pub number: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub addr: Option<String>,
     /// Further addresses in the same building; one without a street stands on the street of the house.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub more: Vec<Address>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Piece {
-    pub v: u8,
     pub cell: CellId,
     /// Which derivation made it.
     pub engine: String,
     pub streets: Vec<PieceStreet>,
     pub houses: Vec<PieceHouse>,
-}
-
-/// A coordinate to the centimetre: the last digits of a float carry no meaning and must not change a name.
-pub fn round(p: [f64; 2]) -> [f64; 2] {
-    let r = |x: f64| (x * 1e7).round() / 1e7;
-    [r(p[0]), r(p[1])]
 }
 
 /// The name of bytes: their SHA-256 in lower-case hex.
@@ -70,21 +75,9 @@ pub fn name_of(bytes: &[u8]) -> String {
 }
 
 impl Piece {
-    /// The bytes of the piece, the same for the same content whatever order it was made in.
+    /// The bytes of the piece, the same for the same content whatever order it was made in and whatever the last digits of its coordinates.
     pub fn bytes(&self) -> Vec<u8> {
-        let mut piece = self.clone();
-        piece.streets.sort_by(|a, b| a.key.cmp(&b.key));
-        piece.houses.sort_by(|a, b| a.key.cmp(&b.key));
-        for s in &mut piece.streets {
-            s.line = s.line.iter().map(|p| round(*p)).collect();
-        }
-        for h in &mut piece.houses {
-            h.at = round(h.at);
-            for ring in std::iter::once(&mut h.ring).chain(&mut h.holes) {
-                *ring = ring.iter().map(|p| round(*p)).collect();
-            }
-        }
-        serde_json::to_vec(&piece).unwrap_or_default()
+        binary::write(self)
     }
 
     /// The bytes and their name.
@@ -94,15 +87,18 @@ impl Piece {
         (bytes, name)
     }
 
-    /// Read a piece that was loaded by its name: the bytes must be what the name says, and of this format.
+    /// Read a piece that was loaded by its name: the bytes must be what the name says, and of a format this build knows.
     pub fn read(bytes: &[u8], name: &str) -> Result<Piece, MapError> {
         if name_of(bytes) != name {
             return Err(MapError::NotItsName);
         }
-        let piece: Piece = serde_json::from_slice(bytes).map_err(|_| MapError::Unreadable)?;
-        if piece.v != FORMAT {
-            return Err(MapError::Format(piece.v));
+        if bytes.starts_with(HEAD_1) {
+            return serde_json::from_slice(bytes).map_err(|_| MapError::Unreadable);
         }
-        Ok(piece)
+        match bytes.strip_prefix(MARK).and_then(|rest| rest.first()) {
+            Some(&FORMAT) => binary::read(bytes).ok_or(MapError::Unreadable),
+            Some(&newer) => Err(MapError::Format(newer)),
+            None => Err(MapError::Unreadable),
+        }
     }
 }
