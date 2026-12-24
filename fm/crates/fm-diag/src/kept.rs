@@ -17,7 +17,7 @@ pub const KEPT_MS: u64 = 7 * DAY_MS;
 pub const PREFIX: &str = "log/";
 /// A chunk that has reached this is followed by the next one: what is written again and again stays small.
 const CHUNK_BYTES: usize = 32_000;
-/// So many chunks a device that takes nothing is offered again and again; older ones are given up.
+/// So many chunks a device that takes nothing is offered again and again; older ones are given up, but none before it was offered once.
 const WAITING: usize = 4;
 /// Of the page before, so many of its newest chunks are read: enough to see how it ended, and quick on any phone.
 const READ: usize = 5;
@@ -209,8 +209,9 @@ impl Writer {
                 c.add(line);
             }
         }
-        let too_many = self.chunks.len().saturating_sub(WAITING);
-        self.chunks.drain(..too_many);
+        while self.chunks.len() > WAITING && self.chunks.front().is_some_and(|c| !c.earlier.is_empty()) {
+            self.chunks.pop_front();
+        }
         let page = self.page;
         self.chunks.iter_mut().filter(|c| c.safe < c.text.len()).map(|c| c.put(page)).collect()
     }

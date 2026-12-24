@@ -1,10 +1,7 @@
 //! The log (as v5): newest first, filtered by level and area, searched by text; a line opens to its fields. One tap shows what the
 //! page before recorded, also when it crashed or was reloaded.
 use super::level_icon;
-use crate::{
-    model::{search::fits, words},
-    ui::*,
-};
+use crate::{model::search::fits, text::t, ui::*};
 use fm_diag::{Event, Level};
 use leptos::prelude::*;
 
@@ -65,7 +62,7 @@ pub fn Log(#[prop(into)] events: Signal<Vec<Event>>, older: RwSignal<Vec<Event>>
             {move || {
                 let lines = shown.get();
                 if lines.is_empty() {
-                    let text = if previous.get() { words::NO_PREVIOUS_LOG } else { "Nichts gefunden." };
+                    let text = if previous.get() { t().diagnose_nichts_aufgehoben() } else { t().diagnose_nichts_gefunden() };
                     return view! { <li class="body muted">{text}</li> }.into_any();
                 }
                 lines

@@ -150,6 +150,10 @@ fn a_device_that_never_takes_anything_does_not_fill_the_memory() {
         })
         .collect();
     assert!(sizes.iter().all(|s| *s < 200_000), "{sizes:?}");
+    // but much at once is offered whole
+    let mut w = Writer::new(d.now.get(), "v", Vec::new());
+    let lines: usize = w.next(&r).iter().map(|p| lines(&p.text).iter().filter(|l| matches!(l, Line::Event(_))).count()).sum();
+    assert_eq!(lines, 600);
 }
 
 #[test]
