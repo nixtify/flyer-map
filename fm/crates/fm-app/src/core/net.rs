@@ -1,5 +1,5 @@
 //! Talking to the server over HTTP: one function, same origin, the session in its cookie. Errors are kept as the status the server gave.
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Request, RequestCredentials, RequestInit, Response};
 
@@ -103,10 +103,14 @@ async fn fetch(method: &str, path: &str, body: Option<Vec<u8>>, json: bool) -> R
     if json {
         let _ = request.headers().set("content-type", "application/json");
     }
+    read(&request).await.map_err(|e| format!("{e:?}"))
+}
+
+/// Send it and read the whole answer.
+async fn read(request: &Request) -> Result<(u16, Vec<u8>), JsValue> {
     let window = web_sys::window().ok_or("no window")?;
-    let answer = JsFuture::from(window.fetch_with_request(&request)).await.map_err(|e| format!("{e:?}"))?;
-    let response: Response = answer.dyn_into().map_err(|_| "not a response")?;
-    let buffer = JsFuture::from(response.array_buffer().map_err(|e| format!("{e:?}"))?).await.map_err(|e| format!("{e:?}"))?;
+    let response: Response = JsFuture::from(window.fetch_with_request(request)).await?.dyn_into()?;
+    let buffer = JsFuture::from(response.array_buffer()?).await?;
     Ok((response.status(), js_sys::Uint8Array::new(&buffer).to_vec()))
 }
 
@@ -120,7 +124,7 @@ pub enum Failed {
 /// A form POST to another site (the map source): without cookies, given up after `wait_ms`. Counted like every request, as "extern".
 pub async fn source(url: &str, form: String, wait_ms: u32) -> Result<(u16, Vec<u8>), Failed> {
     let started = crate::diag::now();
-    let out = fetch_source(url, form, wait_ms).await;
+    let out = elsewhere(url, Some(form), wait_ms).await;
     let ms = crate::diag::now() - started;
     match &out {
         Ok((status, bytes)) => {
@@ -146,16 +150,22 @@ pub async fn source(url: &str, form: String, wait_ms: u32) -> Result<(u16, Vec<u
     out
 }
 
-async fn fetch_source(url: &str, form: String, wait_ms: u32) -> Result<(u16, Vec<u8>), Failed> {
+/// A request to another site: without cookies, given up after `wait_ms`; a POST when there is a form, else a GET. Not counted here: what a
+/// failure means for the work is known to who asks (`net.failed` is about our own server and the map source).
+pub async fn elsewhere(url: &str, form: Option<String>, wait_ms: u32) -> Result<(u16, Vec<u8>), Failed> {
     let window = web_sys::window().ok_or(Failed::Other)?;
     let abort = web_sys::AbortController::new().map_err(|_| Failed::Other)?;
     let init = RequestInit::new();
-    init.set_method("POST");
+    init.set_method(if form.is_some() { "POST" } else { "GET" });
     init.set_credentials(RequestCredentials::Omit);
-    init.set_body(&form.into());
     init.set_signal(Some(&abort.signal()));
+    if let Some(form) = &form {
+        init.set_body(&form.into());
+    }
     let request = Request::new_with_str_and_init(url, &init).map_err(|_| Failed::Other)?;
-    let _ = request.headers().set("content-type", "application/x-www-form-urlencoded");
+    if form.is_some() {
+        let _ = request.headers().set("content-type", "application/x-www-form-urlencoded");
+    }
     let timed_out = std::rc::Rc::new(std::cell::Cell::new(false));
     let (flag, stop) = (timed_out.clone(), abort.clone());
     let timer = wasm_bindgen::closure::Closure::once(move || {
@@ -163,16 +173,10 @@ async fn fetch_source(url: &str, form: String, wait_ms: u32) -> Result<(u16, Vec
         stop.abort();
     });
     let id = window.set_timeout_with_callback_and_timeout_and_arguments_0(timer.as_ref().unchecked_ref(), wait_ms as i32).unwrap_or(0);
-    let read = async {
-        let answer = JsFuture::from(window.fetch_with_request(&request)).await.map_err(|_| ())?;
-        let response: Response = answer.dyn_into().map_err(|_| ())?;
-        let buffer = JsFuture::from(response.array_buffer().map_err(|_| ())?).await.map_err(|_| ())?;
-        Ok::<_, ()>((response.status(), js_sys::Uint8Array::new(&buffer).to_vec()))
-    };
-    let out = read.await;
+    let out = read(&request).await;
     window.clear_timeout_with_handle(id);
     drop(timer);
-    out.map_err(|()| if timed_out.get() { Failed::TimedOut } else { Failed::Other })
+    out.map_err(|_| if timed_out.get() { Failed::TimedOut } else { Failed::Other })
 }
 
 /// A JSON request; the answer parsed as JSON (`Null` when it is none).

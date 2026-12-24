@@ -13,6 +13,8 @@ extern "C" {
     pub fn on(map: &MlMap, name: &str, callback: &Function);
     pub fn stats(map: &MlMap) -> JsValue;
     pub fn basemap(map: &MlMap, on: bool);
+    #[wasm_bindgen(js_name = addBasemap, catch)]
+    pub fn add_basemap(map: &MlMap, style: &str) -> Result<(), JsValue>;
     #[wasm_bindgen(js_name = watchFaults)]
     pub fn watch_faults(map: &MlMap, callback: &Function);
     #[wasm_bindgen(js_name = setStyle)]
