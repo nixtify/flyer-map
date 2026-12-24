@@ -7,7 +7,7 @@ use crate::{
     error::{fail, Code, Done},
 };
 use fm_host::{db::Db, http::response::Response};
-use fm_identity::recovery;
+use fm_identity::{account::clean_handle, recovery};
 use serde_json::json;
 
 /// `POST /v6/recovery-codes`: replaces the codes. Shown once.
@@ -18,7 +18,7 @@ pub async fn generate<D: Db>(c: &Ctx<'_, D>) -> Done {
 /// `POST /v6/session/recovery` `{handle, code, label?}`: signs in with one recovery code (used up). The app then asks for a new way to sign in.
 pub async fn sign_in<D: Db>(c: &Ctx<'_, D>) -> Done {
     let body = c.body(1_000)?;
-    let handle = persons::clean_handle(&text(&body, "handle", 80)?).ok_or_else(|| fail(Code::InvalidCredentials, "sign-in failed"))?;
+    let handle = clean_handle(&text(&body, "handle", 80)?).ok_or_else(|| fail(Code::InvalidCredentials, "sign-in failed"))?;
     let person = persons::by_handle(c.db, &handle).await?.filter(|p| p.disabled_at.is_none());
     let keys = brake::name(c.request, c.env, "recovery", &handle, person.as_ref());
     brake::check(c.db, c.env, &keys).await?;
