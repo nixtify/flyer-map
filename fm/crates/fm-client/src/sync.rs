@@ -1,7 +1,8 @@
 //! The device's side of the channel: connecting, the feed, sending on the beat, catching up, starting over.
 use crate::device::{Device, Do, Door, Link, Notice, Opening};
+use crate::pending::of_world;
 use crate::stored::FORM;
-use fm_domain::{apply, Answer, BlattId, Body, Command, CommandId, Entry, Event, Reason, Sheet, Verdict};
+use fm_domain::{apply, Answer, BlattId, Body, Entry, Event, Reason, Sheet, Verdict};
 use fm_protocol::{ClientMsg, ProtocolError, ServerMsg, SheetPage, Snapshot, MAX_COMMANDS};
 use fm_rights::{AccessSet, Action};
 use std::collections::BTreeSet;
@@ -83,23 +84,21 @@ impl Device {
         if self.link != Link::Live || now < self.hold_until {
             return out;
         }
-        self.resend |= !self.out.inflight.is_empty() && now.saturating_sub(self.sent_at) >= SEND_AGAIN_MS;
-        if std::mem::take(&mut self.resend) {
+        // the beat: everybody sends when the server's clock passes a multiple of the pace
+        let slot = self.server_time(now) / u64::from(self.pace_ms.max(1));
+        let commands = if slot > self.last_slot { self.gather() } else { Vec::new() };
+        self.last_slot = self.last_slot.max(slot);
+        // A command about the world decides what the edits around it may do (a Gebiet taken over, or given back). The server can lose a beat before it
+        // is stored, and must then not hear the later half alone: what is not answered goes along, in order. What it did hear happens once.
+        let decides = !commands.is_empty() && self.out.inflight.iter().chain(&commands).any(|c| of_world(&c.body));
+        let late = now.saturating_sub(self.sent_at) >= SEND_AGAIN_MS;
+        if std::mem::take(&mut self.resend) || decides || late || self.out.inflight.is_empty() {
             self.sent_at = now;
             out.extend(self.out.inflight.chunks(MAX_COMMANDS).map(|c| Do::Send(ClientMsg::Commands { commands: c.to_vec() })));
         }
-        // the beat: everybody sends when the server's clock passes a multiple of the pace
-        let slot = self.server_time(now) / u64::from(self.pace_ms.max(1));
-        if slot > self.last_slot {
-            self.last_slot = slot;
-            let commands = self.gather();
-            if !commands.is_empty() {
-                if self.out.inflight.is_empty() {
-                    self.sent_at = now;
-                }
-                self.out.inflight.extend(commands.iter().cloned());
-                out.extend([Do::Send(ClientMsg::Commands { commands }), Do::SaveOutbox]);
-            }
+        if !commands.is_empty() {
+            self.out.inflight.extend(commands.iter().cloned());
+            out.extend([Do::Send(ClientMsg::Commands { commands }), Do::SaveOutbox]);
         }
         out
     }
@@ -143,33 +142,6 @@ impl Device {
             out.extend(self.hand_in(now));
         }
         out
-    }
-
-    /// What goes out with this beat: the waiting commands in order, then marks (per sheet, in batches the protocol allows), then notes. What
-    /// does not fit into one frame waits for the next beat.
-    fn gather(&mut self) -> Vec<Command> {
-        let take = self.out.queue.len().min(MAX_COMMANDS);
-        let mut commands: Vec<Command> = self.out.queue.drain(..take).collect();
-        let cid = |next: &mut u64| {
-            *next += 1;
-            CommandId::new(format!("{}-{}", self.node, *next))
-        };
-        while commands.len() < MAX_COMMANDS {
-            let Some((blatt, marks)) = self.out.marks.iter_mut().next() else { break };
-            let keys: Vec<_> = marks.keys().take(fm_domain::limits::MAX_MARKS).cloned().collect();
-            let batch = keys.iter().filter_map(|k| marks.remove(k)).collect();
-            let body = Body::Marks { blatt: blatt.clone(), marks: batch };
-            if marks.is_empty() {
-                let blatt = blatt.clone();
-                self.out.marks.remove(&blatt);
-            }
-            commands.push(Command { cid: cid(&mut self.out.next_cid), body });
-        }
-        while commands.len() < MAX_COMMANDS {
-            let Some((_, note)) = self.out.notes.pop_first() else { break };
-            commands.push(Command { cid: cid(&mut self.out.next_cid), body: Body::Note { note } });
-        }
-        commands
     }
 
     /// A frame from the server.

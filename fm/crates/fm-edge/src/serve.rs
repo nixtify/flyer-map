@@ -62,9 +62,14 @@ fn refused(reason: &Reason) -> Served {
 }
 
 pub fn serve<J: Journal>(aktion: &mut Aktion<J>, channel: &mut Channel, caller: &Caller, part: Part, body: &[u8], now: u64) -> Served {
-    // A read sees only what is stored. While a beat is open (up to a beat after any edit, so nearly always in a busy Aktion) it is stored
-    // now, early, instead of turning the reader away: the sockets hear it as with any beat, and the next beat simply has less to do.
-    let early = if part != Part::Push && aktion.has_open() { channel.commit(aktion, now) } else { Vec::new() };
+    // A read sees only what is stored. A sheet and what was missed are read as they are stored; the world lies in memory with the open beat in it, so
+    // that is stored now, early: the sockets hear it as with any beat, and the next beat simply has less to do. It costs a row of its own.
+    let early = match part {
+        Part::Push => false,
+        Part::Snapshot | Part::Guest(_) => aktion.has_open(),
+        Part::Sheet(_) | Part::Catchup(_) => aktion.store_to_read(),
+    };
+    let early = if early { channel.commit(aktion, now) } else { Vec::new() };
     let mut served = answer(aktion, channel, caller, part, body, now);
     if !early.is_empty() {
         let mut outs = early;

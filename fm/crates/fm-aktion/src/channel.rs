@@ -133,8 +133,7 @@ impl Channel {
 
     /// A frame from a device. Commands go into the open beat; their answers come with [`Channel::commit`].
     pub fn frame<J: Journal>(&mut self, aktion: &mut Aktion<J>, id: u64, frame: ClientFrame, now: u64) -> Vec<Out> {
-        // reading (a device asking for what it missed) needs the open beat stored first
-        let mut out = if matches!(frame.msg, ClientMsg::Subscribe { .. }) && aktion.has_open() { self.commit(aktion, now) } else { Vec::new() };
+        let mut out = if matches!(frame.msg, ClientMsg::Subscribe { .. }) && aktion.store_to_read() { self.commit(aktion, now) } else { Vec::new() };
         out.extend(self.take(aktion, id, frame, now));
         out
     }

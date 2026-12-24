@@ -81,6 +81,11 @@ impl<J: Journal> Aktion<J> {
     pub fn has_open(&self) -> bool {
         !self.open.answers.is_empty()
     }
+    /// Must the open beat be stored before somebody reads a sheet or what they missed? Both are read as they are stored, whatever is open. Only when
+    /// the open beat changes who may read what does it come first: nobody reads by rights that are not stored, nor by those that just ended.
+    pub fn store_to_read(&self) -> bool {
+        self.open.rights_moved
+    }
     /// The storage, for the host to measure, or to break on purpose in a test.
     pub fn journal_mut(&mut self) -> &mut J {
         &mut self.journal
@@ -104,7 +109,7 @@ impl<J: Journal> Aktion<J> {
             .collect()
     }
 
-    /// How far a Gebiet is in one task (live marks by status).
+    /// How far a Gebiet is in one task (live marks by status), as it is stored.
     pub fn tally(&self, blatt: &BlattId) -> fm_domain::Tally {
         self.state.tally(blatt)
     }
@@ -119,15 +124,18 @@ impl<J: Journal> Aktion<J> {
         }
     }
 
-    /// Is the state in memory the stored one, with no beat open? Reads need that.
+    /// Is the state in memory the stored one, with no beat open? Reading the world and saving need that.
     pub(crate) fn settled(&mut self) -> Result<(), Reason> {
+        self.sound()?;
+        self.open.entries.is_empty().then_some(()).ok_or(Reason::Storage)
+    }
+
+    /// Can a sheet and the log be read ([`Aktion::store_to_read`])?
+    pub(crate) fn sound(&mut self) -> Result<(), Reason> {
         if self.broken {
             self.reload();
         }
-        if self.broken || !self.open.entries.is_empty() {
-            return Err(Reason::Storage);
-        }
-        Ok(())
+        (!self.broken && !self.open.rights_moved).then_some(()).ok_or(Reason::Storage)
     }
 
     /// Judge one command of `caller` at server time `now` (ms) into the open beat. `from` is the host's name for whoever is to get the answer.
@@ -156,8 +164,8 @@ impl<J: Journal> Aktion<J> {
         if let Some(ack) = self.open.acks.iter().find(|a| a.by == caller.principal && a.cid == command.cid) {
             return (again(ack.fp, &ack.verdict), true);
         }
-        if let Some((fp, verdict)) = self.state.recent.get(&(caller.principal.clone(), command.cid.0.clone())) {
-            return (again(*fp, verdict), false);
+        if let Some(ack) = self.state.acks.get(&caller.principal, command.cid.as_str()) {
+            return (again(ack.fp, &ack.verdict), false);
         }
         let handled = loop {
             match handle(&mut self.state.world, &mut self.state.sheets, &self.frame, caller, &mut self.state.clock, now, &command.body) {
@@ -175,7 +183,8 @@ impl<J: Journal> Aktion<J> {
         let first = self.state.head + self.open.entries.len() as u64 + 1;
         let entry = |(i, event): (usize, Event)| Entry { seq: first + i as u64, at: now, by: caller.principal.clone(), event };
         self.open.entries.extend(handled.events.into_iter().enumerate().map(entry));
-        self.open.acks.push(Ack { by: caller.principal.clone(), cid: command.cid.clone(), fp: print, verdict: handled.verdict.clone() });
+        let (by, cid) = (caller.principal.clone(), command.cid.clone());
+        self.open.acks.push(Ack { by, cid, fp: print, verdict: handled.verdict.clone(), beat: self.state.beat + 1 });
         self.open.rights_moved |= handled.rights_moved;
         (handled.verdict, true)
     }
@@ -190,6 +199,7 @@ impl<J: Journal> Aktion<J> {
         let mut puts = vec![(log_key(beat.no % self.config.ring), serde_json::to_vec(&beat).unwrap_or_default())];
         let entries = beat.entries.clone();
         self.state.take_stored(beat, &self.config, false);
+        self.state.count(&entries);
         let save = self.since_save + 1 >= self.config.save_every;
         if save {
             puts.extend(self.state.save_puts(&self.frame, &self.config));
@@ -200,7 +210,7 @@ impl<J: Journal> Aktion<J> {
                 if save {
                     self.state.saved();
                 }
-                Committed { answers: open.answers, entries, head: self.state.head, rights_moved: open.rights_moved, fault: None }
+                Committed { answers: open.answers, entries, head: self.state.head, rights_moved: open.rights_moved, ..Committed::default() }
             }
             Err(fault) => {
                 // what was judged did not happen: forget it and read the stored state again

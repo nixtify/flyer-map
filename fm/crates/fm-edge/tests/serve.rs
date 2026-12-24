@@ -76,7 +76,7 @@ fn what_is_refused_says_why_and_changes_nothing() {
 }
 
 #[test]
-fn a_read_while_a_beat_is_open_stores_the_beat_first_instead_of_turning_the_reader_away() {
+fn a_read_while_a_beat_is_open_is_answered_and_only_the_world_costs_a_row() {
     let (mut a, mut ch) = open();
     assert_eq!(serve(&mut a, &mut ch, &admin(), Part::Push, &body(furniture()), NOW).status, 200);
     // Anna marks over her socket; the beat stays open until its timer
@@ -86,33 +86,33 @@ fn a_read_while_a_beat_is_open_stores_the_beat_first_instead_of_turning_the_read
     let mark = command("m1", fm_domain::Body::Marks { blatt: blatt("a1"), marks: vec![mark_in(1, fm_domain::Status::Completed, 1)] });
     let _ = ch.frame(&mut a, 1, ClientFrame::new(ClientMsg::Commands { commands: vec![mark] }), NOW);
     assert!(a.has_open(), "the mark waits for the beat");
-    // Lea opens the Gebiet meanwhile
+    let rows = a.journal_mut().rows_written;
+    // Lea opens the Gebiet meanwhile, and asks what happened
     let served = serve(&mut a, &mut ch, &lead(), Part::Sheet(blatt("a1")), b"", NOW + 10);
     assert_eq!(served.status, 200, "read at once, not 503");
-    assert!(!a.has_open(), "the beat was stored for it");
-    assert!(String::from_utf8_lossy(&served.body).contains(house(1).as_str()), "and the sheet holds Anna's mark");
-    assert!(served.outs.iter().any(|o| matches!(o, Out::Send(1, ServerMsg::Answers { .. }))), "Anna hears her answer with that beat");
-    // the same for the snapshot and for what happened since
-    let _ = ch.frame(
-        &mut a,
-        1,
-        ClientFrame::new(ClientMsg::Commands {
-            commands: vec![command("m2", fm_domain::Body::Marks { blatt: blatt("a1"), marks: vec![mark_in(2, fm_domain::Status::Later, 2)] })],
-        }),
-        NOW + 20,
-    );
-    assert!(a.has_open());
-    assert_eq!(serve(&mut a, &mut ch, &lead(), Part::Snapshot, b"", NOW + 30).status, 200);
-    let _ = ch.frame(
-        &mut a,
-        1,
-        ClientFrame::new(ClientMsg::Commands {
-            commands: vec![command("m3", fm_domain::Body::Marks { blatt: blatt("a1"), marks: vec![mark_in(3, fm_domain::Status::Later, 3)] })],
-        }),
-        NOW + 40,
-    );
-    assert_eq!(serve(&mut a, &mut ch, &lead(), Part::Catchup(0), b"", NOW + 50).status, 200);
-    assert!(!a.has_open());
+    assert!(!String::from_utf8_lossy(&served.body).contains(house(1).as_str()) && served.outs.is_empty(), "what is not stored is not shown");
+    assert_eq!(serve(&mut a, &mut ch, &lead(), Part::Catchup(0), b"", NOW + 20).status, 200);
+    assert!(a.has_open() && a.journal_mut().rows_written == rows, "the beat is still open");
+    // the world is read with everything in it: the beat is stored for it, and Anna hears her answer with that
+    let served = serve(&mut a, &mut ch, &lead(), Part::Snapshot, b"", NOW + 30);
+    assert!(served.status == 200 && !a.has_open());
+    assert!(served.outs.iter().any(|o| matches!(o, Out::Send(1, ServerMsg::Answers { .. }))));
+    let served = serve(&mut a, &mut ch, &lead(), Part::Sheet(blatt("a1")), b"", NOW + 40);
+    assert!(String::from_utf8_lossy(&served.body).contains(house(1).as_str()), "now the sheet holds Anna's mark");
+}
+
+/// Nobody reads by a right that ended, though the beat it ended in is not stored yet.
+#[test]
+fn a_change_of_rights_is_stored_before_a_sheet_is_read() {
+    let (mut a, mut ch) = open();
+    serve(&mut a, &mut ch, &admin(), Part::Push, &body(furniture()), NOW);
+    let _ = ch.connect(&a, 1, admin(), NOW);
+    let away = command("m1", area("a1", fm_domain::Art::Austeilen, Some("sued"), None, square(0, 0), 1));
+    let _ = ch.frame(&mut a, 1, ClientFrame::new(ClientMsg::Commands { commands: vec![away] }), NOW);
+    assert!(a.has_open() && a.store_to_read());
+    assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(blatt("a1")), b"", NOW + 10).status, 403);
+    assert!(!a.has_open(), "stored first");
+    assert_eq!(serve(&mut a, &mut ch, &ben(), Part::Sheet(blatt("a1")), b"", NOW + 20).status, 200, "it is Ben's Gruppe's now");
 }
 
 /// The directory asks for whoever made the link; the answer is the grant their guest joins with.

@@ -1,8 +1,7 @@
 //! The weather: what happens next, what breaks, and how everything comes to rest when it clears.
-use crate::{frame, Phone, Sim, PACE_MS};
+use crate::{frame, phone::Phone, Sim, PACE_MS};
 use fm_aktion::{Aktion, Channel};
 use fm_client::Device;
-use fm_protocol::ClientFrame;
 
 impl Sim {
     /// The app is killed and started again: what is on the disk is all it has.
@@ -43,25 +42,16 @@ impl Sim {
         let p = self.rng.below(self.phones.len());
         match self.rng.below(1000) {
             0..=199 => self.act(p),
-            200..=349 => {
-                let now = self.clock(p);
-                let dos = self.phones[p].device.tick(now);
-                self.perform(p, dos);
-            }
+            200..=349 => self.tick(p),
             350..=519 => {
-                let Some(p) = self.any(|phone| phone.conn.is_some() && !phone.up.is_empty()) else { return };
-                if let (Some(id), Some(msg)) = (self.phones[p].conn, self.phones[p].up.pop_front()) {
-                    let outs = self.channel.frame(&mut self.server, id, ClientFrame::new(msg), self.now);
-                    self.route(outs);
+                if let Some(p) = self.any(|phone| phone.conn.is_some() && !phone.up.is_empty()) {
+                    self.deliver_up(p);
                 }
             }
             520..=619 => self.commit(),
             620..=829 => {
-                let Some(p) = self.any(|phone| !phone.down.is_empty()) else { return };
-                if let Some(msg) = self.phones[p].down.pop_front() {
-                    let now = self.clock(p);
-                    let dos = self.phones[p].device.frame(msg, now);
-                    self.perform(p, dos);
+                if let Some(p) = self.any(|phone| !phone.down.is_empty()) {
+                    self.deliver_down(p);
                 }
             }
             830..=899 => {
@@ -94,23 +84,14 @@ impl Sim {
         for round in 0..20_000 {
             self.now += 250;
             for p in 0..self.phones.len() {
-                let now = self.clock(p);
-                let dos = self.phones[p].device.tick(now);
-                self.perform(p, dos);
-                while let (Some(id), Some(msg)) = (self.phones[p].conn, self.phones[p].up.pop_front()) {
-                    let outs = self.channel.frame(&mut self.server, id, ClientFrame::new(msg), self.now);
-                    self.route(outs);
-                }
+                self.tick(p);
+                while self.deliver_up(p) {}
                 self.fetch(p);
                 self.arrive(p);
             }
             self.commit();
             for p in 0..self.phones.len() {
-                while let Some(msg) = self.phones[p].down.pop_front() {
-                    let now = self.clock(p);
-                    let dos = self.phones[p].device.frame(msg, now);
-                    self.perform(p, dos);
-                }
+                while self.deliver_down(p) {}
             }
             let quiet = |p: &Phone| {
                 let idle = p.fetches.is_empty() && p.arriving.is_empty();

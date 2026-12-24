@@ -20,7 +20,7 @@ pub struct StoredOutbox {
     pub marks: BTreeMap<BlattId, BTreeMap<Key, MarkIn>>,
     /// Notes gathered for the next beat: per note the newest.
     pub notes: BTreeMap<NoteId, NoteIn>,
-    /// Other commands waiting for the next beat, in the order they were given.
+    /// Commands waiting for the next beat, in the order they were given; before each the marks and notes made until then.
     pub queue: Vec<Command>,
     /// Sent and not answered: sent again, under the same ids, after a reconnect.
     pub inflight: Vec<Command>,

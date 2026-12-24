@@ -248,9 +248,7 @@ impl Device {
     /// answer will name it.
     pub fn act(&mut self, mut body: Body, now: u64) -> (CommandId, Vec<Do>) {
         body.happens_at(self.server_time(now));
-        self.out.next_cid += 1;
-        let cid = CommandId::new(format!("{}-{}", self.node, self.out.next_cid));
-        self.out.queue.push(Command { cid: cid.clone(), body });
+        let cid = self.line_up(body);
         self.relay();
         self.look_ahead(now);
         (cid, vec![Do::SaveOutbox])

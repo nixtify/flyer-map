@@ -15,6 +15,9 @@ pub struct Ack {
     /// A fingerprint of the command, to tell a retry from another command under the same id.
     pub fp: u64,
     pub verdict: Verdict,
+    /// The beat it was in (0 in what was stored before that was kept).
+    #[serde(default)]
+    pub beat: u64,
 }
 
 /// One stored row of the log: everything that happened in one beat.

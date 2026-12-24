@@ -3,6 +3,7 @@
 //! row, saving the state in a few blocks, and cutting what is read to who reads it.
 //!
 //! The storage is a [`Journal`]. Nothing is stored per mark and nothing is ever deleted: the log is a ring, a sheet is a handful of parts.
+mod acks;
 mod aktion;
 mod channel;
 mod journal;
@@ -28,7 +29,7 @@ pub struct Config {
     /// About how many bytes a mark and a note take in a part (for the estimate that decides the cut).
     pub mark_bytes: usize,
     pub note_bytes: usize,
-    /// Answers kept for retries.
+    /// Answers kept for retries, of all devices together.
     pub acks_kept: usize,
     /// Läufe that ended within this time still appear in a snapshot.
     pub recent_runs_ms: u64,
@@ -36,6 +37,6 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Config {
-        Config { ring: 512, save_every: 32, part_bytes: 200_000, mark_bytes: 70, note_bytes: 300, acks_kept: 256, recent_runs_ms: 48 * 60 * 60 * 1000 }
+        Config { ring: 512, save_every: 32, part_bytes: 200_000, mark_bytes: 70, note_bytes: 300, acks_kept: 1_000, recent_runs_ms: 48 * 60 * 60 * 1000 }
     }
 }

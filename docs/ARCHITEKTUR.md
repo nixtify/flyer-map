@@ -162,8 +162,14 @@ Gerät (Browser)                                       Cloudflare
 - **Ein geordneter Kanal je Aktion** (WebSocket mit Hibernation): Befehle hin, Antworten und Ereignisse zurück, dazu Flüchtiges
   (Anwesenheit, Fortschritt je Gebiet). HTTP für Start, Schnappschuss, Blätter, Stücke und als Ausweichweg.
 - **Takt**: Geräte sammeln bis zum nächsten Schlag; der Akteur nimmt, was eintrifft, als eine Schreibgruppe an und antwortet danach. Den
-  Takt gibt der Server beim Verbinden vor. Die Farbe auf dem eigenen Gerät wartet nie darauf. Lesen wartet nicht auf den Takt: ein offener
-  Takt wird bei einer Leseanfrage sofort gespeichert.
+  Takt gibt der Server beim Verbinden vor. Die Farbe auf dem eigenen Gerät wartet nie darauf. Lesen wartet nicht auf den Takt und kostet meist keine
+  Zeile: Blätter, Fortschritt und Aufholen kommen aus dem Gespeicherten, was im offenen Takt liegt, folgt mit ihm. Vorab gespeichert wird er
+  nur für einen Schnappschuss, für die Frage nach einem Gast und wenn er Rechte ändert.
+- **Reihenfolge**: Ein Befehl überholt nie die Markierungen und Notizen, die davor gemacht wurden (`fm-client/src/gather.rs`). Ist ein Befehl über die
+  Welt dabei (ein Gebiet übernehmen oder zurückgeben), geht alles Unbeantwortete noch einmal mit: Verliert der Server einen Takt, hört er nie nur
+  die zweite Hälfte.
+- **Nochmal gesendet**: Der Server behält je Gerät die Antworten seiner letzten sechs Takte, zusammen höchstens 1 000 (`fm-aktion/src/acks.rs`). So bekommt auch
+  ein Gerät, das Stunden ohne Netz war, die Antwort von damals statt „gibt es schon“.
 - **Aufholen** ab Nummer `n`; liegt `n` hinter der verdichteten Stelle, kommt ein billiges `Resync` (Welt und Blätter der sichtbaren Gebiete).
   Jede Lieferung nennt die Nummer, ab der sie gilt. Endet die Kopie davor, fragt das Gerät nach, statt eine Lücke zu überspringen.
 - **Was jemand nicht mehr sehen darf, verschwindet**: ging ein Gebiet inzwischen an eine andere Gruppe (`moved`) und darf das Gerät das Ereignis nicht
@@ -255,7 +261,9 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei Personen ist eine Zeile; ein Aufwachen mitten in der Arbeit
 liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschriebenem Block; `scripts/fm-edge-local.sh` bricht ab, wenn es mehr
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
-liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
+liegen Schnappschüsse, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Im simulierten Tag mit
+50 Geräten, die ständig kommen und gehen (`fm-sim/tests/einsatz.rs`), sind es 1,1 Zeilen je aktivem Takt; der Test bricht über 1,2 ab. Dazu kommt
+dort alle 32 Takte eine Sicherung von bis zu 43 Zeilen, weil in allen Gebieten zugleich gearbeitet wird. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
 
 ## 6. Crates und Ringe
 
@@ -302,7 +310,7 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 | Eigenschaft | Nachweis |
 | --- | --- |
 | Jede Regel steht einmal | Ring-Test; keine Fach- oder Rechteregel in einem Wirt |
-| Geräte laufen nie auseinander | Simulation mit festen und zufälligen Startwerten bei jeder Prüfung |
+| Geräte laufen nie auseinander | Simulation mit festen Startwerten bei jeder Prüfung, auch ein Tag mit 50 Geräten; viele weitere Startwerte von Hand nach jeder Änderung am Sync |
 | Keine gezeigte Änderung geht verloren | Simulation mit Absturz an jeder Stelle; App-Flow mit echtem Abbruch |
 | Niemand sieht oder ändert, was er nicht darf | Tests je Rolle und Angriff, auf dem Server und in der Simulation |
 | Tests prüfen wirklich | je Regel ein absichtlich eingebauter Fehler, der einen Test rot macht |

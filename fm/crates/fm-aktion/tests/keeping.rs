@@ -167,6 +167,35 @@ fn the_same_command_again_gets_the_same_answer_and_happens_once() {
 }
 
 #[test]
+fn a_phone_that_was_away_for_hours_still_gets_the_answer_it_missed() {
+    let mut s = Server::furnished(Config::default());
+    // lea starts a Lauf and marks; her phone loses the network before the answers come
+    let sent = [command("lea-1", run_start("l1", "a1")), command("lea-2", one("a1", 1, NOW)), command("lea-3", new_name(1))];
+    sent.iter().for_each(|c| s.aktion.submit(1, &lead(), c.clone(), NOW));
+    let first = s.aktion.commit().answers;
+    assert!(first.iter().all(|(_, a)| a.verdict.is_accepted()));
+    // fifty others work on for hours: far more answers than are kept
+    for beat in 0..60 {
+        for phone in 0..50 {
+            let mark = one("a2", phone, NOW + beat);
+            s.aktion.submit(2, &ben(), command(&format!("p{phone}-{beat}"), mark), NOW);
+        }
+        s.aktion.commit();
+    }
+    for server in [&mut s.woken(), &mut s.aktion] {
+        sent.iter().for_each(|c| server.submit(1, &lead(), c.clone(), NOW + 9_000));
+        let again = server.commit();
+        assert_eq!(again.answers, first, "the answers they got, not 'there is such a Lauf already'");
+        assert!(again.entries.is_empty(), "and nothing happens twice");
+    }
+}
+
+/// `a1` gets another name, as somebody who saw revision `rev` of it asks.
+fn new_name(rev: u64) -> Body {
+    area("a1", fm_domain::Art::Austeilen, Some("nord"), None, square(0, 0), rev)
+}
+
+#[test]
 fn storing_can_fail_at_any_point_and_sending_again_ends_where_it_would_have() {
     let script = |s: &mut Server| -> bool {
         let mut fine = true;
