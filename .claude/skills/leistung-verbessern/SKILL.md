@@ -14,8 +14,8 @@ Fall festlegen (Gerät, Zahl der Gebiete und Häuser, Handgriff) und eine Zahl d
 | Was | Womit |
 | --- | --- |
 | Antippen bis Farbe, Blockaden | `node scripts/fm-e2e/measure.mjs`, mit `PROFILE=1` das Profil |
-| Große Stadt (100 Gebiete, rund 40.000 Häuser), CPU viermal gebremst | `node scripts/fm-e2e/measure-city.mjs`, läuft bei jedem Pull Request mit |
-| Volle Stadt auf der Karte, Eckpunkte und Rechenzeit | `node scripts/fm-e2e/measure-map.mjs`, läuft ebenfalls bei jedem Pull Request mit |
+| Große Stadt (100 Gebiete, rund 40.000 Häuser), CPU viermal gebremst | `node scripts/fm-e2e/measure-city.mjs`, läuft bei Pull Requests mit Änderungen an der App mit |
+| Volle Stadt auf der Karte, Eckpunkte und Rechenzeit | `node scripts/fm-e2e/measure-map.mjs`, läuft dort ebenfalls mit |
 | Echtes Telefon | Bericht aus Einstellungen → Diagnose (Skill `diagnose-auswerten`), Anleitung in `docs/FEATURES.md` Abschnitt I: Bilder beim Bewegen, Antippen bis Farbe, Neuaufbauten der Karte |
 | Zeilen je Takt und Aufwachen | Tests in `fm-aktion/tests/`, sie halten die Zahlen fest |
 | Tageslimits | `docs/ARCHITEKTUR.md` §5a; vor einer Entscheidung die aktuelle Cloudflare-Doku prüfen |

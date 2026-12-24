@@ -53,7 +53,7 @@ Passt ein Skill zur Aufgabe, zuerst ihn laden, ohne dass der Eigentümer ihn nen
 | Fertig melden, vor dem Commit | `pruefen` |
 | Branch, Pull Request, Stapel, Konflikt, Merge, Stable | `pull-request` |
 | Regel oder Skill ändern | `skills-pflegen` |
-| Von Hand ausliefern, nur auf Wunsch des Eigentümers | `deploy` |
+| Von Hand ausliefern oder zur vorigen Version zurückgehen, nur auf Wunsch des Eigentümers | `deploy` |
 
 ## Projektseite
 
