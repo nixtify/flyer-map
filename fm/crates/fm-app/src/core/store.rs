@@ -29,14 +29,27 @@ const SMALL: usize = 512 * 1024;
 thread_local! {
     /// A write of the copy is due.
     static DUE: Cell<bool> = const { Cell::new(false) };
+    /// The outbox last went to the device whole.
+    static SAFE: Cell<bool> = const { Cell::new(true) };
 }
 
 fn local() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
 }
 
+/// Would a new start of the app lose no edit?
+pub fn outbox_safe() -> bool {
+    SAFE.get()
+}
+
 /// Keep the outbox now. `Err` when the device has no room for it even after giving up what can be fetched again.
 pub fn keep_outbox(key: &str, json: &str) -> Result<(), ()> {
+    let kept = write_outbox(key, json);
+    SAFE.set(kept.is_ok());
+    kept
+}
+
+fn write_outbox(key: &str, json: &str) -> Result<(), ()> {
     let store = local().ok_or(())?;
     if store.set_item(key, json).is_ok() {
         return Ok(());

@@ -30,5 +30,6 @@ for _ in $(seq 1 200); do grep -q "Ready on" "$WORK/dev.log" && break; sleep 2; 
 grep -q "Ready on" "$WORK/dev.log" || { echo "the server did not start:"; tail -30 "$WORK/dev.log"; exit 1; }
 BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" node "$ROOT/scripts/fm-e2e/edge-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 OVERPASS_BIN="$OVERPASS_BIN" SERVER_PGID="$DEV" BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/app-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
+BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/update-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 # every block the Durable Object stored cost one row (journal.rs says so in the log when the platform counted more)
 if grep "over budget" "$WORK/dev.log"; then echo "a stored block cost more than one row"; exit 1; fi

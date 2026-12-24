@@ -78,7 +78,12 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             // what went well is said quietly; a message is for what went wrong (FEATURES.md U9)
             match heard {
                 Heard::Done(text) => ui.note(text),
-                other => ui.snack.set(Some(snack_of(&other))),
+                other => {
+                    if other == Heard::Update {
+                        crate::platform::worker::look();
+                    }
+                    ui.snack.set(Some(snack_of(&other)))
+                }
             }
         }
     });

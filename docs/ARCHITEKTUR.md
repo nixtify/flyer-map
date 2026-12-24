@@ -84,6 +84,10 @@ Gerät (Browser)                                       Cloudflare
   nötig ist, entscheidet eine Messung auf echten Telefonen (`docs/FEATURES.md`, Abschnitt I).
 - Ein Service Worker hält die Dateien der App (ein Zwischenspeicher je Build) und jedes gesehene Kartenstück; ohne Netz startet die App aus
   dem Gerät und arbeitet in der zuletzt geöffneten Aktion weiter.
+- **Neue Versionen** (`fm-app/src/app/update.rs`): Die App läuft immer ganz aus einem Build, nie halb aus zweien. Nach einem neuen sieht sie
+  beim Start, beim Zurückkommen und alle zehn Minuten. Er wird im Hintergrund geladen (nur, was sich geändert hat), Datei für Datei am
+  SHA-256 geprüft und wartet dann. Gewechselt wird von selbst, wenn niemand markiert, zeichnet oder schreibt, sonst auf „Jetzt
+  aktualisieren“. Fehlt eine Datei, bleibt der alte Build. Kann ein Build nicht starten, übernimmt der nächste sofort.
 
 ## 4. Daten und Sync
 

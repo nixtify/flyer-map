@@ -6,4 +6,5 @@ pub mod reshape;
 pub mod rights;
 pub mod state;
 pub mod tools;
+pub mod update;
 pub mod walk;

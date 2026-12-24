@@ -1,0 +1,148 @@
+//! New versions of the app: looked for at the start, on coming back to it and every ten minutes, loaded in the background, and taken when
+//! it interrupts nobody (`model/update.rs`). Edits lie in the outbox on the device before and after; the Aktion that was open opens again.
+use super::state::{Form, Locate, Ui};
+use crate::{
+    core::{kept_on_device, store, Core, Server},
+    model::{
+        update::{next, Moment, Next},
+        words,
+    },
+    platform::worker,
+    ui::Snack,
+};
+use leptos::prelude::*;
+use std::time::Duration;
+
+const LOOK: Duration = Duration::from_secs(600);
+/// While one waits: is this a good moment?
+const TRY: Duration = Duration::from_secs(5);
+/// The Aktion to open again after the change (`sessionStorage`: only this tab, only once).
+const RESUME: &str = "fm-resume";
+
+/// What is known about the version that waits.
+#[derive(Clone, Copy)]
+struct Waiting {
+    core: Core,
+    ui: Ui,
+    /// One is there.
+    there: StoredValue<bool>,
+    /// It serves this page already (another tab let it): only a new start is missing.
+    taken: StoredValue<bool>,
+    /// The person asked for it: no better moment is waited for.
+    wanted: StoredValue<bool>,
+    /// The person was told, since the app was last brought to the front.
+    told: StoredValue<bool>,
+    touched: StoredValue<f64>,
+}
+
+pub fn watch(core: Core, ui: Ui) {
+    let new = StoredValue::new;
+    let w = Waiting { core, ui, there: new(false), taken: new(false), wanted: new(false), told: new(false), touched: StoredValue::new(f64::NEG_INFINITY) };
+    worker::watch(
+        move || w.arrived(),
+        move || {
+            w.taken.set_value(true);
+            w.arrived();
+        },
+    );
+    for event in ["pointerdown", "keydown"] {
+        let _ = window_event_listener_untyped(event, move |_| w.touched.set_value(crate::diag::now()));
+    }
+    let _ = window_event_listener_untyped("visibilitychange", move |_| {
+        if !document().hidden() {
+            w.told.set_value(false);
+            worker::look();
+        }
+        w.settle();
+    });
+    set_interval(
+        || {
+            if !document().hidden() {
+                worker::look();
+            }
+        },
+        LOOK,
+    );
+}
+
+impl Waiting {
+    fn arrived(self) {
+        if !self.there.get_value() {
+            self.there.set_value(true);
+            fm_diag::count("app.update.arrived", 1);
+            set_interval(move || self.settle(), TRY);
+        }
+        self.settle();
+    }
+
+    fn settle(self) {
+        if !self.there.get_value() {
+            return;
+        }
+        match next(self.moment()) {
+            _ if self.wanted.get_value() => self.switch(),
+            Next::Switch => self.switch(),
+            Next::Offer if !self.told.get_value() && !document().hidden() => {
+                self.told.set_value(true);
+                let text = if kept_on_device() == Some(false) { words::UPDATE_ENDS_TRYOUT } else { words::UPDATE_THERE };
+                let now = move |()| {
+                    self.wanted.set_value(true);
+                    self.switch();
+                };
+                self.ui.snack.set(Some(Snack { text: text.into(), action: Some((words::UPDATE_NOW, Callback::new(now))) }));
+            }
+            Next::Offer | Next::Wait => {}
+        }
+    }
+
+    fn moment(self) -> Moment {
+        let ui = self.ui;
+        let marking = ui.working.with_untracked(Option::is_some) || ui.walk.with_untracked(|w| !w.is_empty());
+        let drawing = ui.drawing.with_untracked(Option::is_some) || ui.reshaping.with_untracked(Option::is_some);
+        let out = self.core.peek(|i| i.device.lauf().is_some()).unwrap_or(false);
+        let making = self.core.making.with_untracked(|m| m.values().any(|x| !x.failed()));
+        Moment {
+            at_work: marking || drawing || out || making || writing() || !store::outbox_safe() || kept_on_device() == Some(false),
+            reading: ui.place.with_untracked(Option::is_some)
+                || (ui.studio.get_untracked() && ui.form.get_untracked() == Form::Phone)
+                || ui.searching.get_untracked()
+                || ui.choosing.get_untracked()
+                || ui.locate.get_untracked() != Locate::Off,
+            hidden: document().hidden(),
+            untouched_ms: crate::diag::now() - self.touched.get_value(),
+        }
+    }
+
+    fn switch(self) {
+        if let Some(aktion) = self.core.peek(|i| if let Server::Remote(r) = &i.server { Some(r.aktion.clone()) } else { None }).flatten() {
+            if let Ok(Some(store)) = window().session_storage() {
+                let _ = store.set_item(RESUME, &aktion);
+            }
+        }
+        // the new version says when it serves this page (`taken`), then this comes here again through `settle`
+        if self.taken.get_value() || !worker::take_over() {
+            let _ = window().location().reload();
+        }
+    }
+}
+
+/// Something typed that a new start would lose: a field in use or filled, or an open dialog.
+fn writing() -> bool {
+    let found = |css: &str| document().query_selector(css).ok().flatten().is_some();
+    found("input:focus, textarea:focus, .dialog.open") || {
+        let fields = document().query_selector_all("input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea").ok();
+        fields.is_some_and(|all| {
+            (0..all.length())
+                .filter_map(|i| all.get(i))
+                .any(|n| js_sys::Reflect::get(&n, &"value".into()).ok().and_then(|v| v.as_string()).is_some_and(|v| !v.trim().is_empty()))
+        })
+    }
+}
+
+/// The Aktion that was open when the app changed its version, once.
+pub fn resumed() -> Option<String> {
+    let store = window().session_storage().ok().flatten()?;
+    let aktion = store.get_item(RESUME).ok().flatten()?;
+    let _ = store.remove_item(RESUME);
+    Some(aktion)
+}

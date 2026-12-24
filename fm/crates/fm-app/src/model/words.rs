@@ -2,6 +2,12 @@
 use fm_domain::{note::Flag, Reason, RingFault, Status};
 use fm_rights::Role;
 
+pub const UPDATE_THERE: &str = "Neue Version ist da.";
+pub const UPDATE_ENDS_TRYOUT: &str = "Neue Version da. Die Probe beginnt neu.";
+pub const UPDATE_NOW: &str = "Jetzt aktualisieren";
+/// The server speaks a newer version already.
+pub const UPDATE_NEEDED: &str = "Diese Version der App ist zu alt. Die neue wird geladen, deine Änderungen bleiben auf dem Gerät.";
+
 pub fn reason(reason: &Reason) -> &'static str {
     match reason {
         Reason::Forbidden { .. } => "dafür fehlt dir das Recht",

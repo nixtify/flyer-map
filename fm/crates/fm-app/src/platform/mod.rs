@@ -1,4 +1,6 @@
 //! What the browser offers besides the page: a short vibration, a sound, the width of the screen.
+pub mod worker;
+
 use fm_domain::Status;
 use leptos::prelude::*;
 use std::cell::Cell;

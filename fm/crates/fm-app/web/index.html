@@ -25,14 +25,32 @@
   <body>
     <div id="splash" role="status"><i aria-hidden="true"></i><span id="splash-text">Wird gestartet …</span></div>
     <script type="module">
-      import init from './fm_app.js';
-      init({ module_or_path: new URL('fm_app_bg.wasm', import.meta.url) }).catch((error) => {
+      // loaded from here, so that a file that is missing or damaged ends in the same words as a WebAssembly that does not start
+      import('./fm_app.js').then((app) => app.default({ module_or_path: new URL('fm_app_bg.wasm', import.meta.url) })).catch((error) => {
         console.error(error);
         const text = document.getElementById('splash-text');
         if (text) text.textContent = 'Die App konnte nicht starten. Bitte lade die Seite neu.';
+        window.fmFailed = true;
+        dispatchEvent(new Event('fm-failed'));
       });
     </script>
-    <!-- Offline: after the first load the app comes from the device (sw.js); a browser without service workers simply loads it as always. -->
-    <script>if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });</script>
+    <!-- Offline: after the first load the app comes from the device (sw.js); a browser without service workers simply loads it as always.
+         When to change to a newer build is the app's to say (app/update.rs). One that cannot start cannot say it: then the newer one takes over at once. -->
+    <script>
+      if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', function () {
+        var workers = navigator.serviceWorker, asked = false;
+        workers.register('sw.js').then(function (reg) {
+          function rescue() {
+            if (asked || !reg.waiting || !(window.fmFailed || document.getElementById('crash'))) return;
+            asked = true;
+            workers.addEventListener('controllerchange', function () { location.reload(); });
+            reg.waiting.postMessage('take-over');
+          }
+          addEventListener('fm-failed', rescue);
+          reg.addEventListener('updatefound', function () { reg.installing.addEventListener('statechange', rescue); });
+          rescue();
+        }).catch(function () {});
+      });
+    </script>
   </body>
 </html>
