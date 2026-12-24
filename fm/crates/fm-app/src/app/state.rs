@@ -45,12 +45,6 @@ impl Form {
             Form::Desktop
         }
     }
-    pub fn class(self) -> &'static str {
-        match self {
-            Form::Phone => "phone",
-            Form::Desktop => "desktop",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

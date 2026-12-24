@@ -1,11 +1,12 @@
 //! The small part of an Aktion: Gruppen, Gebiete, Läufe. A few hundred things, held whole on the server and on every device that may see them.
 use crate::{
+    blatt::BlattId,
     event::Event,
     ids::LaufId,
     model::{Collected, Gebiet, Gruppe, Lauf},
     rahmen::Rahmen,
 };
-use fm_rights::{GebietId, GruppeId};
+use fm_rights::{Aufgabe, GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -96,6 +97,11 @@ impl World {
             | Event::LaufVerworfen { .. } => return false,
         }
         true
+    }
+
+    /// The task of a sheet, also when its Gebiet has been deleted since: what was worked there was.
+    pub fn aufgabe(&self, blatt: &BlattId) -> Option<Aufgabe> {
+        self.gebiete.get(&blatt.gebiet)?.value.aufgabe(blatt)
     }
 
     /// The Gebiet, if it is there and not deleted.

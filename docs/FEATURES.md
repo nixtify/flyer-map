@@ -18,7 +18,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - N5 Marker: der eine Knopf unten. Wählt das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird
   zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
 - N6 Kartenknöpfe: Näher, Weiter weg, Mein Standort, Alle Gebiete zeigen; Kompass nur bei gedrehter Karte. Mein Standort verlässt das Gerät nie.
-- N7 Karte auf Zuruf: Tipp auf leere Karte blendet alles Schwebende aus; beim Ziehen treten die Knöpfe zurück.
+- N7 Karte auf Zuruf: Tipp auf leere Karte blendet alles Schwebende aus; beim Ziehen treten die Knöpfe zurück. Die Zeile mit den Quellen der Karte bleibt immer stehen.
 - U3 die Suchleiste bleibt im Markiermodus. U9 leise Rückmeldungen: Meldungen nur für Fehler, Gelungenes als kleine helle Notiz.
 - U12 ein Eintrag öffnet seine Details, „Auf der Karte“ ist ein Knopf darin.
 
@@ -36,7 +36,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P4 bearbeiten: umbenennen, Gruppe, neuer Umriss, löschen mit Rückfrage.
 - Karte des Gebiets: vom Gerät bei Overpass (fünf Server nacheinander), Fortschritt je Gebiet unter der Suchleiste, „Ohne Karte“ mit
   „Kartendaten laden“, Diagnose-Befund, wenn die Quelle nicht erreichbar ist.
-- Fortschritt in Häusern (Erledigt durch alle minus Geht nicht).
+- Ein Haus mit mehreren Hausnummern zeigt sie („Marktstraße 5, 5a, Am Wall 2“, ab der fünften „…“); Blöcke mit Innenhof sind Häuser.
+- Fortschritt in Häusern (Erledigt und Geht nicht, durch alle).
 
 **Gruppen und Aktion**
 - P2 Gruppen: Fenster aus der Überschrift, umbenennen, Farbe (auch eigene), löschen wenn leer, Gebiete zuweisen. U7: Gruppenwahl als Liste
@@ -59,6 +60,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   erscheinen sofort.
 - P7 Aktivität: je Person „heute N Häuser“ und wann zuletzt, die letzten Änderungen.
 - Anmelden mit Passwort oder Passkey; Beitreten per Code oder Link (`#code=…`).
+- Einladung als QR-Code zeigen und in der App scannen (Startseite), auch für schon Angemeldete. Der Code wird erkannt, ob getippt, als ganzer
+  Link eingefügt oder gescannt; ohne Kamera oder ohne Erlaubnis bleibt das Feld.
 - W7a Schalter je Team: die Teamleitung stellt ein, was Mitglieder dürfen (Markieren, Notizen, Läufe starten, Personenzahl, Gäste einladen, beendete
   Läufe berichtigen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
 - W7b Läufe verwalten: die Teamleitung benennt einen Lauf, nimmt einen beendeten ganz zurück (jedes Haus ist dann wie ohne ihn), lässt ihn wieder zählen
@@ -77,7 +80,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P1 Akzentfarbe (sieben und eine eigene), Design Hell/Dunkel/Wie Gerät, Straßenkarte ein/aus, Jetzt abgleichen, Version.
 - P1 „Linke Hand“ legt Marker und Werkbank nach links.
 - P1 Diagnose wie v5: Befunde in Worten, dann Engine, Sync, Netz, Karte (fps), Markieren, Log; Bericht kopieren oder herunterladen, ohne
-  Namen, Orte oder Adressen. Diagnose-Modus mit `?diag=1`.
+  Namen, Orte oder Adressen. Diagnose-Modus mit `?diag=1`. Das Log bleibt bis 1 MB und sieben Tage auf dem Gerät, auch nach Neuladen und Absturz;
+  „Vorherige Sitzung“ zeigt die letzte, höchstens ihre jüngsten rund 160 kB, und der Bericht nimmt sie mit. Abmelden löscht es.
 
 **Offline**
 - Start ohne Netz aus dem Service Worker, Weiterarbeiten in der zuletzt geöffneten Aktion; Änderungen im Ausgang, nachgeliefert beim
@@ -107,7 +111,10 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.
 - W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig am Server: annehmen, Liste für die Leitung, abhaken
-  (`/v6/meldungen`). Es fehlen: das Log über den Neustart hinaus auf dem Gerät, Senden ohne Netz und die Ansichten.
+  (`/v6/meldungen`). Fertig auf dem Gerät: das Log (P1). Es fehlen: Senden ohne Netz und die Ansichten.
+- W11 Statistik: Fortschritts-Feed, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung, CSV. Die Berechnungen stehen in `fm-bilanz`. Es fehlen
+  die Ansichten, dazu Kilometer und Fläche, Sonderänderungen, „Gebiet fertig“, die Karte mit einer Farbe je Lauf und der genaue Stand eines
+  Sammelgebiets: Häuser, die in ihm und in einem Teilgebiet erledigt sind, lassen sich nicht unterscheiden, gezählt wird der höhere Stand.
 
 ## O. Offen in Version 8
 
@@ -171,7 +178,3 @@ Vor dem Bauen im Branch `referenz/v5` nachsehen, ob und wie es dort war (Skill `
 - Große Gebiete: die Teile nahe der zuletzt angesehenen Stelle zuerst laden (`src/v5/app/lastView.ts`).
 - „Mehr“-Menü im Kopf eines Blatts für seltene und zerstörende Aktionen (`src/v5/app/overflowMenu.tsx`).
 - Brainrot-Modus: Menüknopf fünf Sekunden halten öffnet ein stummes Video in einem kleinen verschiebbaren Fenster (`src/v5/app/focusVideo.tsx`).
-
-## S. Später, nach Version 8
-
-- Statistik mit Verlauf, Diagramm und Kilometern.

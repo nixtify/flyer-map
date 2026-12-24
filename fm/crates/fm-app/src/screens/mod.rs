@@ -1,8 +1,10 @@
 //! The places of the app.
 pub mod abholen;
 pub mod access;
+pub mod beitreten;
 pub mod bench;
 pub mod controls;
+pub mod credit;
 pub mod diag;
 pub mod forms;
 pub mod gallery;

@@ -2,7 +2,7 @@
 name = "fm-derive"
 version.workspace = true
 edition.workspace = true
-description = "The background thread of the browser app: derives the piece of a cell (fm-maps) off the main thread, so drawing a Gebiet never stalls the map. A host; no decisions."
+description = "The background thread of the browser app: derives the piece of a cell (fm-maps) and reads QR codes (fm-qr) off the main thread, so neither stalls the interface. A host; no decisions."
 publish.workspace = true
 
 [lib]
@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 fm-domain = { path = "../fm-domain" }
 fm-maps = { path = "../fm-maps" }
+fm-qr = { path = "../fm-qr" }
 serde_json.workspace = true
 wasm-bindgen = "0.2"
 

@@ -95,7 +95,7 @@ Gerät (Browser)                                       Cloudflare
 - **Texte**: `fm-app/build.rs` macht mit `fluent-typed` aus jedem Text in `fm-app/i18n/<sprache>/` eine Funktion, die Ansichten rufen `t().…` auf
   (`fm-app/src/text`). Fehlt ein Text in einer Sprache, baut die App nicht.
 - **Was die Seite darf**, steht in `fm-app/web/index.html` (Content-Security-Policy: nur eigene Skripte, Verbindungen nur zu den dort
-  genannten Orten) und in `fm-app/web/_headers` (keine fremden Rahmen, keine Kamera, kein Mikrofon). Ein neuer fremder Dienst muss dort
+  genannten Orten) und in `fm-app/web/_headers` (keine fremden Rahmen, kein Mikrofon, die Kamera nur für die App selbst). Ein neuer fremder Dienst muss dort
   eingetragen werden, sonst sperrt ihn der Browser.
 
 ## 4. Daten und Sync
@@ -181,6 +181,10 @@ Gerät (Browser)                                       Cloudflare
 - **Speichern**: der Ausgang sofort in `localStorage`; die Kopie gesammelt in IndexedDB (höchstens einmal je Sekunde, sofort beim
   Verlassen). Regel `StoredOutbox::keeping`: der gespeicherte Ausgang gibt keine quittierte Änderung her, bevor die gespeicherte Kopie sie
   hält. Ein Abbruch an beliebiger Stelle kostet nichts, was als gespeichert gezeigt wurde.
+- **Log** (`fm-diag/src/kept.rs`, `fm-app/src/diag/kept.rs`): alle 20 Sekunden und beim Weglegen der App geht Neues als Stück aus Zeilen nach IndexedDB,
+  höchstens 1 MB und sieben Tage. Was der Schlüssel eines Stücks sagt (Seite, Nummer, Zeit, Größe), genügt zum Aufräumen. Weil IndexedDB beim
+  Neuladen nicht mehr fertig wird, liegen Warnungen sofort und beim Weglegen alles Ungeschriebene (die neuesten 200 Zeilen) in `localStorage`, bis IndexedDB
+  den Empfang bestätigt.
 - **Ein Schreiber je Gerät**: der Stempel enthält die Geräte-Id; zwei Tabs mit derselben Id würden gleiche Stempel für verschiedene
   Änderungen erzeugen. Eine Sperre dagegen (Web Lock, „hier übernehmen“) ist noch nicht gebaut (`docs/FEATURES.md`, Abschnitt I).
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
@@ -259,8 +263,17 @@ Gerät (Browser)                                       Cloudflare
 - **Im Protokoll angeheftet**: welche Stücke ein Gebiet benutzt, ist ein Ereignis (`MapPin`). Anheften darf, wer das Gebiet zeichnen darf,
   und nur, was in dieser Aktion hochgeladen wurde. Ein neuer Umriss löst die Anheftung.
 - Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.
+- **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
+  übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist
+  sein ganzer Umriss ein Weg, der selbst schon Gebäude ist, zählt nur dieser und übernimmt Adresse, Art und Innenhöfe. Innenhöfe (`holes`)
+  gehören nicht zum Haus: was darin steht, ist eigen. Sein Platz (`at`) ist die Mitte, oder der Eingang, wenn die Mitte nicht im Gebäude
+  liegt. Ein Tipp zählt auf der ganzen Fläche, bei übereinander gezeichneten Gebäuden für das kleinere.
+- **Schlüssel gelten für den Stand, mit dem ein Gebiet angeheftet wurde.** Wird es neu geladen, kann ein Haus einen anderen Schlüssel haben
+  (aus dem Adresspunkt `h:a…` wird das Gebäude `h:r…`); Markierungen am alten Schlüssel passen dann nicht mehr.
 - **Die Straßenkarte im Hintergrund ist Gast** (OpenFreeMap, `fm-app/src/map/basemap.rs`): die eigene Karte steht zuerst und kommt ohne sie
   aus. Antwortet der fremde Server, wird sie daruntergelegt, sonst wird weiter gefragt.
+- **Die Karte nennt ihre Quellen** (`fm-app/src/screens/credit.rs`): Die Lizenz von OpenStreetMap verlangt Namen und Link auf der Karte, auch wenn
+  nur unsere eigenen Häuser und Straßen zu sehen sind. Jede weitere Kartenquelle kommt in dieselbe Zeile.
 - **Quelle austauschbar**: heute Overpass vom Gerät; später ein vorab verarbeiteter Länderauszug, ohne dass sich am Rest etwas ändert.
 
 ## 5a. Die Grenzen des kostenlosen Cloudflare-Tarifs
@@ -286,6 +299,16 @@ liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschrieb
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
 
+## 5b. QR-Codes und Kamera
+
+- `fm-qr` zeichnet einen Text als QR-Code (`qrcodegen`) und findet Codes in einem Bild (`rqrr`). Den `BarcodeDetector` der Browser nutzt die
+  App nicht: in Safari auf dem iPhone ist er ab Werk aus, in Firefox fehlt er. So geht überall derselbe Weg.
+- Die Kamera (`fm-app/src/platform/camera.rs`) ist nur an, solange der Scanner offen ist. Rund alle 120 ms geht die Mitte des Bilds (höchstens
+  600 × 600) an den Hintergrund-Thread, gelesen wird nie im Haupt-Thread. Die Bilder verlassen das Gerät nicht, in die Diagnose kommt nur,
+  wie lange das Lesen dauert.
+- Was ein Code bringt, wertet `fm_protocol::code_in` aus: den Code selbst oder einen Link mit `#code=…`. Alles andere ist „keine Einladung“,
+  einer fremden Adresse folgt die App nie.
+
 ## 6. Crates und Ringe
 
 Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
@@ -296,8 +319,10 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 0 | `fm-rights` | `decide`, Rollen, Bereiche, Grants |
 | 0 | `fm-protocol` | Befehle, Ereignisse, Antworten, Rahmen, Seiten |
 | 0 | `fm-area` | Gebiete zeichnen: Einrasten, verbundenes Zeichnen, Teilen, Prüfen |
+| 0 | `fm-bilanz` | Fortschritt, Verlauf eines Gebiets je Lauf, Feed, Auswertung je Gruppe, CSV; nur gezählt, nichts gespeichert |
 | 0 | `fm-field` | Häuser und Straßenstücke eines Gebiets; was ein Werkzeug trifft; Weg entlang der Straßen |
-| 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen |
+| 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen, Log über die Seite hinaus |
+| 0 | `fm-qr` | QR-Codes zeichnen und in einem Bild finden |
 | 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
 | 1 | `fm-aktion` | der Akteur: Takte, Log, Blätter, Sichern, Live-Kanal; über `Journal` |
 | 1 | `fm-client` | das Gerät: Kopie, Ausgang, Sync, Speicherplan |
@@ -309,7 +334,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 1 | `fm-host` | Traits für Datenbank, HTTP, Plattform (die D1-Seite liegt noch darin, siehe `docs/FEATURES.md`, Abschnitt I) |
 | 2 | `fm-edge` | Cloudflare: Rand-Worker, Akteur als Durable Object, D1, KV |
 | 2 | `fm-app` | Leptos-Oberfläche, MapLibre-Brücke, Gerätewirt (`core`) |
-| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen |
+| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen, QR-Codes lesen |
 
 ## 7. Feste Entscheidungen
 

@@ -1,0 +1,43 @@
+//! How far an Aktion is and what it took (FEATURES.md W11). Everything is counted from the state a device holds; nothing here is stored or sent.
+//!
+//! - [`Progress`]: how far a Gebiet is, the one rule for it.
+//! - [`verlauf`]: how one Gebiet got there, Lauf by Lauf. The shares always add up to the progress shown.
+//! - [`feed`]: every Gebiet of a task with its ended Läufe, and all of them together.
+//! - [`auswertung`]: what the ended Läufe took, together, per Gruppe and per Gebiet. It knows Läufe and Gruppen, never single people.
+//! - [`laeufe_csv`]: the same Läufe as a table for a spreadsheet.
+mod auswertung;
+mod csv;
+mod feed;
+mod stand;
+mod verlauf;
+
+pub use auswertung::{auswertung, Auswertung, Basis, Summe};
+pub use csv::{laeufe_csv, Koepfe, SPALTEN};
+pub use feed::{feed, Feed, Zeile};
+pub use stand::Progress;
+pub use verlauf::{verlauf, Anteil, Eintrag, Verlauf};
+
+use fm_domain::{Aufgabe, Gebiet, Lauf, LaufStatus, World};
+
+/// How many houses a Gebiet has, as counted when its map was pinned (0 before): known without putting its ground together, so a list of many
+/// Gebiete costs nothing.
+pub fn houses(gebiet: &Gebiet) -> u32 {
+    gebiet.map.as_ref().map_or(0, |m| m.houses)
+}
+
+/// The most people who were out with a Lauf at once. (`Lauf::persons` says how many there were at the end, when some have often gone home; it is what is
+/// left to say when all of its time was guessed.)
+pub fn most_persons(lauf: &Lauf, now: u64) -> u16 {
+    lauf.stretches(now).into_iter().map(|(_, _, persons)| persons).max().unwrap_or(lauf.persons)
+}
+
+/// Until when a Lauf counts: the end of its last stretch that was no pause. (`now` while it is under way and nobody rests.)
+pub fn counts_until(lauf: &Lauf, now: u64) -> u64 {
+    lauf.stretches(now).last().map_or(lauf.started_at, |(_, to, _)| *to)
+}
+
+/// The ended Läufe of a task, each with its end; also those in a Gebiet that has been deleted since: the work was done.
+fn ended(world: &World, aufgabe: Aufgabe) -> impl Iterator<Item = (&Lauf, u64)> {
+    let over = |l: &'_ Lauf| l.ended_at.filter(|_| l.status == LaufStatus::Ended);
+    world.laeufe.values().filter_map(move |l| Some((l, over(l)?))).filter(move |(l, _)| world.aufgabe(&l.blatt) == Some(aufgabe))
+}
