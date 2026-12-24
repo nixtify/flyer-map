@@ -104,16 +104,19 @@ impl Gebiet {
     }
 }
 
-/// Who may join a Lauf.
+/// Who sees a Lauf while it is under way, and may join it. Whoever may start one there can let guests in by a link, whatever this says. Once it has ended
+/// everybody who knows the Gebiet sees it: it is part of how far the Aktion is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Join {
-    /// Nobody else.
-    Closed,
-    /// People of the Aktion.
+    /// Whoever opened it, and who was let in.
+    #[serde(alias = "closed")]
+    Privat,
+    /// The people who work in the Gebiet: those of its Gruppe.
+    #[serde(alias = "link")]
     Team,
-    /// Anyone with the link (a guest, for the length of the Lauf).
-    Link,
+    /// The people of all Gruppen that work in the same task: in this Lauf they work in its Gebiet too.
+    Alle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +146,12 @@ pub struct Lauf {
     /// When how many were out, and the pauses ([`Lauf::changes`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uhr: Vec<crate::uhr::Change>,
+    /// Whether somebody is still out ([`Lauf::rests_since`]). Absent where silence says nothing: collecting, and what was stored before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regung: Option<crate::regung::Regung>,
+    /// Time added afterwards by somebody's guess (ms, "nachgetragen").
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub geschaetzt: u64,
     pub houses: u32,
     /// Who opened it.
     pub by: String,

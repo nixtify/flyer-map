@@ -12,6 +12,14 @@ impl Device {
     pub fn lauf(&self) -> Option<&fm_domain::LaufId> {
         self.out.lauf.as_ref().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.status == fm_domain::LaufStatus::Active))
     }
+    /// The ended Lauf that what is marked is added to ("nachtragen"), until the app is closed or it goes on.
+    pub fn adding_to(&self) -> Option<&fm_domain::LaufId> {
+        self.adding.as_ref().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.status == fm_domain::LaufStatus::Ended))
+    }
+    /// May the person add houses to this ended Lauf, and guess the time they took?
+    pub fn may_add(&self, lauf: &fm_domain::LaufId, now: u64) -> bool {
+        fm_domain::judge::may_add(&self.seen, &self.ctx(now), lauf).is_ok()
+    }
     /// The world, with this device's pending commands judged ahead.
     pub fn world(&self) -> &World {
         &self.seen

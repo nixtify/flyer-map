@@ -17,7 +17,7 @@ fn body(commands: Vec<fm_domain::Body>) -> Vec<u8> {
 }
 
 fn mark_in(n: usize, status: fm_domain::Status, t: u64) -> fm_domain::MarkIn {
-    fm_domain::MarkIn { key: house(n), status, op: stamp(NOW + t, "anna"), lauf: None }
+    fm_domain::MarkIn { key: house(n), status, op: stamp(NOW + t, "anna"), lauf: None, nachtrag: false }
 }
 
 fn parse(bytes: &[u8]) -> Value {
@@ -120,7 +120,7 @@ fn a_change_of_rights_is_stored_before_a_sheet_is_read() {
 fn whom_a_lauf_lets_in_is_the_akteurs_to_say() {
     let (mut a, mut ch) = open();
     serve(&mut a, &mut ch, &admin(), Part::Push, &body(furniture()), NOW);
-    let start = json!({ "commands": [command("l", link_lauf("l1", "a1"))] }).to_string();
+    let start = json!({ "commands": [command("l", run_start("l1", "a1"))] }).to_string();
     serve(&mut a, &mut ch, &anna(), Part::Push, start.as_bytes(), NOW);
     let mut ask = |who: &fm_domain::Caller, lauf: &str| serve(&mut a, &mut ch, who, Part::Guest(fm_domain::LaufId::new(lauf)), b"", NOW);
     let given = ask(&anna(), "l1");
@@ -136,7 +136,7 @@ fn after_the_end_of_the_lauf_its_guest_pushes_and_reads_nothing() {
     let (mut a, mut ch) = open();
     serve(&mut a, &mut ch, &admin(), Part::Push, &body(furniture()), NOW);
     let say = |cid: &str, what| json!({ "commands": [command(cid, what)] }).to_string().into_bytes();
-    serve(&mut a, &mut ch, &anna(), Part::Push, &say("l", link_lauf("l1", "a1")), NOW);
+    serve(&mut a, &mut ch, &anna(), Part::Push, &say("l", run_start("l1", "a1")), NOW);
     serve(&mut a, &mut ch, &anna(), Part::Push, &say("e", fm_domain::Body::RunEnd { id: fm_domain::LaufId::new("l1"), at: None }), NOW + 10);
     let gast = guest("gast", &["l1"]);
     let late = say("m", marks("a1", vec![mark_in(1, fm_domain::Status::Completed, 5)]));
