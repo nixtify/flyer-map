@@ -6,12 +6,13 @@ use crate::{
     blatt::BlattId,
     clock::{ClockState, OpId},
     event::Event,
-    ids::NoteId,
+    ids::{LaufId, NoteId},
     key::Key,
     limits::MAX_KEYS,
-    model::{Counts, Notiz},
+    model::{Counts, Lauf, Notiz},
     note::is_note_key,
     rights::Ctx,
+    schicht::{Geltung, Geltungen, Schicht},
     sheet::{Mark, Sheet},
     state::Sheets,
     world::World,
@@ -42,7 +43,7 @@ fn found<'s>(sheet: &'s Sheet, keys: Option<&BTreeSet<&Key>>) -> (Vec<(&'s Key, 
 fn by_stamp(removal: &Removal, marks: &[(&Key, &Mark)], notes: &[&Notiz]) -> BTreeMap<OpId, (Vec<Key>, Vec<NoteId>)> {
     let mut groups: BTreeMap<OpId, (Vec<Key>, Vec<NoteId>)> = BTreeMap::new();
     for (key, mark) in marks {
-        groups.entry(removal.of(&mark.op)).or_default().0.push((*key).clone());
+        groups.entry(removal.of(mark.newest())).or_default().0.push((*key).clone());
     }
     for note in notes {
         groups.entry(removal.of(&note.rev)).or_default().1.push(note.id.clone());
@@ -91,7 +92,7 @@ pub(super) fn clean(
     Ok(Judged { events, applied: would.marks + would.notes, ..Judged::default() })
 }
 
-/// Give the marks and notes on `keys` that are in `from` to `to`. A mark keeps its stamp and its author.
+/// Give the marks and notes on `keys` that are in `from` to `to`. A mark keeps its stamp, its author and what lies beneath it.
 pub(super) fn hand_over(world: &World, sheets: &impl Sheets, cx: &Ctx, clock: &mut ClockState, from: &GebietId, to: &GebietId, keys: &[Key]) -> J<Judged> {
     if from == to {
         return Err(Reason::BadValue.into());
@@ -108,19 +109,35 @@ pub(super) fn hand_over(world: &World, sheets: &impl Sheets, cx: &Ctx, clock: &m
     }
     let mut heaps = Vec::new();
     for ((_, from), (_, to)) in source.value.blaetter().into_iter().zip(target.value.blaetter()) {
-        let (marks, notes) = found(sheet(sheets, &from)?, Some(&keys));
-        fits(sheet(sheets, &to)?, marks.len(), notes.len(), cx)?;
-        heaps.push(Heap { from, to, marks, notes });
+        let sheet_from = sheet(sheets, &from)?;
+        let (marks, notes) = found(sheet_from, Some(&keys));
+        // a house of a Lauf that is taken back goes along too: it is there again when the Lauf counts again
+        let hidden: Vec<_> = sheet_from.marks.iter().filter(|(key, m)| m.is_hidden() && keys.contains(key)).collect();
+        fits(sheet(sheets, &to)?, marks.len() + hidden.len(), notes.len(), cx)?;
+        heaps.push(Heap { from, to, marks, hidden, notes, geltung: &sheet_from.geltung });
     }
     let marked: BTreeSet<&Key> = heaps.iter().flat_map(|h| h.marks.iter().map(|(key, _)| *key)).collect();
     let stale = keys.iter().filter(|key| !marked.contains(*key)).count() as u32;
     let applied = heaps.iter().map(|h| h.marks.len() + h.notes.len()).sum::<usize>() as u32;
-    if applied == 0 {
+    if applied == 0 && heaps.iter().all(|h| h.hidden.is_empty()) {
         return Ok(Judged { stale, ..Judged::default() });
     }
     let removal = Removal::new(clock, cx.now);
-    let events = heaps.iter().flat_map(|h| h.events(&removal)).collect();
+    let mut events = moved_laeufe(world, &heaps);
+    events.extend(heaps.iter().flat_map(|h| h.events(&removal)));
     Ok(Judged { events, applied, stale, ..Judged::default() })
+}
+
+/// The Läufe whose houses go, each with the sheets it has some in then.
+fn moved_laeufe(world: &World, heaps: &[Heap]) -> Vec<Event> {
+    let mut laeufe: BTreeMap<LaufId, Lauf> = BTreeMap::new();
+    for (heap, layer) in heaps.iter().flat_map(|h| h.stacks().flat_map(move |(_, m)| m.said().into_iter().map(move |s| (h, s)))) {
+        let Some(lauf) = layer.lauf.and_then(|id| world.laeufe.get(&id)) else { continue };
+        if lauf.blatt != heap.to && !lauf.auch.contains(&heap.to) {
+            laeufe.entry(lauf.id.clone()).or_insert_with(|| Lauf { rev: lauf.rev + 1, ..lauf.clone() }).auch.insert(heap.to.clone());
+        }
+    }
+    laeufe.into_values().map(|lauf| Event::LaufSet { lauf, moved: false }).collect()
 }
 
 fn fits(sheet: &Sheet, marks: usize, notes: usize, cx: &Ctx) -> Result<(), Reason> {
@@ -137,23 +154,30 @@ struct Heap<'s> {
     from: BlattId,
     to: BlattId,
     marks: Vec<(&'s Key, &'s Mark)>,
+    hidden: Vec<(&'s Key, &'s Mark)>,
     notes: Vec<&'s Notiz>,
+    geltung: &'s Geltungen,
 }
 
 impl Heap<'_> {
+    fn stacks(&self) -> impl Iterator<Item = &(&Key, &Mark)> {
+        self.marks.iter().chain(&self.hidden)
+    }
+
     /// Everything arrives in the new sheet, then the old one is told what left it.
     fn events(&self, removal: &Removal) -> Vec<Event> {
-        let arrive = |(key, m): &(&Key, &Mark)| Event::MarkSet {
-            blatt: self.to.clone(),
-            key: (*key).clone(),
-            status: m.status,
-            op: m.op.clone(),
-            by: Some(m.by.clone()),
-            lauf: m.lauf.clone(),
-        };
-        let mut events: Vec<Event> = self.marks.iter().map(arrive).collect();
+        let arrive =
+            |key: &Key, s: Schicht| Event::MarkSet { blatt: self.to.clone(), key: key.clone(), status: s.status, op: s.op, by: Some(s.by), lauf: s.lauf };
+        let mut events: Vec<Event> = self.stacks().flat_map(|(key, m)| m.said().into_iter().map(|s| arrive(key, s))).collect();
+        // whether the Läufe they were made in count, as it is known where they come from
+        let laeufe: BTreeSet<LaufId> = events.iter().filter_map(|e| if let Event::MarkSet { lauf, .. } = e { lauf.clone() } else { None }).collect();
+        for (lauf, word) in self.geltung.iter().filter(|(lauf, _)| laeufe.contains(lauf)) {
+            if let Geltung::Stand { rev, gilt } = word {
+                events.push(Event::LaufGilt { blatt: self.to.clone(), lauf: lauf.clone(), gilt: *gilt, rev: *rev });
+            }
+        }
         events.extend(self.notes.iter().map(|n| Event::NoteSet { note: Notiz { blatt: self.to.clone(), ..(*n).clone() } }));
-        for (rev, (keys, ids)) in by_stamp(removal, &self.marks, &self.notes) {
+        for (rev, (keys, ids)) in by_stamp(removal, &self.stacks().copied().collect::<Vec<_>>(), &self.notes) {
             for part in 0..keys.len().max(ids.len()).div_ceil(MAX_KEYS) {
                 let keys = keys.iter().skip(part * MAX_KEYS).take(MAX_KEYS).cloned().collect();
                 let notes = ids.iter().skip(part * MAX_KEYS).take(MAX_KEYS).cloned().collect();

@@ -61,6 +61,7 @@ pub fn resumable<'w>(world: &'w World, gebiet: &GebietId, now: u64) -> Option<&'
         .filter(|l| {
             l.blatt == BlattId::own(gebiet)
                 && l.status == LaufStatus::Ended
+                && l.zurueck.is_none()
                 && l.ended_at.is_some_and(|e| now.saturating_sub(e) <= fm_domain::judge::RESUME_WITHIN_MS)
         })
         .max_by_key(|l| l.ended_at)

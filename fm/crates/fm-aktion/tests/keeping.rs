@@ -247,8 +247,8 @@ fn what_the_free_plan_counts_stays_small() {
 }
 
 #[test]
-fn taking_a_whole_lauf_back_is_one_row_and_survives_a_restart() {
-    let mut s = Server::furnished(Config::default());
+fn taking_a_whole_lauf_back_is_three_rows_and_survives_a_restart() {
+    let mut s = Server::furnished(Config { part_bytes: 20_000, ..Config::default() });
     let (id, end) = (LaufId::new("l1"), Body::RunEnd { id: LaufId::new("l1"), at: None });
     s.beat(vec![(admin(), run_start("l1", "a1"))]);
     // (two houses are marked in no Lauf before, and a thousand in it)
@@ -269,10 +269,10 @@ fn taking_a_whole_lauf_back_is_one_row_and_survives_a_restart() {
     assert_eq!(shown.1[&blatt("a1")].tally().houses.iter().sum::<u32>(), 2);
     assert_eq!(all_of(&mut s.woken()), shown, "before it is saved");
     s.aktion.rest().expect("rest");
-    assert_eq!(rows(&mut s) - before, 1 + 1 + parts, "then the world and every part of the sheet, once");
+    assert!(parts > 2, "the sheet is in several parts: {parts}");
+    assert_eq!(rows(&mut s) - before, 1 + 1 + 1, "then the world and the part the word stands in");
     assert_eq!(all_of(&mut s.woken()), shown, "and after");
-    assert!(parts <= 8, "a thousand houses are few parts: {parts}");
-    // thrown away for good: the parts that held it are written too
+    // thrown away for good
     let base_rev = s.aktion.world().laeufe[&id].rev;
     s.beat(vec![(admin(), Body::RunRemove { id, base_rev })]);
     let shown = all_of(&mut s.aktion);

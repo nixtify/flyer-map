@@ -9,7 +9,7 @@ use crate::{
 };
 use fm_rights::{Aufgabe, Capability, GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A closed ring of `[longitude, latitude]` points, like GeoJSON: the first point is repeated at the end.
 pub type Ring = Vec<[f64; 2]>;
@@ -162,6 +162,9 @@ pub struct Lauf {
     /// Since when it is taken back: what was marked in it does not count, until somebody takes that back too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zurueck: Option<u64>,
+    /// The sheets some of its houses were handed to: they are taken back there too.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub auch: BTreeSet<BlattId>,
     pub houses: u32,
     /// Who opened it.
     pub by: String,

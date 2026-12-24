@@ -160,9 +160,9 @@ impl State {
             Event::NoteSet { note } => (&[], std::slice::from_ref(&note.id)),
             Event::NotesRemoved { ids, .. } => (&[], ids),
             Event::HandedOver { keys, notes, .. } => (keys, notes),
-            // (rare, and nearly every part of a small Gebiet has a house of the Lauf)
+            // (the word stands in the first part; the marks as they lie in the others are read by it)
             Event::LaufGilt { .. } | Event::LaufVerworfen { .. } => {
-                loaded.dirty.extend(0..parts);
+                loaded.dirty.insert(0);
                 return;
             }
             _ => (&[], &[]),

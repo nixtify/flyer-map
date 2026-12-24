@@ -172,6 +172,7 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
         regung: (resource.aufgabe == Some(Aufgabe::Verteilen)).then(|| Regung::new(at)),
         geschaetzt: 0,
         zurueck: None,
+        auch: Default::default(),
         houses: 0,
         by: cx.principal.to_string(),
         rev: 0,

@@ -12,12 +12,20 @@ use crate::{
     limits::MAX_MARKS,
     rights::Ctx,
     schicht::Geltung,
-    sheet::Mark,
+    sheet::{Mark, Sheet},
     state::Sheets,
     world::World,
 };
 use fm_rights::Action;
 use std::collections::BTreeMap;
+
+/// Made in a Lauf that was thrown away before the phone was heard of again? (What it marked after the end of that Lauf was made in none.)
+fn thrown_away(mark: &MarkIn, stored: &Sheet) -> bool {
+    match mark.lauf.as_ref().and_then(|lauf| stored.geltung.get(lauf)) {
+        Some(Geltung::Weg { bis }) => mark.nachtrag || mark.op.decode().is_some_and(|c| c.wall <= *bis),
+        _ => false,
+    }
+}
 
 pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId, marks: &[MarkIn]) -> J<Judged> {
     if marks.is_empty() {
@@ -46,8 +54,7 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
             done.refused.push(refuse(Reason::RunEnded));
         } else if !mark.op.decode().is_some_and(|c| world.rahmen.takes(aufgabe, c.wall)) {
             done.refused.push(refuse(Reason::AufgabeRuht));
-        } else if mark.lauf.as_ref().is_some_and(|lauf| stored.geltung.get(lauf) == Some(&Geltung::Weg)) {
-            // made in a Lauf that was thrown away before the phone was heard of again
+        } else if thrown_away(mark, stored) {
             done.refused.push(refuse(Reason::Deleted));
         } else if newest.get(&mark.key).is_some_and(|(_, prior)| prior.op >= mark.op) {
             done.stale += 1;

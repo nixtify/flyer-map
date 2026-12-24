@@ -111,13 +111,12 @@ pub enum Event {
         gilt: bool,
         rev: u64,
     },
-    /// What was marked in this Lauf (by this person, if one is named) is dropped for good, and what lay beneath counts again.
+    /// What was marked in this Lauf until `bis`, its end, is dropped for good, and what lay beneath counts again.
     LaufVerworfen {
         #[serde(rename = "gebiet")]
         blatt: BlattId,
         lauf: LaufId,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        by: Option<String>,
+        bis: u64,
     },
 }
 

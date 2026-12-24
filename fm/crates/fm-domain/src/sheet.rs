@@ -69,9 +69,9 @@ impl Sheet {
         self.marks.iter().filter(|(_, m)| m.has_layer_of(lauf)).map(|(key, _)| key.clone()).collect()
     }
 
-    /// How many layers the marks have in all.
+    /// How many layers the marks have in all (the size of what is stored of them).
     pub fn layers(&self) -> usize {
-        self.marks.values().map(|m| 1 + m.darunter.len()).sum()
+        self.marks.values().map(|m| m.darunter.len().max(1) + usize::from(!m.is_hidden() && !m.darunter.is_empty())).sum()
     }
 
     /// Hear whether what was marked in a Lauf counts. The later word stands.
@@ -80,20 +80,8 @@ impl Sheet {
             return;
         }
         self.geltung.insert(lauf.clone(), word);
-        self.lay_anew(lauf, |mark, geltung| mark.settled(geltung));
-    }
-
-    /// Drop for good what was marked in a Lauf (`by`: only what this person marked in it until now): what lay beneath counts again.
-    pub fn verwerfen(&mut self, lauf: &LaufId, by: Option<&str>) {
-        match by {
-            None => self.hear(lauf, Geltung::Weg),
-            Some(by) => self.lay_anew(lauf, |mark, geltung| mark.without(lauf, by, geltung)),
-        }
-    }
-
-    fn lay_anew(&mut self, lauf: &LaufId, how: impl Fn(Mark, &Geltungen) -> Mark) {
         for mark in self.marks.values_mut().filter(|m| m.has_layer_of(lauf)) {
-            *mark = how(std::mem::take(mark), &self.geltung);
+            *mark = std::mem::take(mark).settled(&self.geltung);
         }
         self.marks.retain(|_, m| !m.is_blank());
     }
@@ -140,7 +128,7 @@ impl Sheet {
             }
             Event::MarksRemoved { keys, rev, .. } => self.remove_marks(keys, rev, by),
             Event::LaufGilt { lauf, gilt, rev, .. } => self.hear(lauf, Geltung::Stand { rev: *rev, gilt: *gilt }),
-            Event::LaufVerworfen { lauf, by, .. } => self.verwerfen(lauf, by.as_deref()),
+            Event::LaufVerworfen { lauf, bis, .. } => self.hear(lauf, Geltung::Weg { bis: *bis }),
             Event::NoteSet { note } => {
                 self.put_note(note.clone());
             }

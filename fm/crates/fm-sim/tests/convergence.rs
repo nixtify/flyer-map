@@ -62,7 +62,7 @@ fn run(seed: u64, steps: usize) -> Sim {
             let sheet: Sheet = sim.true_sheet(&admin(), &g).unwrap_or_default();
             let lost = format!("seed {seed}, phone {p}: the mark on {key} in {g} stamped {op} is lost");
             // (a mark of a Lauf that was thrown away is gone with it, on purpose)
-            if lauf.is_some_and(|lauf| sheet.geltung.get(&lauf) == Some(&Geltung::Weg)) {
+            if lauf.is_some_and(|lauf| matches!(sheet.geltung.get(&lauf), Some(Geltung::Weg { .. }))) {
                 continue;
             }
             let Some(held) = sheet.marks.get(&key) else { panic!("{lost} (the server holds nothing)") };

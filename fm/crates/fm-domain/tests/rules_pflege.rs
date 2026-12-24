@@ -1,7 +1,7 @@
 //! A Lauf as a whole in the hands of the lead: its name, taking it back and counting it again, deleting it.
 mod support;
 
-use fm_domain::{judge, Body, Ctx, Event, LaufId, Reason, Status, Verdict, Why};
+use fm_domain::{judge, Body, Counts, Ctx, Event, LaufId, MarkIn, Reason, Status, Verdict, Why};
 use support::*;
 
 fn l(id: &str) -> LaufId {
@@ -165,12 +165,72 @@ fn deleting_a_lauf_leaves_its_houses_unless_it_was_taken_back() {
     assert_eq!(completed(&b), [1, 3]);
 }
 
+/// A phone that went on marking after the end, not knowing of it: that was made in no Lauf, whatever became of the one it names.
 #[test]
-fn nothing_is_taken_back_in_a_deleted_gebiet() {
+fn what_was_marked_after_the_end_does_not_go_with_the_lauf() {
+    let mut b = two_laeufe();
+    b.ok(&lead(), withdraw("l2"));
+    let gone = remove(&b, "l2");
+    b.ok(&lead(), gone);
+    b.now = NOW + 9_000;
+    b.ok(&anna(), done_in("l2", 7, NOW + 5_000, "phone"));
+    assert_eq!(completed(&b), [1, 3, 7]);
+    let late = MarkIn { nachtrag: true, ..in_lauf("l2", mark(house(8), Status::Completed, stamp(NOW + 5_001, "phone"))) };
+    b.run(&anna(), marks("a1", vec![late]));
+    assert_eq!(completed(&b), [1, 3, 7], "but not what was added to it on purpose");
+}
+
+/// The state of a house in both Gebiete after it was handed from a1 to a2.
+fn both(b: &Bench, n: usize) -> (bool, bool) {
+    let done = |g: &str| b.sheets.get(&blatt(g)).and_then(|s| s.marks.get(&house(n))).is_some_and(|m| !m.removed && m.status == Status::Completed);
+    (done("a1"), done("a2"))
+}
+fn hand_over(b: &mut Bench, ns: &[usize]) {
+    b.ok(&admin(), Body::Move { from: gebiet("a1"), to: gebiet("a2"), keys: ns.iter().map(|n| house(*n)).collect() });
+}
+
+#[test]
+fn houses_handed_to_another_gebiet_are_taken_back_there_too() {
+    let mut b = two_laeufe();
+    hand_over(&mut b, &[1, 2]);
+    assert_eq!((both(&b, 1), both(&b, 2), houses(&b)), ((false, true), (false, true), (0, 2)));
+    b.ok(&lead(), withdraw("l2"));
+    assert_eq!((both(&b, 1), both(&b, 2), houses(&b)), ((false, true), (false, false), (1, 0)), "house 1 was done in l1 before, which went along");
+    b.ok(&lead(), count_again("l2"));
+    assert_eq!((both(&b, 2), houses(&b)), ((false, true), (0, 2)));
+    b.ok(&lead(), withdraw("l2"));
+    let gone = remove(&b, "l2");
+    b.ok(&lead(), gone);
+    assert_eq!(both(&b, 2), (false, false));
+    assert!(!b.sheet("a2").marks.contains_key(&house(2)), "nothing is kept of it");
+}
+
+#[test]
+fn a_house_goes_along_while_its_lauf_is_taken_back() {
+    let mut b = two_laeufe();
+    b.ok(&lead(), withdraw("l2"));
+    hand_over(&mut b, &[1, 2]);
+    assert_eq!((both(&b, 1), both(&b, 2), houses(&b)), ((false, true), (false, false), (1, 0)));
+    b.ok(&lead(), count_again("l2"));
+    assert_eq!((both(&b, 1), both(&b, 2), houses(&b)), ((false, true), (false, true), (0, 2)), "and is not back where it does not belong");
+}
+
+#[test]
+fn what_is_cleaned_away_stays_away_whatever_happens_to_its_lauf() {
+    let mut b = two_laeufe();
+    b.ok(&lead(), withdraw("l2"));
+    b.ok(&admin(), Body::Cleanup { gebiet: gebiet("a1"), keys: Some(vec![house(1)]), expect: Counts { marks: 1, notes: 0 } });
+    b.ok(&lead(), count_again("l2"));
+    assert_eq!(completed(&b), [2, 3], "house 1 was done in l2 too, but is cleaned away");
+}
+
+#[test]
+fn a_lauf_is_taken_back_in_a_deleted_gebiet_too() {
     let mut b = two_laeufe();
     let gone = Body::GebietRemove { id: gebiet("a1"), base_rev: b.rev("a1") };
     b.ok(&admin(), gone);
-    assert_eq!(b.no(&admin(), withdraw("l2")), Reason::Deleted);
+    b.ok(&admin(), withdraw("l2"));
+    assert_eq!(completed(&b), [1, 3]);
     let gone = remove(&b, "l2");
     b.ok(&admin(), gone);
 }

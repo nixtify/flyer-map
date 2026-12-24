@@ -131,8 +131,9 @@ Gerät (Browser)                                       Cloudflare
 - **Einen Lauf zurücknehmen, wieder zählen lassen, löschen** (`judge/lauf_pflege.rs`, nur beendet, nur die Leitung): Ein einziges Ereignis (`LaufGilt`) sagt
   dem Blatt, ob der Lauf zählt, egal wie viele Häuser er hat. Auch das ist ein Register, das spätere Wort gilt, also bleibt verspätet Eintreffendes eines
   zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Löschen lässt die Häuser stehen; war er zurückgenommen, sind seine Markierungen
-  danach endgültig weg (`LaufVerworfen`). Grenzen: Häuser, die seit dem Lauf in ein anderes Gebiet umgezogen sind, nimmt das Zurücknehmen nicht mit. Markiert ein
-  Gerät dasselbe Haus ohne Netz in zwei Läufen, kommt nur die letzte Markierung an.
+  danach endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Was nach seinem Ende markiert wurde, zählt wie immer ohne Lauf.
+  Zieht ein Haus in ein anderes Gebiet um, nimmt es seine Schichten mit. Der Lauf merkt sich das Blatt (`Lauf.auch`) und wird auch dort zurückgenommen.
+  Grenze: Markiert ein Gerät dasselbe Haus ohne Netz in zwei Läufen, kommt nur die letzte Markierung an.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
@@ -278,7 +279,7 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Größe des Workers | 3 MB gepackt | wird beim Bau gemessen |
 
 Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei Personen ist eine Zeile, ebenso das Zurücknehmen eines Laufs mit 1 000 Häusern
-(das nächste Sichern schreibt dann alle Teile des Blatts); ein Aufwachen mitten in der Arbeit
+(das nächste Sichern schreibt Welt und einen Teil des Blatts); ein Aufwachen mitten in der Arbeit
 liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschriebenem Block; `scripts/fm-edge-local.sh` bricht ab, wenn es mehr
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).

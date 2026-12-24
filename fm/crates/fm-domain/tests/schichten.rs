@@ -83,7 +83,7 @@ fn parts_keep_what_lies_beneath_in_whatever_order_they_come() {
     let mut rng = Rng(0xFACE);
     for _ in 0..50 {
         let mut whole = sheet_of(&history(&mut rng, 120));
-        whole.verwerfen(&LaufId::new("l4"), None);
+        whole.hear(&LaufId::new("l4"), Geltung::Weg { bis: 10_120 });
         let mut parts: Vec<Part> = cut(&whole, 4, |_| true).into_values().collect();
         rng.shuffle(&mut parts);
         let mut read = Sheet::default();
@@ -107,26 +107,24 @@ fn a_part_and_a_sheet_of_before_are_still_read() {
 }
 
 #[test]
-fn what_is_dropped_does_not_come_back_and_only_that_persons_goes_when_one_is_named() {
-    let (l1, l2) = (LaufId::new("l1"), LaufId::new("l2"));
-    let set = |n, wall, by: &str, lauf: &LaufId| Event::MarkSet {
+fn what_is_dropped_does_not_come_back() {
+    let l2 = LaufId::new("l2");
+    let set = |n, wall, lauf: &str| Event::MarkSet {
         blatt: blatt("g"),
         key: house(n),
         status: Status::Completed,
-        op: stamp(wall, by),
-        by: Some(by.into()),
-        lauf: Some(lauf.clone()),
+        op: stamp(wall, "dev"),
+        by: None,
+        lauf: Some(LaufId::new(lauf)),
     };
-    let events = [set(1, 100, "anna", &l1), set(1, 200, "ben", &l2), set(2, 210, "ben", &l2), set(3, 220, "anna", &l2)];
-    let mut sheet = sheet_of(&events);
-    sheet.verwerfen(&l2, Some("ben"));
-    assert_eq!(sheet.marks.keys().cloned().collect::<Vec<_>>(), [house(1), house(3)]);
-    assert_eq!(sheet.marks[&house(1)].lauf, Some(l1));
-    sheet.verwerfen(&l2, None);
-    sheet.apply("ben", &set(4, 300, "ben", &l2));
+    let mut sheet = sheet_of(&[set(1, 100, "l1"), set(1, 200, "l2"), set(2, 210, "l2")]);
+    let gone = Geltung::Weg { bis: 999 };
+    sheet.hear(&l2, gone);
+    sheet.apply("dev", &set(4, 300, "l2"));
     assert_eq!(sheet.marks.keys().cloned().collect::<Vec<_>>(), [house(1)], "a late mark of it does not count either");
-    sheet.hear(&l2, Geltung::Stand { rev: 99, gilt: true });
-    assert_eq!(sheet.geltung[&l2], Geltung::Weg, "for good");
+    assert_eq!(sheet.marks[&house(1)].lauf, Some(LaufId::new("l1")));
+    sheet.hear(&l2, Geltung::Stand { rev: 9_999, gilt: true });
+    assert_eq!(sheet.geltung[&l2], gone, "for good");
 }
 
 /// What cannot be taken back covers everything: a sheet does not grow with what nobody will ever see again.
@@ -143,6 +141,8 @@ fn nothing_is_kept_beneath_a_mark_of_no_lauf_and_never_more_than_a_few_layers() 
     let many: Vec<Event> = (0..20).map(|n| set(100 + n, Some(&format!("l{n}")))).collect();
     let mut sheet = sheet_of(&many);
     assert_eq!(sheet.layers(), MAX_LAYERS);
+    (15..20).for_each(|n| sheet.hear(&LaufId::new(format!("l{n}")), Geltung::Stand { rev: 1, gilt: false }));
+    assert_eq!(sheet.layers(), MAX_LAYERS, "that nothing of it counts takes no more room");
     sheet.apply("dev", &set(150, None));
     assert_eq!(sheet.layers(), 1);
     sheet.apply("dev", &set(140, Some("late")));

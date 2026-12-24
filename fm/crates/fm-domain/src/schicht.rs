@@ -1,6 +1,7 @@
 //! The layers of a mark. What a Lauf overwrites is kept beneath it, one layer per Lauf, so that a whole Lauf can be taken back (and that undone): what
 //! counts is the newest layer whose Lauf is not taken back. Layers are ordered by their stamps and by nothing else, so the order in which they arrive does
-//! not matter here either.
+//! not matter here either. (Only what fell off the end of a full stack can differ: a copy that hears of old events again after a Lauf is gone may still
+//! know a layer the others forgot, beneath all that they know.)
 use crate::{clock::OpId, ids::LaufId, sheet::Mark, status::Status};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -28,8 +29,8 @@ pub struct Schicht {
 pub enum Geltung {
     /// Taken back, or counted again (`gilt`), by the Lauf of revision `rev`.
     Stand { rev: u64, gilt: bool },
-    /// Dropped for good: such marks are not even kept.
-    Weg,
+    /// Dropped for good with everything until `bis`, its end (ms): such marks are not even kept.
+    Weg { bis: u64 },
 }
 
 /// What was said about the Läufe of a sheet; of most nothing ever is.
@@ -54,7 +55,7 @@ impl Mark {
         let mut layers = self.into_layers();
         layers.extend(more);
         let word = |s: &Schicht| s.lauf.as_ref().and_then(|lauf| geltung.get(lauf));
-        layers.retain(|s| word(s) != Some(&Geltung::Weg));
+        layers.retain(|s| !matches!(word(s), Some(Geltung::Weg { .. })));
         layers.sort_by(|a, b| b.op.cmp(&a.op));
         let mut kept: Vec<Schicht> = Vec::new();
         for layer in layers {
@@ -82,16 +83,27 @@ impl Mark {
         self.laid_over(other.into_layers(), geltung)
     }
 
-    /// Without what `by` marked in that Lauf.
-    pub(crate) fn without(self, lauf: &LaufId, by: &str, geltung: &Geltungen) -> Mark {
-        let mut layers = self.into_layers();
-        layers.retain(|s| s.lauf.as_ref() != Some(lauf) || s.by != by);
-        Mark::default().laid_over(layers, geltung)
-    }
-
     /// Nothing is known about the key any more.
     pub(crate) fn is_blank(&self) -> bool {
         self.op.as_str().is_empty() && self.darunter.is_empty()
+    }
+
+    /// The newest stamp of anything said about the key, whether or not it counts.
+    pub(crate) fn newest(&self) -> &OpId {
+        self.darunter.iter().map(|s| &s.op).chain([&self.op]).max().unwrap_or(&self.op)
+    }
+
+    /// Nothing counts, but there is something that would if its Lauf did.
+    pub(crate) fn is_hidden(&self) -> bool {
+        self.removed && !self.darunter.is_empty()
+    }
+
+    /// Every layer that is not a removal, oldest first.
+    pub(crate) fn said(&self) -> Vec<Schicht> {
+        let mut layers = self.clone().into_layers();
+        layers.retain(|s| !s.removed);
+        layers.sort_by(|a, b| a.op.cmp(&b.op));
+        layers
     }
 
     pub(crate) fn has_layer_of(&self, lauf: &LaufId) -> bool {

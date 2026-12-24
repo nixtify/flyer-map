@@ -189,6 +189,7 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
         regung: None,
         geschaetzt: 0,
         zurueck: None,
+        auch: Default::default(),
         houses,
         by: "lead".into(),
         rev,

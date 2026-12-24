@@ -3,7 +3,7 @@ use super::{
     lauf::{active, find, set},
     sheet, validate, Judged, J,
 };
-use crate::{answer::Reason, event::Event, ids::LaufId, model::Lauf, rights::Ctx, state::Sheets, world::World};
+use crate::{answer::Reason, blatt::BlattId, event::Event, ids::LaufId, model::Lauf, rights::Ctx, state::Sheets, world::World};
 use fm_rights::Action;
 
 /// The Lauf, if the caller leads where it is.
@@ -31,21 +31,23 @@ pub(super) fn rename(world: &World, cx: &Ctx, id: &LaufId, name: Option<&str>) -
     Ok(Judged::one(set(Lauf { name, rev: lauf.rev + 1, ..lauf.clone() })))
 }
 
-/// One word about the Lauf, however many houses it had: every copy of the sheet knows what lies beneath its marks. Those that were handed to another
-/// Gebiet since are not in this sheet and stay as they are.
+/// Its sheet, and those its houses were handed to since. All of them must be held.
+fn sheets_of(lauf: &Lauf, sheets: &impl Sheets) -> J<Vec<BlattId>> {
+    let all: Vec<BlattId> = [&lauf.blatt].into_iter().chain(&lauf.auch).cloned().collect();
+    all.iter().try_for_each(|blatt| sheet(sheets, blatt).map(|_| ()))?;
+    Ok(all)
+}
+
+/// One word about the Lauf in each sheet it has houses in, however many those are: every copy of the sheet knows what lies beneath its marks.
 pub(super) fn withdraw(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufId, gilt: bool) -> J<Judged> {
     let lauf = over(world, cx, id)?;
-    if world.gebiet(&lauf.blatt.gebiet).is_none() {
-        return Err(Reason::Deleted.into());
-    }
     if gilt == lauf.zurueck.is_none() {
         return Ok(Judged::unchanged());
     }
-    sheet(sheets, &lauf.blatt)?;
     let rev = lauf.rev + 1;
-    let word = Event::LaufGilt { blatt: lauf.blatt.clone(), lauf: id.clone(), gilt, rev };
-    let zurueck = (!gilt).then_some(cx.now);
-    Ok(Judged { events: vec![set(Lauf { zurueck, rev, ..lauf.clone() }), word], applied: 1, ..Judged::default() })
+    let mut events = vec![set(Lauf { zurueck: (!gilt).then_some(cx.now), rev, ..lauf.clone() })];
+    events.extend(sheets_of(lauf, sheets)?.into_iter().map(|blatt| Event::LaufGilt { blatt, lauf: id.clone(), gilt, rev }));
+    Ok(Judged { events, applied: 1, ..Judged::default() })
 }
 
 pub(super) fn remove(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufId, base_rev: u64) -> J<Judged> {
@@ -55,8 +57,8 @@ pub(super) fn remove(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufId,
     }
     let mut events = Vec::new();
     if lauf.zurueck.is_some() {
-        sheet(sheets, &lauf.blatt)?;
-        events.push(Event::LaufVerworfen { blatt: lauf.blatt.clone(), lauf: id.clone(), by: None });
+        let bis = lauf.ended_at.unwrap_or(cx.now);
+        events.extend(sheets_of(lauf, sheets)?.into_iter().map(|blatt| Event::LaufVerworfen { blatt, lauf: id.clone(), bis }));
     }
     events.push(Event::LaufRemoved { lauf: lauf.clone() });
     Ok(Judged { events, applied: 1, ..Judged::default() })
