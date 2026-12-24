@@ -121,3 +121,165 @@ fn what_is_added_to_an_ended_lauf_counts_for_it() {
     rig.beat();
     assert!(rig.device.add_to(Some(l1.clone()), rig.now).is_err() && !rig.device.may_add(&l1, rig.now));
 }
+
+/// Two phones took the same Gebiet over, one of them without a network. It comes second and is in the Lauf that was there; what its person did
+/// counts in it, and the others see them out with it.
+#[test]
+fn who_took_a_gebiet_over_second_is_out_with_the_first() {
+    let mut rig = Rig::live(helper("hugo"));
+    rig.open("h1");
+    rig.drop_connection();
+    let (own, theirs) = (fm_domain::LaufId::new("s1"), fm_domain::LaufId::new("s2"));
+    let (_, dos) = rig.device.act(collect("s1", "h1"), rig.now);
+    rig.run(dos);
+    let dos = rig.device.join(Some(own.clone()));
+    rig.run(dos);
+    let dos = rig.device.mark(&blatt("h1"), &[house(1)], Status::Completed, rig.now).expect("he is at it, as far as his phone knows");
+    rig.run(dos);
+    rig.other(&helper("heidi"), collect("s2", "h1"));
+    rig.bring();
+    for _ in 0..4 {
+        rig.tick(PACE);
+        rig.beat();
+    }
+    let world = rig.device.world();
+    assert!(!world.laeufe.contains_key(&own) && world.laeufe[&theirs].is_dabei("hugo") && world.laeufe[&theirs].is_dabei("heidi"), "{:?}", world.laeufe);
+    assert_eq!((world.laeufe[&theirs].houses, rig.device.lauf()), (1, Some(&theirs)));
+    assert!(rig.device.online().iter().any(|o| o.principal == "hugo" && o.lauf.as_ref() == Some(&theirs)), "{:?}", rig.device.online());
+}
+
+/// A long day without a network: what was done before leaving, or before it was said to be done, arrives with it, however late.
+#[test]
+fn leaving_without_a_network_loses_no_house() {
+    for (last, hours) in [(release("h1"), 3), (fertig("h1", true), 3), (release("h1"), 30), (fertig("h1", true), 30)] {
+        let mut rig = Rig::live(helper("hugo"));
+        rig.open("h1");
+        let (_, dos) = rig.device.act(collect("s1", "h1"), rig.now);
+        rig.run(dos);
+        let dos = rig.device.join(Some(fm_domain::LaufId::new("s1")));
+        rig.run(dos);
+        rig.tick(PACE);
+        rig.beat();
+        rig.drop_connection();
+        let keys: Vec<_> = (0..700).map(house).collect();
+        let dos = rig.device.mark(&blatt("h1"), &keys, Status::Completed, rig.now).expect("he is at it");
+        rig.run(dos);
+        let (_, dos) = rig.device.act(last.clone(), rig.now);
+        rig.run(dos);
+        assert!(rig.device.outbox().marks.is_empty(), "they stand in line before it, whatever happens until the network is back");
+        assert_eq!((rig.status("h1", 1), rig.device.lauf()), (Status::Completed, None), "shown while it waits, and he is out no more");
+        rig.now += hours * 60 * 60 * 1000;
+        rig.restart();
+        for _ in 0..6 {
+            rig.tick(PACE);
+            rig.bring();
+            rig.beat();
+        }
+        assert_eq!((rig.stored("h1", 1), rig.stored("h1", 699)), (Some(Status::Completed), Some(Status::Completed)), "{last:?} after {hours} hours");
+    }
+}
+
+/// In a Gebiet of the own Gruppe one may mark without being at it: whoever left is not shown as out there any more.
+#[test]
+fn whoever_left_is_not_out_there() {
+    let mut rig = Rig::live(ben());
+    rig.other(&admin(), collected_by(area("a2", fm_domain::Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    rig.beat();
+    rig.bring();
+    rig.other(&admin(), collect("s1", "a2"));
+    rig.beat();
+    let s1 = fm_domain::LaufId::new("s1");
+    let (_, dos) = rig.device.act(collect("s2", "a2"), rig.now);
+    rig.run(dos);
+    let dos = rig.device.join(Some(s1.clone()));
+    rig.run(dos);
+    rig.tick(PACE);
+    rig.beat();
+    let out = |rig: &Rig| rig.device.online().iter().any(|o| o.principal == "ben" && o.lauf.as_ref() == Some(&s1));
+    assert!(out(&rig));
+    let (_, dos) = rig.device.act(release("a2"), rig.now);
+    rig.run(dos);
+    rig.tick(PACE);
+    rig.beat();
+    assert!(!out(&rig) && rig.device.world().laeufe[&s1].status == fm_domain::LaufStatus::Active);
+}
+
+/// Whoever leaves a Lauf that is shut to others hears that they left.
+#[test]
+fn leaving_a_private_lauf_is_heard_of() {
+    let mut rig = Rig::live(ben());
+    rig.other(&admin(), collected_by(area("a2", fm_domain::Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    rig.other(&admin(), collect("s1", "a2"));
+    rig.beat();
+    rig.bring();
+    let act = |rig: &mut Rig, body| {
+        let (_, dos) = rig.device.act(body, rig.now);
+        rig.run(dos);
+        rig.tick(PACE);
+        rig.beat();
+        rig.bring();
+    };
+    act(&mut rig, collect("s2", "a2"));
+    let shut = fm_domain::Join::Privat;
+    rig.other(&admin(), Body::RunUpdate { id: fm_domain::LaufId::new("s1"), persons: None, join: Some(shut), paused: None, at: None });
+    rig.beat();
+    rig.bring();
+    assert!(rig.device.world().sammelt("ben").is_some());
+    act(&mut rig, release("a2"));
+    assert!(rig.device.outbox().settling.is_empty() && rig.device.world().sammelt("ben").is_none(), "{:?}", rig.device.world().laeufe);
+}
+
+/// The app is updated while he holds a Gebiet as version 9 had it, without a network for days: what he had marked there, and marks until the network is
+/// back, arrives. Whether the server had saved that he holds it, or it still stood in the log.
+#[test]
+fn an_update_loses_no_house_of_a_gebiet_that_is_held() {
+    for saved in [true, false] {
+        let hugo = helper("hugo");
+        let mut rig = Rig::live(hugo.clone());
+        rig.open("h1");
+        rig.drop_connection();
+        let taken = rig.now - 60 * 60 * 1000;
+        let holds = |world: &mut serde_json::Value| world["gebiete"]["h1"]["value"]["collected"] = serde_json::json!({"by": "hugo", "at": taken});
+        // the server as version 9 left it
+        rig.server.rest().expect("saved");
+        let mut journal = rig.server.journal_mut().clone();
+        let mut record: serde_json::Value = serde_json::from_slice(&journal.blocks[fm_aktion::WORLD]).expect("json");
+        if saved {
+            holds(&mut record["world"]);
+        } else {
+            let (no, seq) = (record["beat"].as_u64().expect("beat") + 1, record["head"].as_u64().expect("head") + 1);
+            let entry = serde_json::json!({"seq": seq, "at": taken, "by": "hugo", "event": {"t": "collected", "gebiet": "h1", "by": "hugo", "at": taken}});
+            let beat = serde_json::json!({"no": no, "entries": [entry]});
+            journal.blocks.insert(fm_aktion::log_key(no), serde_json::to_vec(&beat).expect("json"));
+        }
+        journal.blocks.insert(fm_aktion::WORLD.into(), serde_json::to_vec(&record).expect("json"));
+        rig.server = fm_aktion::Aktion::open(journal, rig::frame(), fm_aktion::Config::default()).expect("wakes");
+        // and the phone: its copy, and one house that was not sent
+        let mut base = serde_json::to_value(rig.disk.1.clone().expect("a copy")).expect("json");
+        holds(&mut base["world"]);
+        base["form"] = serde_json::json!(3);
+        rig.disk.1 = Some(serde_json::from_value(base).expect("read by the new app"));
+        let unsent = mark(house(1), Status::Completed, stamp(rig.now, "dev"));
+        rig.disk.0.marks.entry(blatt("h1")).or_default().insert(house(1), unsent);
+        rig.restart();
+        assert!(rig.device.world().sammelt("hugo").is_some(), "he still holds it, before any word of the server");
+        rig.mark("h1", 2, Status::Completed);
+        rig.now += 3 * 24 * 60 * 60 * 1000;
+        rig.tick(0);
+        rig.bring();
+        rig.tick(PACE);
+        rig.beat();
+        rig.bring();
+        assert_eq!((rig.stored("h1", 1), rig.stored("h1", 2)), (Some(Status::Completed), Some(Status::Completed)), "saved: {saved}");
+        assert!(rig.told.is_empty() && rig.device.waiting() == 0, "{:?}", rig.told);
+        let count = |world: &fm_domain::World| world.sammelt("hugo").map(|l| l.houses);
+        assert_eq!((count(rig.server.world()), count(rig.device.world())), (Some(2), Some(2)));
+        // a server that slept before it saved again reads the same
+        let mut woken = fm_aktion::Aktion::open(rig.server.journal_mut().clone(), rig::frame(), fm_aktion::Config::default()).expect("wakes");
+        assert_eq!(count(woken.world()), Some(2));
+        woken.submit(0, &hugo, command("bye", release("h1")), rig.now);
+        woken.commit();
+        let again = fm_aktion::Aktion::open(woken.into_journal(), rig::frame(), fm_aktion::Config::default()).expect("wakes");
+        assert_eq!(count(again.world()), None, "and that he left since");
+    }
+}

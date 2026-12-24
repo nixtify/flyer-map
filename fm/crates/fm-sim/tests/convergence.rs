@@ -76,7 +76,7 @@ fn run(seed: u64, steps: usize) -> Sim {
 fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_lost() {
     // (seeds in which the admin does not switch both tasks off early on: then nobody marks anything any more, and little is shown)
     let (mut seen, mut made) = (std::collections::BTreeMap::new(), vec![0; 10]);
-    for seed in [1, 2, 3, 0xC0FFEE, 0xBAD5EED + 1, 20261115] {
+    for seed in [1, 2, 3, 4, 0xC0FFEE, 0xBAD5EED + 1, 20261115] {
         let sim = run(seed, 10_000);
         for (what, n) in &sim.stats {
             *seen.entry(*what).or_insert(0) += n;

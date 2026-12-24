@@ -150,26 +150,46 @@ impl Device {
     fn gather(&mut self) -> Vec<Command> {
         let take = self.out.queue.len().min(MAX_COMMANDS);
         let mut commands: Vec<Command> = self.out.queue.drain(..take).collect();
-        let cid = |next: &mut u64| {
-            *next += 1;
-            CommandId::new(format!("{}-{}", self.node, *next))
-        };
         while commands.len() < MAX_COMMANDS {
-            let Some((blatt, marks)) = self.out.marks.iter_mut().next() else { break };
-            let keys: Vec<_> = marks.keys().take(fm_domain::limits::MAX_MARKS).cloned().collect();
-            let batch = keys.iter().filter_map(|k| marks.remove(k)).collect();
-            let body = Body::Marks { blatt: blatt.clone(), marks: batch };
-            if marks.is_empty() {
-                let blatt = blatt.clone();
-                self.out.marks.remove(&blatt);
-            }
-            commands.push(Command { cid: cid(&mut self.out.next_cid), body });
+            let Some(blatt) = self.out.marks.keys().next().cloned() else { break };
+            commands.extend(self.batch(&blatt));
         }
         while commands.len() < MAX_COMMANDS {
             let Some((_, note)) = self.out.notes.pop_first() else { break };
-            commands.push(Command { cid: cid(&mut self.out.next_cid), body: Body::Note { note } });
+            commands.push(Command { cid: self.next_cid(), body: Body::Note { note } });
         }
         commands
+    }
+
+    /// The next of the marks gathered in a sheet, as many as one command takes.
+    fn batch(&mut self, blatt: &BlattId) -> Option<Command> {
+        let marks = self.out.marks.get_mut(blatt)?;
+        let keys: Vec<_> = marks.keys().take(fm_domain::limits::MAX_MARKS).cloned().collect();
+        let batch: Vec<_> = keys.iter().filter_map(|k| marks.remove(k)).collect();
+        if marks.is_empty() {
+            self.out.marks.remove(blatt);
+        }
+        Some(Command { cid: self.next_cid(), body: Body::Marks { blatt: blatt.clone(), marks: batch } })
+    }
+
+    /// What was gathered in a Gebiet goes before what comes now: whoever leaves it, or says it is done, did that first and has no right there after.
+    pub(crate) fn before_leaving(&mut self, gebiet: &GebietId) {
+        let sheets: Vec<BlattId> = self.out.marks.keys().filter(|b| b.gebiet == *gebiet).cloned().collect();
+        for blatt in sheets {
+            while let Some(command) = self.batch(&blatt) {
+                self.out.queue.push(command);
+            }
+        }
+        let notes: Vec<_> = self.out.notes.iter().filter(|(_, n)| n.blatt.gebiet == *gebiet).map(|(id, _)| id.clone()).collect();
+        for note in notes.iter().filter_map(|id| self.out.notes.remove(id)).collect::<Vec<_>>() {
+            let cid = self.next_cid();
+            self.out.queue.push(Command { cid, body: Body::Note { note } });
+        }
+    }
+
+    pub(crate) fn next_cid(&mut self) -> CommandId {
+        self.out.next_cid += 1;
+        CommandId::new(format!("{}-{}", self.node, self.out.next_cid))
     }
 
     /// A frame from the server.
@@ -270,10 +290,10 @@ impl Device {
     fn entries(&mut self, entries: Vec<Entry>, head: u64, now: u64) -> Vec<Do> {
         let mut world_changed = false;
         let (could_read, knew) = (self.readable(now), self.known(now));
-        // the Lauf the person joined before the server knew it (started on this device a moment ago): say it again now that it is there
+        // the Lauf the person joined before the server knew it, or knew them in it (begun or joined on this device a moment ago): say it again
         let mut say_lauf = false;
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
-            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf, .. } if lauf.rev == 1 && self.out.lauf.as_ref() == Some(&lauf.id));
+            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf, .. } if self.is_news_of_mine(lauf));
             // a sheet that is being fetched: keep the entry until the page is here and says how far it reaches
             if let Some(opening) = entry.event.sheet().and_then(|b| self.opening.get_mut(b)) {
                 opening.kept.push(entry);
@@ -296,6 +316,7 @@ impl Device {
         }
         if world_changed {
             self.look_ahead(now);
+            out.extend(self.follow());
             // what the person may read changed (a Gebiet went to another Gruppe): the device holds too much or was told too little, and
             // starts over. The server says so too, but that word is lost with a connection; this is not.
             // A sheet can also be ahead of the entries: fetched while the Gebiet was the person's, which came and went before the device heard.
@@ -358,6 +379,7 @@ impl Device {
         self.opening.clear();
         self.asked.clear();
         let mut out = vec![Do::SaveBase];
+        out.extend(self.follow());
         // the feed starts from the snapshot, if the channel that was waiting for it is still there. If it closed meanwhile the device is not
         // connected, whatever arrives: it comes back on its own and then asks for the feed from here.
         if matches!(self.link, Link::Greeted | Link::Live) {
