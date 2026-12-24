@@ -108,7 +108,7 @@ pub fn collected_by(body: Body, group: &str) -> Body {
     Body::Gebiet { gebiet: GebietIn { einsammeln: Some(gruppe(group)), ..gebiet } }
 }
 pub fn mark(key: Key, status: Status, op: OpId) -> MarkIn {
-    MarkIn { key, status, op, lauf: None }
+    MarkIn { key, status, op, lauf: None, nachtrag: false }
 }
 /// The same edit, made while out with a Lauf.
 pub fn in_lauf(id: &str, mark: MarkIn) -> MarkIn {

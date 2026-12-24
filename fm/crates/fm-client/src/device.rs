@@ -9,7 +9,7 @@ use fm_domain::{
     handle,
     judge::{validate, SERVER},
     note::{clean_pin, clean_text, is_note_key, Flag, Pin},
-    BlattId, Body, Caller, Command, CommandId, Ctx, Entry, Frame, Key, MarkIn, NoteId, NoteIn, Reason, Status, World,
+    BlattId, Body, Caller, Command, CommandId, Ctx, Entry, Frame, Key, LaufId, MarkIn, NoteId, NoteIn, Reason, Status, World,
 };
 use fm_protocol::{ClientMsg, Online};
 use fm_rights::Action;
@@ -113,6 +113,8 @@ pub struct Device {
     pub(crate) sent_at: u64,
     pub(crate) online: Vec<Online>,
     pub(crate) door: Door,
+    /// The ended Lauf houses are being added to ([`Device::add_to`]).
+    pub(crate) adding: Option<LaufId>,
 }
 
 impl Device {
@@ -143,6 +145,7 @@ impl Device {
             sent_at: 0,
             online: Vec::new(),
             door: Door::Open,
+            adding: None,
         };
         device.look_ahead(now);
         device
@@ -197,9 +200,11 @@ impl Device {
             return Err(Reason::AufgabeRuht);
         }
         // the Lauf the person is out with, if it is one of this sheet
-        let lauf = self.lauf().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.blatt == *blatt)).cloned();
+        let here = |l: &&LaufId| self.seen.laeufe.get(*l).is_some_and(|x| x.blatt == *blatt);
+        let added = self.adding_to().filter(here).cloned();
+        let (nachtrag, lauf) = (added.is_some(), added.or_else(|| self.lauf().filter(here).cloned()));
         for key in keys {
-            let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf: lauf.clone() };
+            let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf: lauf.clone(), nachtrag };
             self.out.marks.entry(blatt.clone()).or_default().insert(key.clone(), mark);
         }
         self.relay();

@@ -24,6 +24,7 @@ pub mod map;
 mod model;
 pub mod note;
 mod rahmen;
+mod regung;
 mod rights;
 mod sheet;
 mod state;
@@ -44,9 +45,15 @@ pub use key::{EntityKind, Key};
 pub use limits::Limits;
 pub use model::{Art, Collected, Counts, Gebiet, Gruppe, Join, Lauf, LaufStatus, Notiz, Ring};
 pub use rahmen::{Aufgabenstand, Rahmen, Stand};
+pub use regung::{Regung, FORGOTTEN_AFTER_MS, RESTS_AFTER_MS};
 pub use rights::{effective, lets_guests_in, Ctx, LATE_MS};
 pub use sheet::{Mark, Sheet, Tally};
 pub use state::{apply, apply_event, Sheets};
 pub use status::Status;
 pub use uhr::{Change, LaufTime};
 pub use world::{Held, World};
+
+/// For fields that are left out of what is stored while they are nothing.
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}

@@ -63,11 +63,12 @@ fn any_lauf(rng: &mut Rng, world: &World, fresh: bool) -> LaufId {
 /// Something about a Lauf that is there: its people, a pause, its end, going on, its clock put right.
 fn run_change(rng: &mut Rng, world: &World, wall: u64) -> Body {
     let (id, at) = (any_lauf(rng, world, false), rng.chance(70).then_some(wall));
-    match rng.below(10) {
+    match rng.below(11) {
         0..=2 => Body::RunUpdate { id, persons: Some(rng.below(9) as u16), join: None, paused: None, at },
         3 => Body::RunUpdate { id, persons: None, join: None, paused: Some(rng.chance(50)), at },
         4..=6 => Body::RunEnd { id, at },
         7..=8 => Body::RunResume { id, at },
+        9 => Body::RunEstimate { id, ran: rng.below(4) as u64 * 900_000 },
         _ => {
             let lauf = world.laeufe.get(&id);
             let mut uhr = lauf.map(|l| l.changes()).unwrap_or_default();

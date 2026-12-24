@@ -143,6 +143,12 @@ pub struct Lauf {
     /// When how many were out, and the pauses ([`Lauf::changes`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uhr: Vec<crate::uhr::Change>,
+    /// Whether somebody is still out ([`Lauf::rests_since`]). Absent where silence says nothing: collecting, and what was stored before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regung: Option<crate::regung::Regung>,
+    /// Time added afterwards by somebody's guess (ms, "nachgetragen").
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub geschaetzt: u64,
     pub houses: u32,
     /// Who opened it.
     pub by: String,

@@ -109,6 +109,13 @@ Gerät (Browser)                                       Cloudflare
   gelten dagegen dem Gebiet und damit beiden Blättern, die genannte Zahl zählt beide. Ein Entfernen bekommt je Eintrag den Stempel, der genau ihn schlägt.
 - **Uhr eines Laufs**: gespeichert sind nur die Zeitpunkte, an denen sich Personenzahl oder Pause ändert (`Lauf.uhr`). Laufzeit und Personenstunden
   rechnet `Lauf::time` daraus. Den Zeitpunkt nennt das Gerät, der Server lässt nur Mögliches zu. Nichts tickt, also geht ohne Netz nichts verloren.
+- **Ruhe eines Laufs** (`regung.rs`, nur beim Verteilen): Ändert sich über eine Stunde lang kein Haus und keine Straße, zählt die Zeit seit der letzten
+  Änderung nicht; die nächste weckt den Lauf. Gespeichert sind das letzte Lebenszeichen und die längeren Pausen davor, in welcher Reihenfolge die
+  Geräte sie auch bringen. Beginn, Pause und Weitermachen sind Lebenszeichen, die Personenzahl nicht. `Lauf::clock` zeigt die Uhr mit diesen Pausen; was die
+  Leitung daran berichtigt, gilt danach ganz. Einen Tag nach dem letzten Lebenszeichen ist der Lauf zu Ende. Dafür läutet kein Wecker, das stellt der nächste Befehl
+  von irgendwem fest.
+- **Nachtragen**: Wer dort Läufe starten darf, kann einem beendeten Lauf Häuser hinzufügen (`MarkIn.nachtrag`) und eine geschätzte Dauer nennen
+  (`RunEstimate`). Die Häuser sagen nichts über die Zeit, und die Schätzung steht getrennt (`LaufTime.geschaetzt`).
   Kommt eine Änderung verspätet, steht sie an ihrer Zeit und gilt bis zur nächsten Änderung derselben Sache. Ein verspätetes Ende gilt frühestens
   ab der letzten bekannten Änderung: wer danach noch etwas geändert hat, war noch draußen.
   Von zwei Enden gilt das frühere.

@@ -9,6 +9,7 @@ use crate::{
     ids::LaufId,
     limits::{MAX_PERSONS, MAX_RUN_CHANGES},
     model::{Join, Lauf, LaufStatus},
+    regung::Regung,
     rights::{why, Ctx},
     uhr::{said_at, Change},
     world::World,
@@ -66,12 +67,35 @@ pub fn guest(world: &World, cx: &Ctx, id: &LaufId) -> Result<Grant, Reason> {
     let_in(&cx.access, cx.now, place, &resource).map_err(|denial| Reason::Forbidden { why: why(denial) })
 }
 
-/// The Lauf a mark in `blatt` was made in, if that is so: one of this sheet, open to the caller, and not ended by the time of the mark. A phone that
-/// was offline still brings the marks of a Lauf that is over. A claim that does not hold costs the mark nothing but the Lauf.
+/// May the caller add houses to an ended Lauf, and say how long that took? Whoever may start one there; while its task runs, as for any mark.
+pub fn may_add(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
+    let (lauf, resource) = find(world, cx, id)?;
+    if active(lauf) {
+        return Err(Reason::RunActive);
+    }
+    open_to(lauf, &resource, cx)?;
+    cx.require(Action::StartRun, &resource)
+}
+
+pub(super) fn estimate(world: &World, cx: &Ctx, id: &LaufId, ran: u64) -> Result<Judged, Reason> {
+    may_add(world, cx, id)?;
+    if ran > RESUME_WITHIN_MS {
+        return Err(Reason::BadValue);
+    }
+    let lauf = &world.laeufe[id];
+    if lauf.geschaetzt == ran {
+        return Ok(Judged::unchanged());
+    }
+    Ok(Judged::one(set(Lauf { geschaetzt: ran, rev: lauf.rev + 1, ..lauf.clone() })))
+}
+
+/// The Lauf a mark in `blatt` was made in, if that is so: one of this sheet, open to the caller, and not ended by the time of the mark (a phone that was
+/// offline still brings the marks of a Lauf that is over), or added to it on purpose. A claim that does not hold costs the mark nothing but the Lauf.
 pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resource, mark: &MarkIn) -> Option<LaufId> {
-    let lauf = world.laeufe.get(mark.lauf.as_ref()?)?;
+    let lauf = world.laeufe.get(mark.lauf.as_ref()?).filter(|lauf| lauf.blatt == *blatt)?;
     let before_its_end = lauf.ended_at.is_none_or(|end| mark.op.decode().is_some_and(|c| c.wall <= end));
-    (lauf.blatt == *blatt && open_to(lauf, resource, cx).is_ok() && before_its_end).then(|| lauf.id.clone())
+    let counts = if before_its_end { open_to(lauf, resource, cx) } else { may_add(world, cx, &lauf.id) };
+    (counts.is_ok() && (before_its_end || mark.nachtrag)).then(|| lauf.id.clone())
 }
 
 /// The Lauf that begins, or goes on, at `at`: while its task runs. A phone that was offline may bring one from before the task came to rest; it ended
@@ -135,6 +159,9 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
         started_at: at,
         ended_at: None,
         uhr: Vec::new(),
+        // whoever collects drives and carries for longer than an hour without a word
+        regung: (resource.aufgabe == Some(Aufgabe::Verteilen)).then(|| Regung::new(at)),
+        geschaetzt: 0,
         houses: 0,
         by: cx.principal.to_string(),
         rev: 0,
@@ -167,10 +194,18 @@ pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Resul
     }
     let changes = said_at(lauf.changes(), at, new.persons, new.paused);
     let join = new.join.unwrap_or(lauf.join);
-    if changes == lauf.changes() && join == lauf.join {
+    // to pause or to go on is a sign of somebody, how many they are is not
+    let woken = new.paused.is_some().then(|| signed(lauf, at)).flatten();
+    if changes == lauf.changes() && join == lauf.join && woken.is_none() {
         return Ok(Judged::unchanged());
     }
-    Ok(Judged::one(set(Lauf { join, ..with_changes(lauf, changes)? })))
+    Ok(Judged::one(set(Lauf { join, ..with_changes(&woken.unwrap_or_else(|| lauf.clone()), changes)? })))
+}
+
+/// The Lauf with a sign of somebody at `at`, if that is news.
+fn signed(lauf: &Lauf, at: u64) -> Option<Lauf> {
+    let mut lauf = lauf.clone();
+    lauf.sign(at).then_some(lauf)
 }
 
 /// The Lauf is over. Whoever changed its clock after `at` was still out then: it ends with the last change known, and never earlier.
@@ -188,8 +223,10 @@ pub(super) fn end(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Resu
     Ok(Judged::one(ended(lauf, at)))
 }
 
-fn ended(lauf: &Lauf, at: u64) -> Event {
-    Event::LaufEnded { lauf: Lauf { status: LaufStatus::Ended, ended_at: Some(at), rev: lauf.rev + 1, ..lauf.clone() } }
+/// (Its end is a sign too: within the hour somebody was there until then, and after a longer silence it is only the word that it is over.)
+pub(crate) fn ended(lauf: &Lauf, at: u64) -> Event {
+    let lauf = signed(lauf, at).unwrap_or_else(|| lauf.clone());
+    Event::LaufEnded { lauf: Lauf { status: LaufStatus::Ended, ended_at: Some(at), rev: lauf.rev + 1, ..lauf } }
 }
 
 /// Every Lauf under way in these tasks ends now.
@@ -216,7 +253,9 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     room_for_one_more(world, cx)?;
     let paused = said_at(lauf.changes(), ended_at, None, Some(true));
     let changes = said_at(paused, at, None, Some(false));
-    Ok(Judged::one(set(under_way(world, &resource, at, with_changes(lauf, changes)?)?)))
+    let going = Lauf { ended_at: None, ..with_changes(lauf, changes)? };
+    let going = signed(&going, at).unwrap_or(going);
+    Ok(Judged::one(set(under_way(world, &resource, at, going)?)))
 }
 
 /// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead of the Gruppe gives the whole clock anew,
@@ -227,7 +266,9 @@ pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], cha
     if ended_at.is_some() == active(lauf) {
         return Err(if active(lauf) { Reason::RunActive } else { Reason::RunEnded });
     }
-    if changes == lauf.changes() && ended_at == lauf.ended_at {
+    // from here on it is as they say: nothing is taken off for a silence any more
+    let regung = lauf.regung.is_some().then(|| Regung::new(ended_at.unwrap_or(cx.now)));
+    if changes == lauf.clock(cx.now) && ended_at == lauf.ended_at {
         return Ok(Judged::unchanged());
     }
     if seen != lauf.changes() {
@@ -239,5 +280,5 @@ pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], cha
     if !begins || !in_order || !ends_last || ended_at.is_some_and(|end| end > cx.now) {
         return Err(Reason::BadValue);
     }
-    Ok(Judged::one(set(Lauf { ended_at, ..with_changes(lauf, changes.to_vec())? })))
+    Ok(Judged::one(set(Lauf { ended_at, regung, ..with_changes(lauf, changes.to_vec())? })))
 }

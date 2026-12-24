@@ -42,6 +42,7 @@ fn the_clock_counts_every_person_and_no_pause() {
     assert_eq!(lauf(&b, "l1").time(b.now).ran, HOUR, "it stands still");
     b.ok(&anna(), pause("l1", false));
     b.now += HOUR;
+    b.ok(&anna(), done(1, b.now, "anna", "l1"));
     b.ok(&anna(), people("l1", 4));
     assert_eq!(b.ok(&anna(), people("l1", 4)), (0, 1), "said again, nothing changes");
     b.now += HOUR;
@@ -195,19 +196,21 @@ fn a_lauf_of_a_deleted_gebiet_is_not_gone_on_with() {
 /// Of two ends the earlier counts, but not one from before the Lauf was gone on with.
 #[test]
 fn an_end_said_late_does_not_undo_what_came_after_it() {
+    // (all within the hour after which a silence would count as a pause)
+    const STEP: u64 = 5 * MIN;
     let mut b = Bench::furnished();
-    let end_at = |hours: u64| Body::RunEnd { id: id("l1"), at: Some(NOW + hours * HOUR) };
+    let end_at = |hours: u64| Body::RunEnd { id: id("l1"), at: Some(NOW + hours * STEP) };
     b.ok(&anna(), run_start("l1", "a1"));
-    b.now = NOW + 2 * HOUR;
+    b.now = NOW + 2 * STEP;
     b.ok(&lead(), end("l1"));
-    b.now = NOW + 3 * HOUR;
+    b.now = NOW + 3 * STEP;
     b.ok(&lead(), resume("l1"));
-    b.now = NOW + 8 * HOUR;
+    b.now = NOW + 8 * STEP;
     b.ok(&lead(), end("l1"));
     assert_eq!(b.no(&anna(), end_at(1)), Reason::RunEnded);
-    assert_eq!(lauf(&b, "l1").time(b.now).ran, 7 * HOUR);
+    assert_eq!(lauf(&b, "l1").time(b.now).ran, 7 * STEP);
     b.ok(&anna(), end_at(5));
-    assert_eq!(lauf(&b, "l1").time(b.now).ran, 4 * HOUR);
+    assert_eq!(lauf(&b, "l1").time(b.now).ran, 4 * STEP);
 }
 
 /// Somebody forgot to stop the clock: the lead puts it right, and what counts for the Lauf stays.
