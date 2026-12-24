@@ -1868,7 +1868,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 18. joining with a QR code: the one the window of an invitation shows is held in front of a (made-up) camera, and the first screen reads it.
+// 27. joining with a QR code: the one the window of an invitation shows is held in front of a (made-up) camera, and the first screen reads it.
 //     Before the pictures of a camera there is a code typed or pasted; a camera that is not allowed says so and leaves the field.
 {
   // what the window shows: the picture of the code as the camera would see it, 640 × 480, grey, on a table
@@ -1906,7 +1906,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 
   /** The first screen of a server where nobody is signed in, on a phone with this camera (`null`: the person does not allow it). */
-  const first = async (camera, { signedIn = false, hash = '' } = {}) => {
+  const first = async (camera, { signedIn = false, refuses = false, hash = '' } = {}) => {
     const args = ['--use-fake-device-for-media-stream', ...(camera ? ['--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${camera}`] : ['--use-fake-ui-for-media-stream=deny'])];
     const own = await chromium.launch({ args });
     const ctx = await own.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
@@ -1921,6 +1921,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
       if (path === '/v6/me') return known ? json(200, { person: { id: 'p1', display_name: 'Mio' }, grants: [] }) : json(401, { error: { code: 'unauthenticated' } });
       if (path === '/v6/invites/redeem') {
         sent.push(route.request().postDataJSON());
+        if (refuses) return json(404, { error: { code: 'invite_invalid' } });
         known = true;
         return json(200, {});
       }
@@ -1977,6 +1978,19 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     await scanner.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
     ok(await scanner.count() === 0 && await field.isVisible() && await camerasOn() === '2/0', `scan: "back" closes the scanner and stays in the app (${await camerasOn()} on)`);
     ok(await steps() === at, `scan: and the history does not grow (${at}, ${await steps()})`);
+    // opened again in the very moment it closes: it stays open, and "back" still belongs to it
+    await scan();
+    await p.locator('.scanner video.on').waitFor();
+    await p.evaluate(async () => {
+      document.querySelector('.scanner-foot button').click();
+      while (document.querySelector('.scanner')) await Promise.resolve().then(() => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }));
+      document.querySelector('.join-actions .btn').click();
+    });
+    await p.waitForTimeout(400);
+    ok(await scanner.isVisible(), 'scan: opened again at once, it stays open');
+    await p.evaluate(() => history.back());
+    await scanner.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    ok(await scanner.count() === 0 && await field.isVisible(), 'scan: and "back" closes it');
     await scan();
     await p.locator('.scanner video.on').waitFor();
     await p.evaluate(() => {
@@ -1984,7 +1998,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
     });
     await scanner.waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
-    ok(await camerasOn() === '3/0', `scan: the app goes into the background, the camera goes off (${await camerasOn()} on)`);
+    ok(/^\d\/0$/.test(await camerasOn()), `scan: the app goes into the background, the camera goes off (${await camerasOn()} on)`);
     // a whole link pasted into the field is as good as its code
     await field.fill(`https://flyer.example/#code=${code}`);
     ok(await field.inputValue() === code, `join: a pasted link becomes its code (${await field.inputValue()})`);
@@ -2023,14 +2037,93 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     await own.close();
   }
   {
-    // somebody already known, with a link: no name asked, and once redeemed the code is gone
+    // somebody already known, with a link: let in without a tap (the rest of the way in is in app-flow.mjs), and the code is gone then
     const { own, p, field, errors, sent } = await first(without, { signedIn: true, hash: `#code=${code}` });
-    ok(await field.inputValue() === code && await p.getByLabel('Dein Name').count() === 0, 'join: who is signed in is not asked for a name');
-    await p.getByRole('button', { name: 'Beitreten' }).click();
-    await p.waitForFunction(() => document.querySelector('.start-card input')?.value === '', null, { timeout: 5000 }).catch(() => {});
-    ok(sent.length === 1 && await field.inputValue() === '', `join: redeemed once, the code is not offered again (${sent.length}, "${await field.inputValue()}")`);
+    ok(JSON.stringify(sent.map((s) => s.code.replace('-', ''))) === JSON.stringify([code.replace('-', '')]) && await field.inputValue() === '', `join: a link is redeemed once, without a question (${sent.length}, "${await field.inputValue()}")`);
+    ok(!p.url().includes('code'), `join: and leaves the address (${new URL(p.url()).hash})`);
     ok(errors.length === 0, `join: no errors: ${errors.join(' | ')}`);
     await own.close();
+  }
+  {
+    // a link that is worth nothing: asked once, the code stands in its field with the reason, and no name is asked
+    const { own, p, field, errors, sent } = await first(without, { signedIn: true, refuses: true, hash: `#code=${code}` });
+    await p.getByText('Diesen Code gibt es nicht').waitFor({ timeout: 5000 }).catch(() => {});
+    ok(await p.getByText('Diesen Code gibt es nicht').isVisible() && await field.inputValue() === code && sent.length === 1, `join: a refused link says why (${sent.length}, "${await field.inputValue()}")`);
+    ok(await p.getByLabel('Dein Name').count() === 0 && errors.length === 0, `join: who is signed in is not asked for a name: ${errors.join(' | ')}`);
+    await own.close();
+  }
+}
+
+// 28. a link that comes while something is begun: it waits, longer than its message stands, until that is done or the person says so
+{
+  // (from now on there is a server, where nobody is signed in: its first screen takes the code)
+  const served = (page) => page.route('**/v6/me', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthenticated"}}' }));
+  const link = (page) => page.evaluate(() => { location.hash = '#code=ABCDE-FGHJK'; });
+  const drawing = async () => {
+    const all = await open(360, 740, 'Leitung der Aktion');
+    const { page } = all;
+    await served(page);
+    await drawNew(page);
+    for (const [x, y] of [[100, 300], [200, 300], [200, 400]]) await page.mouse.click(x, y);
+    await link(page);
+    await page.locator('.snackbar.open', { hasText: 'Eine Einladung wartet' }).waitFor({ timeout: 5000 }).catch(() => {});
+    return all;
+  };
+  const corners = async (page) => (await page.locator('.bench-count').textContent().catch(() => '')).trim();
+  const arrived = (page) => page.getByLabel('Einladungscode').waitFor({ timeout: 5000 }).then(() => page.getByLabel('Einladungscode').inputValue(), () => '');
+  {
+    const { context, page, errors } = await drawing();
+    ok(await page.locator('.snackbar.open', { hasText: 'Eine Einladung wartet' }).isVisible() && await corners(page) === '3', 'link: a drawing goes on, and it is told that an invitation waits');
+    await page.waitForFunction(() => !document.querySelector('.snackbar.open'), null, { timeout: 15000 });
+    await page.waitForTimeout(1500);
+    ok(await corners(page) === '3' && await page.locator('.snackbar.open').count() === 0, 'link: it is told once, and the drawing stays');
+    await page.getByRole('button', { name: 'Abbrechen' }).click();
+    ok(await arrived(page) === 'ABCDE-FGHJK', 'link: the drawing done, it goes on by itself');
+    ok(errors.length === 0, `link: no errors: ${errors.join(' | ')}`);
+    await context.close();
+  }
+  {
+    const { context, page, errors } = await drawing();
+    await page.locator('.snackbar.open').getByRole('button', { name: 'Öffnen' }).click();
+    ok(await arrived(page) === 'ABCDE-FGHJK', 'link: or at once, when the person says so');
+    await page.getByRole('button', { name: /^Leitung der Aktion/ }).click();
+    await page.waitForSelector('.shell');
+    ok(await page.locator('.bench').count() === 0, 'link: and nothing of the drawing is left in the next Aktion');
+    ok(errors.length === 0, `link: no errors: ${errors.join(' | ')}`);
+    await context.close();
+  }
+  // nothing begun: a list beside the map, or over it, holds no link up
+  for (const width of [390, 1280]) {
+    const { context, page, errors } = await open(width, 800, 'Leitung der Aktion');
+    await served(page);
+    if (width < 600) {
+      await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+      await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+    }
+    await link(page);
+    ok(await arrived(page) === 'ABCDE-FGHJK' && errors.length === 0, `link: with the list open at ${width} it leads on at once: ${errors.join(' | ')}`);
+    await context.close();
+  }
+  // a finger drawing on the map: it draws to the end
+  {
+    const { context, page, errors } = await open(390, 844, 'Mitglied');
+    await served(page);
+    await work(page);
+    await page.locator('.bench-tool').tap();
+    await page.getByRole('radio', { name: 'Wischen' }).tap();
+    await page.waitForTimeout(400);
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
+    await touch('touchStart', [195, 380]);
+    await page.waitForTimeout(300);
+    await touch('touchMove', [200, 385]);
+    await link(page);
+    await page.waitForTimeout(1500);
+    ok(await page.locator('.bench').count() === 1, 'link: a line under the finger is not torn off');
+    for (let i = 1; i < 6; i++) await touch('touchMove', [200 + i * 8, 385]);
+    await touch('touchEnd');
+    ok(await arrived(page) === 'ABCDE-FGHJK' && errors.length === 0, `link: the finger lifted, it goes on: ${errors.join(' | ')}`);
+    await context.close();
   }
 }
 

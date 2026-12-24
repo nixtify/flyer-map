@@ -85,6 +85,21 @@ pub fn stop_working(core: Core, ui: Ui) {
     ui.tool.set(Tool::Look);
 }
 
+/// Give up what is being drawn (`reshape::watch` clears what the drawing was for).
+pub fn stop_drawing(ui: Ui) {
+    ui.drawing.set(None);
+    ui.reshaping.set(None);
+}
+
+/// Out of the Aktion, back to the first screen.
+pub fn leave(core: Core, ui: Ui) {
+    ui.close();
+    stop_drawing(ui);
+    stop_working(core, ui);
+    ui.arriving.set(None);
+    core.stop();
+}
+
 /// Set keys of the Gebiet being worked in, remember the step, and say it.
 pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle: bool) {
     let paint = ui.paint.get_untracked();
