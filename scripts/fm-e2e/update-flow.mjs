@@ -166,6 +166,13 @@ ok(await page.locator('textarea').inputValue() === 'Hinterhaus, zweiter Eingang'
 await page.reload();
 ok(await build() === 'H', 'its next start is the new build');
 
+// 9. the page from the copy on the device keeps its policy: a script that got in does not run, and nothing goes to a foreign place
+const strange = await page.evaluate(async () => {
+  const script = document.createElement('script'); script.textContent = 'window.strange = true'; document.head.append(script);
+  return { ran: window.strange === true, sent: await fetch('https://example.org/').then(() => true, () => false), named: [...await new Promise((r) => { const seen = []; addEventListener('securitypolicyviolation', (e) => seen.push(e.effectiveDirective)); fetch('https://example.org/').catch(() => {}); setTimeout(() => r(seen), 300); })] };
+});
+ok(!strange.ran && !strange.sent && strange.named.includes('connect-src'), `a script that got in does not run and reaches nobody (${JSON.stringify(strange)})`);
+
 assert.equal(errors.filter((e) => !e.includes('damaged on purpose')).length, 0, errors.join(' | '));
 await browser.close();
 host.close();

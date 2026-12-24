@@ -69,7 +69,7 @@ async function device(width, height, kept = {}) {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   // every refused request is looked at: only "who is signed in?" before signing in may answer 401
-  page.on('console', (m) => { if (m.text().includes('panicked')) errors.push(m.text()); });
+  page.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) errors.push(m.text()); });
   page.on('response', (r) => { if (r.status() >= 400 && !(r.status() === 401 && r.url().endsWith('/v6/me')) && !r.url().includes('passkey-options') && !r.url().includes('/api/interpreter')) errors.push(`${r.status()} ${new URL(r.url()).pathname}`); });
   await page.goto(pageBase + '/?debug');
   await page.waitForSelector('#splash', { state: 'detached' });
