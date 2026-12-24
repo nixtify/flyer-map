@@ -226,11 +226,11 @@ fn an_edit_answered_while_the_copy_is_not_yet_written_survives_a_kill_between_th
 }
 
 #[test]
-fn a_sonder_marker_shows_at_once_and_is_one_once_the_server_has_it() {
-    use fm_domain::note::{Pin, PinStatus};
+fn a_sondermarker_shows_at_once_and_is_one_once_the_server_has_it() {
+    use fm_domain::note::{Pin, PinArt, PinStatus, Punkt};
     let mut rig = Rig::live(anna());
     rig.open("a1");
-    let pin = Pin { title: "Altpapier".into(), status: PinStatus::Open };
+    let pin = Pin { art: PinArt::Vergessen, title: String::new(), punkt: None, status: PinStatus::Open };
     let (id, dos) = rig.device.note(None, &blatt("a1"), &house(1), None, "Hof", Some(&pin), false, rig.now).expect("taken");
     rig.run(dos);
     let shown = |rig: &Rig| rig.device.sheet(&blatt("a1")).and_then(|s| s.notes.get(&id).and_then(|n| n.pin.clone()));
@@ -239,8 +239,8 @@ fn a_sonder_marker_shows_at_once_and_is_one_once_the_server_has_it() {
     rig.beat();
     rig.beat();
     assert_eq!((rig.device.waiting(), shown(&rig)), (0, Some(pin.clone())), "and as the server has it");
-    let whole = fm_domain::Key::new("a:a1");
-    assert_eq!(rig.device.note(None, &blatt("a1"), &whole, None, "", Some(&pin), false, rig.now).err(), Some(Reason::BadKey), "not on a whole Gebiet");
+    let there = Pin { punkt: Some(Punkt::new([13.005, 51.005])), ..pin };
+    assert_eq!(rig.device.note(None, &blatt("a1"), &house(1), None, "", Some(&there), false, rig.now).err(), Some(Reason::BadKey), "a house is no point");
 }
 
 /// Deleting asks what is left behind, in both tasks. The device rarely holds both sheets; the Gebiet is gone from its view all the same.

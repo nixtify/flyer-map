@@ -40,7 +40,7 @@ function socket(aktion, cookie) {
     ws.on('unexpected-response', (_q, res) => reject(new Error(`handshake answered ${res.statusCode}`)));
     ws.on('error', reject);
   });
-  const send = (msg) => ws.send(JSON.stringify({ v: 12, msg }));
+  const send = (msg) => ws.send(JSON.stringify({ v: 13, msg }));
   return { ws, inbox, closed, opened, send };
 }
 async function until(what, test, ms = 12000) {
@@ -145,6 +145,19 @@ is(await send('POST', '/v6/session/password', flowing(2)), 413, 'a sign-in too l
 ok(got.status === 200 && got.bytes.equals(piece), 'read back without signing in, byte for byte');
 ok(got.headers.get('cache-control').includes('immutable'), 'and kept for good');
 is((await call('GET', '/v7/pieces/abc')).status, 404, 'what is not a name');
+// prepared map: only for who may draw, since it says where a group works; what is not there is a 404, and the device asks the map source
+const shelf = JSON.parse(process.env.SHELF);
+is((await call('GET', `/v7/karte/${shelf.list}`)).status, 401, 'a stranger does not learn what is prepared');
+is((await call('GET', `/v7/karte/${shelf.list}`, { cookie: member })).status, 403, 'nor does a member');
+const list = await call('GET', `/v7/karte/${shelf.list}`, { cookie: owner });
+is([list.status, list.headers.get('cache-control')], [200, 'private, no-store'], 'who draws reads the list, and nothing on the way keeps it');
+const prepared = list.json.cells[shelf.cell];
+const file = await call('GET', `/v7/karte/s/${prepared.name}`, { cookie: owner });
+ok(createHash('sha256').update(file.bytes).digest('hex') === prepared.name, 'and the piece it names, byte for byte');
+is(file.headers.get('x-content-type-options'), 'nosniff', 'as data');
+is((await call('GET', '/v7/karte/b/9999_9999.json', { cookie: owner })).status, 404, 'nothing prepared there');
+is((await call('GET', '/v7/karte/index.html', { cookie: owner })).status, 404, 'no other file has a path');
+is((await call('PUT', `/v7/karte/${shelf.list}`, { raw: piece, cookie: owner })).status, 405, 'and nobody writes there');
 
 // 5. the map pinned: the rules of the Aktion take exactly the cells of the outline
 const pinned = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'map-pin', gebiet: 'a1', base_rev: 1, map: { pins: [{ cell: { x: 433, y: 2560 }, name }], engine: 'e2e', houses: 0 } })] } });

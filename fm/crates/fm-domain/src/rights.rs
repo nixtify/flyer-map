@@ -225,12 +225,25 @@ impl<'a> Ctx<'a> {
             Decision::Deny(denial) => Err(Reason::Forbidden { why: why(denial) }),
         }
     }
+    /// Would whoever may take over what is free mark there? What lets them take it over must lead to that, not another of their grants.
+    pub(crate) fn would_mark(&self, resource: &Resource) -> bool {
+        let lets = |g: &&Grant| decide(&AccessSet::new(vec![(*g).clone()]), self.now, Action::Collect, resource).is_allowed();
+        self.access.active(self.now).filter(lets).any(|g| g.leads_to(Capability::Mark))
+    }
+    /// Does the caller work there: mark, or start Läufe? The lead of a Gruppe can have switched off either.
+    pub(crate) fn works(&self, resource: &Resource) -> Result<(), Reason> {
+        self.require(Action::Mark, resource).or_else(|no| self.require(Action::StartRun, resource).map_err(|_| no))
+    }
     pub fn may(&self, action: Action, g: &Gebiet) -> bool {
         self.decide(action, &self.gebiet_resource(g)).is_allowed()
     }
     /// The same question about one sheet of the Gebiet. (No to a sheet it does not have.)
     pub fn may_in(&self, action: Action, g: &Gebiet, blatt: &BlattId) -> bool {
         g.aufgabe(blatt).is_some_and(|aufgabe| self.decide(action, &self.resource(g, aufgabe)).is_allowed())
+    }
+    /// May the caller read what is written in this sheet?
+    pub fn reads_notes(&self, g: &Gebiet, blatt: &BlattId) -> bool {
+        self.may_in(Action::Read, g, blatt) && self.may_in(Action::ReadNotes, g, blatt)
     }
     /// May the caller know of the Gebiet (see its outline)? Yes, if they work in any of its tasks.
     pub fn knows(&self, g: &Gebiet) -> bool {
@@ -251,8 +264,9 @@ impl<'a> Ctx<'a> {
         Ok((held, self.resource(&held.value, aufgabe)))
     }
 
-    /// May the caller be told of this event? Marks, notes and Läufe need the right to read their sheet, the outline of a Gebiet and who took
-    /// it over need the right to see its outline, Gruppen the right to know the Aktion as a whole. Asked after the event is applied.
+    /// May the caller be told of this event? Marks and Läufe need the right to read their sheet, notes also the right to read notes there, the outline
+    /// of a Gebiet and who took it over need the right to see its outline, Gruppen the right to know the Aktion as a whole. Asked after the event is
+    /// applied.
     pub fn sees(&self, world: &World, event: &Event) -> bool {
         let Some(id) = event.gebiet() else {
             return if matches!(event, Event::RahmenSet { .. }) { self.enter().is_ok() } else { self.overview() };
@@ -266,7 +280,11 @@ impl<'a> Ctx<'a> {
             return self.sees_lauf(world, lauf);
         }
         if let Event::FertigSet { blatt, .. } = event {
-            return self.may_in(Action::Read, &held.value, blatt);
+            // (it is part of how far the Gebiet is)
+            return self.sees_progress(world, blatt);
+        }
+        if let Event::NoteSet { note } = event {
+            return self.reads_notes(&held.value, &note.blatt);
         }
         event.sheet().map_or_else(|| self.knows(&held.value), |blatt| self.may_in(Action::Read, &held.value, blatt))
     }

@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 pub enum Capability {
     /// Look at the map and the progress.
     Read,
+    /// Read what others wrote on houses, points and Gebiete: for those who work there, not for everybody who looks.
+    ReadNotes,
     /// Set the status of houses and streets.
     Mark,
     /// Write notes on houses, streets and Gebiete.
@@ -43,8 +45,9 @@ pub enum Capability {
 use Capability::*;
 
 impl Capability {
-    pub const ALL: [Capability; 17] = [
+    pub const ALL: [Capability; 18] = [
         Read,
+        ReadNotes,
         Mark,
         Annotate,
         DrawArea,
@@ -70,6 +73,7 @@ impl Capability {
     pub fn as_str(self) -> &'static str {
         match self {
             Read => "read",
+            ReadNotes => "read-notes",
             Mark => "mark",
             Annotate => "annotate",
             DrawArea => "draw-area",
@@ -137,6 +141,7 @@ impl Role {
             Role::Owner => &Capability::ALL,
             Role::Admin => &[
                 Read,
+                ReadNotes,
                 Mark,
                 Annotate,
                 DrawArea,
@@ -155,6 +160,7 @@ impl Role {
             ],
             Role::Lead => &[
                 Read,
+                ReadNotes,
                 Mark,
                 Annotate,
                 DrawArea,
@@ -172,10 +178,10 @@ impl Role {
             ],
             // members start their own Läufe (owner, 2026-11-29): a Lauf is the work of the group, not of its lead. What the lead of their Gruppe has
             // switched differently comes on top ([`crate::Grant::switched`]).
-            Role::Member => &[Read, Mark, Annotate, StartRun, Collect, WriteMessages, SetMarkers, SeeLocations, CountPersons, LetIn],
-            Role::Helper => &[Read, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations, CountPersons],
+            Role::Member => &[Read, ReadNotes, Mark, Annotate, StartRun, Collect, WriteMessages, SetMarkers, SeeLocations, CountPersons, LetIn],
+            Role::Helper => &[Read, ReadNotes, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations, CountPersons],
             Role::Viewer => &[Read],
-            Role::Guest => &[Read, Mark, Annotate, WriteMessages, SetMarkers, SeeLocations],
+            Role::Guest => &[Read, ReadNotes, Mark, Annotate, WriteMessages, SetMarkers, SeeLocations],
         }
     }
 

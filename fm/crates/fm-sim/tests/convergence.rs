@@ -106,7 +106,7 @@ fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_los
 fn the_same_over_many_more_seeds() {
     std::thread::scope(|threads| {
         for part in 0..4 {
-            threads.spawn(move || (100 + part..250).step_by(4).for_each(|seed| drop(run(seed, 8_000))));
+            threads.spawn(move || (100 + part..1_300).step_by(4).for_each(|seed| drop(run(seed, 8_000))));
         }
     });
 }

@@ -10,6 +10,7 @@ pub enum Action {
     /// See the outline of a Gebiet (not its marks).
     Outline,
     Read,
+    ReadNotes,
     Mark,
     Annotate,
     DrawArea,
@@ -38,6 +39,7 @@ impl Action {
         Some(match self {
             Action::Enter | Action::Overview | Action::Outline => return None,
             Action::Read => Capability::Read,
+            Action::ReadNotes => Capability::ReadNotes,
             Action::Mark => Capability::Mark,
             Action::Annotate => Capability::Annotate,
             Action::DrawArea => Capability::DrawArea,

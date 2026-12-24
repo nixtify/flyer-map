@@ -179,7 +179,7 @@ pub struct Notiz {
     pub rev: OpId,
     pub deleted: bool,
     pub by: String,
-    /// A Sonder-Marker; its hint is the text.
+    /// A Sondermarker; the text says more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<Pin>,
 }

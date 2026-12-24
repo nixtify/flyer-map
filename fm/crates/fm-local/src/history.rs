@@ -4,7 +4,7 @@ use crate::{
     furnish::{put, stamp, workers_of, Done},
     Local,
 };
-use fm_domain::{BlattId, Body, GebietId, Join, LaufId, LaufIn, MarkIn};
+use fm_domain::{BlattId, Body, CollectIn, FertigIn, GebietId, Join, LaufId, LaufIn, MarkIn};
 
 const MIN: u64 = 60_000;
 const DAY: u64 = 24 * 60 * MIN;
@@ -64,4 +64,13 @@ pub(crate) fn go_out(local: &mut Local, done: &mut Done, now: u64) {
             put(local, lead, Body::RunEstimate { id, ran: past.guessed * MIN }, ended);
         }
     }
+}
+
+/// Ost 2 was collected in by Jo, who marked nothing and forgot to end the Lauf; three days later Kim said that all of it is done.
+pub(crate) fn collect(local: &mut Local, now: u64) {
+    let blatt = BlattId::own(&GebietId::new("ost-2"));
+    let began = now - 5 * DAY;
+    let run = CollectIn { gebiet: GebietId::new("ost-2"), lauf: LaufId::new("sammeln-ost-2"), persons: 2, at: None };
+    put(local, "p-jo", Body::Collect(run), began);
+    put(local, "p-kim", Body::Fertig(FertigIn { blatt, fertig: true, at: None, geschaetzt: 0 }), began + 3 * DAY);
 }

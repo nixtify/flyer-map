@@ -17,6 +17,7 @@ fm-bilanz = { path = "../fm-bilanz" }
 fm-local = { path = "../fm-local" }
 fm-maps = { path = "../fm-maps" }
 fm-protocol = { path = "../fm-protocol" }
+fm-tiles = { path = "../fm-tiles" }
 fm-qr = { path = "../fm-qr" }
 fm-rights = { path = "../fm-rights" }
 fm-identity = { path = "../fm-identity" }

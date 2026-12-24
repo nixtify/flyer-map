@@ -64,7 +64,8 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         let when = if l.sonder {
             bilanz::lauf_began(l.started_at, moment(now), moment)
         } else {
-            format!("{} · {}", bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment), bilanz::how_long(&l.time(i.device.server_time(now))))
+            let ran = if fm_bilanz::vergessen(l) { t().bilanz_vergessen() } else { bilanz::how_long(&l.time(i.device.server_time(now))) };
+            format!("{} · {ran}", bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment))
         };
         let me = i.device.me().principal.clone();
         let sheet = i.device.sheet(&l.blatt);

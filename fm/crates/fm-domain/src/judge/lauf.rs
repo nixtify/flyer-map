@@ -261,8 +261,11 @@ pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Resul
         cx.require(Action::CountPersons, &resource)?;
     }
     if new.join.is_some() || new.paused.is_some() || new.persons.is_none() {
-        let along = new.join.is_none() && lauf.is_dabei(cx.principal);
-        cx.require(if along { Action::Mark } else { Action::StartRun }, &resource)?;
+        if new.join.is_none() && lauf.is_dabei(cx.principal) {
+            cx.works(&resource)?;
+        } else {
+            cx.require(Action::StartRun, &resource)?;
+        }
     }
     outing(lauf)?;
     let at = moment(new.at, lauf.started_at, cx);

@@ -168,7 +168,9 @@ fn whatever_is_handed_out_the_giver_could_do_as_long_as_it_holds() {
                 giver.grants.extend(giver.grants.clone().iter().filter(|g| collects(g)).map(|g| g.taken_over(there.clone())));
             }
             if decide(&set(holds), now, action, &res).is_allowed() {
-                assert!(decide(&giver, now, action, &res).is_allowed(), "{giver:?} handed out {given:?}: {action:?} on {res:?} at {now}");
+                // (what they get in one grant the giver may have in two, and only one of those collects: they could still give it to themselves)
+                let by_taking_over = !decide(&set(vec![given.clone()]), now, action, &res).is_allowed() && hand_out(&giver, now, wanted.clone()).is_ok();
+                assert!(by_taking_over || decide(&giver, now, action, &res).is_allowed(), "{giver:?} handed out {given:?}: {action:?} on {res:?} at {now}");
             }
         }
     }
