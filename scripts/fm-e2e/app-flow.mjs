@@ -122,11 +122,12 @@ const must = async () => { const c = await credits(lea.page); return c.includes(
 ok(await must(), 'and on a small phone what the licences ask for stands free under the bar for marking');
 // the width of the line is the device's font: the narrowest phone with a font much wider than ours
 await lea.page.setViewportSize({ width: 320, height: 640 });
-const spread = (by) => lea.page.evaluate((v) => { document.querySelector('.credit').style.letterSpacing = v; }, by);
-await spread('0.125rem');
+// (one font named, so that every machine measures the same)
+const dress = (font, by) => lea.page.evaluate(([f, v]) => Object.assign(document.querySelector('.credit').style, { fontFamily: f, letterSpacing: v }), [font, by]);
+await dress('"Liberation Sans"', '0.125rem');
 await sleep(300);
 ok(await must(), 'also on the narrowest phone with a wide font');
-await spread('');
+await dress('', '');
 await lea.page.setViewportSize({ width: 360, height: 780 });
 await sleep(300);
 if (process.env.SHOTS) await lea.page.screenshot({ path: `${process.env.SHOTS}/quellen-360.png` });
