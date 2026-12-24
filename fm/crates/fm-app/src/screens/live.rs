@@ -82,7 +82,7 @@ pub fn LiveStrip(core: Core, ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
                                 class="live-chip state"
                                 on:click=move |_| {
                                     actions::show_gebiet(core, ui, &g);
-                                    ui.show(Place::Gebiet(g.clone()));
+                                    ui.enter(Place::Gebiet(g.clone()));
                                 }
                             >
                                 <span class="live-dot" aria-hidden="true"></span>

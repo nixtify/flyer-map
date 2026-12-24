@@ -95,7 +95,7 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
         Cmd::NewGebiet => {
             actions::stop_working(core, ui);
             ui.choosing.set(false);
-            ui.close();
+            ui.to_map();
             ui.drawing.set(Some(Vec::new()));
         }
         Cmd::Studio => open_studio(ui, StudioTab::Gebiete),
@@ -103,9 +103,9 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
             open_studio(ui, StudioTab::Personen);
             crate::screens::access::open(ui);
         }
-        Cmd::Progress => ui.show(Place::Fortschritt),
-        Cmd::Settings => ui.show(Place::Settings),
-        Cmd::Help => ui.show(Place::Help),
+        Cmd::Progress => ui.enter(Place::Fortschritt),
+        Cmd::Settings => ui.enter(Place::Settings),
+        Cmd::Help => ui.enter(Place::Help),
         Cmd::Dark => ui.theme.set(Theme::Dark),
         Cmd::Light => ui.theme.set(Theme::Light),
         Cmd::ShowAll => {
@@ -132,7 +132,7 @@ fn pick(core: Core, ui: Ui, target: Target) {
     match target {
         Target::Gebiet(g) | Target::Lauf(g) => {
             actions::show_gebiet(core, ui, &g);
-            ui.show(Place::Gebiet(g));
+            ui.enter(Place::Gebiet(g));
         }
         Target::House(g, key) => {
             if ui.working.get_untracked().as_ref() != Some(&g) {
@@ -142,8 +142,7 @@ fn pick(core: Core, ui: Ui, target: Target) {
                 let d = 0.0006;
                 ui.camera.set(Some(Camera::Fit([at[0] - d, at[1] - d, at[0] + d, at[1] + d])));
             }
-            ui.selected.set(Some(key.clone()));
-            ui.show(Place::House(g, key));
+            ui.enter(Place::House(g, key));
         }
         Target::Person(_) => open_studio(ui, StudioTab::Personen),
         Target::Cmd(cmd) => run_cmd(core, ui, cmd),
@@ -208,7 +207,7 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
                             <Show when=move || phone.get()>
                                 <LiveDot ui=ui runs=runs />
                             </Show>
-                            <button type="button" class="avatar-btn state" aria-label=t().navigation_konto() title=t().navigation_konto() on:click=move |_| ui.show(Place::Settings)>
+                            <button type="button" class="avatar-btn state" aria-label=t().navigation_konto() title=t().navigation_konto() on:click=move |_| ui.enter(Place::Settings)>
                                 <Avatar name=my_name />
                             </button>
                         }

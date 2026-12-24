@@ -1,9 +1,9 @@
-//! The overlays of the Baukasten: a sheet and a dialog, opened from its last part.
+//! The overlays of the Baukasten: a sheet, a dialog and a page with its actions, opened from its last part.
 use crate::ui::*;
 use leptos::prelude::*;
 
 #[component]
-pub fn Overlays(sheet_open: RwSignal<bool>, dialog_open: RwSignal<bool>, done: RwSignal<u32>) -> impl IntoView {
+pub fn Overlays(sheet_open: RwSignal<bool>, dialog_open: RwSignal<bool>, page_open: RwSignal<bool>, done: RwSignal<u32>) -> impl IntoView {
     let noop = Callback::new(|()| ());
     view! {
         <Scrim open=sheet_open on_close=move |()| sheet_open.set(false) />
@@ -34,5 +34,18 @@ pub fn Overlays(sheet_open: RwSignal<bool>, dialog_open: RwSignal<bool>, done: R
             <Button label="Abbrechen" tone=Tone::Text on_click=move |()| dialog_open.set(false) />
             <Button label="Löschen" tone=Tone::Danger on_click=move |()| dialog_open.set(false) />
         </Dialog>
+        <Show when=move || page_open.get()>
+            <Page title="Gruppe Nord" on_back=move |()| page_open.set(false)>
+                <Acts acts=vec![
+                    Act::new(IconName::Trash, "Löschen", || {}).danger(),
+                    Act::new(IconName::Link, "Einladen", || {}),
+                    Act::new(IconName::Check, "Speichern", move || page_open.set(false)).words("Speichern"),
+                ] />
+                <List heading="Dabei">
+                    <Row headline="Anna Schmidt" support="Mitglied" lead=Lead::Icon(IconName::Users) />
+                    <Row headline="Ben" support="Helfer" lead=Lead::Icon(IconName::Users) />
+                </List>
+            </Page>
+        </Show>
     }
 }

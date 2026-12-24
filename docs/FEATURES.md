@@ -13,7 +13,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 **Navigation (Telefon und Tablet; der Desktop hat Seitenleiste, Liste und Details rechts, N8)**
 - N1 Startfeld: die leere Suchleiste klappt Orte (Gebiete, Läufe, Team, Einladen), „Gerade unterwegs“ und die eigenen Gebiete auf; Tippen
   macht die Suche daraus (Straßen, Häuser, Gebiete, Personen, Befehle; Umlaute und Groß/Klein egal, ein Tippfehler verziehen).
-- N2 Seiten aus der Leiste: Gebiete, Läufe, Team als Vollbild, die Leiste wird Kopf mit Zurück und Filter. U11: Suche in allen langen Listen.
+- N2 Seiten: jeder Bereich ist am Handy Vollbild, unten links Zurück (Schritt für Schritt), unten rechts höchstens drei Aktionen; Listen mit Filter. U11: Suche in allen langen Listen.
 - N3 Avatar: Einstellungen mit Konto und Hilfe. N4: „X unterwegs“ als Punkt mit Zahl in der Leiste.
 - N5 Marker: der eine Knopf unten. Wählt das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird
   zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
