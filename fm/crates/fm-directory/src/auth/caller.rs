@@ -21,10 +21,9 @@ pub struct Caller {
 
 /// The token from the cookie, or from `Authorization: Bearer` (apps and tools that are not a browser).
 pub fn token_of(request: &Request) -> Option<String> {
-    let from_cookie = request
-        .header("cookie")
-        .and_then(|c| c.split(';').filter_map(|p| p.trim().split_once('=')).find(|(name, _)| *name == COOKIE).map(|(_, v)| v.to_string()));
-    from_cookie
+    request
+        .cookie(COOKIE)
+        .map(str::to_string)
         .or_else(|| request.header("authorization").and_then(|a| a.strip_prefix("Bearer ")).map(|t| t.trim().to_string()))
         .filter(|t| token::looks_like_token(t))
 }

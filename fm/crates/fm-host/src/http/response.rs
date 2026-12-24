@@ -17,6 +17,11 @@ impl Response {
         self.headers.push((name.to_ascii_lowercase(), value.to_string()));
     }
 
+    /// One more header of the same name (`set-cookie` may come more than once).
+    pub fn add_header(&mut self, name: &str, value: &str) {
+        self.headers.push((name.to_ascii_lowercase(), value.to_string()));
+    }
+
     /// A JSON answer that is never cached and never sniffed (every API answer except the public basemap).
     pub fn json<T: Serialize>(status: u16, body: &T) -> Response {
         let mut r = Response::json_with(status, body, "no-store");

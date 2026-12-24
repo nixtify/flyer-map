@@ -2,7 +2,10 @@
 //! the pieces to Workers KV. Nothing here decides anything.
 use crate::kdf_web::WebKdf;
 use crate::{convert, pieces, stub::Aktionen};
-use fm_directory::{App, Env};
+use fm_directory::{
+    error::{fail, Code},
+    App, Env,
+};
 use fm_host::{
     db::d1::D1Db,
     platform::{env_limiter, env_vars},
@@ -11,7 +14,7 @@ use worker::{event, Context, Date, Env as CfEnv, Method, Response, Result};
 
 #[event(fetch)]
 async fn fetch(mut req: worker::Request, cf: CfEnv, _ctx: Context) -> Result<Response> {
-    let request = convert::request_of(&mut req).await?;
+    let mut request = convert::head_of(&req)?;
     let env = Env::new(
         Box::new(|| Date::now().as_millis()),
         Box::new(|| {
@@ -32,7 +35,7 @@ async fn fetch(mut req: worker::Request, cf: CfEnv, _ctx: Context) -> Result<Res
         let store = cf.kv("PIECES")?;
         return match req.method() {
             Method::Get | Method::Head => pieces::get(&store, name).await,
-            Method::Put => pieces::put(&store, &app.db, &app.env, &request, name).await,
+            Method::Put => pieces::put(&store, &app.db, &app.env, &request, &mut req, name).await,
             _ => Response::error("method not allowed", 405),
         };
     }
@@ -42,6 +45,10 @@ async fn fetch(mut req: worker::Request, cf: CfEnv, _ctx: Context) -> Result<Res
             Ok(link) => app.akteure.upgrade(&link, &req).await,
             Err(failure) => convert::response_of(failure.response()),
         };
+    }
+    match convert::body_of(&mut req, fm_directory::api::akteur::MAX_BODY).await? {
+        Some(body) => request.body = body,
+        None => return convert::response_of(fail(Code::TooLarge, "body too large").response()),
     }
     match app.handle(&request).await {
         Some(response) => convert::response_of(response),

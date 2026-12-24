@@ -29,6 +29,8 @@ pub struct Reply {
     pub json: Value,
     /// `name=value` of the cookie that was set, if any.
     pub cookie: Option<String>,
+    /// Every cookie that was set, as a browser sends them back.
+    pub cookies: String,
 }
 
 impl Reply {
@@ -122,8 +124,8 @@ impl World {
             request = request.with_header("content-type", "application/json").with_body(b.to_string().into_bytes());
         }
         let response = futures::executor::block_on(self.app.handle(&request)).expect("a /v6 route");
-        let cookie = response.header("set-cookie").and_then(|c| c.split(';').next()).map(str::to_string);
-        Reply { status: response.status, json: response.body_json(), cookie }
+        let set: Vec<_> = response.headers.iter().filter(|(n, _)| n == "set-cookie").filter_map(|(_, c)| c.split(';').next()).collect();
+        Reply { status: response.status, json: response.body_json(), cookie: set.first().map(|c| c.to_string()), cookies: set.join("; ") }
     }
 
     pub fn call(&self, method: &str, path: &str, body: Option<Value>, cookie: Option<&str>) -> Reply {
@@ -180,7 +182,7 @@ impl World {
         let request = Request::new("GET", &format!("{ORIGIN}/v6/aktionen/{aktion}/live")).with_header("cookie", cookie).with_header("origin", origin);
         match futures::executor::block_on(self.app.live_link(&request)).expect("a live route") {
             Ok(link) => Ok(self.app.akteure.connect(link)),
-            Err(f) => Err(Reply { status: f.code.status(), json: f.response().body_json(), cookie: None }),
+            Err(f) => Err(Reply { status: f.code.status(), json: f.response().body_json(), cookie: None, cookies: String::new() }),
         }
     }
 

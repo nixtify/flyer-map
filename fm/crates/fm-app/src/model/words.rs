@@ -8,6 +8,9 @@ pub const UPDATE_NOW: &str = "Jetzt aktualisieren";
 /// The server speaks a newer version already.
 pub const UPDATE_NEEDED: &str = "Diese Version der App ist zu alt. Die neue wird geladen, deine Änderungen bleiben auf dem Gerät.";
 
+/// The day's share of maps is used up (fm-directory, `pieces.rs`).
+pub const MAPS_ENOUGH_TODAY: &str = "Für heute sind genug Karten hochgeladen. Ab morgen früh geht es weiter.";
+
 pub fn reason(reason: &Reason) -> &'static str {
     match reason {
         Reason::Forbidden { .. } => "dafür fehlt dir das Recht",

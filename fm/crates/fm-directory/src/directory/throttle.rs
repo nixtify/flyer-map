@@ -5,7 +5,6 @@ use fm_host::{
 };
 use serde::Deserialize;
 
-pub const MAX_FAILURES: u32 = 8;
 pub const WINDOW_MS: u64 = 10 * 60_000;
 pub const LOCK_MS: u64 = 10 * 60_000;
 
@@ -27,8 +26,8 @@ pub async fn locked_until<D: Db>(db: &D, key: &str, now: u64) -> Result<Option<u
     }
 }
 
-/// One failed attempt, counted atomically.
-pub async fn failed<D: Db>(db: &D, key: &str, now: u64) -> Result<(), DbError> {
+/// One failed attempt, counted atomically; the `most`th within the window locks the key.
+pub async fn failed<D: Db>(db: &D, key: &str, most: u32, now: u64) -> Result<(), DbError> {
     let fresh = "window_start + ? < ?";
     let sql = format!(
         "INSERT INTO throttle (key, failures, window_start) VALUES (?, 1, ?)
@@ -37,8 +36,14 @@ pub async fn failed<D: Db>(db: &D, key: &str, now: u64) -> Result<(), DbError> {
            failures = CASE WHEN {fresh} THEN 1 ELSE failures + 1 END,
            window_start = CASE WHEN {fresh} THEN ? ELSE window_start END"
     );
-    let p = params![key, now, WINDOW_MS, now, MAX_FAILURES, now + LOCK_MS, WINDOW_MS, now, WINDOW_MS, now, now];
+    let p = params![key, now, WINDOW_MS, now, most, now + LOCK_MS, WINDOW_MS, now, WINDOW_MS, now, now];
     db.batch(&[stmt(sql, p)]).await.map(|_| ())
+}
+
+/// Forget every key that neither counts nor locks any more.
+pub async fn sweep<D: Db>(db: &D, now: u64) -> Result<(), DbError> {
+    let sql = "DELETE FROM throttle WHERE window_start < ? AND (locked_until IS NULL OR locked_until < ?)";
+    db.batch(&[stmt(sql, params![now.saturating_sub(WINDOW_MS), now])]).await.map(|_| ())
 }
 
 pub async fn clear<D: Db>(db: &D, key: &str) -> Result<(), DbError> {

@@ -17,7 +17,7 @@ use fm_host::{db::Db, http::request::Request};
 use fm_identity::{may_enter, AccessSet, AktionId, OrgId};
 
 /// A push of commands may be this large (the protocol bounds the commands; this bounds what is read before they are looked at).
-const MAX_BODY: usize = 2 * 1024 * 1024;
+pub const MAX_BODY: usize = 2 * 1024 * 1024;
 
 /// The Aktion, if the caller may enter it, with the link that says who they are in it.
 pub async fn authorize<D: Db>(c: &Ctx<'_, D>, aktion: &str) -> Done<(AktionRow, Link)> {

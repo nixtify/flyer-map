@@ -14,10 +14,11 @@ pub mod env;
 pub mod error;
 pub mod kdf;
 pub mod link;
+pub mod pieces;
 pub mod seal;
 
 pub use app::App;
 pub use env::Env;
 
 /// The directory schema, applied by tools and tests (`wrangler d1 migrations` uses the same files).
-pub const SCHEMA: &str = include_str!("../migrations/0001_directory.sql");
+pub const SCHEMA: &str = concat!(include_str!("../migrations/0001_directory.sql"), include_str!("../migrations/0002_quota.sql"));

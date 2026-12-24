@@ -6,6 +6,7 @@ pub mod credentials;
 pub mod grants;
 pub mod invites;
 pub mod persons;
+pub mod quota;
 pub mod sessions;
 pub mod throttle;
 

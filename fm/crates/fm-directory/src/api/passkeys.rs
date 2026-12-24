@@ -8,6 +8,7 @@ use crate::{
         persons::{self, clean_name},
     },
     error::{fail, Code, Done},
+    kdf,
 };
 use fm_host::{db::Db, http::response::Response};
 use fm_identity::b64;
@@ -69,7 +70,7 @@ pub async fn remove<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
     if !passkeys.iter().any(|p| p.id == id) {
         return Err(fail(Code::NotFound, "passkey not found"));
     }
-    if passkeys.len() == 1 && credentials::password_hash(c.db, &me.person.id).await?.is_none() {
+    if passkeys.len() == 1 && !credentials::password_hash(c.db, &me.person.id).await?.is_some_and(|h| kdf::usable(&h)) {
         return Err(fail(Code::Conflict, "the last way to sign in cannot be removed"));
     }
     credentials::remove_passkey(c.db, &me.person.id, id).await?;
@@ -80,9 +81,9 @@ pub async fn remove<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
 
 /// `POST /v6/session/passkey-options`: a challenge for signing in without typing a name.
 pub async fn sign_in_options<D: Db>(c: &Ctx<'_, D>) -> Done {
-    let keys = [brake::address_key(c.request, "passkey-options")];
+    let keys = [brake::place(c.request, "passkey-options", brake::ASKING)];
     brake::check(c.db, c.env, &keys).await?;
-    brake::failed(c.db, c.env, &keys).await?; // asking is cheap for us but not free: a generous limit of its own
+    brake::failed(c.db, c.env, &keys).await?; // every one counts, not only the failed
     let (id, challenge) = ceremony::new_challenge(c.db, c.env, "passkey-sign-in", None).await?;
     Ok(Response::json(
         200,
@@ -92,7 +93,7 @@ pub async fn sign_in_options<D: Db>(c: &Ctx<'_, D>) -> Done {
 
 /// `POST /v6/session/passkey` `{challenge_id, credential_id, client_data_json, authenticator_data, signature, label?}`.
 pub async fn sign_in<D: Db>(c: &Ctx<'_, D>) -> Done {
-    let keys = [brake::address_key(c.request, "passkey")];
+    let keys = [brake::place(c.request, "passkey", brake::PLACE)];
     brake::check(c.db, c.env, &keys).await?;
     let body = c.body(20_000)?;
     let challenge_id = text(&body, "challenge_id", 80)?;
@@ -117,5 +118,5 @@ pub async fn sign_in<D: Db>(c: &Ctx<'_, D>) -> Done {
     let person =
         persons::get(c.db, &signed.person_id).await?.filter(|p| p.disabled_at.is_none()).ok_or_else(|| fail(Code::InvalidCredentials, "person unknown"))?;
     let label = opt_text(&body, "label", 60)?.unwrap_or_default();
-    super::sign_in::signed_in(c, person, "passkey", &label, 200).await
+    Ok(super::sign_in::open_session(c, person, "passkey", &label).await?.respond(200, json!({})))
 }

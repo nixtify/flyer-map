@@ -124,6 +124,16 @@ is((await call('PUT', `/v7/pieces/${notPieceName}`, { raw: notPiece, cookie: own
 is((await call('PUT', `/v7/pieces/${name}`, { raw: piece, cookie: owner })).status, 201, 'uploaded');
 is((await call('PUT', `/v7/pieces/${name}`, { raw: piece, cookie: owner })).status, 200, 'the same again writes nothing');
 const got = await call('GET', `/v7/pieces/${name}`);
+is(got.headers.get('x-content-type-options'), 'nosniff', 'and is never taken for anything but data');
+// too much is not read to the end, whether the request says how much it brings or not
+const much = Buffer.alloc(9 * 1024 * 1024, 32);
+// (one byte too many: wrangler's own proxy trips over an answer while it is still sending)
+const flowing = (mb) => new ReadableStream({ start(c) { c.enqueue(Buffer.alloc(mb * 1024 * 1024 + 1, 32)); c.close(); } });
+const send = async (method, path, body, cookie) => (await fetch(base + path, { method, body, duplex: 'half', headers: { origin: base, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) } })).status;
+is(await send('PUT', `/v7/pieces/${name}`, much, owner), 413, 'a piece too large');
+is(await send('PUT', `/v7/pieces/${name}`, flowing(8), owner), 413, 'a piece too large that does not say so');
+is(await send('POST', '/v6/session/password', much), 413, 'a sign-in too large');
+is(await send('POST', '/v6/session/password', flowing(2)), 413, 'a sign-in too large that does not say so');
 ok(got.status === 200 && got.bytes.equals(piece), 'read back without signing in, byte for byte');
 ok(got.headers.get('cache-control').includes('immutable'), 'and kept for good');
 is((await call('GET', '/v7/pieces/abc')).status, 404, 'what is not a name');

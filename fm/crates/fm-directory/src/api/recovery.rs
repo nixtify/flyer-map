@@ -19,9 +19,9 @@ pub async fn generate<D: Db>(c: &Ctx<'_, D>) -> Done {
 pub async fn sign_in<D: Db>(c: &Ctx<'_, D>) -> Done {
     let body = c.body(1_000)?;
     let handle = persons::clean_handle(&text(&body, "handle", 80)?).ok_or_else(|| fail(Code::InvalidCredentials, "sign-in failed"))?;
-    let keys = [brake::address_key(c.request, "recovery"), brake::key("handle", &handle)];
-    brake::check(c.db, c.env, &keys).await?;
     let person = persons::by_handle(c.db, &handle).await?.filter(|p| p.disabled_at.is_none());
+    let keys = brake::name(c.request, c.env, "recovery", &handle, person.as_ref());
+    brake::check(c.db, c.env, &keys).await?;
     let normalized = recovery::normalize(&text(&body, "code", 30)?);
     let used = match (&person, &normalized) {
         (Some(p), Some(code)) => credentials::use_recovery_code(c.db, &p.id, &recovery::hash_code(code), c.now()).await?,
@@ -31,9 +31,9 @@ pub async fn sign_in<D: Db>(c: &Ctx<'_, D>) -> Done {
         brake::failed(c.db, c.env, &keys).await?;
         return Err(fail(Code::InvalidCredentials, "sign-in failed"));
     };
-    brake::succeeded(c.db, &keys).await?;
+    brake::succeeded(c.db, c.env, &keys).await?;
     audit::record(c.db, c.now(), &Event { actor: Some(&person.id), org: None, aktion: None, action: "recovery.use", target: Some(&person.id), detail: None })
         .await?;
     let label = opt_text(&body, "label", 60)?.unwrap_or_default();
-    super::sign_in::signed_in(c, person, "recovery", &label, 200).await
+    Ok(super::sign_in::open_session(c, person, "recovery", &label).await?.respond(200, json!({})))
 }

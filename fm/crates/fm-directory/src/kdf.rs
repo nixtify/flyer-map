@@ -52,19 +52,24 @@ pub async fn hash_password(kdf: &dyn Kdf, config: &Config, password: &str, salt:
     Ok(format!("{PREFIX}${}${}${}", config.kdf_iterations, b64::encode(salt), b64::encode(&derived)))
 }
 
-/// Does the password fit the stored text? A text of an unknown form, or with a hash of another length, never verifies (but still costs one
-/// derivation, so timing says nothing).
-pub async fn verify_password(kdf: &dyn Kdf, config: &Config, password: &str, stored: &str) -> Result<bool, KdfError> {
+/// The stored text taken apart: iterations, salt, hash. `None` for an unknown form, a hash of another length, or more iterations than the
+/// platform does.
+fn parse(stored: &str) -> Option<(u32, Vec<u8>, Hash)> {
     let parts: Vec<&str> = stored.split('$').collect();
-    let parsed = match parts.as_slice() {
-        [PREFIX, iterations, salt, hash] => {
-            let iterations = iterations.parse::<u32>().ok().filter(|i| (1..=MAX_ITERATIONS).contains(i));
-            iterations.zip(b64::decode(salt)).zip(b64::decode(hash).and_then(|h| Hash::try_from(h).ok()))
-        }
-        _ => None,
-    };
-    match parsed {
-        Some(((iterations, salt), hash)) => Ok(constant_time_eq(&kdf.derive(password.as_bytes(), &salt, iterations).await?, &hash)),
+    let [PREFIX, iterations, salt, hash] = parts.as_slice() else { return None };
+    let iterations = iterations.parse::<u32>().ok().filter(|i| (1..=MAX_ITERATIONS).contains(i))?;
+    Some((iterations, b64::decode(salt)?, Hash::try_from(b64::decode(hash)?).ok()?))
+}
+
+/// Could any password fit this stored text? One that none can is no way in.
+pub fn usable(stored: &str) -> bool {
+    parse(stored).is_some()
+}
+
+/// Does the password fit the stored text? One that is not `usable` never verifies (but still costs one derivation, so timing says nothing).
+pub async fn verify_password(kdf: &dyn Kdf, config: &Config, password: &str, stored: &str) -> Result<bool, KdfError> {
+    match parse(stored) {
+        Some((iterations, salt, hash)) => Ok(constant_time_eq(&kdf.derive(password.as_bytes(), &salt, iterations).await?, &hash)),
         None => waste_time(kdf, config, password).await.map(|()| false),
     }
 }
@@ -127,7 +132,11 @@ mod tests {
             let short = &good[..good.len() - 2];
             let beyond = Config { kdf_iterations: MAX_ITERATIONS + 1, ..c.clone() };
             let too_many = hash_password(&SoftKdf, &beyond, "x", &[3; 16]).await.unwrap();
-            for stored in ["", "garbage", "pbkdf2-sha256$0$AA$AA", "pbkdf2-sha256$1000$AwMDAwMDAwMDAwMDAwMDAw$", short, &too_many] {
+            // validly encoded, only not as long as a hash
+            let half = format!("{}${}", good.rsplit_once('$').unwrap().0, b64::encode(&[7; 16]));
+            assert!(usable(&good));
+            for stored in ["", "garbage", "pbkdf2-sha256$0$AA$AA", "pbkdf2-sha256$1000$AwMDAwMDAwMDAwMDAwMDAw$", short, &half, &too_many] {
+                assert!(!usable(stored), "{stored}");
                 assert_eq!(verify_password(&SoftKdf, &c, "x", stored).await, Ok(false), "{stored}");
             }
         });

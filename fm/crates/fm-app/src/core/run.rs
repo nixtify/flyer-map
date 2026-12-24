@@ -129,6 +129,10 @@ pub async fn prepare_remote(
                 });
                 named.push((name, bytes));
             }
+            Ok((429, _)) => {
+                report(part, Step::Failed(crate::model::words::MAPS_ENOUGH_TODAY.into()));
+                return Err(Reason::Storage);
+            }
             Ok((403, _)) => return Err(Reason::Forbidden { why: fm_domain::Why::MissingCapability }),
             _ => return Err(Reason::Storage),
         }

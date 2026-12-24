@@ -82,12 +82,15 @@ const lea = await device(1440, 900);
 await lea.page.getByLabel('Name').fill('lea');
 await lea.page.getByLabel('Passwort').fill('correct horse battery');
 await lea.page.locator('.start-card .btn.filled').first().click();
-// a new Aktion, from the start page (FEATURES.md P3): for who may make one
+// a new Aktion, from the start page (FEATURES.md P3): for who may make one. Its name tries to be more than a name
+const STRANGE = 'Sommer <img src=x onerror="window.strange=1">';
 await lea.page.locator('.start').getByRole('button', { name: 'Neue Aktion' }).click();
-await lea.page.locator('.dialog.open input').fill('Sommer');
+await lea.page.locator('.dialog.open input').fill(STRANGE);
 await lea.page.locator('.dialog.open').getByRole('button', { name: 'Anlegen' }).click();
 const made = await lea.page.waitForFunction(() => [...document.querySelectorAll('.start .list-item')].some((r) => r.textContent.includes('Sommer')), null, { timeout: 10000 }).then(() => true, () => false);
 ok(made, 'a new Aktion is made from the start page');
+const strange = lea.page.locator('.start .list-item:has-text("Sommer")');
+ok((await strange.textContent()).includes(STRANGE) && (await strange.locator('img').count()) === 0 && !(await lea.page.evaluate(() => window.strange)), 'and a name stays a name, whatever is written in it');
 await lea.page.locator('.start .list-item:has-text("Frühjahr")').click();
 await lea.page.waitForSelector('.shell.desktop');
 ok(true, 'signed in and in the Aktion');
@@ -188,6 +191,9 @@ ok(true, 'back online, the edit arrives');
 await mio.page.reload();
 await mio.page.waitForSelector('#splash', { state: 'detached' });
 await mio.page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15000 });
+const fromDevice = await mio.page.reload();
+ok(fromDevice.fromServiceWorker() && fromDevice.headers()['x-frame-options'] === 'DENY', 'the page from the device keeps the headers it came with');
+await mio.page.waitForSelector('#splash', { state: 'detached' });
 // the copy of the Aktion lives in IndexedDB, the outbox beside it in localStorage has the room to itself
 const where2 = await mio.page.evaluate(async () => {
   const db = await new Promise((res, rej) => { const r = indexedDB.open('fm7'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });

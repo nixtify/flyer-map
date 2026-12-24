@@ -3,7 +3,7 @@ use super::{opt_text, text, Ctx};
 use crate::akteur::Kick;
 use crate::directory::audit::Event;
 use crate::{
-    auth::{brake, caller::access_of, session},
+    auth::brake,
     directory::{
         aktionen, audit, credentials, grants,
         persons::{self, clean_handle, clean_name, Person},
@@ -45,7 +45,7 @@ pub async fn me_json<D: Db>(c: &Ctx<'_, D>) -> Done<Value> {
         "session": { "id": me.session.id, "via": me.session.via },
         "grants": grants,
         "credentials": {
-            "password": credentials::password_hash(c.db, &me.person.id).await?.is_some(),
+            "password": credentials::password_hash(c.db, &me.person.id).await?.is_some_and(|h| kdf::usable(&h)),
             "passkeys": passkeys,
             "totp": totp,
             "recovery_codes_left": credentials::unused_recovery_codes(c.db, &me.person.id).await?,
@@ -80,7 +80,7 @@ pub async fn change_password<D: Db>(c: &Ctx<'_, D>) -> Done {
     let body = c.body(2_000)?;
     let (current, new) = (text(&body, "current", PASSWORD_MAX)?, text(&body, "new", PASSWORD_MAX)?);
     check_password(&new)?;
-    let keys = [brake::key("password-change", &me.person.id)];
+    let keys = [brake::own("password-change", &me.person.id)];
     brake::check(c.db, c.env, &keys).await?;
     let stored = credentials::password_hash(c.db, &me.person.id).await?;
     let ok = match stored {
@@ -91,7 +91,7 @@ pub async fn change_password<D: Db>(c: &Ctx<'_, D>) -> Done {
         brake::failed(c.db, c.env, &keys).await?;
         return Err(fail(Code::InvalidCredentials, "current password wrong"));
     }
-    brake::succeeded(c.db, &keys).await?;
+    brake::succeeded(c.db, c.env, &keys).await?;
     let hash = kdf::hash_password(c.env.kdf.as_ref(), &c.env.config, &new, &c.env.bytes::<16>()).await?;
     credentials::set_password(c.db, &me.person.id, &hash, c.now()).await?;
     let others = revoke_other_sessions(c, &me.person.id, &me.session.id).await?;
@@ -118,7 +118,7 @@ async fn revoke_other_sessions<D: Db>(c: &Ctx<'_, D>, person_id: &str, keep: &st
 
 /// `POST /v6/organisations`: the first owner creates their Organisation. Open sign-up, or the owner's setup key in `x-setup-key`.
 pub async fn create_organisation<D: Db>(c: &Ctx<'_, D>) -> Done {
-    let keys = [brake::address_key(c.request, "signup")];
+    let keys = [brake::place(c.request, "signup", brake::SETUP)];
     brake::check(c.db, c.env, &keys).await?;
     let setup_ok = match (&c.env.config.setup_key_sha256, c.request.header("x-setup-key")) {
         (Some(want), Some(given)) => constant_time_eq(want.as_bytes(), hash_token(given).as_bytes()),
@@ -154,12 +154,7 @@ pub async fn create_organisation<D: Db>(c: &Ctx<'_, D>) -> Done {
     if let Err(e) = c.db.batch(&batch).await {
         return Err(if persons::is_unique_violation(&e) { fail(Code::Conflict, "handle taken") } else { e.into() });
     }
-    brake::succeeded(c.db, &keys).await?;
-    let opened = session::open(c.db, c.env, &person_id, "setup", "Gerät").await?;
-    let access = access_of(c.db, &person_id, now).await?;
-    let caller = crate::auth::Caller { person, session: opened.session, access };
-    let inner = Ctx::new(c.db, c.env, c.request, Some(caller));
-    let mut response = Response::json(201, &json!({ "organisation": { "id": org_id, "name": name }, "me": me_json(&inner).await? }));
-    response.set_header("set-cookie", &opened.set_cookie);
-    Ok(response)
+    brake::succeeded(c.db, c.env, &keys).await?;
+    let signed_in = super::sign_in::open_session(c, person, "setup", "Gerät").await?;
+    Ok(signed_in.respond(201, json!({ "organisation": { "id": org_id, "name": name } })))
 }
