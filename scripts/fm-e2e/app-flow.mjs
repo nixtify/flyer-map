@@ -53,7 +53,7 @@ const invite = await call('POST', '/v6/invites', { body: { role: 'member', scope
 const browser = await chromium.launch();
 const errors = [];
 const STREET_STYLE = { version: 8, sources: { probe: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } }, layers: [{ id: 'probe-ground', type: 'background', paint: { 'background-color': '#eeeeee' } }, { id: 'probe-roads', type: 'line', source: 'probe' }] };
-async function device(width, height) {
+async function device(width, height, kept = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
   // the street map under ours is another site: here a small one stands in for it. The first request is never answered, the second refused,
   // then it is there
@@ -63,6 +63,8 @@ async function device(width, height) {
     if (street.asked === 2) return r.abort();
     return street.asked > 2 ? r.fulfill({ json: STREET_STYLE }) : undefined;
   });
+  // the settings this device kept from before
+  await context.addInitScript((k) => { for (const [name, value] of Object.entries(k)) if (localStorage.getItem(name) === null) localStorage.setItem(name, value); }, kept);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   // every refused request is looked at: only "who is signed in?" before signing in may answer 401
@@ -133,7 +135,7 @@ await lea.page.waitForSelector('.panel .list-item');
 ok(!(await lea.page.locator('.panel .list-headline').allTextContents()).some((h) => h.startsWith('Mio')), 'Mio is not in the list yet');
 
 // 2. Mio on a phone: joins with the code, sees what Lea marked
-const mio = await device(390, 844);
+const mio = await device(390, 844, { 'fm-basemap': 'off' });
 await mio.page.getByLabel('Einladungscode').fill(invite.json.code);
 await mio.page.getByLabel('Dein Name').fill('Mio');
 await mio.page.locator('.start-card .btn.filled:has-text("Beitreten")').click();
@@ -151,6 +153,7 @@ await mio.page.waitForFunction((k) => window.__fmMap?.getFeatureState({ source: 
   throw e;
 });
 ok(true, 'the member sees the mark of the other device');
+ok(mio.street.asked === 0, `with the street map switched off its server is not asked (asked ${mio.street.asked}×)`);
 
 // 3. Mio offline: marks are kept on the phone and go out when it is back
 await mio.context.setOffline(true);
@@ -292,8 +295,11 @@ await mapStatus.locator('.map-job', { hasText: 'Ohne Karte' }).waitFor({ timeout
 ok(/Neubau/.test(await mapStatus.textContent()), 'it is named under the search bar as one without a map');
 await mapStatus.getByRole('button', { name: 'Kartendaten laden' }).click();
 await mapStatus.locator('.map-job .progress').waitFor({ timeout: 5000 });
-const step = await mapStatus.textContent();
-ok(/Neubau/.test(step) && /Kartendaten laden · lz4\.overpass-api\.de|Straßen berechnen|Hochladen|Häuser zählen/.test(step), `the step shows while it is made (${step})`);
+// the first server refuses at once, the next one takes its time: the step names it, or what comes after it
+const STEP = /Kartendaten laden · lz4\.overpass-api\.de|Straßen berechnen|Hochladen|Häuser zählen/;
+let step = '';
+await until('the step to show', async () => { step = await mapStatus.textContent(); return /Neubau/.test(step) && STEP.test(step); }, 5000);
+ok(true, `the step shows while it is made (${step})`);
 let ready = '';
 await until('the map of the Neubau', async () => {
   ready = await lea.page.evaluate(() => [...document.querySelectorAll('.note.open, .bench-flash.quiet')].map((n) => n.textContent).join(' ')) || ready;
