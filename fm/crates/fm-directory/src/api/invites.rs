@@ -169,7 +169,7 @@ pub async fn change<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
 /// `POST /v6/invites/redeem` `{code, label?, display_name?}`: no sign-in needed. A device without account becomes a guest; a signed-in person
 /// gets the grant added. Invitations for owners and admins need a signed-in person (an account), never a guest.
 pub async fn redeem<D: Db>(c: &Ctx<'_, D>) -> Done {
-    let keys = [brake::address_key(c.request, "redeem")];
+    let keys = [brake::place(c.request, "redeem", brake::PLACE)];
     brake::check(c.db, c.env, &keys).await?;
     let body = c.body(2_000)?;
     let typed = super::text(&body, "code", 40)?;
@@ -221,7 +221,7 @@ pub async fn redeem<D: Db>(c: &Ctx<'_, D>) -> Done {
         ),
     ])
     .await?;
-    brake::succeeded(c.db, &keys).await?;
+    brake::succeeded(c.db, c.env, &keys).await?;
     let aktion = match row.aktion_id.as_deref() {
         Some(id) => aktionen::get(c.db, id).await?.map(|a| json!({ "id": a.id, "name": a.name })),
         None => None,

@@ -52,13 +52,15 @@ fn a_password_that_cannot_be_derived_is_not_stored() {
 fn an_account_with_an_empty_hash_stays_shut() {
     let w = World::new();
     let (cookie, _) = w.organisation("anna");
-    let empty = "pbkdf2-sha256$310000$AwMDAwMDAwMDAwMDAwMDAw$";
-    let set = stmt("UPDATE passwords SET hash = ? WHERE person_id = ?", params![empty, w.who(&cookie)]);
-    assert_eq!(futures::executor::block_on(w.app.db.batch(&[set])).unwrap(), [1]);
-    for refuses in [true, false] {
-        w.kdf_refuses.set(refuses);
-        for password in [PASSWORD, "wrong wrong wrong"] {
-            assert!(sign_in(&w, "anna", password).cookie.is_none(), "refuses: {refuses}");
+    for iterations in [310_000, 1000] {
+        let empty = format!("pbkdf2-sha256${iterations}$AwMDAwMDAwMDAwMDAwMDAw$");
+        let set = stmt("UPDATE passwords SET hash = ? WHERE person_id = ?", params![empty, w.who(&cookie)]);
+        assert_eq!(futures::executor::block_on(w.app.db.batch(&[set])).unwrap(), [1]);
+        for refuses in [true, false] {
+            w.kdf_refuses.set(refuses);
+            for password in [PASSWORD, "wrong wrong wrong"] {
+                assert!(sign_in(&w, "anna", password).cookie.is_none(), "refuses: {refuses}");
+            }
         }
     }
 }

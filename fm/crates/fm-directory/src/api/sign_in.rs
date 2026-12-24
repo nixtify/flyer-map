@@ -6,7 +6,7 @@ use crate::{
     auth::{
         brake,
         caller::{access_of, clearing_cookie},
-        session, Caller,
+        device, session, Caller,
     },
     directory::{audit, credentials, persons},
     error::{fail, Code, Done},
@@ -28,6 +28,9 @@ pub async fn signed_in<D: Db>(c: &Ctx<'_, D>, person: persons::Person, via: &str
     let inner = Ctx::new(c.db, c.env, c.request, Some(Caller { person, session: opened.session, access }));
     let mut response = Response::json(status, &serde_json::json!({ "me": me_json(&inner).await? }));
     response.set_header("set-cookie", &opened.set_cookie);
+    if let Some(mark) = device::mark(c.env, &inner.me()?.person.id) {
+        response.add_header("set-cookie", &mark);
+    }
     Ok(response)
 }
 
@@ -54,10 +57,10 @@ pub async fn password<D: Db>(c: &Ctx<'_, D>) -> Done {
     let body = c.body(2_000)?;
     let handle = persons::clean_handle(&text(&body, "handle", 80)?).ok_or_else(|| fail(Code::InvalidCredentials, "sign-in failed"))?;
     let password = text(&body, "password", super::accounts::PASSWORD_MAX)?;
-    let keys = [brake::address_key(c.request, "sign-in"), brake::key("handle", &handle)];
+    let person = persons::by_handle(c.db, &handle).await?.filter(|p| p.disabled_at.is_none());
+    let keys = brake::name(c.request, c.env, "sign-in", &handle, person.as_ref());
     brake::check(c.db, c.env, &keys).await?;
 
-    let person = persons::by_handle(c.db, &handle).await?.filter(|p| p.disabled_at.is_none());
     let stored = match &person {
         Some(p) => credentials::password_hash(c.db, &p.id).await?,
         None => None,
@@ -82,7 +85,7 @@ pub async fn password<D: Db>(c: &Ctx<'_, D>) -> Done {
         brake::failed(c.db, c.env, &keys).await?;
         return Err(fail(Code::InvalidCredentials, "sign-in failed"));
     }
-    brake::succeeded(c.db, &keys).await?;
+    brake::succeeded(c.db, c.env, &keys).await?;
     let label = opt_text(&body, "label", 60)?.unwrap_or_default();
     signed_in(c, person, "password", &label, 200).await
 }

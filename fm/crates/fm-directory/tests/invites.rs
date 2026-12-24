@@ -57,7 +57,7 @@ fn a_guest_joins_with_a_code_and_the_code_is_used_up() {
 #[test]
 fn wrong_codes_are_braked() {
     let s = setup();
-    for _ in 0..8 {
+    for _ in 0..40 {
         assert_eq!(redeem(&s, "ZZZZZ-ZZZZZ", None).code(), "invite_invalid");
     }
     let made = invite(&s, &s.owner, "member", gruppe(&s, "nord"), json!({}));

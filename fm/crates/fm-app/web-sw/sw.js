@@ -17,14 +17,16 @@ const sha = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.diges
 // answer with a redirect (Cloudflare's assets send /index.html on to /), and a browser refuses a redirected response for a navigation.
 async function keep(cache, file, hash) {
   const request = new Request(file, { cache: 'reload' });
-  for (const load of [() => caches.match(request), () => fetch(request)]) {
+  // the page itself always comes new: the headers that came with it hold for the whole app, and they can change without it
+  const kept = file === 'index.html' ? [] : [() => caches.match(request)];
+  for (const load of [...kept, () => fetch(request)]) {
     const response = await load();
     if (!response?.ok) continue;
     const bytes = await response.arrayBuffer();
     if (await sha(bytes) !== hash) continue;
-    // the host's headers stay with it (web/_headers), all but those about how the bytes travelled
+    // the host's headers stay with it (web/_headers), all but those about how the bytes travelled and for whom
     const headers = new Headers(response.headers);
-    for (const name of ['content-encoding', 'content-length', 'transfer-encoding']) headers.delete(name);
+    for (const name of ['content-encoding', 'content-length', 'transfer-encoding', 'vary']) headers.delete(name);
     return cache.put(request, new Response(bytes, { headers }));
   }
   throw new Error(`${file}: missing, or not of this build`);

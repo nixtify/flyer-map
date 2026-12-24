@@ -128,6 +128,17 @@ fn a_passkey_from_the_wrong_place_or_key_is_refused() {
 }
 
 #[test]
+fn a_password_nobody_can_type_is_no_other_way_in() {
+    let w = World::new();
+    let (cookie, _) = w.organisation("anna");
+    register(&w, &cookie, &SigningKey::random(&mut rand_core::OsRng), ORIGIN);
+    let id = w.get("/v6/me", &cookie).json["credentials"]["passkeys"][0]["id"].as_str().unwrap().to_string();
+    let set = fm_host::db::stmt("UPDATE passwords SET hash = 'pbkdf2-sha256$310000$AwMD$'", Vec::new());
+    futures::executor::block_on(fm_host::db::Db::batch(&w.app.db, &[set])).unwrap();
+    assert_eq!(w.call("DELETE", &format!("/v6/passkeys/{id}"), None, Some(&cookie)).code(), "conflict");
+}
+
+#[test]
 fn the_last_way_in_is_kept() {
     let w = World::new();
     let (cookie, _) = w.organisation("anna");

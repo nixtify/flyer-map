@@ -47,7 +47,7 @@ fn signing_in_with_a_password_and_the_brake() {
     // wrong password and unknown name look the same
     assert_eq!(w.post("/v6/session/password", body("wrong wrong wrong"), None).code(), "invalid_credentials");
     assert_eq!(w.post("/v6/session/password", json!({ "handle": "nobody", "password": "wrong wrong wrong" }), None).code(), "invalid_credentials");
-    // the brake: 8 failures lock the name, even for the right password; the wait ends the lock
+    // the brake: 8 failures from one place lock the name there, even for the right password; the wait ends the lock
     for _ in 0..8 {
         w.post("/v6/session/password", body("wrong wrong wrong"), None);
     }
