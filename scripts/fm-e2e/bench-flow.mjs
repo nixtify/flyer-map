@@ -34,7 +34,7 @@ const ok = (c, what) => {
 };
 const browser = await chromium.launch();
 
-async function open(width, height, persona, dark = false, { noVibrate = false, slowGround = 0 } = {}) {
+async function open(width, height, persona, dark = false, { noVibrate = false, slowGround = 0, alone = false } = {}) {
   const touch = width < 600;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' });
   // a browser without vibration (Safari on an iPhone)
@@ -57,7 +57,7 @@ async function open(width, height, persona, dark = false, { noVibrate = false, s
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) errors.push(m.text()); });
-  await page.goto(base + '?debug');
+  await page.goto(`${base}?debug${alone ? '&allein' : ''}`);
   await page.waitForSelector('#splash', { state: 'detached' });
   await page.getByText(persona, { exact: true }).first().click();
   await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
@@ -703,7 +703,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 //     before anything is set; a line over the bench says how many houses and metres; "Setzen" sets it all in one step (taken back
 //     as one); the same piece again takes it back, Escape lets the Strecke go.
 {
-  const { context, page, errors } = await open(1280, 800, 'Mitglied');
+  const { context, page, errors } = await open(1280, 800, 'Mitglied', false, { alone: true });
   await work(page);
   await page.evaluate(() => window.__fmMap.jumpTo({ zoom: window.__fmMap.getZoom() + 0.6 }));
   await page.waitForTimeout(700);
@@ -746,7 +746,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.mouse.click(a[0], a[1]);
   await page.waitForTimeout(300);
   ok((await hinted()).streets === 0 && await page.locator('.walk-set').count() === 0, 'strecke: the same piece again takes it back');
-  // the keys the map shows as the Strecke, and their status (the try-out has others marking too: only these are looked at)
+  // the keys the map shows as the Strecke, and their status (nobody else marks here: what changes is the Strecke's)
   const wayKeys = () => page.evaluate(() => {
     const m = window.__fmMap; const out = [...new Set(m.querySourceFeatures('fm-hint').map((f) => f.id))].map((id) => ['fm-streets', id]);
     for (const id of new Set(m.querySourceFeatures('fm-houses').map((f) => f.id))) if (m.getFeatureState({ source: 'fm-houses', id }).hint) out.push(['fm-houses', id]);

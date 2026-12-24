@@ -124,17 +124,19 @@ jobs:
         with:
           name: app
           path: dist-fm
-      - env:
+      - shell: bash # (with pipefail)
+        env:
           RUN: ${{ matrix.run }}
         run: |
-          set -o pipefail
-          node "scripts/fm-e2e/$RUN.mjs" 2>&1 | tee run.log
+          node "scripts/fm-e2e/$RUN.mjs" 2>&1 | tee run.log && ended=0 || ended=$?
+          # the numbers also when one of them is over its limit: then they are wanted most
           case "$RUN" in measure-*) { echo "### $RUN, CPU gebremst"; echo '```'; cat run.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY";; esac
+          exit "$ended"
 
   # the one name that has to be green
   browser:
     needs: [app, server, ablauf]
-    if: ${{ !cancelled() && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base != null) }}
+    if: ${{ always() && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base != null) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
