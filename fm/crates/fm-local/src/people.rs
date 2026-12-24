@@ -2,7 +2,7 @@
 //! server: `fm_rights::may_grant`.
 use crate::{aktion, org, Local};
 use fm_domain::{Caller, GruppeId, Reason, Why};
-use fm_protocol::{Invite, People, PeopleAsk, Person};
+use fm_protocol::{Invite, Offer, People, PeopleAsk, Person};
 use fm_rights::{may_grant, may_take, AccessSet, Action, Grant, Resource, Role, Scope};
 
 /// As whom the app is tried.
@@ -69,8 +69,7 @@ fn name_of(label: &str) -> String {
     label.trim().chars().filter(|c| !c.is_control()).take(60).collect()
 }
 
-/// An invitation is good for a week.
-const INVITE_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 impl Local {
     fn manages(&self, scope: &Scope, now: u64) -> bool {
@@ -86,22 +85,27 @@ impl Local {
         }
     }
 
+    /// Make an invitation. (Nobody can join the try-out, so how many may is not kept.)
+    pub fn invite(&mut self, offer: Offer, now: u64) -> Result<Invite, Reason> {
+        let Offer { role, scope, label, valid_days, .. } = offer;
+        if let Scope::Lauf { lauf, .. } = &scope {
+            fm_domain::judge::guest(self.server.world(), &self.server.ctx(self.me(), now), lauf)?;
+        } else if !may_grant(&self.me().access, now, role, &scope).is_allowed() {
+            return Err(Reason::Forbidden { why: Why::MissingCapability });
+        }
+        let letters = fm_protocol::CODE_LETTERS.as_bytes();
+        let code: String = (0..fm_protocol::CODE_LEN).map(|_| letters[self.roll(letters.len() as u64) as usize] as char).collect();
+        let by = self.me().principal.clone();
+        let invite = Invite { id: code.clone(), code, role, scope, not_after: now + u64::from(valid_days) * DAY_MS, by, label: name_of(&label) };
+        self.invites.push(invite.clone());
+        Ok(invite)
+    }
+
     /// What the device asks about the people of the Aktion. The answer is the list as it is afterwards, cut to what the caller may know.
     pub fn people(&mut self, ask: PeopleAsk, now: u64) -> Result<People, Reason> {
         let no = || Reason::Forbidden { why: Why::MissingCapability };
         match ask {
             PeopleAsk::List => {}
-            PeopleAsk::Invite { role, scope, label } => {
-                if let Scope::Lauf { lauf, .. } = &scope {
-                    fm_domain::judge::guest(self.server.world(), &self.server.ctx(self.me(), now), lauf)?;
-                } else if !may_grant(&self.me().access, now, role, &scope).is_allowed() {
-                    return Err(no());
-                }
-                let letters = fm_protocol::CODE_LETTERS.as_bytes();
-                let code: String = (0..fm_protocol::CODE_LEN).map(|_| letters[self.roll(letters.len() as u64) as usize] as char).collect();
-                let by = self.me().principal.clone();
-                self.invites.push(Invite { id: code.clone(), code, role, scope, not_after: now + INVITE_MS, by, label: name_of(&label) });
-            }
             PeopleAsk::Change { id, label, valid_days } => {
                 let Some(at) = self.invites.iter().position(|i| i.id == id && i.not_after > now) else { return Err(Reason::NotFound) };
                 if !self.manages(&self.invites[at].scope, now) {
@@ -110,7 +114,7 @@ impl Local {
                 let invite = &mut self.invites[at];
                 invite.label = name_of(&label);
                 if let Some(days) = valid_days.filter(|d| (1..=365).contains(d)) {
-                    invite.not_after = now + u64::from(days) * 24 * 60 * 60 * 1000;
+                    invite.not_after = now + u64::from(days) * DAY_MS;
                 }
             }
             PeopleAsk::Withdraw { id } => {

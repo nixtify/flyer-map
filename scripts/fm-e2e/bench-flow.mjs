@@ -990,81 +990,128 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 17. inviting (FEATURES.md P5, design manifest §2, §3): the team page lists people and open invitations; its plus opens a window: the roles
-//     one may hand out as a list, then where (a list, only where the role fits), then the code in the same window to share or copy.
+// 17. inviting (FEATURES.md P5): the team page lists people and open invitations; its plus opens one screen with the whole choice to be seen
+//     (whom, where to, how long), said in a sentence. The link is made when it is first shared, copied or shown, once per choice.
 {
-  const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
+  const { context, page, errors } = await open(360, 740, 'Leitung der Aktion');
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.evaluate(() => { delete Navigator.prototype.share; });
   const openInvite = async (p) => {
     await p.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
     await p.locator('.startfeld').waitFor();
     await p.locator('.start-place', { hasText: 'Team' }).click();
     await p.waitForSelector('.page');
     await p.locator('.page-head').getByRole('button', { name: 'Einladen' }).click();
-    await p.locator('.sheet.open [aria-label="Rolle"]').waitFor();
+    await p.locator('.invite').waitFor();
   };
+  // (a number and its unit stay on one line: the space between them does not break)
+  const plain = (text) => text.replace(/\u00a0/g, ' ');
+  const says = async (p) => plain(await p.locator('.invite-says').textContent());
+  const choices = async (p, name) => (await p.getByRole('radiogroup', { name }).getByRole('radio').allTextContents()).map(plain);
+  const pick = (name, option) => page.getByRole('radiogroup', { name }).getByRole('radio', { name: option }).click();
+  const close = async () => { await page.locator('.sheet.open').getByRole('button', { name: 'Schließen' }).click(); await page.locator('.invite').waitFor({ state: 'detached' }); };
+  const openOnes = page.locator('.page ul[aria-label="Offene Einladungen"] .list-item');
+  const copied = async () => { await page.waitForTimeout(400); return page.evaluate(() => navigator.clipboard.readText()); };
   await openInvite(page);
-  ok(await page.locator('.page .section-choice, .page [role="tab"]').count() === 0, 'invite: no tab of its own, a window from the team page');
-  const roleList = page.locator('.sheet.open ul[aria-label="Rolle"]');
-  const roles = await roleList.locator('.list-headline').allTextContents();
-  ok(roles.join('|') === 'Leitung der Aktion|Gruppenleitung|Mitglied|Helfer|Zuschauen', `invite: the roles as a list (${roles.join('|')})`);
-  ok(await roleList.locator('[aria-checked="true"] .list-headline').textContent() === 'Mitglied', 'invite: a member is chosen at first');
-  await roleList.getByRole('radio', { name: /^Gruppenleitung/ }).click();
-  const placeList = page.locator('.sheet.open ul[aria-label="Für"]');
-  const places = await placeList.locator('.list-headline').allTextContents();
-  ok(places.length >= 2 && places.every((x) => /^Gruppe /.test(x)), `invite: a Gruppenleitung only for a Gruppe, as a list (${places.join('|')})`);
-  await placeList.getByRole('radio').nth(1).click();
-  await page.getByRole('button', { name: 'Code erstellen' }).click();
-  await page.locator('.invite-made').waitFor();
-  const code = (await page.locator('.invite-made .invite-code').textContent()).trim();
-  ok(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(code) && (await page.locator('.invite-made .label').textContent()).includes(places[1]), `invite: the code in the window, for what was chosen (${await page.locator('.invite-made .label').textContent()})`);
-  await page.locator('.invite-made').getByRole('button', { name: 'Link teilen' }).click();
-  await page.waitForTimeout(400);
-  ok((await page.evaluate(() => navigator.clipboard.readText())).endsWith(`#code=${code}`), 'invite: "Link teilen" hands on the link with the code');
-  await page.locator('.invite-made').getByRole('button', { name: 'Code kopieren' }).click();
-  await page.waitForTimeout(400);
-  ok(await page.evaluate(() => navigator.clipboard.readText()) === code, 'invite: "Code kopieren" the code alone');
-  await page.locator('.invite-made').getByRole('button', { name: 'Fertig' }).click();
-  await page.waitForTimeout(400);
-  const row = page.locator('.page ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Gruppenleitung' }).first();
-  ok(await page.locator('.sheet.open').count() === 0 && await row.count() === 1 && (await row.textContent()).includes(places[1]) && / bis \d/.test(await row.textContent()), `invite: then listed under the open ones (${await row.textContent()})`);
-  const before = await page.locator('.page ul[aria-label="Offene Einladungen"] .list-item').count();
-  await row.getByRole('button', { name: 'Einladung zurückziehen' }).click();
-  await page.waitForTimeout(400);
-  ok(await page.locator('.page ul[aria-label="Offene Einladungen"] .list-item').count() === before - 1, 'invite: withdrawn');
-  // another role starts from its first place again (the Leitung has one: the whole Aktion)
+  ok(await says(page) === 'Mitglieder in Nord, 1 Woche gültig', `invite: who changes nothing invites members for a week (${await says(page)})`);
+  ok((await choices(page, 'Wer')).join('|') === 'Mitglieder|Helfer|Leitung|Zuschauer', `invite: whom, to be seen at once (${await choices(page, 'Wer')})`);
+  const places = await choices(page, 'Wohin');
+  ok(places.join('|') === 'Nord|Süd', `invite: where to (${places})`);
+  ok((await choices(page, 'Link gilt')).join('|') === '1 Tag|3 Tage|1 Woche|4 Wochen', `invite: how long (${await choices(page, 'Link gilt')})`);
+  await close();
+  const before = await openOnes.count();
   await page.locator('.page-head').getByRole('button', { name: 'Einladen' }).click();
-  await page.locator('.sheet.open ul[aria-label="Rolle"]').getByRole('radio', { name: /^Gruppenleitung/ }).click();
-  await page.locator('.sheet.open ul[aria-label="Für"]').getByRole('radio').nth(1).click();
-  await page.locator('.sheet.open ul[aria-label="Rolle"]').getByRole('radio', { name: /^Leitung der Aktion/ }).click();
-  await page.locator('.sheet.open').getByLabel('Name').fill('Flur');
-  await page.getByRole('button', { name: 'Code erstellen' }).click();
-  const made = await page.locator('.invite-made .label').waitFor({ timeout: 3000 }).then(() => page.locator('.invite-made .label').textContent(), () => '');
-  ok(made === 'Leitung der Aktion · ganze Aktion', `invite: another role, its own place (${made})`);
-  // a name leads its row; a tap on it changes the name and how long it holds
-  await page.locator('.invite-made').getByRole('button', { name: 'Fertig' }).click();
+  // the form stays the one it was with every tap (a long list unfolded or searched in would fold again, and the focus would be gone)
+  await page.locator('.invite ul').evaluate((el) => { el.dataset.kept = 'yes'; });
+  await pick('Wohin', 'Süd');
+  ok(await page.locator('.invite ul').getAttribute('data-kept') === 'yes', 'invite: choosing a place does not build the form anew');
+  await pick('Wer', 'Leitung');
+  ok(await says(page) === 'Leitung in Süd, für eine Person, 1 Woche gültig', `invite: the place stays when somebody else is chosen (${await says(page)})`);
+  const tile = () => page.getByRole('radio', { name: 'Zuschauer' }).boundingBox().then((b) => Math.round(b.y));
+  const stood = await tile();
+  await pick('Wer', 'Mitglieder');
+  await page.waitForTimeout(300);
+  const short = await tile();
+  await pick('Wer', 'Helfer');
+  await page.waitForTimeout(300);
+  ok(short === stood && await tile() === stood, `invite: the tiles stay under the finger when another is tapped (${stood}, ${short}, ${await tile()})`);
+  const helpers = await says(page);
+  await pick('Wer', 'Leitung');
+  ok(helpers === 'Helfer in der ganzen Aktion, 1 Woche gültig' && await says(page) === 'Leitung in Süd, für eine Person, 1 Woche gültig', `invite: who has only the whole Aktion does not take the place along (${helpers}, then ${await says(page)})`);
+  await pick('Link gilt', '4 Wochen');
+  await shot(page, 'invite-choice');
+  const acts = page.locator('.invite-acts');
+  await acts.getByRole('button', { name: 'Link kopieren' }).click();
+  const link = await copied();
+  ok(/#code=[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(link), 'invite: one tap copies the link');
+  // the share sheet of a phone: what it gets, and closing it is no failure
+  await page.evaluate(() => { Navigator.prototype.share = async (what) => { window.__shared = what; throw new DOMException('closed', 'AbortError'); }; });
+  await acts.getByRole('button', { name: 'Teilen' }).click();
+  await page.waitForTimeout(300);
+  ok((await page.evaluate(() => window.__shared.url)) === link, 'invite: sharing hands on the same link, no second invitation');
+  ok(await page.locator('.snackbar.open').count() === 0, 'invite: closing the share sheet is not told as a failure');
+  // a browser that wants a fresh tap: the link is there, and one more tap does it
+  await page.evaluate(() => { Navigator.prototype.share = undefined; window.__write = Clipboard.prototype.writeText; Clipboard.prototype.writeText = async () => { throw new DOMException('no tap', 'NotAllowedError'); }; });
+  await acts.getByRole('button', { name: 'Teilen' }).click();
+  await page.locator('.snackbar.open', { hasText: 'Der Link ist bereit.' }).waitFor({ timeout: 3000 }).catch(() => {});
+  await page.evaluate(() => { Clipboard.prototype.writeText = window.__write; navigator.clipboard.writeText(''); });
+  await page.locator('.snackbar.open').getByRole('button', { name: 'Teilen' }).click({ timeout: 3000 }).catch(() => {});
+  ok(await copied() === link, 'invite: when the browser wants a fresh tap, the bar offers it');
+  await acts.getByRole('button', { name: 'QR-Code zeigen' }).click();
+  ok(await page.getByRole('img', { name: 'QR-Code der Einladung' }).isVisible() && await page.locator('.invite [role="radiogroup"]').count() === 0, 'invite: the QR code takes the place of the choice');
+  const code = (await page.locator('.invite-code').textContent()).trim();
+  ok(link.endsWith(`#code=${code}`), 'invite: with its code below');
+  await page.locator('.invite-code').click();
+  ok(await copied() === code, 'invite: a tap on the code copies it');
+  await acts.getByRole('button', { name: 'Ändern' }).click();
+  ok(await says(page) === 'Leitung in Süd, für eine Person, 4 Wochen gültig' && await choices(page, 'Wer').then((c) => c.length) === 4, 'invite: back to the choice as it was');
+  ok((await choices(page, 'Wohin'))[0] === 'Ganze Aktion', 'invite: who leads may lead the whole Aktion');
+  await pick('Wohin', 'Ganze Aktion');
+  ok(await says(page) === 'Leitung in der ganzen Aktion, für eine Person, 4 Wochen gültig', `invite: the whole Aktion (${await says(page)})`);
+  await acts.getByRole('button', { name: 'Link kopieren' }).click();
+  ok(![link, ''].includes(await copied()), 'invite: another choice, another link');
+  await pick('Wohin', 'Süd');
+  await acts.getByRole('button', { name: 'Link kopieren' }).click();
+  ok(await copied() === link, 'invite: back at a choice, its link is still the same');
+  // a link for one person was handed on: one tap makes the next
+  await page.getByRole('button', { name: 'Link für die nächste Person' }).click();
   await page.waitForTimeout(400);
-  const named = page.locator('.page ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Flur' });
-  const was = await named.textContent();
-  ok(await named.locator('.list-headline').textContent() === 'Flur' && /Leitung der Aktion · ganze Aktion · bis/.test(was), `invite: its name leads the row (${was})`);
-  await named.getByRole('button', { name: /^Einladung ändern/ }).click();
+  await acts.getByRole('button', { name: 'Link kopieren' }).click();
+  ok(![link, ''].includes(await copied()), 'invite: the next person gets an own link');
+  await close();
+  const rows = await openOnes.allTextContents();
+  ok(rows.length === before + 3 && rows.some((r) => /Gruppenleitung.*Gruppe Süd/.test(r)) && rows.some((r) => /Leitung der Aktion.*ganze Aktion/.test(r)), `invite: one row for each link, none for a mere look (${rows.join(' / ')})`);
+  // a tap on its row changes the name and how long it holds; a name leads the row
+  const row = openOnes.filter({ hasText: 'Gruppenleitung' }).first();
+  const until = (t) => /bis (.*)$/.exec(t)?.[1];
+  const was = await row.textContent();
+  await row.getByRole('button', { name: /^Einladung ändern/ }).click();
   const change = page.locator('.dialog.open');
   await change.getByLabel('Name').fill('Treppenhaus');
-  await change.getByRole('radio', { name: '4 Wochen' }).click();
+  await change.getByRole('radio', { name: '1 Tag' }).click();
   await change.getByRole('button', { name: 'Speichern' }).click();
   await page.waitForTimeout(400);
-  const now = page.locator('.page ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Treppenhaus' });
-  const until = (t) => /bis (.*)$/.exec(t)?.[1];
-  ok(await now.count() === 1 && until(await now.textContent()) !== until(was), `invite: renamed and holding longer (${await now.textContent()})`);
+  const named = openOnes.filter({ hasText: 'Treppenhaus' });
+  ok(await named.count() === 1 && until(await named.textContent()) !== until(was), `invite: named and holding for another time (${await named.textContent()})`);
+  await named.getByRole('button', { name: 'Einladung zurückziehen' }).click();
+  await page.waitForTimeout(400);
+  ok(await openOnes.count() === before + 2, 'invite: withdrawn');
   ok(errors.length === 0, `invite: no errors: ${errors.join(' | ')}`);
   await context.close();
-  // a Gruppenleitung hands out members and viewers only
+  // a Gruppenleitung hands out members and viewers of the own Gruppe only
   const lead = await open(390, 844, 'Gruppenleitung');
   await openInvite(lead.page);
-  const leadRoles = await lead.page.locator('.sheet.open ul[aria-label="Rolle"] .list-headline').allTextContents();
-  ok(leadRoles.join('|') === 'Mitglied|Zuschauen', `invite: a Gruppenleitung offers only what it may hand out (${leadRoles.join('|')})`);
+  ok((await choices(lead.page, 'Wer')).join('|') === 'Mitglieder|Zuschauer' && await says(lead.page) === 'Mitglieder in Nord, 1 Woche gültig' && await lead.page.getByRole('radiogroup', { name: 'Wohin' }).count() === 0, `invite: a Gruppenleitung offers only what it may hand out, and one place is no choice (${await choices(lead.page, 'Wer')}, ${await says(lead.page)})`);
   await lead.context.close();
+  // a member hands on the link to a Lauf that lets people in
+  const member = await open(390, 844, 'Mitglied');
+  await member.context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await member.page.evaluate(() => { delete Navigator.prototype.share; });
+  await member.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await member.page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
+  await member.page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
+  await member.page.waitForTimeout(600);
+  ok(/#code=/.test(await member.page.evaluate(() => navigator.clipboard.readText())), 'invite: a member hands on the link to a Lauf');
+  await member.context.close();
 }
 
 // 18. diagnostics (FEATURES.md P1, as v5): from the settings; what is wrong in words first; the parts (engine, sync, network, map, marking)
@@ -1877,10 +1924,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
   await page.locator('.start-place', { hasText: 'Team' }).click();
   await page.locator('.page-head').getByRole('button', { name: 'Einladen' }).click();
-  await page.getByRole('button', { name: 'Code erstellen' }).click();
+  await page.getByRole('button', { name: 'QR-Code zeigen' }).click();
   const shown = page.getByRole('img', { name: 'QR-Code der Einladung' });
   await shown.waitFor();
-  const code = (await page.locator('.invite-made .invite-code').textContent()).trim();
+  const code = (await page.locator('.invite-code').textContent()).trim();
   await shot(page, 'invite-qr');
   const own = await shown.evaluate((svg) => ({ side: svg.viewBox.baseVal.width, path: svg.querySelector('path').getAttribute('d') }));
   const seen = (code) => page.evaluate((code) => {

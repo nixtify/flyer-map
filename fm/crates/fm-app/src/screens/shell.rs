@@ -263,7 +263,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
                 Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
                 Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
-                Place::Invite => view! { <crate::screens::access::InviteSheet core=core ui=ui /> }.into_any(),
+                Place::Invite => view! { <crate::screens::beitreten::einladen::Einladen core=core ui=ui /> }.into_any(),
                 Place::SaveDrawing => view! { <SaveDrawing core=core ui=ui /> }.into_any(),
                 Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
                 Place::Fortschritt => view! { <Fortschritt core=core ui=ui /> }.into_any(),

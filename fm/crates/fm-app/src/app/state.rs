@@ -70,7 +70,7 @@ pub enum Place {
     Help,
     /// What the app knows about itself (FEATURES.md P1, as v5).
     Diagnose,
-    /// Invite someone: role, place, then the code (P5; a window of its own, design manifest §3).
+    /// Invite people: whom, where to, how long the link holds, and the link (P5).
     Invite,
     /// Name and Gruppe of a Gebiet just drawn.
     SaveDrawing,

@@ -29,3 +29,38 @@ html:has(.scanner[open]) { overflow: hidden; }
 @media (max-height: 30rem) and (orientation: landscape) {
   .scanner-says:not(.failed) { inset: 0 1rem 0 auto; height: fit-content; max-width: calc(50vw - 30dvh - 2rem); margin: auto 0; }
 }
+
+/* Inviting (src/screens/beitreten/einladen.rs): the choice as a sentence, then its parts, each open to see; what can be done stays at the bottom */
+.invite { flex: 1 0 auto; container-type: inline-size; }
+.invite > .list-heading { padding: 1rem 0 0; }
+.invite > .btn { align-self: center; }
+/* a low screen: the code and what can be done with it stay in view together */
+.invite .qr { width: min(100%, 17.5rem, 36dvh); }
+@media (max-height: 40rem) { .invite .qr { width: min(100%, 30dvh); } }
+/* (room for two lines: the longer sentence for the Leitung moves nothing below it) */
+.invite-says { font: var(--type-title); overflow-wrap: anywhere; min-height: 2lh; }
+.invite-tiles { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0.25rem; }
+.invite-tile {
+  display: grid; justify-items: center; align-content: center; gap: 0.25rem; min-height: 3rem; padding: 0.5rem 0; border-radius: var(--shape-md); white-space: nowrap;
+  background: var(--surface-high); color: var(--on-surface-variant); --ink: var(--on-surface-variant); font: var(--type-label-l);
+  transition: border-radius var(--move-fast), background-color var(--fade), color var(--fade);
+}
+.invite-tile[aria-checked="true"] { border-radius: var(--shape-xl); background: var(--secondary-container); color: var(--on-secondary-container); --ink: var(--on-secondary-container); }
+/* narrow, or with large letters: two beside each other */
+@container (max-width: 20rem) { .invite-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.invite-tile .icon { width: 1.5rem; height: 1.5rem; }
+.invite-code { justify-self: center; margin-inline: auto; min-height: 3rem; padding-inline: 1rem; border-radius: var(--shape-md); font: var(--type-headline); letter-spacing: 0.08em; }
+.invite-acts {
+  position: sticky; bottom: calc(-1rem - var(--safe-bottom)); display: flex; justify-content: flex-end; gap: 0.5rem; margin: auto -1rem calc(-1rem - var(--safe-bottom));
+  padding: 0.75rem 1rem calc(1rem + var(--safe-bottom)); background: var(--sheet-bg, var(--surface-low));
+}
+/* with large letters the three only fit beside each other if sharing is a sign alone (its name stays for assistive technology) */
+@container (max-width: 16rem) {
+  .invite-acts { justify-content: space-between; }
+  .invite-code { font: var(--type-title); }
+  .invite-acts > .btn.filled { padding: 0; width: var(--h); }
+  .invite-acts > .btn.filled > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* from below, one height for every choice and for the QR code: a tile stays where it is when another is tapped */
+.sheet:has(.invite) { height: min(100dvh - var(--safe-top) - 3.5rem, 42rem); }
+@media (min-width: 37.5rem) { .sheet.side:has(.invite) { height: auto; } }

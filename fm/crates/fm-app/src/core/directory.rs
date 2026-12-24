@@ -1,7 +1,7 @@
 //! The directory of the server (who someone is, which Aktionen they may enter, the people of an Aktion), in the app's terms. The answers of
 //! the directory are read as they are; nothing about rights is decided here.
 use super::{net, Core};
-use fm_protocol::{Invite, People, PeopleAsk, Person};
+use fm_protocol::{Invite, Offer, People, PeopleAsk, Person};
 use fm_rights::{AccessSet, Grant};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -114,6 +114,40 @@ pub fn may_manage(me_access: &fm_rights::AccessSet, org: &str, aktion: Option<&s
     fm_rights::decide(me_access, crate::core::now(), fm_rights::Action::ManageAktion, &resource).is_allowed()
 }
 
+/// An open invitation as the directory lists it, with its code where this device made it.
+fn invite_of(row: &Value, code: impl FnOnce(&str) -> Option<String>) -> Option<Invite> {
+    let id = row["id"].as_str()?.to_string();
+    Some(Invite {
+        code: code(&id).unwrap_or_default(),
+        id,
+        role: serde_json::from_value(row["role"].clone()).ok()?,
+        scope: serde_json::from_value(row["scope"].clone()).ok()?,
+        not_after: row["not_after"].as_u64().unwrap_or(0),
+        by: row["created_by"].as_str().unwrap_or_default().into(),
+        label: row["label"].as_str().filter(|l| *l != "Einladung").unwrap_or_default().into(),
+    })
+}
+
+/// Make an invitation. The directory shows its code only now: it is kept on this device for the list.
+pub async fn invite(core: Core, offer: Offer) -> Result<Invite, String> {
+    let Offer { role, scope, label, valid_days, max_uses } = offer;
+    let body = json!({ "role": role, "scope": scope, "label": label, "valid_hours": valid_days * 24, "max_uses": max_uses });
+    match net::json("POST", "/v6/invites", Some(body)).await {
+        Ok((201, v)) => {
+            let code = v["code"].as_str().and_then(fm_protocol::normalize_code);
+            let made = invite_of(&v["invite"], |_| code).filter(|i| !i.code.is_empty()).ok_or_else(|| words(&Value::Null))?;
+            let (id, code) = (made.id.clone(), made.code.clone());
+            core.with_remote(move |r| {
+                r.codes.insert(id, code);
+            });
+            refresh(core);
+            Ok(made)
+        }
+        Ok((_, v)) => Err(words(&v)),
+        Err(_) => Err(words(&Value::Null)),
+    }
+}
+
 /// Load the people of the Aktion and the open invitations, and keep them for the screens.
 pub fn refresh(core: Core) {
     let Some(aktion) = core.peek_remote(|r| r.aktion.clone()) else { return };
@@ -148,23 +182,8 @@ pub fn refresh(core: Core) {
             }
             let mut open: Vec<Invite> = Vec::new();
             if let Ok((200, v)) = invites {
-                for row in v["invites"].as_array().into_iter().flatten().filter(|i| i["revoked_at"].is_null()) {
-                    let (Some(role), Some(scope)) = (serde_json::from_value(row["role"].clone()).ok(), serde_json::from_value(row["scope"].clone()).ok())
-                    else {
-                        continue;
-                    };
-                    let id = row["id"].as_str().unwrap_or_default().to_string();
-                    let code = r.codes.get(&id).cloned().unwrap_or_default();
-                    open.push(Invite {
-                        id,
-                        code,
-                        role,
-                        scope,
-                        not_after: row["not_after"].as_u64().unwrap_or(0),
-                        by: row["created_by"].as_str().unwrap_or_default().into(),
-                        label: row["label"].as_str().filter(|l| *l != "Einladung").unwrap_or_default().into(),
-                    });
-                }
+                let rows = v["invites"].as_array().into_iter().flatten().filter(|i| i["revoked_at"].is_null());
+                open.extend(rows.filter_map(|row| invite_of(row, |id| r.codes.get(id).cloned())));
             }
             r.people = Some(People { people: list, invites: open });
         });
@@ -185,7 +204,6 @@ pub fn ask(core: Core, ask: PeopleAsk) {
     wasm_bindgen_futures::spawn_local(async move {
         let answer = match ask {
             PeopleAsk::List => Ok((200, Value::Null)),
-            PeopleAsk::Invite { role, scope, label } => net::json("POST", "/v6/invites", Some(json!({ "role": role, "scope": scope, "label": label }))).await,
             PeopleAsk::Change { id, label, valid_days } => {
                 let hours = valid_days.map(|d| d * 24);
                 net::json("PATCH", &format!("/v6/invites/{id}"), Some(json!({ "label": label, "valid_hours": hours }))).await
@@ -197,16 +215,7 @@ pub fn ask(core: Core, ask: PeopleAsk) {
             },
         };
         match answer {
-            Ok((200 | 201, v)) => {
-                // the code is shown once: keep it on this device for this list
-                if let (Some(id), Some(code)) = (v["invite"]["id"].as_str(), v["code"].as_str()) {
-                    let (id, code) = (id.to_string(), code.replace('-', ""));
-                    core.with_remote(move |r| {
-                        r.codes.insert(id, code);
-                    });
-                }
-                core.say_done("Erledigt");
-            }
+            Ok((200 | 201, _)) => core.say_done("Erledigt"),
             Ok((_, v)) => core.say(&words(&v)),
             Err(_) => core.say("Der Server antwortet gerade nicht."),
         }

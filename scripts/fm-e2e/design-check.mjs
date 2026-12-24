@@ -35,7 +35,7 @@ function audit() {
   const controls = 'button, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
   // §1.3: nothing runs out of the screen sideways
   if (document.scrollingElement.scrollWidth > innerWidth + 1) out.push(`page wider than the screen (${document.scrollingElement.scrollWidth} > ${innerWidth})`);
-  for (const el of document.querySelectorAll('.sheet.open, .sheet.open .sheet-body, .page, .page .studio-body, .dialog.open, .panel')) {
+  for (const el of document.querySelectorAll('.sheet.open, .sheet.open .sheet-body, .page, .page .studio-body, .dialog.open, .panel, .invite-tile')) {
     if (seen(el) && el.scrollWidth > el.clientWidth + 1) out.push(`${name(el)} wider than itself (${el.scrollWidth} > ${el.clientWidth})`);
   }
   // §1.1, §1.2: a row of controls never wraps
@@ -77,6 +77,10 @@ function audit() {
     if (!seen(el) || el.closest('.maplibregl-ctrl, .diag-log, [aria-hidden="true"]') || el.matches('input[type="color"]')) continue;
     // a field is tapped on its whole box (the search bar), not on its line of text
     const r = (el.matches('input, select') ? el.closest('.searchbar, .field, .select-field, label') ?? el : el).getBoundingClientRect();
+    // past the left edge, and not because its row was scrolled there: nothing brings it back
+    let row = el.parentElement;
+    while (row && !row.scrollLeft) row = row.parentElement;
+    if (r.left < -1 && !row && el.closest('.sheet.open')) out.push(`${name(el)} is cut off at the left edge (${Math.round(r.left)} px)`);
     if (Math.min(r.width, r.height) < 39.5) out.push(`${name(el)} is ${Math.round(r.width)}×${Math.round(r.height)} px (too small to tap)`);
   }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -196,6 +200,17 @@ async function place(page, label) { await startfeld(page); await page.locator('.
 async function fortschritt(page) { const search = page.locator('.top .searchbar input'); await search.click(); await search.fill('Fortschritt'); await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click(); await page.locator('.bilanz-stand').waitFor(); }
 async function close(page) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); await page.keyboard.press('Escape'); await page.waitForTimeout(250); }
 
+// inviting on the smallest screen, and with large letters on a common one: two tiles beside each other instead of four, nothing cut off
+for (const [width, height, letters] of [[320, 568, 16], [360, 780, 24]]) {
+  const { context, page } = await open(width, height, 'Leitung der Aktion', false);
+  await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, letters);
+  const tag = `${width}, letters ${letters}`;
+  await place(page, 'Team');
+  await step(page, `${tag} invite`, () => page.locator('.page-head').getByRole('button', { name: 'Einladen' }).click());
+  await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'QR-Code zeigen' }).click());
+  await context.close();
+}
+
 // ONLY=360 checks one width, light only (for Gegenproben)
 const SIZES = process.env.ONLY ? [[Number(process.env.ONLY), 800]] : [[360, 780], [390, 844], [1280, 800]];
 for (const [width, height] of SIZES) {
@@ -211,8 +226,8 @@ for (const [width, height] of SIZES) {
         await step(page, `${tag} page ${label}`, () => place(page, label));
         if (label === 'Team') {
           await step(page, `${tag} invite`, () => page.locator('.page-head').getByRole('button', { name: 'Einladen' }).click());
-          await step(page, `${tag} invite lead`, () => page.getByRole('radio', { name: /^Gruppenleitung/ }).click());
-          await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'Code erstellen' }).click());
+          await step(page, `${tag} invite lead`, () => page.getByRole('radio', { name: 'Leitung' }).click());
+          await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'QR-Code zeigen' }).click());
           await close(page);
         }
         await page.getByRole('button', { name: 'Zur Karte' }).click({ timeout: 2000 }).catch(() => {});

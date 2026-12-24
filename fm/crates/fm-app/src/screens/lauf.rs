@@ -4,16 +4,16 @@
 use crate::{
     app::{
         actions,
-        rights::may_manage_people,
         state::{Place, Ui},
     },
     core::Core,
-    model::{bilanz, lauf, overview, words},
-    screens::{bilanz::moment, gebiet::act},
+    model::{bilanz, einladen::MANY, lauf, overview, words},
+    screens::{beitreten::teilen::hand_on_lauf, bilanz::moment, gebiet::act},
+    text::t,
     ui::*,
 };
 use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
-use fm_protocol::PeopleAsk;
+use fm_protocol::{Offer, PeopleAsk};
 use fm_rights::{Role, Scope};
 use leptos::prelude::*;
 
@@ -93,8 +93,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
                 && i.device.may_in(Action::StartRun, &l.blatt, now)
                 && overview::running_in(world, &l.blatt.gebiet).is_none()
                 && overview::resumable(world, &l.blatt.gebiet, now).is_some_and(|r| &r.id == id),
-            // (the link is shown from the list of invitations, which is for who manages people)
-            may_link: may_manage_people(&i.device, now) && i.device.may_let_in(id, now),
+            may_link: active && i.device.may_let_in(id, now),
             link_ready: i.device.lets_in_already(id, now),
             out_with_it: working.as_ref() == Some(&l.blatt.gebiet) && i.device.lauf() == Some(id),
         })
@@ -103,29 +102,28 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
 }
 
 /// A link to join: an invitation as a guest of this Lauf, handed on by the share sheet (or copied). The guest is in as long as the Lauf is under way.
-fn share_link(core: Core, ui: Ui, lauf: &LaufId, name: String) {
+fn share_link(core: Core, ui: Ui, lauf: &LaufId, name: String, busy: RwSignal<bool>) {
+    if busy.get_untracked() {
+        return;
+    }
     let Some(scope) = core.peek(|i| {
         let frame = i.device.aktion();
         Scope::Lauf { org: frame.org.clone(), aktion: frame.aktion.clone(), lauf: lauf.clone() }
     }) else {
         return;
     };
-    let before: Vec<String> = core.people(PeopleAsk::List).map(|p| p.invites.into_iter().map(|i| i.id).collect()).unwrap_or_default();
-    match core.people(PeopleAsk::Invite { role: Role::Guest, scope, label: "Link zum Lauf".into() }) {
-        // the new invitation is the one that was not there before (the try-out answers at once; a real Aktion a moment later, see `follow`)
-        Ok(p) => match p.invites.into_iter().find(|i| !before.contains(&i.id) && !i.code.is_empty()) {
-            Some(inv) => {
-                let url = crate::platform::join_link(&fm_protocol::display_code(&inv.code));
-                crate::platform::share(url, format!("Mitmachen in {name}"), move |how| match how.as_str() {
-                    "copied" => ui.note("Link kopiert"),
-                    "shared" => {}
-                    _ => ui.say("Der Link ließ sich nicht teilen."),
-                });
-            }
-            None => ui.note("Link wird erstellt …"),
-        },
-        Err(r) => ui.say(format!("Geht nicht: {}", words::reason(&r))),
-    }
+    let offer = Offer { role: Role::Guest, scope, label: t().einladen_name_lauf(), valid_days: 1, max_uses: MANY };
+    busy.set(true);
+    core.invite(offer, move |made| {
+        // (the page may be closed by now)
+        if busy.try_set(false).is_some() {
+            return;
+        }
+        match made {
+            Ok(invite) => hand_on_lauf(ui, &invite, &name),
+            Err(why) => ui.say(why),
+        }
+    });
 }
 
 #[component]
@@ -146,7 +144,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
             });
         }
     }
-    let ending = RwSignal::new(false);
+    let (ending, sharing) = (RwSignal::new(false), RwSignal::new(false));
     let lauf_id = StoredValue::new(lauf.clone());
     let id = lauf.clone();
     view! {
@@ -238,9 +236,9 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                                 }
                             } />
                             <Show when=move || s.may_link>
-                                <Button label="Link teilen" tone=Tone::Tonal icon=IconName::Link busy=!s.link_ready on_click={
+                                <Button label="Link teilen" tone=Tone::Tonal icon=IconName::Link busy=Signal::derive(move || !s.link_ready || sharing.get()) on_click={
                                     let (id, name) = (lauf_id.get_value(), name.clone());
-                                    move |()| share_link(core, ui, &id, name.clone())
+                                    move |()| share_link(core, ui, &id, name.clone(), sharing)
                                 } />
                             </Show>
                             <Show when=move || s.may_run>
