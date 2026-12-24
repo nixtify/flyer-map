@@ -109,6 +109,15 @@ mod tests {
         assert!(!partial(br#"{"elements":[],"tags":{"name":"Timeout-Weg"}}"#), "a word in the data is not a remark");
     }
 
+    /// The page may talk to nobody its policy does not name (`web/index.html`).
+    #[test]
+    fn the_page_may_ask_every_mirror() {
+        let page = include_str!("../../web/index.html");
+        for url in super::MIRRORS {
+            assert!(page.contains(&format!(" https://{}", host(url))), "{url} is missing in connect-src");
+        }
+    }
+
     #[test]
     fn the_person_is_told_what_each_server_said() {
         let tried = vec![("overpass-api.de".to_string(), Said::Status(502)), ("lz4.overpass-api.de".to_string(), Said::TimedOut)];

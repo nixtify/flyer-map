@@ -21,7 +21,11 @@ async function keep(cache, file, hash) {
     const response = await load();
     if (!response?.ok) continue;
     const bytes = await response.arrayBuffer();
-    if (await sha(bytes) === hash) return cache.put(request, new Response(bytes, { headers: { 'content-type': response.headers.get('content-type') ?? '' } }));
+    if (await sha(bytes) !== hash) continue;
+    // the host's headers stay with it (web/_headers), all but those about how the bytes travelled
+    const headers = new Headers(response.headers);
+    for (const name of ['content-encoding', 'content-length', 'transfer-encoding']) headers.delete(name);
+    return cache.put(request, new Response(bytes, { headers }));
   }
   throw new Error(`${file}: missing, or not of this build`);
 }

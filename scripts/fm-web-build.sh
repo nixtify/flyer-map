@@ -41,6 +41,8 @@ MAPLIBRE="$ROOT/node_modules/maplibre-gl/dist"
 for f in maplibre-gl.mjs maplibre-gl-shared.mjs maplibre-gl-worker.mjs; do cp "$MAPLIBRE/$f" "$OUT/vendor/$f"; done
 cat "$MAPLIBRE/maplibre-gl.css" >> "$OUT/app.css"
 
+node "$ROOT/scripts/fm-web-csp.mjs" "$OUT/index.html"
+
 # the service worker last: it lists every file of the build
 node "$ROOT/scripts/fm-web-sw.mjs" "$OUT" "$CRATE/web-sw/sw.js"
 

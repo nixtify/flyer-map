@@ -4,13 +4,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+// _headers is for Cloudflare: no browser can load it
 const [dir, template] = process.argv.slice(2);
 const files = [];
 (function walk(d) {
   for (const name of readdirSync(d).sort()) {
     const path = join(d, name);
     if (statSync(path).isDirectory()) walk(path);
-    else if (name !== 'sw.js') files.push(relative(dir, path).split('\\').join('/'));
+    else if (name !== 'sw.js' && name !== '_headers') files.push(relative(dir, path).split('\\').join('/'));
   }
 })(dir);
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');

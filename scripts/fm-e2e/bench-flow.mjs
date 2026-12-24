@@ -56,7 +56,7 @@ async function open(width, height, persona, dark = false, { noVibrate = false, s
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if (m.text().includes('panicked')) errors.push(m.text()); });
+  page.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) errors.push(m.text()); });
   await page.goto(base + '?debug');
   await page.waitForSelector('#splash', { state: 'detached' });
   await page.getByText(persona, { exact: true }).first().click();

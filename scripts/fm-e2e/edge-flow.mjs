@@ -175,5 +175,13 @@ for (const path of [`/v6/aktionen/${aktion}/gebiete/g1/map`, `/v6/maps/${'a'.rep
   is((await call('POST', path, { body: {}, cookie: owner })).status, 404, `POST ${path} is gone`);
 }
 
+// the app itself comes with the headers that keep it out of foreign frames, and names what may run in it
+const app = await fetch(`${base}/`);
+const page = await app.text();
+is([app.headers.get('x-frame-options'), app.headers.get('content-security-policy'), app.headers.get('x-content-type-options')], ['DENY', "frame-ancestors 'none'", 'nosniff'], 'the headers of the app');
+ok(app.headers.get('permissions-policy')?.includes('camera=()') && app.headers.get('strict-transport-security'), 'and what it may use of the device');
+const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(page)?.[1] ?? '';
+ok(/script-src 'self' 'wasm-unsafe-eval' 'sha256-/.test(policy) && !policy.includes('__') && !/script-src[^;]*unsafe-inline/.test(policy), `only our own scripts run (${policy.slice(0, 120)})`);
+
 kim.ws.close();
 console.log(`edge flow: ${checks} checks passed`);
