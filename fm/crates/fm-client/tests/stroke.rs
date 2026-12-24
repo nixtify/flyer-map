@@ -13,7 +13,9 @@ fn many_keys_are_stored_once_and_reach_the_server_together() {
     let keys: Vec<Key> = (0..462).map(house).collect();
     let dos = rig.device.mark(&blatt("a1"), &keys, Status::Completed, rig.now).expect("may mark");
     assert!(matches!(&dos[..], [Do::SaveOutbox]), "the outbox is written whole: once for the stroke, not once for each house");
-    assert_eq!(rig.device.outbox().marks[&blatt("a1")].len(), 462);
+    let marks = &rig.device.outbox().marks[&blatt("a1")];
+    assert_eq!(marks.len(), 462);
+    assert!(keys.windows(2).all(|two| marks[&two[0]].op < marks[&two[1]].op), "each mark has a stamp of its own, in the order of the stroke");
     rig.run(dos);
     rig.tick(PACE);
     rig.beat();
