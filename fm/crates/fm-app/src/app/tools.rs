@@ -25,8 +25,8 @@ pub enum Hit {
     Nothing,
 }
 
-pub fn hit(index: &Index, at: LngLat, reach_m: f64) -> Hit {
-    if let Some(h) = index.house_at(at, reach_m) {
+pub fn hit(index: &Index, field: &Field, at: LngLat, reach_m: f64) -> Hit {
+    if let Some(h) = index.house_at(field, at, reach_m) {
         return Hit::House(h);
     }
     match index.street_at(at, reach_m * 0.7) {
@@ -135,14 +135,14 @@ mod tests {
         let piece = fm_maps::derive(&fm_maps::made_up::for_cell(cell), cell).unwrap();
         let field = fm_maps::assemble(&[piece], &ring);
         let index = Index::new(&field);
-        assert_eq!(hit(&index, field.houses[3].at, 8.0), Hit::House(3));
+        assert_eq!(hit(&index, &field, field.houses[3].at, 8.0), Hit::House(3));
         let street = &field.streets[0];
         let mid = [(street.line[0][0] + street.line[1][0]) / 2.0, (street.line[0][1] + street.line[1][1]) / 2.0];
-        match hit(&index, mid, 8.0) {
+        match hit(&index, &field, mid, 8.0) {
             Hit::Street(s) => assert!(!index.houses_of(s).is_empty()),
             other => panic!("{other:?}"),
         }
-        assert_eq!(hit(&index, [14.0, 52.0], 8.0), Hit::Nothing);
+        assert_eq!(hit(&index, &field, [14.0, 52.0], 8.0), Hit::Nothing);
     }
 
     #[test]
@@ -163,7 +163,16 @@ mod streets {
     /// Street a in three pieces with a house on a~1; street b in one piece without a house.
     fn field() -> Field {
         let street = |key: &str, x: f64| Street { key: Key::segment(key), name: "Weg".into(), line: vec![[x, 51.2], [x + 0.0001, 51.2]], path: false };
-        let house = House { key: Key::house("h"), at: [13.00015, 51.20005], ring: Vec::new(), street: Some(1), number: "1".into(), addr: None };
+        let house = House {
+            key: Key::house("h"),
+            at: [13.00015, 51.20005],
+            ring: Vec::new(),
+            holes: Vec::new(),
+            street: Some(1),
+            number: "1".into(),
+            addr: None,
+            more: Vec::new(),
+        };
         Field { streets: vec![street("a~0", 13.0), street("a~1", 13.0001), street("a~2", 13.0002), street("b", 13.001)], houses: vec![house] }
     }
 

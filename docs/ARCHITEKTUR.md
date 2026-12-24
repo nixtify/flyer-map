@@ -252,6 +252,13 @@ Gerät (Browser)                                       Cloudflare
 - **Im Protokoll angeheftet**: welche Stücke ein Gebiet benutzt, ist ein Ereignis (`MapPin`). Anheften darf, wer das Gebiet zeichnen darf,
   und nur, was in dieser Aktion hochgeladen wurde. Ein neuer Umriss löst die Anheftung.
 - Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.
+- **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
+  übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist
+  sein ganzer Umriss ein Weg, der selbst schon Gebäude ist, zählt nur dieser und übernimmt Adresse, Art und Innenhöfe. Innenhöfe (`holes`)
+  gehören nicht zum Haus: was darin steht, ist eigen. Sein Platz (`at`) ist die Mitte, oder der Eingang, wenn die Mitte nicht im Gebäude
+  liegt. Ein Tipp zählt auf der ganzen Fläche, bei übereinander gezeichneten Gebäuden für das kleinere.
+- **Schlüssel gelten für den Stand, mit dem ein Gebiet angeheftet wurde.** Wird es neu geladen, kann ein Haus einen anderen Schlüssel haben
+  (aus dem Adresspunkt `h:a…` wird das Gebäude `h:r…`); Markierungen am alten Schlüssel passen dann nicht mehr.
 - **Die Straßenkarte im Hintergrund ist Gast** (OpenFreeMap, `fm-app/src/map/basemap.rs`): die eigene Karte steht zuerst und kommt ohne sie
   aus. Antwortet der fremde Server, wird sie daruntergelegt, sonst wird weiter gefragt.
 - **Die Karte nennt ihre Quellen** (`fm-app/src/screens/credit.rs`): Die Lizenz von OpenStreetMap verlangt Namen und Link auf der Karte, auch wenn
