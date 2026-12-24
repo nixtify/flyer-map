@@ -4,6 +4,7 @@ use super::{
     button::{IconButton, Tone},
     icon::{Icon, IconName},
 };
+use crate::text::t;
 use leptos::{ev, prelude::*};
 use wasm_bindgen::JsCast;
 
@@ -75,10 +76,10 @@ pub fn Sheet(
         >
             <div class="sheet-handle" on:pointerdown=on_down on:pointermove=on_move on:pointerup=on_up on:pointercancel=move |_| drag.set(None)></div>
             <header class="sheet-head">
-                {on_back.map(|back| view! { <IconButton icon=IconName::Back label="Zurück" on_click=back /> })}
+                {on_back.map(|back| view! { <IconButton icon=IconName::Back label=t().allgemein_zurueck() on_click=back /> })}
                 <h2>{move || title.get()}</h2>
                 {actions.map(|a| a.run())}
-                <IconButton icon=IconName::Close label="Schließen" tone=Tone::Tonal on_click=on_close />
+                <IconButton icon=IconName::Close label=t().allgemein_schliessen() tone=Tone::Tonal on_click=on_close />
             </header>
             <div class="sheet-body">{children()}</div>
             {foot.map(|f| view! { <footer class="sheet-foot">{f.run()}</footer> })}
@@ -130,14 +131,14 @@ pub fn Dialog(
 #[derive(Clone)]
 pub struct MenuItem {
     pub icon: IconName,
-    pub label: &'static str,
+    pub label: String,
     pub danger: bool,
     pub on_pick: Callback<()>,
 }
 
 impl MenuItem {
-    pub fn new(icon: IconName, label: &'static str, on_pick: impl Into<Callback<()>>) -> MenuItem {
-        MenuItem { icon, label, danger: false, on_pick: on_pick.into() }
+    pub fn new(icon: IconName, label: impl Into<String>, on_pick: impl Into<Callback<()>>) -> MenuItem {
+        MenuItem { icon, label: label.into(), danger: false, on_pick: on_pick.into() }
     }
 
     pub fn danger(mut self) -> MenuItem {
@@ -182,7 +183,7 @@ pub fn Menu(open: RwSignal<bool>, items: Vec<MenuItem>, #[prop(default = "top ri
 #[derive(Clone)]
 pub struct Snack {
     pub text: String,
-    pub action: Option<(&'static str, Callback<()>)>,
+    pub action: Option<(String, Callback<()>)>,
 }
 
 impl Snack {
@@ -236,7 +237,7 @@ pub fn Snackbar(snack: RwSignal<Option<Snack>>) -> impl IntoView {
                         }
                     })
             }}
-            <IconButton icon=IconName::Close label="Schließen" on_click=move |()| snack.set(None) />
+            <IconButton icon=IconName::Close label=t().allgemein_schliessen() on_click=move |()| snack.set(None) />
         </div>
     }
 }

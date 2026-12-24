@@ -9,7 +9,7 @@ pub fn TextField(
     #[prop(into)] value: Signal<String>,
     #[prop(into)] on_input: Callback<String>,
     #[prop(optional, into)] icon: Option<IconName>,
-    #[prop(optional, into)] placeholder: Option<&'static str>,
+    #[prop(optional, into)] placeholder: Option<String>,
     /// A line under the field; with `bad` it is the reason.
     #[prop(optional, into)]
     help: Option<Signal<String>>,
@@ -140,10 +140,10 @@ pub fn share(value: f64, min: f64, max: f64) -> f64 {
 /// A few places of the same kind; one is shown.
 #[component]
 pub fn Tabs<T>(
-    options: Vec<(T, &'static str, Option<IconName>)>,
+    options: Vec<(T, String, Option<IconName>)>,
     #[prop(into)] value: Signal<T>,
     #[prop(into)] on_change: Callback<T>,
-    #[prop(into)] label: &'static str,
+    #[prop(into)] label: String,
 ) -> impl IntoView
 where
     T: Clone + PartialEq + Send + Sync + 'static,
