@@ -192,13 +192,4 @@ mod streets {
         // each key once, however often a piece comes
         assert_eq!(street_keys(&index, &f, [1, 1, 1], m).len(), 2);
     }
-
-    #[test]
-    fn the_map_leaves_out_what_it_is_told() {
-        let f = field();
-        let index = Index::new(&f);
-        let json = crate::map::layers::streets(&f, |i| index.bare(i as u32));
-        assert!(json.contains("a~2") && !json.contains("\"s:b\""), "{json}");
-        assert!(crate::map::layers::streets(&f, |_| false).contains("\"s:b\""));
-    }
 }

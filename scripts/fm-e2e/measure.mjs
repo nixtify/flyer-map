@@ -23,11 +23,11 @@ const { open, close } = await launch();
   await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
   await page.waitForSelector('.bench');
   // close up where the open houses are (the try-out Aktion marks at random from the clock, so the middle of the Gebiet may be done)
-  await page.waitForFunction(() => window.__fmMap.querySourceFeatures('fm-houses').length + window.__fmMap.querySourceFeatures('fm-dots').length > 0, null, { timeout: 15000 });
+  await page.waitForFunction(() => window.__field.all('houses').length + window.__field.all('dots').length > 0, null, { timeout: 15000 });
   await page.evaluate(() => {
     const m = window.__fmMap; const open = [];
-    for (const source of ['fm-houses', 'fm-dots']) for (const f of m.querySourceFeatures(source)) {
-      if (m.getFeatureState({ source, id: f.properties.key }).s) continue;
+    for (const source of ['houses', 'dots']) for (const f of window.__field.all(source)) {
+      if (f.s) continue;
       const g = f.geometry; open.push(g.type === 'Point' ? g.coordinates : [(g.coordinates[0][0][0] + g.coordinates[0][2][0]) / 2, (g.coordinates[0][0][1] + g.coordinates[0][2][1]) / 2]);
     }
     open.sort((a, b) => a[0] - b[0]); const lng = open[Math.floor(open.length / 2)]?.[0];
@@ -37,10 +37,10 @@ const { open, close } = await launch();
   await page.waitForTimeout(1500);
   const houses = await page.evaluate(() => {
     const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const out = [];
-    for (const f of m.querySourceFeatures('fm-houses')) {
-      if (m.getFeatureState({ source: 'fm-houses', id: f.properties.key }).s) continue;
+    for (const f of window.__field.all('houses')) {
+      if (f.s) continue;
       const r = f.geometry.coordinates[0]; const p = m.project([(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]);
-      if (p.x > 40 && p.x < c.width - 40 && p.y > 140 && p.y < c.height - 140 && !out.some((o) => o.key === f.properties.key)) out.push({ key: f.properties.key, x: c.x + p.x, y: c.y + p.y });
+      if (p.x > 40 && p.x < c.width - 40 && p.y > 140 && p.y < c.height - 140 && !out.some((o) => o.key === f.key)) out.push({ key: f.key, x: c.x + p.x, y: c.y + p.y });
     }
     return out.slice(0, 12);
   });
@@ -53,7 +53,7 @@ const { open, close } = await launch();
       canvas.addEventListener('pointerdown', () => {
         const t0 = performance.now();
         const look = () => {
-          if (window.__fmMap.getFeatureState({ source: 'fm-houses', id: key }).s) requestAnimationFrame(() => { window.__tap = performance.now() - t0; });
+          if (window.__field.state('houses', key).s) requestAnimationFrame(() => { window.__tap = performance.now() - t0; });
           else requestAnimationFrame(look);
         };
         requestAnimationFrame(look);

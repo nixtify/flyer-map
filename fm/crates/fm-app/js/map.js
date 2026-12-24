@@ -1,9 +1,24 @@
 // The thin bridge between the app (Rust, src/map/bridge.rs) and MapLibre GL JS, which is used as it is. No app logic here: styles, layers and
 // data come from Rust as JSON; this file calls MapLibre and hands back plain numbers. MapLibre is loaded on first use from vendor/.
+import { tile } from './derive.js';
+
 let ml = null;
+/** Our own tiles are made anew with every `retile`: the addresses answered since the last one. */
+let made = new Set();
 
 export async function load() {
-  if (!ml) ml = await import(new URL('vendor/maplibre-gl.mjs', document.baseURI).href);
+  if (!ml) {
+    ml = await import(new URL('vendor/maplibre-gl.mjs', document.baseURI).href);
+    // the tiles of our own houses and streets come from the background thread: fm://<z>/<x>/<y>
+    ml.addProtocol('fm', async ({ url }) => {
+      const [address, answered] = [url.slice('fm://'.length), made];
+      // A tile that cannot be made is empty: one that failed MapLibre would never ask for again. The background thread that died with it
+      // is heard of elsewhere (derive.js, `onLost`), and then every tile is made anew.
+      const data = await tile(...address.split('/').map(Number)).catch(() => new ArrayBuffer(0));
+      answered.add(address);
+      return { data };
+    });
+  }
   return ml.getVersion ? ml.getVersion() : '';
 }
 
@@ -15,6 +30,12 @@ export function create(container, style, lng, lat, zoom) {
   // marking is made of taps and strokes: tap-then-drag zoom is off (pinch and rotate stay)
   map.touchZoomRotate?._tapDragZoom?.disable?.();
   map.on('styleimagemissing', (e) => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
+  // a tile still on its way when the others were made anew: MapLibre keeps what it was given, so it is asked for again
+  map.on('sourcedata', ({ tile, source, sourceId }) => {
+    if (!tile || !source.tiles?.[0].startsWith('fm:')) return;
+    const { z, x, y } = tile.tileID.canonical;
+    if (!made.has(`${z}/${x}/${y}`)) map.refreshTiles(sourceId, [{ z, x, y }]);
+  });
   if (location.search.includes('debug')) window.__fmMap = map;
   return map;
 }
@@ -70,12 +91,22 @@ export function addSource(map, id, json) { if (!map.getSource(id)) map.addSource
 export function addLayer(map, json) { const l = JSON.parse(json); if (!map.getLayer(l.id)) map.addLayer(l); }
 export function setData(map, id, json) { map.getSource(id)?.setData(JSON.parse(json)); }
 
-/** Feature-state `name = value` for many keys (joined by "\n") of a source. */
-export function setState(map, source, keys, name, value) {
-  if (!map.getSource(source)) return;
-  for (const id of keys.split('\n')) if (id) map.setFeatureState({ source, id }, { [name]: value });
+/** Have the tiles of a source made again. */
+export function retile(map, source) {
+  made = new Set();
+  const s = map.getSource(source);
+  // (a source just added knows its address a moment later, and asks for its tiles then)
+  if (s?.tiles) s.setTiles(s.tiles);
 }
-export function clearState(map, source) { if (map.getSource(source)) map.removeFeatureState({ source }); }
+/** Which features of a layer are drawn (JSON); all of them with `null`. */
+export function setFilter(map, layer, json) { if (map.getLayer(layer)) map.setFilter(layer, JSON.parse(json)); }
+
+/** Feature-state `name = value` for the features `ids` in a layer of the tiles of a source. */
+export function setState(map, source, sourceLayer, ids, name, value) {
+  if (!map.getSource(source)) return;
+  for (const id of ids) map.setFeatureState({ source, sourceLayer, id }, { [name]: value });
+}
+export function clearState(map, source, sourceLayer) { if (map.getSource(source)) map.removeFeatureState({ source, sourceLayer }); }
 
 export function unproject(map, x, y) { const l = map.unproject([x, y]); return new Float64Array([l.lng, l.lat]); }
 export function project(map, lng, lat) { const p = map.project([lng, lat]); return new Float64Array([p.x, p.y]); }
