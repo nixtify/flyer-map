@@ -2186,8 +2186,8 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     ok(file.suggestedFilename() === 'laeufe-verteilen.csv' && lines.length === 7 && lines.every((l) => l.split(';').length === 10), `bilanz: the table has a line for each of the six Läufe (${file.suggestedFilename()}, ${lines.length} lines)`);
     // collecting: somebody forgot to end a Lauf, and later the whole Gebiet was said to be done
     await page.locator('.bilanz').getByRole('radio', { name: 'Einsammeln' }).click();
-    await page.getByText('1 vergessener Lauf ohne Zeit').waitFor({ timeout: 4000 }).catch(() => {});
-    ok(await page.getByText('1 vergessener Lauf ohne Zeit').isVisible(), 'bilanz: a forgotten Lauf is named and its time left out');
+    await page.locator('.bilanz > .muted, .bilanz p.muted').getByText('1 vergessener Lauf ohne Zeit').waitFor({ timeout: 4000 }).catch(() => {});
+    ok(await page.locator('.bilanz > .muted, .bilanz p.muted').getByText('1 vergessener Lauf ohne Zeit').isVisible(), 'bilanz: a forgotten Lauf is named and its time left out');
     await page.keyboard.press('Escape');
     await feed();
     await page.locator('.bilanz').getByRole('radio', { name: 'Einsammeln' }).click();
