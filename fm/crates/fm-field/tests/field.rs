@@ -211,6 +211,7 @@ fn a_street_is_all_its_pieces_and_bare_without_houses() {
         number: "1".into(),
         addr: None,
         more: Vec::new(),
+        holes: Vec::new(),
     };
     // out of order on purpose: the pieces come in the order of the field, the street is in the order of its pieces
     let field = Field { streets: vec![street("a~2", 13.0002), street("a~0", 13.0), street("a~1", 13.0001), street("b", 13.001)], houses: vec![house] };

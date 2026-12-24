@@ -1,9 +1,12 @@
 //! An Overpass answer cleaned up into the raw pack: roads, closed building rings, address nodes. Bad elements are counted, never thrown on,
 //! never silently kept; only an answer that is not an element list (or an element JavaScript could not even walk) fails.
-use crate::{outline::outline, plan::LngLat};
+use crate::{
+    plan::LngLat,
+    relation::{self, Relation},
+};
 use serde::{Serialize, Serializer};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// A number as `JSON.stringify` writes it (whole numbers without `.0`), so both sides compare equal after parsing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,6 +24,9 @@ impl Serialize for JsNum {
 
 fn js_points<S: Serializer>(points: &[LngLat], s: S) -> Result<S::Ok, S::Error> {
     s.collect_seq(points.iter().map(|p| [JsNum(p[0]), JsNum(p[1])]))
+}
+fn js_rings<S: Serializer>(rings: &[Vec<LngLat>], s: S) -> Result<S::Ok, S::Error> {
+    s.collect_seq(rings.iter().map(|r| r.iter().map(|p| [JsNum(p[0]), JsNum(p[1])]).collect::<Vec<_>>()))
 }
 fn js_point<S: Serializer>(p: &LngLat, s: S) -> Result<S::Ok, S::Error> {
     [JsNum(p[0]), JsNum(p[1])].serialize(s)
@@ -48,6 +54,9 @@ pub struct Building {
     pub tags: Vec<(String, String)>,
     #[serde(serialize_with = "js_points")]
     pub ring: Vec<LngLat>,
+    /// The courtyards of the building, closed rings.
+    #[serde(serialize_with = "js_rings", skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<Vec<LngLat>>,
     /// Drawn as a relation (several ways make its outline): its id counts among the relations, not among the ways.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub relation: bool,
@@ -92,7 +101,7 @@ pub enum NormalizeError {
 }
 
 /// JavaScript's `Number(value)`; `None` for a missing value (`undefined` → NaN).
-fn number(value: Option<&Value>) -> f64 {
+pub(crate) fn number(value: Option<&Value>) -> f64 {
     match value {
         None => f64::NAN,
         Some(Value::Null) => 0.0,
@@ -134,7 +143,7 @@ fn number_text(text: &str) -> f64 {
     body.parse::<f64>().map_or(f64::NAN, |v| sign * v)
 }
 
-fn valid(p: LngLat) -> bool {
+pub(crate) fn valid(p: LngLat) -> bool {
     p[0].is_finite() && p[1].is_finite() && p[0].abs() <= 180.0 && p[1].abs() <= 85.0
 }
 
@@ -183,22 +192,11 @@ impl<T> ById<T> {
     }
 }
 
-fn point_of(g: &Value) -> LngLat {
+pub(crate) fn point_of(g: &Value) -> LngLat {
     match g {
         Value::Object(o) => [number(o.get("lon")), number(o.get("lat"))],
         _ => [f64::NAN, f64::NAN],
     }
-}
-
-/// The ways that make the outline of a relation (all but its holes), as lines, and their ids.
-fn outer_ways(relation: &Value) -> (Vec<Vec<LngLat>>, Vec<f64>) {
-    let members = relation.get("members").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-    let is = |m: &Value, key: &str, what: &str| m.get(key).and_then(Value::as_str) == Some(what);
-    members
-        .iter()
-        .filter(|m| is(m, "type", "way") && !is(m, "role", "inner"))
-        .filter_map(|m| Some((m.get("geometry")?.as_array()?.iter().map(point_of).collect(), number(m.get("ref")))))
-        .unzip()
 }
 
 pub fn normalize(response: &Value) -> Result<(RawOsm, PackStats), NormalizeError> {
@@ -209,7 +207,7 @@ pub fn normalize(response: &Value) -> Result<(RawOsm, PackStats), NormalizeError
         None => stats.dropped.push((reason, 1)),
     };
     let (mut ways, mut buildings, mut addresses) = (ById::new(), ById::new(), ById::new());
-    let mut relations: ById<(Building, Vec<f64>)> = ById::new();
+    let mut relations = ById::new();
     for element in elements {
         let Some(id) = element.as_object().and_then(|o| o.get("id")).and_then(Value::as_f64) else {
             drop("no_id");
@@ -251,32 +249,24 @@ pub fn normalize(response: &Value) -> Result<(RawOsm, PackStats), NormalizeError
                         drop("building_ring_open");
                         continue;
                     }
-                    buildings.set(id, Building { id: JsNum(id), tags, ring: coords, relation: false });
+                    buildings.set(id, Building { id: JsNum(id), tags, ring: coords, holes: Vec::new(), relation: false });
                 }
             }
             Some("relation") => {
                 if tag(&tags, "building").is_none() {
                     continue;
                 }
-                let (lines, ids) = outer_ways(element);
-                let Some(ring) = outline(&lines).filter(|r| r.iter().all(|p| valid(*p))) else {
-                    drop("relation_no_outline");
-                    continue;
-                };
-                relations.set(id, (Building { id: JsNum(id), tags, ring, relation: true }, ids));
+                match Relation::read(element, id, tags) {
+                    Some(relation) => relations.set(id, relation),
+                    None => drop("relation_no_outline"),
+                }
             }
             _ => {}
         }
     }
     let mut buildings = buildings.items;
-    // a way of the outline that is a building itself already stands for it: one house, one key
-    let known: HashSet<u64> = buildings.iter().map(|b| b.id.0.to_bits()).collect();
-    for (building, ids) in relations.items {
-        if ids.iter().any(|id| known.contains(&id.to_bits())) {
-            drop("relation_way_is_building");
-        } else {
-            buildings.push(building);
-        }
+    for _ in 0..relation::add(relations.items, &mut buildings) {
+        drop("relation_way_is_building");
     }
     stats.ways = ways.items.len();
     stats.buildings = buildings.len();

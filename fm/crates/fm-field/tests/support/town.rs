@@ -36,6 +36,7 @@ fn house(frame: &Frame, field: &mut Field, key: String, at: [f64; 2], number: i6
         number: number.to_string(),
         addr: None,
         more: Vec::new(),
+        holes: Vec::new(),
     });
 }
 

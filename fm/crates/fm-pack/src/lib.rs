@@ -3,8 +3,8 @@
 //! gives the same results as the TypeScript of v5 (golden vectors in `tests/vectors/pack.json`, recorded from it).
 mod js;
 mod normalize;
-mod outline;
 mod plan;
+mod relation;
 
 pub use normalize::{normalize, Address, Building, NormalizeError, PackStats, RawOsm, Way};
 pub use plan::{overpass_query, padded_bbox, Bbox, LngLat};

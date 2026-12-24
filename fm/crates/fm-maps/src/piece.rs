@@ -33,6 +33,9 @@ pub struct PieceHouse {
     pub key: Key,
     pub at: [f64; 2],
     pub ring: Vec<[f64; 2]>,
+    /// Its courtyards.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<Vec<[f64; 2]>>,
     /// The street piece it belongs to; it may lie in a neighbouring cell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub street: Option<Key>,
@@ -77,7 +80,9 @@ impl Piece {
         }
         for h in &mut piece.houses {
             h.at = round(h.at);
-            h.ring = h.ring.iter().map(|p| round(*p)).collect();
+            for ring in std::iter::once(&mut h.ring).chain(&mut h.holes) {
+                *ring = ring.iter().map(|p| round(*p)).collect();
+            }
         }
         serde_json::to_vec(&piece).unwrap_or_default()
     }

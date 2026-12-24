@@ -51,6 +51,7 @@ pub fn derive(answer: &serde_json::Value, cell: CellId) -> Result<Piece, MapErro
                 key: Key::house(&h.id),
                 at: h.center,
                 ring: h.ring.clone(),
+                holes: h.holes.clone(),
                 street: street.filter(Key::is_wire_valid),
                 number: h.number.clone().unwrap_or_default(),
                 addr: h.street.clone(),

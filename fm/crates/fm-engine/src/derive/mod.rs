@@ -1,5 +1,6 @@
 //! Derive the delivery network from raw OSM: ways become street pieces, buildings and address nodes become houses, each house gets its street.
 //! One file per step; this one only runs them in order. It began as a port of the TypeScript engine of v5; since v5.7 it also takes buildings drawn as relations and every address inside a building.
+mod addresses;
 mod houses;
 mod index;
 mod parent;

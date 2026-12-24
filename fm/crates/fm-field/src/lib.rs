@@ -52,6 +52,9 @@ pub struct House {
     pub at: LngLat,
     /// Its outline, closed (the first point again at the end).
     pub ring: Vec<LngLat>,
+    /// Its courtyards, closed rings inside `ring`: open ground, or room for another house.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holes: Vec<Vec<LngLat>>,
     /// The street piece it belongs to: an index into [`Field::streets`]. Real map data has houses no street is near enough to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub street: Option<u32>,

@@ -255,7 +255,7 @@ pub fn houses(field: &Field) -> String {
         field
             .houses
             .iter()
-            .map(|h| json!({"type": "Feature", "properties": {"key": h.key.as_str()}, "geometry": {"type": "Polygon", "coordinates": [h.ring]}}))
+            .map(|h| json!({"type": "Feature", "properties": {"key": h.key.as_str()}, "geometry": {"type": "Polygon", "coordinates": std::iter::once(&h.ring).chain(&h.holes).collect::<Vec<_>>()}}))
             .collect(),
     )
 }
@@ -366,6 +366,23 @@ mod tests {
     }
 
     #[test]
+    fn a_courtyard_is_left_out_of_the_house_around_it() {
+        let ring = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, a]];
+        let house = fm_field::House {
+            key: fm_domain::Key::house("1"),
+            at: [1.0, 2.0],
+            ring: ring(0.0, 9.0),
+            holes: vec![ring(3.0, 6.0)],
+            street: None,
+            number: "1".into(),
+            addr: None,
+            more: Vec::new(),
+        };
+        let v: Value = serde_json::from_str(&houses(&Field { houses: vec![house], streets: Vec::new() })).unwrap();
+        assert_eq!(v["features"][0]["geometry"]["coordinates"], json!([ring(0.0, 9.0), ring(3.0, 6.0)]));
+    }
+
+    #[test]
     fn a_sonder_marker_stands_at_its_house_or_the_middle_of_its_street() {
         use fm_domain::{
             note::{Pin, PinStatus},
@@ -380,6 +397,7 @@ mod tests {
                 number: "1".into(),
                 addr: None,
                 more: Vec::new(),
+                holes: Vec::new(),
             }],
             streets: vec![fm_field::Street { key: Key::segment("s"), name: "A".into(), line: vec![[0.0, 0.0], [5.0, 5.0], [9.0, 9.0]], path: false }],
         };
