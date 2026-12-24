@@ -51,7 +51,8 @@ impl Pair {
                         Ok(p) => next.extend(self.device.got_sheet(p, self.now)),
                         Err(r) => next.extend(self.device.refused(Some(&g), &r, self.now)),
                     },
-                    Do::SaveOutbox | Do::SaveBase | Do::Tell(_) => {}
+                    // (nobody is put out of the try-out)
+                    Do::HandIn(_) | Do::SaveOutbox | Do::SaveBase | Do::Tell(_) => {}
                 }
             }
             todo = next;

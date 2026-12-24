@@ -21,6 +21,9 @@ pub enum Do {
     /// Open the channel, in place of one that is still open; say [`Device::connected`] when it is open and [`Device::disconnected`] when it fails or closes.
     Connect,
     Send(ClientMsg),
+    /// Hand in what was done before the person lost their access, without the channel (it is closed to them): push it over HTTP and hand the answers to
+    /// [`Device::handed_in`]. What is not answered is handed in again after a while.
+    HandIn(Vec<Command>),
     /// Fetch the snapshot; hand it to [`Device::got_snapshot`]. What is not brought is asked for again after a while.
     FetchSnapshot,
     /// Fetch a sheet; hand it to [`Device::got_sheet`].
@@ -61,6 +64,17 @@ pub(crate) enum Link {
     Live,
 }
 
+/// Whether anything is left to the person here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Door {
+    Open,
+    /// Nothing is; what was not sent yet is being handed in, since `at` ([`Do::HandIn`]).
+    HandingIn {
+        at: u64,
+    },
+    Shut,
+}
+
 /// A sheet on its way: where the copy ended when it was asked for, and the entries about it that came since.
 #[derive(Clone, Debug)]
 pub(crate) struct Opening {
@@ -98,7 +112,7 @@ pub struct Device {
     /// When the oldest command that is still unanswered was (last) sent.
     pub(crate) sent_at: u64,
     pub(crate) online: Vec<Online>,
-    pub(crate) shut: bool,
+    pub(crate) door: Door,
 }
 
 impl Device {
@@ -128,7 +142,7 @@ impl Device {
             resend: false,
             sent_at: 0,
             online: Vec::new(),
-            shut: false,
+            door: Door::Open,
         };
         device.look_ahead(now);
         device
@@ -285,10 +299,7 @@ impl Device {
                 Vec::new()
             }
             // (a no that comes once the server has let the person in again is from before)
-            (None, Reason::Forbidden { .. }) if self.asked.contains_key(&None) => {
-                self.shut = true;
-                vec![Do::Tell(Notice::Shut)]
-            }
+            (None, Reason::Forbidden { .. }) if self.asked.contains_key(&None) => self.leave(now),
             _ => Vec::new(),
         }
     }

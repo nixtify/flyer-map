@@ -177,12 +177,15 @@ phone.send({ t: 'commands', commands: [
   command({ t: 'run-end', id: 'l1' }),
 ] });
 is((await until('the answers for the guest', () => of(phone.inbox, 'answers')[0])).answers.map((a) => a.verdict.t), ['accepted', 'rejected', 'rejected'], 'marks there, not elsewhere, and does not end it');
+const before = stamp('gast');
 const ending = Date.now();
 is((await push(member, { t: 'run-end', id: 'l1' })).json.answers[0].verdict.t, 'accepted', 'the Lauf ends');
 ok((await Promise.race([phone.closed.then(() => true), sleep(5000)])) === true, 'the guest is disconnected');
 ok(of(phone.inbox, 'error').length > 0 && Date.now() - ending < 5000, `told why, within five seconds (${Date.now() - ending} ms)`);
 is((await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: gast })).status, 403, 'nothing is left to see');
-is((await push(gast, { t: 'marks', gebiet: 'a1', marks: [{ key: 'h:8', status: 'completed', op: stamp('gast') }] })).status, 403, 'nor to mark');
+const late = await push(gast, { t: 'marks', gebiet: 'a1', marks: [{ key: 'h:8', status: 'completed', op: before }, { key: 'h:9', status: 'completed', op: stamp('gast') }] });
+is([late.status, late.json.answers[0].verdict.refused.map((r) => [r.index, r.reason.code])], [200, [[1, 'run_ended']]], 'what was done before the end is still taken, what came after it is not');
+is((await push(gast, { t: 'run-resume', id: 'l1' })).json.answers[0].verdict.t, 'rejected', 'and nothing else is');
 is((await call('POST', '/v6/invites/redeem', { body: { code: link.json.code } })).status, 404, 'and the link is dead');
 
 // 8. rights that end close the connections they let in

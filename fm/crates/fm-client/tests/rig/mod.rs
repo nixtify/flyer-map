@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 use fm_aktion::{Aktion, Channel, Config as ServerConfig, MemJournal, Out};
 use fm_client::{Config, Device, Do, Notice, StoredBase, StoredOutbox};
-use fm_domain::{BlattId, Body, Caller, Frame, Limits, Reason, Status};
+use fm_domain::{BlattId, Body, Caller, Command, Frame, Limits, Reason, Status};
 use fm_protocol::{ClientFrame, ClientMsg, SheetPage, Snapshot};
 use fm_testkit::*;
 
@@ -28,6 +28,8 @@ pub struct Rig {
     /// What the device asked the host to fetch, not yet brought.
     pub wants_snapshot: bool,
     pub wants_sheets: Vec<BlattId>,
+    /// What the device asked the host to push over HTTP, not yet done.
+    pub pushes: Vec<Vec<Command>>,
     pub sent: Vec<ClientMsg>,
     pub told: Vec<Notice>,
     pub disk: (StoredOutbox, Option<StoredBase>),
@@ -58,6 +60,7 @@ impl Rig {
             hold: false,
             wants_snapshot: false,
             wants_sheets: vec![],
+            pushes: vec![],
             sent: vec![],
             told: vec![],
             disk: (StoredOutbox::default(), None),
@@ -98,6 +101,7 @@ impl Rig {
                         self.route(outs);
                     }
                 }
+                Do::HandIn(commands) => self.pushes.push(commands),
                 Do::FetchSnapshot => self.wants_snapshot = true,
                 Do::FetchSheet(g) => self.wants_sheets.push(g),
                 Do::SaveOutbox => {
@@ -169,6 +173,20 @@ impl Rig {
         }
     }
 
+    /// The host pushes what it was asked to, as the edge takes it.
+    pub fn push(&mut self) {
+        while let Some(commands) = self.pushes.pop() {
+            let answers = self.server.ctx(&self.who, self.now).may_send(&self.who, self.server.world()).then(|| {
+                for command in commands {
+                    self.server.submit(0, &self.who, command, self.now);
+                }
+                self.channel.commit_answering(&mut self.server, self.now, Some(0)).1
+            });
+            let dos = self.device.handed_in(answers, self.now);
+            self.run(dos);
+        }
+    }
+
     pub fn drop_connection(&mut self) {
         if let Some(id) = self.conn.take() {
             self.channel.disconnect(id);
@@ -180,7 +198,7 @@ impl Rig {
     /// The app is killed and started again from what is on the disk.
     pub fn restart(&mut self) {
         self.drop_connection();
-        (self.wants_snapshot, self.wants_sheets) = (false, vec![]);
+        (self.wants_snapshot, self.wants_sheets, self.pushes) = (false, vec![], vec![]);
         self.device = Device::new(frame(), self.who.clone(), "dev", Config::default(), self.disk.1.clone(), Some(self.disk.0.clone()), self.now);
     }
 

@@ -38,6 +38,19 @@ pub enum ClientMsg {
     },
 }
 
+/// Commands over HTTP, by a device that has no channel (at most [`crate::MAX_COMMANDS`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Push {
+    pub commands: Vec<Command>,
+}
+
+/// What came of a [`Push`], once it is stored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pushed {
+    pub answers: Vec<Answer>,
+    pub head: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ClientFrame {
     pub v: u16,
