@@ -18,14 +18,14 @@ use crate::{
 };
 use fm_rights::{Action, Aufgabe, Resource};
 
-/// The Gebiet and task, if the caller may say this of it: whoever may start a Lauf there; or who is at it and may mark there; or who was, until this
+/// The Gebiet and task, if the caller may say this of it: whoever may start a Lauf there; or who is at it and works there; or who was, until this
 /// was said (`fertig`), and may still take it over.
 fn place(world: &World, cx: &Ctx, blatt: &BlattId, fertig: Option<&Fertig>) -> Result<(Aufgabe, Resource), Reason> {
     let (held, resource) = cx.sheet(world, blatt)?;
     let mine = |lauf: &&Lauf| lauf.blatt == *blatt && lauf.is_dabei(cx.principal);
     let until_then = |fertig: &Fertig| fertig.laeufe.iter().filter_map(|id| world.laeufe.get(id)).any(|l| l.stayed(cx.principal));
     if world.laeufe.values().any(|l| mine(&l)) {
-        cx.require(Action::Mark, &resource)?;
+        cx.works(&resource)?;
     } else if fertig.is_some_and(until_then) {
         cx.require(Action::Collect, &resource)?;
         free(cx, &resource)?;

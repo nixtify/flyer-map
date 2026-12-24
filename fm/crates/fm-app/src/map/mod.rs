@@ -5,6 +5,7 @@ mod ink;
 pub mod layers;
 pub mod measure;
 mod paint;
+pub mod pins;
 mod strokes;
 mod view;
 mod watch;

@@ -2,7 +2,7 @@
 mod support;
 
 use fm_domain::{
-    note::{Flag, Pin, PinStatus},
+    note::{Flag, Pin, PinArt, PinStatus, Punkt},
     Art, Body, Counts, Event, Key, LaufId, NoteId, NoteIn, Reason, Refused, Status, Verdict, Why,
 };
 use support::*;
@@ -58,32 +58,67 @@ fn note(id: &str, key: Key, g: &str, text: &str, flag: Option<Flag>, wall: u64, 
     Body::Note { note: NoteIn { id: NoteId::new(id), key, blatt: blatt(g), flag, text: text.into(), rev: stamp(wall, "anna"), deleted, pin: None } }
 }
 
-fn pin(id: &str, key: Key, title: &str, status: PinStatus, wall: u64) -> Body {
-    let pin = Some(Pin { title: title.into(), status });
-    Body::Note {
-        note: NoteIn { id: NoteId::new(id), key, blatt: blatt("a1"), flag: None, text: " Hinterhof ".into(), rev: stamp(wall, "anna"), deleted: false, pin },
-    }
+/// A Sondermarker without a word of its own.
+fn pin(id: &str, key: Key, art: PinArt, punkt: Option<Punkt>, status: PinStatus, wall: u64) -> Body {
+    let pin = Some(Pin { art, title: String::new(), punkt, status });
+    Body::Note { note: NoteIn { id: NoteId::new(id), key, blatt: blatt("a1"), flag: None, text: String::new(), rev: stamp(wall, "anna"), deleted: false, pin } }
 }
 
 #[test]
-fn a_sonder_marker_sits_at_a_house_or_a_street_has_a_title_and_stays_one() {
+fn a_sondermarker_sits_at_a_house_a_street_a_point_or_the_gebiet_and_is_open_until_it_is_done() {
+    use PinArt::*;
+    use PinStatus::*;
     let mut b = Bench::furnished();
-    assert_eq!(b.ok(&anna(), pin("p1", house(1), " Altpapier ", PinStatus::Open, NOW)), (1, 0));
-    let held = &b.sheet("a1").notes[&NoteId::new("p1")];
-    assert_eq!((held.pin.clone(), held.text.as_str()), (Some(Pin { title: "Altpapier".into(), status: PinStatus::Open }), "Hinterhof"));
-    assert_eq!(b.ok(&anna(), pin("p1", house(1), "Altpapier", PinStatus::Collected, NOW + 1)), (1, 0), "its status is an edit");
-    assert_eq!(b.sheet("a1").notes[&NoteId::new("p1")].pin.as_ref().map(|p| p.status), Some(PinStatus::Collected));
-    assert_eq!(b.ok(&anna(), pin("p2", Key::segment("1"), "Kiste", PinStatus::Open, NOW)), (1, 0), "on a street piece too");
-    assert_eq!(b.no(&anna(), pin("p3", Key::new("a:a1"), "Kiste", PinStatus::Open, NOW)), Reason::BadKey, "not on the whole Gebiet");
-    assert_eq!(b.no(&anna(), pin("p3", house(1), " \t ", PinStatus::Open, NOW)), Reason::BadText, "a title is needed");
-    assert_eq!(b.no(&anna(), note("p1", house(1), "a1", "nur Text", None, NOW + 2, false)), Reason::Exists, "a Sonder-Marker stays one");
-    assert_eq!(b.no(&viewer(), pin("p4", house(1), "x", PinStatus::Open, NOW)), forbidden(Why::MissingCapability), "who only looks sets none");
-    let mut gone = pin("p1", house(1), "Altpapier", PinStatus::Open, NOW + 3);
+    assert_eq!(b.ok(&anna(), pin("p1", house(1), Vergessen, None, Open, NOW)), (1, 0), "a kind is enough");
+    assert_eq!(b.ok(&anna(), pin("p1", house(1), Vergessen, None, Done, NOW + 1)), (1, 0), "whoever saw to it says so");
+    let status = |b: &Bench, id: &str| b.sheet("a1").notes[&NoteId::new(id)].pin.as_ref().map(|p| p.status);
+    assert_eq!(status(&b, "p1"), Some(Done));
+    assert_eq!(b.ok(&anna(), pin("p2", Key::segment("1"), NichtAbgeholt, None, Open, NOW)), (1, 0));
+    assert_eq!(b.ok(&anna(), pin("p3", Key::new("a:a1"), NichtAbgeholt, None, Open, NOW)), (1, 0));
+    assert_eq!(b.no(&anna(), pin("p4", house(1), Besonderheit, None, Open, NOW)), Reason::BadText, "which one, only words can say");
+    let (inside, outside) = (Some(Punkt::new([13.005, 51.005])), Some(Punkt::new([13.015, 51.005])));
+    assert_eq!(b.no(&anna(), pin("p4", house(1), Vergessen, inside, Open, NOW)), Reason::BadKey);
+    assert_eq!(b.no(&anna(), pin("p4", Key::new("a:a1"), Vergessen, outside, Open, NOW)), Reason::BadValue, "in the Gebiet beside it");
+    assert_eq!(b.ok(&anna(), pin("p4", Key::new("a:a1"), Vergessen, inside, Open, NOW)), (1, 0));
+    // the Gebiet is drawn smaller: what is outside now can still be done
+    let smaller = vec![[13.0, 51.0], [13.004, 51.0], [13.004, 51.004], [13.0, 51.004], [13.0, 51.0]];
+    b.ok(&admin(), area("a1", Art::Austeilen, Some("nord"), None, smaller, 1));
+    assert_eq!(b.ok(&anna(), pin("p4", Key::new("a:a1"), Vergessen, inside, Done, NOW + 1)), (1, 0));
+    assert_eq!(b.no(&anna(), note("p1", house(1), "a1", "nur Text", None, NOW + 2, false)), Reason::Exists, "a Sondermarker stays one");
+    assert_eq!(b.no(&viewer(), pin("p5", house(1), Vergessen, None, Open, NOW)), forbidden(Why::MissingCapability), "who only looks sets none");
+    let mut gone = pin("p1", house(1), Vergessen, None, Open, NOW + 3);
     if let Body::Note { note } = &mut gone {
         note.deleted = true;
     }
     assert_eq!(b.ok(&anna(), gone), (1, 0), "deleted as any note");
     assert!(b.sheet("a1").notes[&NoteId::new("p1")].pin.is_none());
+    b.ok(&admin(), Body::Cleanup { gebiet: gebiet("a1"), keys: Some(vec![Key::segment("1")]), expect: Counts { marks: 0, notes: 1 } });
+    assert!(b.sheet("a1").notes[&NoteId::new("p2")].pin.is_none(), "a clean-up leaves no word behind");
+}
+
+/// What is written is for those who work there: the Gruppe, the Leitung, and whoever collects along while they do. The marks are everybody's who may look.
+#[test]
+fn notes_are_read_by_those_who_work_there() {
+    let mut b = Bench::furnished();
+    let note = |g: &str| Event::NoteSet { note: fm_domain::Notiz { blatt: blatt(g), ..written() } };
+    let mark = |g: &str| Event::MarkSet { blatt: blatt(g), key: house(1), status: Status::Completed, op: stamp(NOW, "x"), by: None, lauf: None };
+    let sees = |b: &Bench, who: &fm_domain::Caller, event: &Event| {
+        let (org, aktion) = (org(), aktion());
+        fm_domain::Ctx::new(&org, &aktion, who, &b.world, b.now, &b.frame.limits).sees(&b.world, event)
+    };
+    let hugo = helper("hugo");
+    for (who, g, reads) in [(admin(), "a1", true), (lead(), "a1", true), (anna(), "a1", true), (viewer(), "a1", false), (hugo.clone(), "h1", false)] {
+        assert_eq!((sees(&b, &who, &mark(g)), sees(&b, &who, &note(g))), (true, reads), "{} in {g}", who.principal);
+    }
+    b.ok(&hugo, collect("s1", "h1"));
+    assert!(sees(&b, &hugo, &note("h1")) && !sees(&b, &hugo, &note("h2")), "where he collects, and nowhere else");
+    b.ok(&hugo, release("h1"));
+    assert!(!sees(&b, &hugo, &note("h1")) && sees(&b, &hugo, &mark("h1")));
+}
+
+fn written() -> fm_domain::Notiz {
+    let (id, key, rev) = (NoteId::new("n"), house(1), stamp(NOW, "x"));
+    fm_domain::Notiz { id, key, blatt: blatt("a1"), flag: None, text: "Hinterhof".into(), rev, deleted: false, by: "x".into(), pin: None }
 }
 
 #[test]
