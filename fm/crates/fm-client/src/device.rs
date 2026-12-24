@@ -147,6 +147,8 @@ impl Device {
             door: Door::Open,
             adding: None,
         };
+        // (what an app of before kept, until the server says it anew: whoever held a Gebiet marks on in it, also without a network)
+        device.base.world.bring_up_to_date();
         device.look_ahead(now);
         device
     }

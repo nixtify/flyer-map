@@ -64,6 +64,7 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GebietIn) -> Result<Judged
         name,
         ring,
         rev: 1,
+        uebernommen: None,
         map: None,
     };
     if input.base_rev == 0 {

@@ -248,6 +248,10 @@ impl<'a> Ctx<'a> {
             return if matches!(event, Event::RahmenSet { .. }) { self.enter().is_ok() } else { self.overview() };
         };
         let Some(held) = world.gebiete.get(id) else { return false };
+        if matches!(event, Event::Collected { .. } | Event::Released { .. }) {
+            // (long part of what a snapshot shows)
+            return false;
+        }
         if let Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } = event {
             return self.sees_lauf(world, lauf);
         }

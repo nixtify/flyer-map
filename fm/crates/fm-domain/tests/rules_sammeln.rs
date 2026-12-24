@@ -203,12 +203,13 @@ fn what_was_stored_before_is_still_read() {
         r#"{{"gruppen":{{}},"gebiete":{{"h1":{{"value":{{"id":"h1","art":"abholen","name":"H","ring":{ring},"rev":1,"collected":{{"by":"hugo","at":5}}}},"deleted":false}}}},"laeufe":{{}}}}"#
     );
     let mut world: World = serde_json::from_str(&world).expect("a world as it was stored");
-    assert_eq!(world.sammelstand(world.gebiet(&gebiet("h1")).expect("h1")), Some(Sammelstand::Frei), "who held it takes it over again");
-    let before = world.clone();
-    for old in [r#"{"t":"collected","gebiet":"h1","by":"hugo","at":77}"#, r#"{"t":"released","gebiet":"h1"}"#] {
-        world.apply(&serde_json::from_str::<Event>(old).expect("an entry of the log"));
-    }
-    assert_eq!(world, before);
+    let mut log = |line: &str| world.apply(&serde_json::from_str::<Event>(line).expect("an entry of the log"));
+    log(r#"{"t":"released","gebiet":"h1"}"#);
+    log(r#"{"t":"collected","gebiet":"h1","by":"heidi","at":77}"#);
+    assert!(world.bring_up_to_date() && !world.bring_up_to_date(), "once is enough");
+    assert_eq!(world.sammelstand(world.gebiet(&gebiet("h1")).expect("h1")), Some(Sammelstand::Uebernommen));
+    let held = world.sammelt("heidi").expect("she is at it, as she was");
+    assert_eq!((held.started_at, held.time(NOW).ran, world.sammelt("hugo")), (77, 0, None), "and no time is made up for her");
     let old: Body = serde_json::from_str(r#"{"t":"collect","gebiet":"h1"}"#).expect("a command a phone kept");
     let mut b = Bench::furnished();
     b.ok(&helper("hugo"), old);

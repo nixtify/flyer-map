@@ -98,9 +98,15 @@ pub enum Event {
     LaufEnded {
         lauf: Lauf,
     },
-    /// What an older version wrote when somebody took a Gebiet over or gave it back: the log must stay readable, and it means nothing any more.
-    #[serde(rename = "collected", alias = "released")]
-    Past,
+    /// What an older version wrote when somebody took a Gebiet over, or gave it back. Read when a server starts, for what is not saved yet.
+    Collected {
+        gebiet: GebietId,
+        by: String,
+        at: u64,
+    },
+    Released {
+        gebiet: GebietId,
+    },
 }
 
 /// A numbered event. `seq` has no gaps: it is the position in the log and the cursor of every device.
@@ -129,7 +135,8 @@ impl Event {
             Event::GebietSet { .. } => "gebiet-set",
             Event::GebietRemoved { .. } => "gebiet-removed",
             Event::FertigSet { .. } => "fertig-set",
-            Event::Past => "past",
+            Event::Collected { .. } => "collected",
+            Event::Released { .. } => "released",
             Event::LaufSet { .. } => "lauf-set",
             Event::LaufEnded { .. } => "lauf-ended",
         }
@@ -142,7 +149,8 @@ impl Event {
             Event::GebietSet { gebiet, .. } => Some(&gebiet.id),
             Event::GebietRemoved { id, .. } => Some(id),
             Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => Some(&lauf.blatt.gebiet),
-            Event::RahmenSet { .. } | Event::GruppeSet { .. } | Event::GruppeRemoved { .. } | Event::Past => None,
+            Event::Collected { gebiet, .. } | Event::Released { gebiet } => Some(gebiet),
+            Event::RahmenSet { .. } | Event::GruppeSet { .. } | Event::GruppeRemoved { .. } => None,
             _ => self.sheet().map(|blatt| &blatt.gebiet),
         }
     }

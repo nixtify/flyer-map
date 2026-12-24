@@ -128,6 +128,8 @@ impl State {
             }
             state.take(beat, config);
         }
+        // (again on every waking until the next save: what the beats since then say of those Läufe stands)
+        state.world.bring_up_to_date();
         Ok(state)
     }
 
