@@ -24,10 +24,6 @@ pub struct StoredOutbox {
     pub settling: Vec<(u64, Command)>,
 }
 
-/// Counts up when the rules change who sees what: a copy made by older rules lacks things (or holds too many), and no entry of the log says so.
-/// 1: Helpers see every Gebiet they can collect in.
-pub const SIGHT: u32 = 1;
-
 /// The confirmed copy.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct StoredBase {
@@ -35,7 +31,7 @@ pub struct StoredBase {
     /// anything else. Kept with the copy, so that an app killed before the snapshot came still knows.
     #[serde(default)]
     pub stale: bool,
-    /// By which rules of sight the server chose what is in it ([`SIGHT`]).
+    /// By which rules of sight the server chose what is in it ([`fm_protocol::SIGHT`]).
     #[serde(default)]
     pub sight: u32,
     pub cursor: u64,

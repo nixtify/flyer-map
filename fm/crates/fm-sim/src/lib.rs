@@ -248,7 +248,9 @@ impl Sim {
 
     /// The answer to a fetch reaches the phone. Frames of the channel may have overtaken it.
     fn arrive(&mut self, p: usize) {
-        let Some(arrival) = self.phones[p].arriving.pop_front() else { return };
+        // answers overtake each other: every fetch is a request of its own
+        let at = self.rng.below(self.phones[p].arriving.len().max(1));
+        let Some(arrival) = self.phones[p].arriving.remove(at) else { return };
         let now = self.clock(p);
         let device = &mut self.phones[p].device;
         let dos = match arrival {

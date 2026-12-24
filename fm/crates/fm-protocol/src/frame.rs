@@ -49,7 +49,16 @@ pub struct ClientFrame {
 pub enum ServerMsg {
     /// The first frame after connecting. `pace_ms` is the beat: a device sends what it has gathered when the server's time passes a multiple of
     /// it, so that the edits of all devices arrive together and are stored as one.
-    Hello { head: u64, floor: u64, server_now: u64, pace_ms: u32, you: You },
+    /// `sight` are the rules the server cuts by ([`crate::SIGHT`]): a device whose copy was made by older ones takes a snapshot.
+    Hello {
+        head: u64,
+        floor: u64,
+        server_now: u64,
+        pace_ms: u32,
+        you: You,
+        #[serde(default)]
+        sight: u32,
+    },
     /// Everything after position `from` up to `head` that the device may see, oldest first. A device whose copy ends before `from` has missed
     /// something (a page of an older snapshot overtook it, say) and asks again from where it stands.
     Entries {
@@ -126,6 +135,7 @@ mod tests {
             server_now: 9,
             pace_ms: 4000,
             you: You { principal: "p1".into(), access: Default::default() },
+            sight: 1,
         });
         assert_eq!(serde_json::from_str::<ServerFrame>(&serde_json::to_string(&hello).unwrap()).unwrap(), hello);
     }
