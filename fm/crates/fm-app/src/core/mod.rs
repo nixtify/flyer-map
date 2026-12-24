@@ -7,6 +7,7 @@ mod heard;
 mod hosting;
 pub(crate) mod net;
 pub mod passkey;
+mod prepared;
 pub mod remote;
 mod run;
 pub mod scan;
@@ -352,6 +353,7 @@ impl Core {
             let report = move |part: u32, step: crate::model::making::Step| {
                 let at = crate::diag::now();
                 let (what, host, level) = match &step {
+                    crate::model::making::Step::Loading => ("sucht vorbereitete Karte", String::new(), fm_diag::Level::Info),
                     crate::model::making::Step::Asking(h) => ("fragt Kartendatenquelle", h.clone(), fm_diag::Level::Info),
                     crate::model::making::Step::Deriving => ("berechnet Straßen", String::new(), fm_diag::Level::Info),
                     crate::model::making::Step::Uploading => ("lädt hoch", String::new(), fm_diag::Level::Info),

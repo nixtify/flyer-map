@@ -351,8 +351,11 @@ ok(renamed === 'Treppenhaus', `an invitation renamed from the team list, kept by
 ok(await lea.page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Treppenhaus' }).count() === 1, 'and the list shows it');
 
 // the street map of a new Gebiet, made on this device (as v5; on the owner's phone, 2026-11-30, the one Overpass server answered 502, no
-// map was made and nothing was said): the first server answers 502, the next one gives the data; under the search bar the Gebiet is named
-// as one without a map, "Kartendaten laden" makes it and the step shows meanwhile; then its houses are there
+// map was made and nothing was said): our own server never answers whether its cell is prepared, the first map server answers 502, the next
+// one gives the data; under the search bar the Gebiet is named as one without a map, "Kartendaten laden" makes it and the step shows
+// meanwhile; then its houses are there
+let hung = 0;
+await lea.context.route(/\/v7\/karte\//, () => { hung++; });
 const asked = [];
 await lea.context.route(/\/api\/interpreter/, async (route) => {
   const host = new URL(route.request().url()).hostname;
@@ -376,7 +379,8 @@ await mapStatus.locator('.map-job .progress').waitFor({ timeout: 5000 });
 // the first server refuses at once, the next one takes its time: the step names it, or what comes after it
 const STEP = /Kartendaten laden · lz4\.overpass-api\.de|Straßen berechnen|Hochladen|Häuser zählen/;
 let step = '';
-await until('the step to show', async () => { step = await mapStatus.textContent(); return /Neubau/.test(step) && STEP.test(step); }, 5000);
+await until('the step to show', async () => { step = await mapStatus.textContent(); return /Neubau/.test(step) && STEP.test(step); }, 25000);
+ok(hung === 1, `what does not answer is given up, once for a whole list (${hung})`);
 ok(true, `the step shows while it is made (${step})`);
 let ready = '';
 await until('the map of the Neubau', async () => {
@@ -385,6 +389,21 @@ await until('the map of the Neubau', async () => {
 }, 30000);
 ok(Number(/(\d+) Häuser/.exec(ready)[1]) > 0, `made, with its houses (${ready})`);
 ok(asked[0] === 'overpass-api.de' && asked[1] === 'lz4.overpass-api.de', `the next server is asked when one fails (${asked.join(', ')})`);
+await lea.context.unroute(/\/v7\/karte\//);
+// where somebody prepared the map, it comes from our own server and the map source is not asked
+const askedBefore = asked.length;
+const PREPARED = JSON.parse(process.env.SHELF);
+const old = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [
+  command({ t: 'gebiet', gebiet: { id: 'altbau', art: 'austeilen', gruppe: 'nord', name: 'Altbau', ring: PREPARED.ring, base_rev: 0 } }),
+] } });
+ok(old.json.answers.every((a) => a.verdict.t === 'accepted'), 'a Gebiet where the map is prepared');
+await mapStatus.locator('.map-job', { hasText: 'Altbau' }).waitFor({ timeout: 15000 });
+await mapStatus.getByRole('button', { name: 'Kartendaten laden' }).click();
+await until('the map of the Altbau', async () => {
+  ready = await lea.page.evaluate(() => [...document.querySelectorAll('.note.open, .bench-flash.quiet')].map((n) => n.textContent).join(' ')) || ready;
+  return /Karte bereit · Altbau · \d+ Häuser/.test(ready) && (await mapStatus.locator('.map-job').count()) === 0;
+}, 30000);
+ok(Number(/Altbau · (\d+) Häuser/.exec(ready)[1]) > 0 && asked.length === askedBefore, `prepared: its houses are there without the map source (${ready})`);
 await lea.context.unroute(/\/api\/interpreter/);
 // and what pinned it is at the server: nothing of hers waits in this Aktion
 const waitingOf = () => lea.page.evaluate((a) => {
