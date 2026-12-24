@@ -39,8 +39,8 @@ impl Painted {
     }
 }
 
-/// One feature-state flag (`sel`, `hint`) on a few keys at a time: the house of the open sheet, or the pieces and houses of a Strecke being
-/// put together. Only what changed is sent.
+/// One feature-state flag (`sel`, `hint`, `note`) on a few houses at a time: the house of the open sheet, or those of a Strecke being put
+/// together. Only what changed is sent.
 #[derive(Default)]
 pub struct Marked {
     on: Vec<Key>,
@@ -58,7 +58,7 @@ impl Marked {
                 continue;
             }
             let joined = list.join("\n");
-            for source in [layers::HOUSES, layers::DOTS, layers::STREETS] {
+            for source in [layers::HOUSES, layers::DOTS] {
                 bridge::set_state(map, source, &joined, name, &JsValue::from_bool(on));
             }
         }

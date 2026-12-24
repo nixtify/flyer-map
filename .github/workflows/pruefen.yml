@@ -80,6 +80,13 @@ jobs:
           { echo '### Messlauf: 100 Gebiete, rund 40.000 Häuser, CPU viermal gebremst'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           node scripts/fm-e2e/measure-city.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: What moving over a full map costs
+        if: steps.change.outputs.app
+        run: |
+          set -o pipefail
+          { echo '### Karte mit rund 39.000 Häusern: Arbeit je Bild'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          node scripts/fm-e2e/measure-map.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
       - name: Hand over to the Unstable link
         if: steps.change.outputs.app
         env:

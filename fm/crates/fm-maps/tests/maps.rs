@@ -150,3 +150,19 @@ fn every_piece_begins_with_its_head() {
         assert!(!looks_like_piece(not), "{}", String::from_utf8_lossy(not));
     }
 }
+
+#[test]
+fn the_drawn_streets_of_the_made_up_place_are_those_of_its_source() {
+    let answer = made_up::overpass(BOX);
+    let point = |v: &serde_json::Value| [v["lon"].as_f64().unwrap(), v["lat"].as_f64().unwrap()];
+    let ends: Vec<_> = answer["elements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["tags"]["highway"].is_string())
+        .map(|e| e["geometry"].as_array().unwrap())
+        .map(|g| vec![point(&g[0]), point(&g[g.len() - 1])])
+        .collect();
+    assert!(ends.len() > 4);
+    assert_eq!(made_up::streets(BOX), ends);
+}
