@@ -25,7 +25,7 @@ pub fn snack_of(heard: &Heard) -> Snack {
         Heard::No(reason) => format!("Nicht gespeichert: {}", crate::model::words::reason(reason)),
         Heard::Later => "Der Server ist für heute voll. Deine Änderungen warten auf dem Gerät.".into(),
         Heard::Shut => "Du hast keinen Zugang mehr zu dieser Aktion.".into(),
-        Heard::Update => "Es gibt eine neue Version der App. Bitte neu laden.".into(),
+        Heard::Update => crate::model::words::UPDATE_NEEDED.into(),
         Heard::Said(text) | Heard::Done(text) => text.clone(),
     })
 }

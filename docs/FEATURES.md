@@ -81,7 +81,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 
 - W1 Bedienung und Aussehen neu, auf Telefon und Desktop: Material 3 Expressive mit der Ruhe der Noctalia-Werkzeuge, einfache Menüs, durchdachte
   Plätze für Knöpfe. Abgelehnt sind die gestapelten Seitenmenüs links und rechts auf dem Desktop (N8) und die heutige Suche mit Team und Links.
-- W2 Als installierte App vollwertig nutzbar, mit Suche nach Updates, damit niemand auf einer alten Version bleibt.
+- W2 Als installierte App vollwertig nutzbar. Updates kommen von selbst (`docs/ARCHITEKTUR.md` §3); es fehlt die Suche danach von Hand in den
+  Einstellungen.
 - W3 Funktionsumfang von v5, neu gedacht (Abschnitt V).
 - W4 Karte flüssig bei vielen Gebieten und großen Städten, vor allem auf Handys.
 - W5 Straßen-Engine neu durchdacht und sparsam. Der Ansatz von v5 gilt als der beste, war aber noch zu schwer.
@@ -140,7 +141,7 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 
 Vor dem Bauen im Branch `referenz/v5` nachsehen, ob und wie es dort war (Skill `v5-feature-neu-denken`); hier steht nur, was dort gefunden wurde.
 
-- Installationshilfe für die PWA (`src/pwa/InstallGuide.tsx`) und Hinweis auf eine neue Version (`src/pwa/update.ts`).
+- Installationshilfe für die PWA (`src/pwa/InstallGuide.tsx`).
 - Hilfe als Fragen und Antworten je Rolle, mit Suche (`src/v5/app/help.tsx`).
 - Auswertung nach der Aktion: Countdown bis zum Ende der Aktion, Zahlen je Gruppe (Läufe, Zeit, Personenstunden, Häuser) für die
   Nachbesprechung und die Planung (`src/v5/app/roomsLogic.ts`).

@@ -55,6 +55,19 @@ pub fn Start(core: Core) -> impl IntoView {
     let linked = crate::platform::linked_code();
     let (l1, l2) = (linked.clone(), linked.clone());
     look(found);
+    // the app changed its version while an Aktion was open: back into it, without a tap
+    if let Some(open) = crate::app::update::resumed() {
+        Effect::new(move |_| {
+            let back = found.with(|f| match f {
+                Found::SignedIn(me, list) => list.iter().find(|a| a.id == open).map(|a| (a.clone(), me.clone())),
+                Found::Alone => directory::last().filter(|(a, _)| a.id == open),
+                _ => None,
+            });
+            if let Some((aktion, me)) = back {
+                core.join(aktion, me);
+            }
+        });
+    }
     view! {
         <main class="start">
             <section class="start-hero">

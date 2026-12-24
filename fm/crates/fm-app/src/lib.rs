@@ -17,6 +17,7 @@ fn App() -> impl IntoView {
     let core = core::Core::new();
     diag::probes::register(core);
     let ui = app::state::Ui::new(ui::theme::stored());
+    app::update::watch(core, ui);
     let width = platform::width_signal();
     Effect::new(move |_| {
         let form = app::state::Form::of_width(width.get());

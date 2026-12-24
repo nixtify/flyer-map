@@ -5,4 +5,5 @@ pub mod making;
 pub mod overview;
 pub mod search;
 pub mod template;
+pub mod update;
 pub mod words;
