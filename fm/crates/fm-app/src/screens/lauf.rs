@@ -31,6 +31,8 @@ struct Seen {
     /// The marks of the Gebiet are on the device (else who did how much is not known yet).
     held: bool,
     may_run: bool,
+    /// How many people are out is theirs to say.
+    may_count: bool,
     may_join: bool,
     may_link: bool,
     /// The server knows the Lauf is open by link, so it will make one.
@@ -86,6 +88,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             who,
             held,
             may_run: active && i.device.may_in(Action::StartRun, &l.blatt, now),
+            may_count: l.is_counted_by(&me),
             may_join: active && i.device.may_join(id, now),
             may_resume: !active
                 && i.device.may_in(Action::StartRun, &l.blatt, now)
@@ -191,12 +194,12 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                     <Show when=move || s.may_run>
                         <div class="row">
                             <span class="label grow">"Personen gezählt"</span>
-                            <IconButton icon=IconName::Minus label="Eine Person weniger" tone=Tone::Tonal disabled=persons <= 1 on_click={
+                            <IconButton icon=IconName::Minus label="Eine Person weniger" tone=Tone::Tonal disabled={persons <= 1 || !s.may_count} on_click={
                                 let id = i1.clone();
                                 move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None, paused: None, at: None }, "")
                             } />
                             <span class="title tabular">{persons}</span>
-                            <IconButton icon=IconName::Plus label="Eine Person mehr" tone=Tone::Tonal on_click={
+                            <IconButton icon=IconName::Plus label="Eine Person mehr" tone=Tone::Tonal disabled={!s.may_count} on_click={
                                 let id = i2.clone();
                                 move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None, paused: None, at: None }, "")
                             } />

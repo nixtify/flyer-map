@@ -38,6 +38,11 @@ impl Lauf {
         self.dabei().any(|m| m.wer == who)
     }
 
+    /// May `who` say how many people are out? Where people collect together only they know.
+    pub fn is_counted_by(&self, who: &str) -> bool {
+        self.mit.is_empty() || self.is_dabei(who)
+    }
+
     /// Whether `who` was at it at that moment, as far as the Lauf knows. (One who came back was never away: only the last leaving is kept.)
     pub(crate) fn was_dabei(&self, who: &str, at: u64) -> bool {
         self.mit.iter().any(|m| m.wer == who && m.seit <= at && m.bis.is_none_or(|bis| at <= bis))

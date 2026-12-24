@@ -86,16 +86,18 @@ pub(super) fn counted(lauf: &Lauf, by: i32, at: u64) -> Lauf {
     with_changes(lauf, moved_at(lauf.changes(), at, by)).unwrap_or_else(|_| Lauf { rev: lauf.rev + 1, ..lauf.clone() })
 }
 
-/// The Lauf with `persons` people in all from `at` on, said by one of those at it: the difference are their own, and go with them.
-pub(super) fn recounted(lauf: &Lauf, who: &str, persons: u16, at: u64) -> Lauf {
+/// The Lauf with `persons` people in all from `at` on, said by one of those at it: the difference are their own, and go with them. It is the
+/// difference to how many there were then: whoever came since, while their phone had no network, is not theirs. None when that is nothing new.
+pub(super) fn recounted(lauf: &Lauf, who: &str, persons: u16, at: u64) -> Option<Lauf> {
     let mut lauf = lauf.clone();
-    let all = i32::from(lauf.persons);
-    let Some(mine) = lauf.mit.iter_mut().find(|m| m.wer == who) else { return lauf };
+    let changes = lauf.changes();
+    let mine = lauf.mit.iter_mut().find(|m| m.wer == who)?;
+    let at = at.max(mine.seit);
+    let all = changes.iter().rev().find(|c| c.at <= at).map(|c| i32::from(c.persons))?;
     let own = i32::from(mine.personen);
     let now = (own + i32::from(persons) - all).clamp(1, i32::from(MAX_PERSONS));
     mine.personen = now as u16;
-    let at = at.max(mine.seit);
-    counted(&lauf, now - own, at)
+    (now != own).then(|| counted(&lauf, now - own, at))
 }
 
 /// Leave the Gebiet: only for oneself. A phone without a network may say it after the Lauf ended: then they had not stayed until its end.

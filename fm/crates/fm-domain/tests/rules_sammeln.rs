@@ -282,6 +282,22 @@ fn whoever_leaves_takes_the_people_they_counted() {
     }
 }
 
+/// His phone had no network when he counted more people. Whoever came since is not among them.
+#[test]
+fn people_counted_without_a_network_are_added_to_those_who_came() {
+    let mut b = Bench::furnished();
+    let (hugo, heidi) = (helper("hugo"), helper("heidi"));
+    b.ok(&hugo, collect("s1", "h1"));
+    b.now = NOW + 30 * MIN;
+    b.ok(&heidi, collect_at("s1", "h1", 3, NOW + 20 * MIN));
+    for (persons, at) in [(2, 10), (3, 11), (4, 12)] {
+        b.ok(&hugo, Body::RunUpdate { id: LaufId::new("s1"), persons: Some(persons), join: None, paused: None, at: Some(NOW + at * MIN) });
+    }
+    assert_eq!(uhr(&b, "s1"), [(0, 1), (10, 2), (11, 3), (12, 4), (20, 7)]);
+    b.ok(&hugo, release("h1"));
+    assert_eq!(lauf(&b, "s1").persons, 3, "heidi and her two");
+}
+
 /// He left before it was said to be done, and is heard of after: he had not stayed, and does not come back with it.
 #[test]
 fn leaving_is_heard_of_after_the_end() {

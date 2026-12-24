@@ -246,8 +246,8 @@ pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Resul
     let recounted = match new.persons.filter(|_| !lauf.mit.is_empty()) {
         Some(persons) if persons > MAX_PERSONS => return Err(Reason::BadValue),
         Some(_) if !lauf.mit.iter().any(|m| m.wer == cx.principal && (m.bis.is_none() || m.blieb)) => return Err(Reason::NotCollected),
-        Some(persons) if persons != lauf.persons => Some(recounted(lauf, cx.principal, persons, at)),
-        _ => None,
+        Some(persons) => recounted(lauf, cx.principal, persons, at),
+        None => None,
     };
     let persons = new.persons.filter(|_| lauf.mit.is_empty());
     let lauf = recounted.as_ref().unwrap_or(lauf);
