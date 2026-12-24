@@ -2148,7 +2148,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   // read at one moment: the others go on working
   const line = await page.evaluate(() => ({ stand: document.querySelector('.bilanz-zahl').textContent, plus: [...document.querySelectorAll('.zeit-plus')].map((e) => e.textContent) }));
   const sum = line.plus.reduce((a, p) => a + (p.startsWith('+') ? parseInt(p.slice(1), 10) : 0), 0);
-  ok(line.plus.length === 5 && sum === parseInt(line.stand, 10) && sum > 0, `bilanz ${persona}: the shares add up to the number on top (${line.plus.join(' ')} = ${line.stand})`);
+  ok(line.plus.length === 4 && sum === parseInt(line.stand, 10) && sum > 0, `bilanz ${persona}: the shares add up to the number on top (${line.plus.join(' ')} = ${line.stand})`);
   await page.locator('.zeit').nth(1).click();
   ok(await page.locator('.lauf-sheet').waitFor({ timeout: 4000 }).then(() => true, () => false), `bilanz ${persona}: a point opens its Lauf`);
   if (lead) {

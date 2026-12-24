@@ -15,6 +15,11 @@ laeufe-keiner-weg = Einen Lauf startest du mit dem Knopf unten rechts.
 # $uhrzeit (String) - „16:05“
 laeufe-tag = { $tag }, { $uhrzeit }
 laeufe-sonderaenderung = Sonderänderung
+# $n (Number) - Häuser, die durch die Sonderänderung wieder offen sind
+laeufe-wieder-offen = { $n ->
+    [one] { $n } Haus wieder offen
+   *[other] { $n } Häuser wieder offen
+}
 laeufe-sonderaenderung-was = Etwas berichtigen, ohne Lauf
 laeufe-sonderaenderung-fertig = Fertig
 laeufe-keiner-hier = Gerade ist hier kein Lauf unterwegs.

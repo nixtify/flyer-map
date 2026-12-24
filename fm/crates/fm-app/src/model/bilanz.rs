@@ -187,7 +187,7 @@ pub struct Punkt {
     pub under_way: bool,
     pub title: String,
     pub line: String,
-    /// "+12 %"; `None` while the marks are not on the device.
+    /// "+12 %"; `None` while the marks are not on the device, and where nothing was added.
     pub plus: Option<String>,
     pub houses: u32,
 }
@@ -204,8 +204,14 @@ fn punkt(e: &Eintrag, held: bool, moment: &impl Fn(u64) -> Moment) -> Punkt {
     let title = if e.under_way { t().bilanz_laeuft_seit(begin.uhrzeit()) } else { t().bilanz_beginn(begin.tag(), begin.uhrzeit()) };
     let houses = e.anteil.done + e.anteil.nope;
     // (a Sonderänderung is one person and hardly any time: what it was says more)
-    let line = if e.sonder { t().laeufe_sonderaenderung() } else { format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), how_long(&e.time)) };
-    Punkt { lauf: Some(e.lauf.clone()), under_way: e.under_way, title, line, plus: held.then(|| plus(e.anteil.percent, houses)), houses }
+    let line = match (e.sonder, e.reopened) {
+        (false, _) => format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), how_long(&e.time)),
+        (true, 0) => t().laeufe_sonderaenderung(),
+        (true, n) => format!("{} · {}", t().laeufe_sonderaenderung(), t().laeufe_wieder_offen(n)),
+    };
+    // one that only opened houses again added nothing, and its line says so
+    let plus = (held && !(e.reopened > 0 && houses == 0)).then(|| plus(e.anteil.percent, houses));
+    Punkt { lauf: Some(e.lauf.clone()), under_way: e.under_way, title, line, plus, houses }
 }
 
 /// The timeline, newest first; what no Lauf did stands at its foot. `held`: the marks are on the device, so the shares are known.

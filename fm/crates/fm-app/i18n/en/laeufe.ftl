@@ -8,6 +8,10 @@ laeufe-keiner = No run
 laeufe-keiner-weg = Start a run with the button at the bottom right.
 laeufe-tag = { $tag }, { $uhrzeit }
 laeufe-sonderaenderung = Correction
+laeufe-wieder-offen = { $n ->
+    [one] { $n } house open again
+   *[other] { $n } houses open again
+}
 laeufe-sonderaenderung-was = Put something right without a run
 laeufe-sonderaenderung-fertig = Done
 laeufe-keiner-hier = No run is out here right now.

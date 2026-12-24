@@ -70,7 +70,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         let sheet = i.device.sheet(&l.blatt);
         let held = sheet.is_some();
         let who = sheet
-            .map(|s| lauf::who_did(&s, id))
+            .map(|s| lauf::who_did(&s, id, l.sonder))
             .unwrap_or_default()
             .into_iter()
             .map(|(p, n)| {
