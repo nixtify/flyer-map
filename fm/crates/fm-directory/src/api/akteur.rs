@@ -4,7 +4,10 @@
 //!
 //! Rights that end close the live connections they let in: the handlers that end a grant or a session ask for a kick here, and the app sends it once
 //! the change has been made.
-use super::{route::Part, Ctx};
+use super::{
+    route::{is_id, Part},
+    Ctx,
+};
 use crate::{
     akteur::{
         link::{Link, HEADER},
@@ -60,6 +63,9 @@ pub async fn forward<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, aktion: &st
 /// The grant a guest joins `lauf` with, by a link of `who`. Only the Akteur knows the Lauf, so it decides (`fm_domain::judge::guest`).
 pub async fn guest<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, who: (&str, &AccessSet), org: &str, aktion: &str, lauf: &LaufId) -> Done<Grant> {
     let no = || fail(Code::Forbidden, "nobody can be let into this Lauf now");
+    if !is_id(lauf.as_str()) {
+        return Err(no());
+    }
     let row = aktionen::get(c.db, aktion).await?.filter(|r| r.org_id == org && r.archived_at.is_none());
     let row = row.filter(|r| may_enter(who.1, c.now(), &OrgId::new(org), &AktionId::new(&r.id))).ok_or_else(|| fail(Code::NotFound, "not found"))?;
     let link = Link::new(org, &row.id, who.0, "invite", who.1);

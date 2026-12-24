@@ -228,7 +228,7 @@ impl Device {
         // the Lauf the person joined before the server knew it (started on this device a moment ago): say it again now that it is there
         let mut say_lauf = false;
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
-            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf } if lauf.rev == 1 && self.out.lauf.as_ref() == Some(&lauf.id));
+            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf, .. } if lauf.rev == 1 && self.out.lauf.as_ref() == Some(&lauf.id));
             // a sheet that is being fetched: keep the entry until the page is here and says how far it reaches
             if let Some(opening) = entry.event.sheet().and_then(|b| self.opening.get_mut(b)) {
                 opening.kept.push(entry);
@@ -282,6 +282,11 @@ impl Device {
     /// The snapshot the device asked for: the world as the server shows it now. Sheets that are held are fetched again (what the person may
     /// see can have changed); those of Gebiete that are gone or may no longer be read are dropped.
     pub fn got_snapshot(&mut self, snapshot: Snapshot, now: u64) -> Vec<Do> {
+        self.asked.remove(&None);
+        if !self.fresh && !self.base.stale {
+            // only asked whether the door is shut, and it is not: what is held stands, and the feed goes on from there
+            return Vec::new();
+        }
         let holds = |access: &AccessSet| AccessSet::new(access.active(snapshot.server_now).cloned().collect());
         // cut by other rights than the channel was opened with: from before they changed, or they did and nobody said so. The next greeting names
         // the ones that hold; until then neither is known to be right.
@@ -289,7 +294,6 @@ impl Device {
             return if matches!(self.link, Link::Greeted | Link::Live) { self.disconnected(now) } else { Vec::new() };
         }
         self.base.access = holds(&self.me.access);
-        self.asked.remove(&None);
         self.offset = snapshot.server_now as i64 - now as i64;
         (self.base.world, self.base.cursor, self.base.tallies, self.fresh) = (snapshot.world, snapshot.head, snapshot.tallies, false);
         (self.base.stale, self.base.sight, self.base.form) = (false, snapshot.sight, FORM);

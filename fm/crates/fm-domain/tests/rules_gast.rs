@@ -2,7 +2,7 @@
 mod support;
 
 use fm_domain::{judge, Body, Caller, Ctx, Join, LaufId, Reason, Status, Why};
-use fm_rights::{Capability, Grant, Role};
+use fm_rights::{AktionId, Capability, Grant, Role, Scope};
 use support::*;
 
 fn one(g: &str, wall: u64) -> Body {
@@ -61,7 +61,7 @@ fn the_access_ends_with_the_lauf_and_is_there_again_when_it_goes_on() {
 fn who_may_start_a_lauf_there_lets_guests_into_one_that_is_open_by_link() {
     let mut b = with_lauf();
     let given = lets_in(&b, &anna()).expect("anna works there");
-    assert_eq!((given.role, given.minus.len()), (Role::Guest, 0));
+    assert_eq!((given.role, given.minus.len(), given.not_after), (Role::Guest, 0, Some(b.now + fm_rights::GUEST_MS)));
     assert!(lets_in(&b, &lead()).is_ok() && lets_in(&b, &admin()).is_ok());
     assert_eq!(lets_in(&b, &ben()), Err(Reason::Forbidden { why: Why::OutOfScope }));
     assert_eq!(lets_in(&b, &viewer()), Err(Reason::Forbidden { why: Why::MissingCapability }));
@@ -74,4 +74,42 @@ fn who_may_start_a_lauf_there_lets_guests_into_one_that_is_open_by_link() {
     b.ok(&anna(), update(Some(Join::Link)));
     b.ok(&anna(), end());
     assert_eq!(lets_in(&b, &anna()), Err(Reason::RunEnded));
+}
+
+/// Two Läufe in the same Gebiet: the link of one is no way into the other, whoever that is open to.
+#[test]
+fn a_guest_is_in_the_own_lauf_and_in_no_other_of_the_same_gebiet() {
+    let mut b = with_lauf();
+    b.ok(&anna(), run_start("l2", "a1"));
+    let gast = guest("gast", &["l1"]);
+    let joins = |b: &Bench, who: &Caller, id: &str| {
+        let limits = b.frame.limits.clone();
+        judge::may_join(&b.world, &Ctx::new(&b.frame.org, &b.frame.aktion, who, &b.world, b.now, &limits), &LaufId::new(id)).is_ok()
+    };
+    assert_eq!((joins(&b, &gast, "l1"), joins(&b, &gast, "l2")), (true, false));
+    let mut both = gast.clone();
+    both.access.grants.extend(anna().access.grants);
+    assert!(joins(&b, &both, "l2"), "who works there anyway is not only a guest");
+    // a mark that claims the other Lauf counts, but not for it
+    let claim = |id: &str, n: usize| {
+        let mark = fm_domain::MarkIn { lauf: Some(LaufId::new(id)), ..mark(house(n), Status::Completed, stamp(NOW + n as u64, "gast")) };
+        marks("a1", vec![mark])
+    };
+    b.ok(&gast, claim("l2", 1));
+    b.ok(&gast, claim("l1", 2));
+    let houses = |id: &str| b.world.laeufe[&LaufId::new(id)].houses;
+    assert_eq!((houses("l1"), houses("l2")), (1, 0));
+}
+
+/// The id of a Lauf says nothing without its Aktion.
+#[test]
+fn a_guest_of_another_aktion_is_no_guest_here() {
+    let mut b = with_lauf();
+    let mut gast = viewer();
+    let foreign = Scope::Lauf { org: b.frame.org.clone(), aktion: AktionId::new("elsewhere"), lauf: LaufId::new("l1") };
+    gast.access.grants = vec![Grant::new(Role::Guest, foreign)];
+    assert!(matches!(b.no(&gast, one("a1", NOW)), Reason::Forbidden { .. }));
+    let limits = b.frame.limits.clone();
+    let cx = Ctx::new(&b.frame.org, &b.frame.aktion, &gast, &b.world, b.now, &limits);
+    assert!(!cx.meets(Some(&LaufId::new("l1"))) && !cx.joined(&gast, &LaufId::new("l1")));
 }

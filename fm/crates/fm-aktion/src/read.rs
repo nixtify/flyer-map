@@ -123,7 +123,7 @@ impl<J: Journal> Aktion<J> {
             }
             next = entry.seq;
             // a Lauf that let the caller in ended, or goes on: with it went, or came, all there is to see of its Gebiet
-            lost |= matches!(&entry.event, Event::LaufSet { lauf } | Event::LaufEnded { lauf } if Ctx::joined(caller, &lauf.id));
+            lost |= matches!(&entry.event, Event::LaufSet { lauf, moved: true } | Event::LaufEnded { lauf } if cx.joined(caller, &lauf.id));
             if cx.sees(&self.state.world, &entry.event) {
                 entries.push(entry.clone());
             } else {

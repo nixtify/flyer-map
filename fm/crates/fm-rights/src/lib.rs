@@ -13,7 +13,7 @@ mod resource;
 mod role;
 mod scope;
 
-pub use access::{decide, hand_out, let_in, may_enter, may_grant, may_take, AccessSet, Decision, Denial};
+pub use access::{decide, hand_out, let_in, may_enter, may_grant, may_take, AccessSet, Decision, Denial, GUEST_MS};
 pub use action::Action;
 pub use grant::Grant;
 pub use ids::{AktionId, GebietId, GruppeId, LaufId, OrgId};

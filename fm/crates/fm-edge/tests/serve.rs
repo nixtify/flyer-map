@@ -125,6 +125,7 @@ fn whom_a_lauf_lets_in_is_the_akteurs_to_say() {
     let mut ask = |who: &fm_domain::Caller, lauf: &str| serve(&mut a, &mut ch, who, Part::Guest(fm_domain::LaufId::new(lauf)), b"", NOW);
     let given = ask(&anna(), "l1");
     assert_eq!(given.status, 200);
-    assert_eq!(vec![serde_json::from_slice::<fm_rights::Grant>(&given.body).unwrap()], guest("gast", &["l1"]).access.grants);
+    let grant = guest("gast", &["l1"]).access.grants.remove(0).until(NOW + fm_rights::GUEST_MS);
+    assert_eq!(serde_json::from_slice::<fm_rights::Grant>(&given.body).unwrap(), grant);
     assert_eq!((ask(&ben(), "l1").status, ask(&viewer(), "l1").status, ask(&anna(), "l9").status), (403, 403, 404));
 }

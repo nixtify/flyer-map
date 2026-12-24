@@ -115,3 +115,19 @@ fn a_link_is_offered_once_the_server_knows_the_lauf_is_open() {
     rig.beat();
     assert!(!rig.device.lets_in_already(&l1, rig.now));
 }
+
+/// Every house counted changes the Lauf, and so does one person more. That is no reason for its guests to start over.
+#[test]
+fn a_guest_catches_up_like_everybody_while_the_lauf_goes_on() {
+    let mut rig = with_laeufe(guest("gast", &["l1"]));
+    rig.open("a1");
+    rig.drop_connection();
+    let mark = fm_domain::MarkIn { lauf: Some(LaufId::new("l1")), ..mark(house(3), Status::Completed, stamp(rig.now, "anna")) };
+    rig.other(&anna(), marks("a1", vec![mark]));
+    rig.other(&anna(), Body::RunUpdate { id: LaufId::new("l1"), persons: Some(4), join: None, paused: None, at: None });
+    rig.beat();
+    rig.tick(60_000);
+    assert!(rig.device.is_live() && !rig.wants_snapshot && rig.wants_sheets.is_empty());
+    assert_eq!(rig.device.world().laeufe[&LaufId::new("l1")].houses, 1);
+    assert!(rig.device.sheet(&blatt("a1")).expect("kept").marks.contains_key(&house(3)));
+}

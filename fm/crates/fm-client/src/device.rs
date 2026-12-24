@@ -284,7 +284,8 @@ impl Device {
                 self.asked.remove(&Some(blatt.clone()));
                 Vec::new()
             }
-            (None, Reason::Forbidden { .. }) => {
+            // (a no that comes once the server has let the person in again is from before)
+            (None, Reason::Forbidden { .. }) if self.asked.contains_key(&None) => {
                 self.shut = true;
                 vec![Do::Tell(Notice::Shut)]
             }

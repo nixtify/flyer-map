@@ -23,9 +23,15 @@ fn active(lauf: &Lauf) -> bool {
     lauf.status == LaufStatus::Active
 }
 
-/// A closed Lauf is its opener's alone.
-fn open_to(lauf: &Lauf, cx: &Ctx) -> bool {
-    lauf.join != Join::Closed || lauf.by == cx.principal
+/// May the caller be in this Lauf, as far as their rights go (`resource`: the place it is in)? They mark there, and not only as the guest of another
+/// Lauf; a closed one is its opener's alone.
+fn open_to(lauf: &Lauf, resource: &Resource, cx: &Ctx) -> Result<(), Reason> {
+    let laeufe = resource.laeufe.iter().filter(|own| **own == lauf.id).cloned().collect();
+    cx.require(Action::Mark, &Resource { laeufe, ..resource.clone() })?;
+    if lauf.join == Join::Closed && lauf.by != cx.principal {
+        return Err(Reason::Forbidden { why: crate::Why::NoGrant });
+    }
+    Ok(())
 }
 
 /// The Lauf and the place it is in, as the thing the right is asked about. A Lauf in a Gebiet the caller may not know of is not there.
@@ -43,11 +49,7 @@ pub fn may_join(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
     if !active(lauf) {
         return Err(Reason::RunEnded);
     }
-    cx.require(Action::Mark, &resource)?;
-    if !open_to(lauf, cx) {
-        return Err(Reason::Forbidden { why: crate::Why::NoGrant });
-    }
-    Ok(())
+    open_to(lauf, &resource, cx)
 }
 
 /// The grant a guest joins the Lauf with, by a link of the caller's: while it is under way and open to who has the link, from whoever may start one
@@ -66,10 +68,10 @@ pub fn guest(world: &World, cx: &Ctx, id: &LaufId) -> Result<Grant, Reason> {
 
 /// The Lauf a mark in `blatt` was made in, if that is so: one of this sheet, open to the caller, and not ended by the time of the mark. A phone that
 /// was offline still brings the marks of a Lauf that is over. A claim that does not hold costs the mark nothing but the Lauf.
-pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, mark: &MarkIn) -> Option<LaufId> {
+pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resource, mark: &MarkIn) -> Option<LaufId> {
     let lauf = world.laeufe.get(mark.lauf.as_ref()?)?;
     let before_its_end = lauf.ended_at.is_none_or(|end| mark.op.decode().is_some_and(|c| c.wall <= end));
-    (lauf.blatt == *blatt && open_to(lauf, cx) && before_its_end).then(|| lauf.id.clone())
+    (lauf.blatt == *blatt && open_to(lauf, resource, cx).is_ok() && before_its_end).then(|| lauf.id.clone())
 }
 
 /// The Lauf that begins, or goes on, at `at`: while its task runs. A phone that was offline may bring one from before the task came to rest; it ended
@@ -106,6 +108,11 @@ fn with_changes(lauf: &Lauf, changes: Vec<Change>) -> Result<Lauf, Reason> {
     Ok(Lauf { started_at: first.at, persons: last.persons, rev: lauf.rev + 1, uhr: changes, ..lauf.clone() })
 }
 
+/// (Whether its guests come or go with it, [`crate::handle`] sees.)
+fn set(lauf: Lauf) -> Event {
+    Event::LaufSet { lauf, moved: false }
+}
+
 pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, Reason> {
     validate::id(input.id.as_str())?;
     let (held, resource) = cx.sheet(world, &input.blatt)?;
@@ -133,7 +140,7 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
         rev: 0,
     };
     let lauf = with_changes(&lauf, vec![Change { at, persons: input.persons, paused: false }])?;
-    Ok(Judged::one(Event::LaufSet { lauf: under_way(world, &resource, at, lauf)? }))
+    Ok(Judged::one(set(under_way(world, &resource, at, lauf)?)))
 }
 
 /// Has the Lauf ended by `at`, or so long ago that nothing more is said about it?
@@ -163,7 +170,7 @@ pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Resul
     if changes == lauf.changes() && join == lauf.join {
         return Ok(Judged::unchanged());
     }
-    Ok(Judged::one(Event::LaufSet { lauf: Lauf { join, ..with_changes(lauf, changes)? } }))
+    Ok(Judged::one(set(Lauf { join, ..with_changes(lauf, changes)? })))
 }
 
 /// The Lauf is over. Whoever changed its clock after `at` was still out then: it ends with the last change known, and never earlier.
@@ -209,7 +216,7 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     room_for_one_more(world, cx)?;
     let paused = said_at(lauf.changes(), ended_at, None, Some(true));
     let changes = said_at(paused, at, None, Some(false));
-    Ok(Judged::one(Event::LaufSet { lauf: under_way(world, &resource, at, with_changes(lauf, changes)?)? }))
+    Ok(Judged::one(set(under_way(world, &resource, at, with_changes(lauf, changes)?)?)))
 }
 
 /// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead of the Gruppe gives the whole clock anew,
@@ -232,5 +239,5 @@ pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], cha
     if !begins || !in_order || !ends_last || ended_at.is_some_and(|end| end > cx.now) {
         return Err(Reason::BadValue);
     }
-    Ok(Judged::one(Event::LaufSet { lauf: Lauf { ended_at, ..with_changes(lauf, changes.to_vec())? } }))
+    Ok(Judged::one(set(Lauf { ended_at, ..with_changes(lauf, changes.to_vec())? })))
 }

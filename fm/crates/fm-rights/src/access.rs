@@ -152,6 +152,9 @@ pub fn may_enter(access: &AccessSet, now: u64, org: &OrgId, aktion: &AktionId) -
     decide(access, now, Action::Enter, &Resource::aktion(org, aktion)).is_allowed()
 }
 
+/// How long a guest of a Lauf stays one at most (ms), however long the link or the Lauf is there: a day.
+pub const GUEST_MS: u64 = 24 * 60 * 60 * 1000;
+
 /// The grant as the caller may hand it out, or why not. It needs the right to manage people there and a role the giver may hand out. Nobody hands
 /// out more than they have: not a capability they lack there (nor one that
 /// follows from taking a Gebiet over), not in a task they do not work in, and nothing that lasts longer than their own (it is cut to that).
@@ -170,7 +173,7 @@ pub fn hand_out(access: &AccessSet, now: u64, grant: Grant) -> Result<Grant, Den
         return Err(Denial::MissingCapability);
     }
     // until when what is handed out can last: as long as the longest of the own grants that carry each part of it
-    let mut end = u64::MAX;
+    let mut end = if grant.role == Role::Guest { now.saturating_add(GUEST_MS) } else { u64::MAX };
     let mut rests_on = |carries: &dyn Fn(&Grant) -> bool| {
         let longest = own.iter().filter(|g| carries(g)).map(|g| g.not_after.unwrap_or(u64::MAX)).max().ok_or(Denial::CannotHandOut)?;
         end = end.min(longest);
@@ -197,7 +200,8 @@ pub fn may_grant(access: &AccessSet, now: u64, role: Role, scope: &Scope) -> Dec
 }
 
 /// The grant with which a guest joins `lauf`, by the link of somebody who works where it is (`resource`): whoever may start Läufe there may let others
-/// in, whether or not they manage people. The guest gets no capability this person lacks there and stays no longer than they do.
+/// in, whether or not they manage people. The guest gets no capability this person lacks there and stays no longer than they do, nor
+/// than [`GUEST_MS`].
 pub fn let_in(access: &AccessSet, now: u64, lauf: Scope, resource: &Resource) -> Result<Grant, Denial> {
     if let Decision::Deny(denial) = decide(access, now, Action::StartRun, resource) {
         return Err(denial);
@@ -208,7 +212,7 @@ pub fn let_in(access: &AccessSet, now: u64, lauf: Scope, resource: &Resource) ->
     }
     let there = |g: &&Grant| covers(&g.scope, resource) && resource.aufgabe.is_none_or(|a| g.role.works_in(a, &g.scope));
     let longest = |c: Capability| access.active(now).filter(there).filter(|g| g.has(c)).map(|g| g.not_after.unwrap_or(u64::MAX)).max();
-    let mut end = longest(Capability::StartRun).unwrap_or(now);
+    let mut end = longest(Capability::StartRun).unwrap_or(now).min(now.saturating_add(GUEST_MS));
     for capability in Role::Guest.capabilities() {
         match longest(*capability) {
             Some(until) => end = end.min(until),
@@ -217,7 +221,7 @@ pub fn let_in(access: &AccessSet, now: u64, lauf: Scope, resource: &Resource) ->
             None => grant.minus.push(*capability),
         }
     }
-    grant.not_after = (end != u64::MAX).then_some(end);
+    grant.not_after = Some(end);
     Ok(grant)
 }
 

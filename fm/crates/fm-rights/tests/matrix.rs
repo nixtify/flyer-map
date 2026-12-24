@@ -45,7 +45,7 @@ fn table() -> Vec<(Role, Scope, &'static str, &'static str)> {
     ]
 }
 
-/// The Gebiet `x1` of the Gruppe `g1`, , in one task, with the Lauf `l1` in it.
+/// The Gebiet `x1` of the Gruppe `g1`, in one task, with the Lauf `l1` in it.
 fn here(aufgabe: Aufgabe) -> Resource {
     let gebiet = Resource::gebiet(&org(), &aktion("a1"), &gebiet("x1"), aufgabe, Some(&gruppe("g1")));
     Resource { laeufe: vec![LaufId::new("l1")], ..gebiet }

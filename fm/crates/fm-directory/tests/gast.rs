@@ -23,6 +23,8 @@ fn setup() -> Setup {
     let berta = w.guest(&owner, "member", json!({ "kind": "gruppe", "org": org, "aktion": aktion, "gruppe": "nord" }));
     let lauf = json!({ "kind": "lauf", "org": org, "aktion": aktion, "lauf": "l1" });
     let grant = Grant::new(Role::Guest, Scope::Lauf { org: OrgId::new(&org), aktion: AktionId::new(&aktion), lauf: LaufId::new("l1") });
+    // (the Akteur sets the end: `fm_rights::let_in`)
+    let grant = grant.until(w.clock.get() + 24 * HOUR);
     w.app.akteure.lets_in(Some(grant.clone()));
     Setup { w, owner, berta, lauf, grant }
 }
@@ -122,4 +124,30 @@ fn an_invitation_is_its_makers_own() {
     assert_eq!(s.w.call("DELETE", &path(&theirs), None, Some(&s.berta)).code(), "forbidden");
     assert_eq!(s.w.call("DELETE", &path(&made), None, Some(&s.berta)).status, 200);
     assert_eq!(s.redeem(&made).code(), "invite_invalid");
+}
+
+/// Neither the link nor a change of the grant makes a guest for longer than a day.
+#[test]
+fn a_guest_stays_a_day_at_most_whatever_is_asked_for() {
+    let s = setup();
+    s.w.app.akteure.lets_in(Some(s.grant.clone()));
+    let guest = s.redeem(&s.invite(json!({ "grant_hours": 8760, "valid_hours": 8760 }))).cookie.unwrap();
+    let day = s.w.clock.get() + 24 * HOUR;
+    let held = s.grants(&guest);
+    assert_eq!(held[0]["not_after"].as_u64(), Some(day));
+    let path = format!("/v6/grants/{}", held[0]["id"].as_str().unwrap());
+    for ask in [json!({ "not_after": null }), json!({ "not_after": day + 365 * 24 * HOUR })] {
+        assert_eq!(s.w.call("PATCH", &path, Some(ask), Some(&s.owner)).status, 200);
+        assert_eq!(s.grants(&guest)[0]["not_after"].as_u64(), Some(day));
+    }
+    s.w.advance(24 * HOUR + 1);
+    assert_eq!(s.grants(&guest).len(), 0);
+}
+
+#[test]
+fn an_id_that_is_none_reaches_no_akteur() {
+    let mut s = setup();
+    s.lauf["lauf"] = json!("l1&x=/../push");
+    assert_eq!(s.invite(json!({})).code(), "forbidden");
+    assert!(s.w.app.akteure.asked().is_empty());
 }

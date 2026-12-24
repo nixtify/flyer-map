@@ -93,7 +93,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W6 Lauf-Räume: Standort freiwillig, datenschutzfreundlich und sicher teilen, kurze Nachrichten an die Gruppe, Marker mit Nachricht auf der Karte.
 - W7 Berechtigungen überarbeiten. Fertig im Kern und am Server: einzelne Fähigkeiten je Person (`PATCH /v6/grants/:id`, auch in Einladungen), Rechte mit
   Ende, dazu die neuen Fähigkeiten Nachrichten schreiben, Marker setzen und geteilte Standorte sehen. Gäste eines einzelnen Laufs: der Link eines
-  Laufs lässt nur in diesen Lauf, und der Zugang endet mit ihm. Es fehlt die Oberfläche für die Fähigkeiten.
+  Laufs lässt nur in diesen Lauf, und der Zugang endet mit ihm. Es fehlen die Oberfläche für die
+  Fähigkeiten und der Knopf „Link teilen“ für Mitglieder: der Server lässt sie einladen, die App zeigt ihn bisher nur denen, die Personen verwalten.
 - W8 Sicherheit mit Angriffstests prüfen und verbessern.
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.

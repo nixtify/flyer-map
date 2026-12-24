@@ -32,9 +32,6 @@ pub(super) fn refusal(d: Denial) -> crate::error::Failure {
     }
 }
 
-/// How long a guest of a Lauf stays one at most (their access ends with the Lauf anyway).
-const GUEST_MS: u64 = 24 * 3_600_000;
-
 /// The grant as `giver` may hand it out now. Guests of a Lauf are let in by whoever may start Läufe there, which the Akteur knows.
 async fn handed_out<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, giver: (&str, &AccessSet), wanted: Grant) -> Done<Grant> {
     let Scope::Lauf { org, aktion, lauf } = &wanted.scope else { return hand_out(giver.1, c.now(), wanted).map_err(refusal) };
@@ -60,7 +57,7 @@ pub async fn create<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
         minus: opt_capabilities(&body, "minus")?.unwrap_or_default(),
         ..Grant::new(role, scope.clone())
     };
-    let ttl_ms = opt_int(&body, "grant_hours", 1, 24 * 365)?.map(|h| h * 3_600_000).or((role == Role::Guest).then_some(GUEST_MS));
+    let ttl_ms = opt_int(&body, "grant_hours", 1, 24 * 365)?.map(|h| h * 3_600_000);
     if !(Grant { not_after: ttl_ms, ..grant.clone() }).is_sound() {
         return Err(refusal(Denial::RoleScopeMismatch));
     }

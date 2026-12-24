@@ -1,7 +1,7 @@
 //! Handing out, changing and taking away: nobody gives more than they have, and not for longer.
 mod support;
 
-use fm_rights::{decide, hand_out, let_in, may_take, Action, Aufgabe, Capability, Denial, Grant, LaufId, Resource, Role, Scope};
+use fm_rights::{decide, hand_out, let_in, may_take, Action, Aufgabe, Capability, Denial, Grant, LaufId, Resource, Role, Scope, GUEST_MS};
 use support::*;
 
 fn member() -> Grant {
@@ -90,7 +90,8 @@ fn what_somebody_with_more_rights_added_does_not_protect_a_grant() {
 fn a_guest_is_let_in_by_who_may_start_a_lauf_there() {
     let there = Resource::gebiet(&org(), &aktion("a1"), &gebiet("x1"), Aufgabe::Verteilen, Some(&gruppe("nord")));
     let lauf = at_lauf("a1", "l1");
-    let guest = Grant::new(Role::Guest, lauf.clone());
+    // (at most for a day, however long who lets them in is there)
+    let guest = Grant::new(Role::Guest, lauf.clone()).until(NOW + GUEST_MS);
     let ask = |grant: Grant| let_in(&set(vec![grant]), NOW, lauf.clone(), &there);
     assert_eq!(ask(member()), Ok(guest.clone()), "without managing people");
     assert_eq!(ask(member().until(5_000)), Ok(guest.clone().until(5_000)));
@@ -103,6 +104,18 @@ fn a_guest_is_let_in_by_who_may_start_a_lauf_there() {
     // two rights, each with a part: it holds as long as every part of it
     let parts = set(vec![Grant { minus: vec![Capability::Mark], ..member() }, member().until(5_000)]);
     assert_eq!(let_in(&parts, NOW, lauf, &there), Ok(guest.until(5_000)));
+}
+
+/// Also by who manages people there, and asks for more.
+#[test]
+fn nobody_makes_a_guest_for_longer_than_a_day() {
+    let owner = set(vec![Grant::new(Role::Owner, at_org())]);
+    let guest = Grant::new(Role::Guest, at_lauf("a1", "l1"));
+    let day = guest.clone().until(NOW + GUEST_MS);
+    assert_eq!(hand_out(&owner, NOW, guest.clone()), Ok(day.clone()));
+    assert_eq!(hand_out(&owner, NOW, guest.clone().until(NOW + 365 * GUEST_MS)), Ok(day));
+    assert_eq!(hand_out(&owner, NOW, guest.clone().until(NOW + 5)), Ok(guest.until(NOW + 5)));
+    assert_eq!(hand_out(&owner, NOW, member()), Ok(member()), "a member stays until revoked");
 }
 
 #[test]

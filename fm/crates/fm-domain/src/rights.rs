@@ -18,7 +18,8 @@ use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Decision, Denial, 
 /// for as long as they hold it and still have the right that let them take it. Nothing is stored for this; giving the Gebiet back ends it.
 pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId, now: u64) -> AccessSet {
     let counts = |g: &&Grant| match &g.scope {
-        Scope::Lauf { lauf, .. } => world.laeufe.get(lauf).is_some_and(lets_guests_in),
+        // (the id of a Lauf says nothing without its Aktion)
+        Scope::Lauf { aktion: own, lauf, .. } => own == aktion && world.laeufe.get(lauf).is_some_and(lets_guests_in),
         _ => true,
     };
     let mut grants: Vec<Grant> = caller.access.grants.iter().filter(counts).cloned().collect();
@@ -103,8 +104,9 @@ impl<'a> Ctx<'a> {
         self.overview() || lauf.is_some_and(|lauf| self.guest_of.iter().any(|(own, _)| own == lauf))
     }
     /// Was the caller let into this Lauf, whether or not it is under way? Then what happens to it moves their rights.
-    pub fn joined(caller: &Caller, lauf: &LaufId) -> bool {
-        caller.access.grants.iter().any(|g| matches!(&g.scope, Scope::Lauf { lauf: own, .. } if own == lauf))
+    pub fn joined(&self, caller: &Caller, lauf: &LaufId) -> bool {
+        let here = |g: &Grant| matches!(&g.scope, Scope::Lauf { aktion, lauf: own, .. } if aktion == self.aktion && own == lauf);
+        caller.access.grants.iter().any(here)
     }
     pub fn require(&self, action: Action, resource: &Resource) -> Result<(), Reason> {
         match self.decide(action, resource) {
@@ -146,7 +148,7 @@ impl<'a> Ctx<'a> {
         };
         let Some(held) = world.gebiete.get(id) else { return false };
         let sheet = match event {
-            Event::LaufSet { lauf } | Event::LaufEnded { lauf } => Some(&lauf.blatt),
+            Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => Some(&lauf.blatt),
             _ => event.sheet(),
         };
         sheet.map_or_else(|| self.knows(&held.value), |blatt| self.may_in(Action::Read, &held.value, blatt))
