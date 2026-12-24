@@ -95,7 +95,7 @@ Gerät (Browser)                                       Cloudflare
 - **Texte**: `fm-app/build.rs` macht mit `fluent-typed` aus jedem Text in `fm-app/i18n/<sprache>/` eine Funktion, die Ansichten rufen `t().…` auf
   (`fm-app/src/text`). Fehlt ein Text in einer Sprache, baut die App nicht.
 - **Was die Seite darf**, steht in `fm-app/web/index.html` (Content-Security-Policy: nur eigene Skripte, Verbindungen nur zu den dort
-  genannten Orten) und in `fm-app/web/_headers` (keine fremden Rahmen, keine Kamera, kein Mikrofon). Ein neuer fremder Dienst muss dort
+  genannten Orten) und in `fm-app/web/_headers` (keine fremden Rahmen, kein Mikrofon, die Kamera nur für die App selbst). Ein neuer fremder Dienst muss dort
   eingetragen werden, sonst sperrt ihn der Browser.
 
 ## 4. Daten und Sync
@@ -137,11 +137,18 @@ Gerät (Browser)                                       Cloudflare
   eine Person. Weitergeben entscheidet `hand_out`: keine Fähigkeit, die der Gebende dort nicht hat (auch keine, die erst aus dem Übernehmen folgt), keine Aufgabe, in der er nicht arbeitet, nicht länger
   als sein eigenes Recht. Eine Einladung wird beim Einlösen noch einmal daran gemessen, was ihr Ersteller dann vergeben darf. Ein Inhaber ist ohne Ende
   und ohne Abzug, und der letzte kann nicht entfernt werden (geprüft in derselben SQL-Anweisung).
+- **Schalter je Team** (`Gruppe.schalter`, `rights_team.rs`): Die Teamleitung ändert für ihre Mitglieder den Standard der Rolle: Markieren, Notizen,
+  Läufe starten, Personenzahl, Gäste einladen (alle an) und einen beendeten Lauf berichtigen (aus). Gespeichert ist nur, was abweicht. Kein Recht wird
+  dafür umgeschrieben, es folgt aus dem Zustand und gilt sofort, auch für später Beigetretene. `plus` und `minus` einer Person gehen vor. Kein Schalter ändert, was
+  jemand sieht. Einschalten kann nur, wer es dort selbst darf. Das Verzeichnis kennt die Schalter nicht, also gibt ein Mitglied, das Personen verwaltet, eine
+  dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende
+  eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
+  Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
 - **Gast eines Laufs**: ein Recht am Ort „Lauf“. Es gilt, solange der Lauf läuft, dort wo der Lauf ist, und nur in dessen
   Aufgabe; das folgt aus dem Zustand (`rights::effective`), niemand muss es beenden. Endet der Lauf, trennt der Akteur den Gast im selben Takt.
   Geht der Lauf weiter, gilt es wieder. Ein Recht als Gast wird nie für mehr als 24 Stunden vergeben, auch nicht auf Wunsch (`GUEST_MS`).
   In einen anderen Lauf im selben Gebiet kommt ein Gast nicht. Ein Gast sieht das Gebiet des Laufs und die Personen darin, sonst nichts der Aktion.
-  Hereinlassen darf, wer dort Läufe starten und in diesem Lauf sein darf. Den Lauf kennt nur der Akteur, also fragt das Verzeichnis ihn beim
+  Hereinlassen darf, wer dort Läufe starten, Gäste einladen und in diesem Lauf sein darf. Den Lauf kennt nur der Akteur, also fragt das Verzeichnis ihn beim
   Erstellen und beim Einlösen (`judge::guest`); der Gast bekommt nichts, was dem Einladenden dort fehlt.
 - **Wer einen Lauf sieht** (`Join`, `Ctx::sees_lauf`): solange er läuft bei „privat“ nur wer ihn begonnen hat, wer hereingelassen wurde und wer die Aktion
   leitet, bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in
@@ -229,6 +236,8 @@ Gerät (Browser)                                       Cloudflare
   zurücknehmen.
 - **Daten gehen nicht mit zurück.** Migrationen ergänzen deshalb nur, damit ein älterer Worker weiterläuft. Über eine Änderung an den Secrets oder
   den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
+- **Ein neues Format der Kartenstücke geht auch nicht mit zurück.** Eine App von vor Format 2 (§5) öffnet kein Gebiet, das inzwischen damit
+  angeheftet wurde; das gilt nach einem Zurück und für Geräte, die das Update noch nicht übernommen haben. Neuere Apps lesen beide Formate.
 - Beide Links teilen sich die Tagesgrenzen des Kontos (§5a). Auf Unstable sammeln sich die Migrationen aller Pull Requests an, und jede läuft nach
   ihrem Dateinamen genau einmal. Wird eine nach dem Prüfen noch umbenannt oder geändert, passt die Datenbank dort nicht mehr (eine Änderung am Inhalt
   meldet niemand) und muss neu angelegt werden.
@@ -288,6 +297,16 @@ liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschrieb
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
 
+## 5b. QR-Codes und Kamera
+
+- `fm-qr` zeichnet einen Text als QR-Code (`qrcodegen`) und findet Codes in einem Bild (`rqrr`). Den `BarcodeDetector` der Browser nutzt die
+  App nicht: in Safari auf dem iPhone ist er ab Werk aus, in Firefox fehlt er. So geht überall derselbe Weg.
+- Die Kamera (`fm-app/src/platform/camera.rs`) ist nur an, solange der Scanner offen ist. Rund alle 120 ms geht die Mitte des Bilds (höchstens
+  600 × 600) an den Hintergrund-Thread, gelesen wird nie im Haupt-Thread. Die Bilder verlassen das Gerät nicht, in die Diagnose kommt nur,
+  wie lange das Lesen dauert.
+- Was ein Code bringt, wertet `fm_protocol::code_in` aus: den Code selbst oder einen Link mit `#code=…`. Alles andere ist „keine Einladung“,
+  einer fremden Adresse folgt die App nie.
+
 ## 6. Crates und Ringe
 
 Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
@@ -298,8 +317,10 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 0 | `fm-rights` | `decide`, Rollen, Bereiche, Grants |
 | 0 | `fm-protocol` | Befehle, Ereignisse, Antworten, Rahmen, Seiten |
 | 0 | `fm-area` | Gebiete zeichnen: Einrasten, verbundenes Zeichnen, Teilen, Prüfen |
+| 0 | `fm-bilanz` | Fortschritt, Verlauf eines Gebiets je Lauf, Feed, Auswertung je Gruppe, CSV; nur gezählt, nichts gespeichert |
 | 0 | `fm-field` | Häuser und Straßenstücke eines Gebiets; was ein Werkzeug trifft; Weg entlang der Straßen |
 | 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen, Log über die Seite hinaus |
+| 0 | `fm-qr` | QR-Codes zeichnen und in einem Bild finden |
 | 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
 | 1 | `fm-aktion` | der Akteur: Takte, Log, Blätter, Sichern, Live-Kanal; über `Journal` |
 | 1 | `fm-client` | das Gerät: Kopie, Ausgang, Sync, Speicherplan |
@@ -311,7 +332,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 1 | `fm-host` | Traits für Datenbank, HTTP, Plattform (die D1-Seite liegt noch darin, siehe `docs/FEATURES.md`, Abschnitt I) |
 | 2 | `fm-edge` | Cloudflare: Rand-Worker, Akteur als Durable Object, D1, KV |
 | 2 | `fm-app` | Leptos-Oberfläche, MapLibre-Brücke, Gerätewirt (`core`) |
-| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen |
+| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen, QR-Codes lesen |
 | 2 | `fm-city` | Werkzeug: eine ganze Stadt aus einem Auszug vorbereiten; weder App noch Server sind daraus gebaut |
 
 ## 7. Feste Entscheidungen
