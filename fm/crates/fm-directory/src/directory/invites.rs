@@ -1,7 +1,7 @@
 //! Invitations. The code is never stored, only its hash; redeeming is one guarded update, so two devices cannot use the last place together.
 use super::grants::capabilities;
 use fm_host::{
-    db::{decode, decode_one, stmt, Db, DbError},
+    db::{decode, decode_one, stmt, Db, DbError, Stmt},
     params,
 };
 use fm_identity::{invite::Invite, Role, Scope};
@@ -106,11 +106,10 @@ pub async fn change<D: Db>(db: &D, id: &str, label: &str, not_after: Option<u64>
     Ok(db.batch(&[stmt(sql, params![label, not_after, max_uses, id])]).await?.first() == Some(&1))
 }
 
-/// Gives an invitation another code, and with it a new maker and new places. `false`: it was withdrawn, or renewed by somebody else meanwhile.
-pub async fn renew<D: Db>(db: &D, old_hash: &str, to: &InviteRow) -> Result<bool, DbError> {
+/// Gives an invitation another code, and with it a new maker and new places. Changes no row when it was withdrawn, or renewed by somebody else meanwhile.
+pub fn renew_stmt(old_hash: &str, to: &InviteRow) -> Stmt {
     let sql = "UPDATE invites SET code_hash = ?, uses = 0, not_after = ?, created_by = ?, created_at = ? WHERE id = ? AND code_hash = ? AND revoked_at IS NULL";
-    let p = params![to.code_hash.as_str(), to.not_after, to.created_by.as_str(), to.created_at, to.id.as_str(), old_hash];
-    Ok(db.batch(&[stmt(sql, p)]).await?.first() == Some(&1))
+    stmt(sql, params![to.code_hash.as_str(), to.not_after, to.created_by.as_str(), to.created_at, to.id.as_str(), old_hash])
 }
 
 pub async fn revoke<D: Db>(db: &D, id: &str, now: u64) -> Result<bool, DbError> {

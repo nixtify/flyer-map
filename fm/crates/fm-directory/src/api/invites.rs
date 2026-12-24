@@ -242,21 +242,18 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
         }
     };
     let grant_id = c.env.id("g");
-    c.db.batch(&[
-        grants::insert_stmt(&grant_id, &person.id, &grant, Some(&row.created_by), Some(&row.id), now),
-        audit::record_stmt(
-            now,
-            &Event {
-                actor: Some(&person.id),
-                org: Some(&row.org_id),
-                aktion: row.aktion_id.as_deref(),
-                action: "invite.redeem",
-                target: Some(&row.id),
-                detail: Some(&row.role),
-            },
-        ),
-    ])
-    .await?;
+    if c.db.batch(&[grants::insert_stmt(&grant_id, &person.id, &grant, Some(&row.created_by), Some(&row), now)]).await?.first() != Some(&1) {
+        return Err(invalid());
+    }
+    let event = Event {
+        actor: Some(&person.id),
+        org: Some(&row.org_id),
+        aktion: row.aktion_id.as_deref(),
+        action: "invite.redeem",
+        target: Some(&row.id),
+        detail: Some(&row.role),
+    };
+    audit::record(c.db, now, &event).await?;
     brake::succeeded(c.db, c.env, &keys).await?;
     // a person who was here already: their open connections still have the rights of before
     if set_cookie.is_none() {

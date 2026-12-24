@@ -9,7 +9,8 @@ pub struct Person {
     pub name: String,
     /// The rights in this Aktion. Empty for callers who may not manage people: they learn the names of those they work with, nothing more.
     pub grants: Vec<Grant>,
-    /// When a device of theirs last spoke to the server (ms, to the minute). `None`: not known, or none is signed in any more.
+    /// When a device of theirs last opened the app, came back online or loaded something (ms, to the hour); what they marked meanwhile the Aktion knows.
+    /// `None`: not known, or none is signed in any more.
     #[serde(default)]
     pub last_seen: Option<u64>,
 }
@@ -92,10 +93,11 @@ pub enum PeopleAsk {
     Withdraw {
         id: String,
     },
-    /// Give an open invitation another code: the old link is worth nothing at once. With `rejoin`, whoever came into that place in that role by a link is
-    /// out and comes back with the new one.
+    /// Give an open invitation another code: the old link is worth nothing at once. It ends when it would have, or holds `valid_days` from now. With
+    /// `rejoin`, whoever came into that place in that role by a link is out and comes back with the new one, or by another link that is still open.
     Renew {
         id: String,
+        valid_days: Option<u32>,
         #[serde(default)]
         rejoin: bool,
     },

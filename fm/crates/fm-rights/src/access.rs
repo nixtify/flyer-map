@@ -244,3 +244,12 @@ pub fn may_take(access: &AccessSet, now: u64, grant: &Grant) -> Decision {
     }
     Decision::Deny(reason)
 }
+
+/// May the caller put out whoever came to `scope` as `role` by a link, all at once, so that they join anew? Whoever may take each of them away one by one,
+/// but never those who run the place.
+pub fn may_put_out(access: &AccessSet, now: u64, role: Role, scope: &Scope) -> Decision {
+    if matches!(role, Role::Owner | Role::Admin) {
+        return Decision::Deny(Denial::CannotHandOut);
+    }
+    may_take(access, now, &Grant::new(role, scope.clone()))
+}

@@ -142,7 +142,9 @@ pub fn refresh(core: Core) {
                         continue;
                     };
                     let id = row["id"].as_str().unwrap_or_default().to_string();
-                    let code = r.codes.get(&id).cloned().unwrap_or_default();
+                    // (renewed on another device since: the code of here is worth nothing any more)
+                    let since = row["created_at"].as_u64();
+                    let code = r.codes.get(&id).filter(|(_, made)| *made == since).map(|(code, _)| code.clone()).unwrap_or_default();
                     open.push(Invite {
                         id,
                         code,
@@ -179,7 +181,10 @@ pub fn ask(core: Core, ask: PeopleAsk) {
                 net::json("PATCH", &format!("/v6/invites/{id}"), Some(json!({ "label": label, "valid_hours": hours }))).await
             }
             PeopleAsk::Withdraw { id } => net::json("DELETE", &format!("/v6/invites/{id}"), None).await,
-            PeopleAsk::Renew { id, rejoin } => net::json("POST", &format!("/v6/invites/{id}/renew"), Some(json!({ "rejoin": rejoin }))).await,
+            PeopleAsk::Renew { id, valid_days, rejoin } => {
+                let hours = valid_days.map(|d| d * 24);
+                net::json("POST", &format!("/v6/invites/{id}/renew"), Some(json!({ "rejoin": rejoin, "valid_hours": hours }))).await
+            }
             PeopleAsk::Revoke { .. } => match grant_of {
                 Some(id) => net::json("DELETE", &format!("/v6/grants/{id}"), None).await,
                 None => Ok((404, Value::Null)),
@@ -189,7 +194,7 @@ pub fn ask(core: Core, ask: PeopleAsk) {
             Ok((200 | 201, v)) => {
                 // the code is shown once: keep it on this device for this list
                 if let (Some(id), Some(code)) = (v["invite"]["id"].as_str(), v["code"].as_str()) {
-                    let (id, code) = (id.to_string(), code.replace('-', ""));
+                    let (id, code) = (id.to_string(), (code.replace('-', ""), v["invite"]["created_at"].as_u64()));
                     core.with_remote(move |r| {
                         r.codes.insert(id, code);
                     });

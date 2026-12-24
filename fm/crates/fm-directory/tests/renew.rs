@@ -1,6 +1,7 @@
 //! The link of a team in the wrong hands: a new code for it, and everybody back in by the new one if the lead wants that. And who was here when.
 mod support;
-use fm_directory::directory::invites;
+use fm_directory::directory::{grants, invites};
+use fm_host::db::Db;
 use fm_identity::{AktionId, Grant, LaufId, OrgId, Role, Scope};
 use futures::executor::block_on;
 use serde_json::{json, Value};
@@ -60,7 +61,7 @@ fn the_old_link_is_dead_at_once_and_whoever_is_in_stays() {
     assert!(new.json["invite"].get("code_hash").is_none());
     let (before, after) = (&old.json["invite"], &new.json["invite"]);
     assert_eq!((&after["id"], &after["label"], &after["max_uses"], &after["uses"]), (&before["id"], &before["label"], &before["max_uses"], &json!(0)));
-    assert_eq!(after["not_after"].as_u64().unwrap(), before["not_after"].as_u64().unwrap() + HOUR, "as long as before, from now");
+    assert_eq!(after["not_after"], before["not_after"], "it ends when it would have");
     assert_eq!(s.join(&old).code(), "invite_invalid");
     assert!(s.is_in(&ben) && s.w.app.akteure.is_open(&live));
     assert_eq!((s.join(&new).status, s.join(&new).status), (200, 200), "all its places are there again");
@@ -79,6 +80,11 @@ fn a_place_is_not_taken_with_the_code_of_before() {
     assert_eq!(s.renew(&s.lead, &link, json!({})).status, 200);
     let takes = |row: &invites::InviteRow| block_on(invites::take_place(&s.w.app.db, row, s.w.clock.get())).unwrap();
     assert!(!takes(&before) && takes(&row()));
+    // nor is anybody in who had taken one just before: whoever is put out with the renewal would be left in
+    let grant = Grant::new(Role::Member, serde_json::from_value(s.gruppe("nord")).unwrap());
+    let (who, now) = (s.w.who(&s.owner), s.w.clock.get());
+    let comes = |id: &str, row: &invites::InviteRow| block_on(s.w.app.db.batch(&[grants::insert_stmt(id, &who, &grant, None, Some(row), now)])).unwrap();
+    assert_eq!((comes("g-1", &before), comes("g-2", &row())), (vec![0], vec![1]));
 }
 
 #[test]
@@ -90,11 +96,15 @@ fn everybody_joins_anew_but_the_lead_and_the_other_teams() {
     let vera = s.joined(&s.link(&s.lead, "viewer", s.gruppe("nord")));
     // the lead has come in by the members' link too
     assert_eq!(s.w.post("/v6/invites/redeem", json!({ "code": link.json["code"] }), Some(&s.lead)).status, 200);
+    // Cem was there before there were links, Dora's time is over
+    let (cem, dora) = (s.joined(&earlier), s.joined(&s.link(&s.owner, "member", s.gruppe("nord"))));
+    s.w.sql("UPDATE grants SET invite_id = NULL WHERE person_id = ?", &s.w.who(&cem));
+    s.w.sql("UPDATE grants SET not_after = 1 WHERE person_id = ?", &s.w.who(&dora));
     let live = [&anna, &ben, &ole].map(|who| s.w.connect(who, &s.aktion).expect("connected"));
     let new = s.renew(&s.lead, &link, json!({ "rejoin": true }));
     assert_eq!((new.status, new.json["out"].as_u64()), (200, Some(2)), "{:?}", new.json);
     assert_eq!([&anna, &ben, &ole].map(|who| s.is_in(who)), [false, false, true], "by whichever link they came");
-    assert!(s.is_in(&vera), "who came to look on was not asked to join anew");
+    assert!(s.is_in(&vera) && s.is_in(&cem), "who came to look on was not asked to join anew");
     assert_eq!(live.map(|l| s.w.app.akteure.is_open(&l)), [false, false, true]);
     assert_eq!(s.w.get("/v6/me", &s.lead).json["grants"].as_array().unwrap().len(), 2);
     let back = s.w.post("/v6/invites/redeem", json!({ "code": new.json["code"] }), Some(&ben));
@@ -117,7 +127,7 @@ fn only_who_may_hand_the_link_out_renews_it() {
     assert_eq!(s.w.call("DELETE", &path, None, Some(&s.lead)).status, 200);
     assert_eq!(s.renew(&s.lead, &nord, json!({})).code(), "not_found", "a withdrawn one stays withdrawn");
     let owners = s.link(&s.owner, "owner", json!({ "kind": "organisation", "org": s.org }));
-    assert_eq!(s.renew(&s.owner, &owners, json!({ "rejoin": true })).code(), "invalid_request");
+    assert_eq!(s.renew(&s.owner, &owners, json!({ "rejoin": true })).code(), "forbidden", "who runs the place is not put out by a link");
 }
 
 /// A link that has run out is renewed as well, and is then worth what the caller may hand out, not who made it first.
@@ -129,7 +139,9 @@ fn a_renewed_link_is_the_callers() {
     assert_eq!(s.w.call("DELETE", &format!("/v6/grants/{grant}"), None, Some(&s.owner)).status, 200);
     s.w.advance(11 * HOUR);
     assert_eq!(s.join(&link).code(), "invite_invalid");
-    let new = s.renew(&s.owner, &link, json!({}));
+    assert_eq!(s.renew(&s.owner, &link, json!({})).code(), "invalid_request", "how long, then?");
+    let new = s.renew(&s.owner, &link, json!({ "valid_hours": 2 }));
+    assert_eq!(new.json["invite"]["not_after"].as_u64(), Some(s.w.clock.get() + 2 * HOUR), "{:?}", new.json);
     assert_eq!(s.join(&new).status, 200, "{:?}", new.json);
 }
 
@@ -159,9 +171,10 @@ fn the_list_says_when_somebody_was_last_here() {
     let who = s.w.who(&ben);
     s.w.advance(3 * HOUR);
     let before = seen(&who).as_u64().expect("a time");
-    assert_eq!(s.w.clock.get() - before, 3 * HOUR);
+    let hour = |at: u64| at - at % HOUR;
+    assert_eq!(before, hour(s.w.clock.get() - 3 * HOUR), "to the hour: nobody is watched");
     s.w.get("/v6/me", &ben);
-    assert_eq!(seen(&who).as_u64(), Some(s.w.clock.get()));
+    assert_eq!(seen(&who).as_u64(), Some(hour(s.w.clock.get())));
     assert_eq!(s.w.post("/v6/session/logout", json!({}), Some(&ben)).status, 200);
     assert_eq!(seen(&who), Value::Null, "signed out: there is no device any more");
 }

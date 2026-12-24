@@ -12,7 +12,12 @@ use fm_host::{db::Db, http::response::Response};
 use fm_identity::{decide, hand_out, may_take, Action, Grant, OrgId, Resource, Role};
 use serde_json::{json, Value};
 
-/// `GET /v6/aktionen/:id/people`: everybody with a grant here, as far as the caller may manage them, and when a device of theirs was last here.
+/// When somebody was here is told no finer than this: it is for finding devices nobody uses any more, not for watching people.
+fn to_the_hour(at: u64) -> u64 {
+    at - at % 3_600_000
+}
+
+/// `GET /v6/aktionen/:id/people`: everybody with a grant here, as far as the caller may manage them, and when a device of theirs last called.
 pub async fn list<D: Db>(c: &Ctx<'_, D>, aktion_id: &str) -> Done {
     let me = c.me()?;
     let aktion = aktionen::get(c.db, aktion_id).await?.ok_or_else(|| fail(Code::NotFound, "not found"))?;
@@ -23,7 +28,7 @@ pub async fn list<D: Db>(c: &Ctx<'_, D>, aktion_id: &str) -> Done {
         if decide(&me.access, now, Action::ManagePeople, &Resource::of_scope(&g.scope)).is_allowed() {
             people.push(json!({
                 "grant_id": m.grant.id, "person_id": m.grant.person_id, "display_name": m.display_name, "kind": m.kind,
-                "role": g.role.as_str(), "scope": g.scope, "not_after": g.not_after, "plus": g.plus, "minus": g.minus, "created_at": m.grant.created_at, "last_seen_at": m.last_seen_at,
+                "role": g.role.as_str(), "scope": g.scope, "not_after": g.not_after, "plus": g.plus, "minus": g.minus, "created_at": m.grant.created_at, "last_seen_at": m.last_seen_at.map(to_the_hour),
             }));
         }
     }
@@ -43,7 +48,7 @@ async fn held<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done<(GrantRow, Grant)> {
 }
 
 /// May the caller take this grant of somebody else away, or change it? Who manages nobody there does not learn that it exists.
-pub(super) fn takes<D: Db>(c: &Ctx<'_, D>, grant: &Grant) -> Done<()> {
+fn takes<D: Db>(c: &Ctx<'_, D>, grant: &Grant) -> Done<()> {
     let me = c.me()?;
     if !decide(&me.access, c.now(), Action::ManagePeople, &Resource::of_scope(&grant.scope)).is_allowed() {
         return Err(fail(Code::NotFound, "not found"));

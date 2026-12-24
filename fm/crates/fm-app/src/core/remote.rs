@@ -32,7 +32,8 @@ pub struct Remote {
     pub people_later: bool,
     /// Who holds which grant, and the directory's id of it (to end it).
     pub grant_ids: Vec<(String, fm_rights::Grant, String)>,
-    pub codes: HashMap<String, String>,
+    /// With when it was made: an invitation gets another one when it is renewed.
+    pub codes: HashMap<String, (String, Option<u64>)>,
     /// How far the copy stored on this device reaches, and the answered edits the stored outbox holds for it
     /// ([`StoredOutbox::keeping`]).
     pub stored_cursor: u64,

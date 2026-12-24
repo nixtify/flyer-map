@@ -1,7 +1,7 @@
 //! Handing out, changing and taking away: nobody gives more than they have, and not for longer.
 mod support;
 
-use fm_rights::{decide, hand_out, let_in, may_take, Action, Aufgabe, Capability, Denial, Grant, LaufId, Resource, Role, Scope, GUEST_MS};
+use fm_rights::{decide, hand_out, let_in, may_put_out, may_take, Action, Aufgabe, Capability, Denial, Grant, LaufId, Resource, Role, Scope, GUEST_MS};
 use support::*;
 
 fn member() -> Grant {
@@ -77,6 +77,15 @@ fn what_somebody_with_more_rights_added_does_not_protect_a_grant() {
     assert!(may_take(&set(vec![lead()]), NOW, &raised).is_allowed());
     assert!(!may_take(&set(vec![lead()]), NOW, &lead()).is_allowed(), "a Lead does not remove a Lead");
     assert!(!may_take(&set(vec![member()]), NOW, &member()).is_allowed());
+    let team = member().scope;
+    let puts_out = |who: Grant, role: Role, scope: &Scope| may_put_out(&set(vec![who]), NOW, role, scope).is_allowed();
+    assert!(puts_out(lead(), Role::Member, &team) && !puts_out(lead(), Role::Lead, &team) && !puts_out(member(), Role::Member, &team));
+    let owner = Grant::new(Role::Owner, Scope::Organisation { org: team.org().clone() });
+    assert!(
+        puts_out(owner.clone(), Role::Lead, &team)
+            && !puts_out(owner.clone(), Role::Admin, &owner.scope)
+            && !puts_out(owner.clone(), Role::Owner, &owner.scope)
+    );
     // whom somebody without a capability let in, or somebody else did, they can also show the door
     let me = set(vec![Grant { minus: vec![Capability::Mark], ..Grant::new(Role::Admin, at_aktion("a1")) }]);
     for grant in [member(), Grant { minus: vec![Capability::Mark], ..Grant::new(Role::Helper, at_aktion("a1")) }, Grant::new(Role::Guest, at_lauf("a1", "l1"))]
