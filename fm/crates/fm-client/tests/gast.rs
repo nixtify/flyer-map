@@ -7,11 +7,11 @@ use fm_protocol::ServerMsg;
 use fm_testkit::*;
 use rig::{Rig, PACE};
 
-/// The phone of `who` in the furnished Aktion, with a Lauf `l1` in `a1` and `l2` in `a2`, both open by link.
+/// The phone of `who` in the furnished Aktion, with a Lauf `l1` in `a1` and `l2` in `a2`.
 fn with_laeufe(who: Caller) -> Rig {
     let mut rig = Rig::new(who);
-    rig.other(&anna(), link_lauf("l1", "a1"));
-    rig.other(&ben(), link_lauf("l2", "a2"));
+    rig.other(&anna(), run_start("l1", "a1"));
+    rig.other(&ben(), run_start("l2", "a2"));
     rig.beat();
     rig.tick(0);
     rig.bring();
@@ -98,15 +98,12 @@ fn a_guest_meets_only_the_people_of_the_own_lauf() {
     assert_eq!(told(102).len(), 4);
 }
 
-/// Opening the Lauf by link shows at once here, but a link made before the server knows of it would be refused.
+/// A Lauf just started shows at once here, but a link made before the server knows of it would be refused.
 #[test]
-fn a_link_is_offered_once_the_server_knows_the_lauf_is_open() {
+fn a_link_is_offered_once_the_server_knows_the_lauf() {
     let mut rig = Rig::live(anna());
     let l1 = LaufId::new("l1");
-    rig.other(&anna(), run_start("l1", "a1"));
-    rig.beat();
-    assert!(!rig.device.may_let_in(&l1, rig.now));
-    let dos = rig.device.act(Body::RunUpdate { id: l1.clone(), persons: None, join: Some(fm_domain::Join::Link), paused: None, at: None }, rig.now).1;
+    let dos = rig.device.act(run_start("l1", "a1"), rig.now).1;
     rig.run(dos);
     assert!(rig.device.may_let_in(&l1, rig.now) && !rig.device.lets_in_already(&l1, rig.now));
     rig.tick(PACE);

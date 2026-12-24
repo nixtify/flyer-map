@@ -12,7 +12,7 @@ use crate::{
     model::{Gebiet, Join, Lauf, LaufStatus},
     world::{Held, World},
 };
-use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Scope};
+use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Capability, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Role, Scope};
 
 /// The grants of a caller that count in this state of the Aktion, plus those that follow from it. The guests of a Lauf are in while it lets them
 /// ([`lets_guests_in`]). Whoever has taken a Gebiet over collects in it as a Helper
@@ -32,25 +32,50 @@ pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId,
             grants.extend(caller.access.grants.iter().filter(lets).map(|own| own.taken_over(scope.clone())));
         }
     }
+    let open = world.laeufe.values().filter(|l| l.join == Join::Alle && lets_guests_in(l));
+    grants.extend(open.filter_map(|l| guest_from_the_aktion(caller, world, l, org, aktion, now)));
     AccessSet::new(grants)
+}
+
+/// A Lauf open to all Gruppen: whoever works in its task elsewhere in the Aktion is in it like a guest, with no capability they lack where they come from.
+/// Whoever may mark there anyway needs nothing.
+fn guest_from_the_aktion(caller: &Caller, world: &World, lauf: &Lauf, org: &OrgId, aktion: &AktionId, now: u64) -> Option<Grant> {
+    let gebiet = world.gebiet(&lauf.blatt.gebiet)?;
+    let aufgabe = gebiet.aufgabe(&lauf.blatt)?;
+    let there = Resource::gebiet(org, aktion, &gebiet.id, aufgabe, gebiet.zuteilung(aufgabe));
+    if decide(&caller.access, now, Action::Mark, &there).is_allowed() {
+        return None;
+    }
+    let whole = Resource::aktion(org, aktion);
+    let belongs = |own: &&Grant| decide(&AccessSet::new(vec![(*own).clone()]), now, Action::Overview, &whole).is_allowed();
+    let works = |own: &&Grant| own.role.works_in(aufgabe, &own.scope) && own.has(Capability::Read) && own.has(Capability::Mark);
+    let own = caller.access.grants.iter().filter(belongs).find(works)?;
+    let mut grant = Grant::new(Role::Guest, Scope::Lauf { org: org.clone(), aktion: aktion.clone(), lauf: lauf.id.clone() });
+    grant.minus = Role::Guest.capabilities().iter().copied().filter(|c| !own.has(*c)).collect();
+    Some(grant)
 }
 
 /// A Lauf that is over, or its opener's alone, has no guests: their access ends with it, and is there again when it goes on.
 pub fn lets_guests_in(lauf: &Lauf) -> bool {
-    lauf.status == LaufStatus::Active && lauf.join != Join::Closed
+    lauf.status == LaufStatus::Active
 }
 
 /// How long after the end of a Lauf its guests may still hand in what they did in it (ms): two hours. (The number is the owner's, 2026-12-24.)
 pub const LATE_MS: u64 = 2 * 60 * 60 * 1000;
 
-/// The Läufe of this Aktion that let the caller in and ended a short while ago, with the grant. (One that was closed put its guests out on purpose.)
-fn ended_lately<'a>(caller: &'a Caller, world: &'a World, aktion: &'a AktionId, now: u64) -> impl Iterator<Item = (&'a Grant, &'a Lauf, u64)> {
-    caller.access.active(now).filter_map(move |grant| {
+/// The Läufe of this Aktion that ended a short while ago and had the caller as a guest until then, with the grant and the end.
+fn ended_lately<'a>(caller: &'a Caller, world: &'a World, org: &'a OrgId, aktion: &'a AktionId, now: u64) -> impl Iterator<Item = (Grant, &'a Lauf, u64)> {
+    let lately = move |lauf: &Lauf| lauf.ended_at.filter(|end| now.saturating_sub(*end) <= LATE_MS);
+    let let_in = caller.access.active(now).filter_map(move |grant| {
         let Scope::Lauf { aktion: own, lauf, .. } = &grant.scope else { return None };
-        let lauf = world.laeufe.get(lauf).filter(|l| own == aktion && l.join != Join::Closed)?;
-        let end = lauf.ended_at.filter(|end| now.saturating_sub(*end) <= LATE_MS)?;
-        Some((grant, lauf, end))
-    })
+        let lauf = world.laeufe.get(lauf).filter(|_| own == aktion)?;
+        Some((grant.clone(), lauf, lately(lauf)?))
+    });
+    let open = world.laeufe.values().filter(|l| l.join == Join::Alle);
+    let_in.chain(open.filter_map(move |l| {
+        let end = lately(l)?;
+        Some((guest_from_the_aktion(caller, world, l, org, aktion, now)?, l, end))
+    }))
 }
 
 /// What one command, or one reader, is judged with.
@@ -94,8 +119,8 @@ impl<'a> Ctx<'a> {
         if world.gebiet(&blatt.gebiet).is_some_and(|g| self.may_in(action, g, blatt)) {
             return self;
         }
-        for (grant, lauf, end) in ended_lately(caller, world, self.aktion, self.now).filter(|(_, lauf, _)| lauf.blatt == *blatt) {
-            self.access.grants.push(grant.clone());
+        for (grant, lauf, end) in ended_lately(caller, world, self.org, self.aktion, self.now).filter(|(_, lauf, _)| lauf.blatt == *blatt) {
+            self.access.grants.push(grant);
             self.guest_of.push((lauf.id.clone(), lauf.blatt.clone()));
             self.until = self.until.max(Some(end));
         }
@@ -107,7 +132,7 @@ impl<'a> Ctx<'a> {
     }
     /// May the caller send anything at all: whoever may come in, and for a while whoever could until their Lauf ended.
     pub fn may_send(&self, caller: &Caller, world: &World) -> bool {
-        self.enter().is_ok() || ended_lately(caller, world, self.aktion, self.now).next().is_some()
+        self.enter().is_ok() || ended_lately(caller, world, self.org, self.aktion, self.now).next().is_some()
     }
     pub fn aktion_resource(&self) -> Resource {
         Resource::aktion(self.org, self.aktion)
@@ -144,6 +169,40 @@ impl<'a> Ctx<'a> {
     pub fn joined(&self, caller: &Caller, lauf: &LaufId) -> bool {
         let here = |g: &Grant| matches!(&g.scope, Scope::Lauf { aktion, lauf: own, .. } if aktion == self.aktion && own == lauf);
         caller.access.grants.iter().any(here)
+    }
+    /// Is this Lauf the caller's to be in, though it is not open to the Gruppe: did they open it, were they let in, or do they run the Aktion?
+    pub(crate) fn invited(&self, lauf: &Lauf) -> bool {
+        let guest = self.guest_of.iter().any(|(own, _)| *own == lauf.id);
+        guest || lauf.by == self.principal || self.decide(Action::ManageAktion, &self.aktion_resource()).is_allowed()
+    }
+    /// May the caller know of the Lauf, as it is in `lauf`? While it is under way whoever reads its sheet, unless it is private; once it has ended also
+    /// whoever knows the Aktion and the Gebiet.
+    pub fn sees_lauf(&self, world: &World, lauf: &Lauf) -> bool {
+        let Some(held) = world.gebiete.get(&lauf.blatt.gebiet) else { return false };
+        if lauf.status == LaufStatus::Ended && self.overview() && self.knows(&held.value) {
+            return true;
+        }
+        self.may_in(Action::Read, &held.value, &lauf.blatt) && (lauf.status == LaufStatus::Ended || lauf.join != Join::Privat || self.invited(lauf))
+    }
+    /// Does the caller lose sight of something with this event, which they may not see (asked when [`Ctx::sees`] said no)? What their device holds of it
+    /// must go.
+    pub fn loses(&self, event: &Event) -> bool {
+        match event {
+            Event::GebietSet { moved, .. } => *moved,
+            // (of one that is new nobody holds anything)
+            Event::LaufSet { lauf, moved } => *moved && lauf.rev > 1 && self.overview(),
+            _ => false,
+        }
+    }
+    /// Does this event bring the caller, or take from them, all there is to see of the Gebiet of a Lauf? It does for those who are there only for that.
+    pub fn comes_or_goes(&self, caller: &Caller, world: &World, event: &Event) -> bool {
+        match event {
+            Event::LaufSet { lauf, moved: true } | Event::LaufEnded { lauf } => {
+                let from_elsewhere = || guest_from_the_aktion(caller, world, lauf, self.org, self.aktion, self.now).is_some();
+                self.joined(caller, &lauf.id) || (lauf.join == Join::Alle && from_elsewhere())
+            }
+            _ => false,
+        }
     }
     pub fn require(&self, action: Action, resource: &Resource) -> Result<(), Reason> {
         match self.decide(action, resource) {
@@ -184,10 +243,9 @@ impl<'a> Ctx<'a> {
             return if matches!(event, Event::RahmenSet { .. }) { self.enter().is_ok() } else { self.overview() };
         };
         let Some(held) = world.gebiete.get(id) else { return false };
-        let sheet = match event {
-            Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => Some(&lauf.blatt),
-            _ => event.sheet(),
-        };
-        sheet.map_or_else(|| self.knows(&held.value), |blatt| self.may_in(Action::Read, &held.value, blatt))
+        if let Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } = event {
+            return self.sees_lauf(world, lauf);
+        }
+        event.sheet().map_or_else(|| self.knows(&held.value), |blatt| self.may_in(Action::Read, &held.value, blatt))
     }
 }
