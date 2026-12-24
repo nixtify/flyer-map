@@ -440,6 +440,8 @@ fn a_gebiet_that_came_and_went_while_she_was_away_leaves_its_lauf() {
     let mut rig = Rig::live(anna());
     rig.other(&admin(), run_start("l1", "a2"));
     rig.beat();
+    rig.other(&admin(), Body::RunEnd { id: fm_domain::LaufId("l1".into()) });
+    rig.beat();
     rig.drop_connection();
     rig.other(&admin(), area("a2", Art::Austeilen, Some("nord"), None, square(1, 0), 1));
     rig.other(&admin(), Body::GebietRemove { id: gebiet("a2"), base_rev: 2 });
