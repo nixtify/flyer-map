@@ -8,16 +8,13 @@ use std::collections::HashMap;
 /// The side of a grid cell, in metres.
 const CELL: f64 = 60.0;
 
-/// The street a house's address names: its own, else that of its piece.
-fn street_name<'a>(field: &'a Field, h: &'a crate::House) -> &'a str {
-    h.addr.as_deref().or_else(|| h.street.and_then(|s| field.streets.get(s as usize)).map(|s| s.name.as_str())).unwrap_or("")
-}
-
 pub struct Index {
     frame: Frame,
     houses: Vec<Metres>,
     streets: Vec<Vec<Metres>>,
     house_cells: HashMap<(i32, i32), Vec<u32>>,
+    /// The houses whose box touches a cell.
+    outline_cells: HashMap<(i32, i32), Vec<u32>>,
     street_cells: HashMap<(i32, i32), Vec<u32>>,
     by_street: Vec<Vec<u32>>,
     /// The streets between crossings: each piece's street, and the pieces of each street in order.
@@ -28,6 +25,25 @@ pub struct Index {
 
 fn cell(p: Metres) -> (i32, i32) {
     ((p[0] / CELL).floor() as i32, (p[1] / CELL).floor() as i32)
+}
+
+/// Which shapes touch which cell, by the box around each.
+fn cells_of<S: Iterator<Item = Metres>>(shapes: impl Iterator<Item = S>) -> HashMap<(i32, i32), Vec<u32>> {
+    let mut cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+    for (i, shape) in shapes.enumerate() {
+        let mut b = Bounds::of(&[]);
+        shape.for_each(|p| b.add(p));
+        if b.is_empty() {
+            continue;
+        }
+        let (lo, hi) = (cell(b.min), cell(b.max));
+        for x in lo.0..=hi.0 {
+            for y in lo.1..=hi.1 {
+                cells.entry((x, y)).or_default().push(i as u32);
+            }
+        }
+    }
+    cells
 }
 
 impl Index {
@@ -44,19 +60,8 @@ impl Index {
                 list.push(i as u32);
             }
         }
-        let mut street_cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
-        for (i, line) in streets.iter().enumerate() {
-            let b = Bounds::of(line);
-            if b.is_empty() {
-                continue;
-            }
-            let (lo, hi) = (cell(b.min), cell(b.max));
-            for x in lo.0..=hi.0 {
-                for y in lo.1..=hi.1 {
-                    street_cells.entry((x, y)).or_default().push(i as u32);
-                }
-            }
-        }
+        let outline_cells = cells_of(field.houses.iter().map(|h| h.ring.iter().map(|p| frame.xy(*p))));
+        let street_cells = cells_of(streets.iter().map(|line| line.iter().copied()));
         let paths: Vec<bool> = field.streets.iter().map(|s| s.path).collect();
         let graph = crate::route::Graph::new(&streets, &paths);
         let mut named: HashMap<&str, u32> = HashMap::new();
@@ -82,7 +87,7 @@ impl Index {
                 w.into_iter().map(|(_, i)| i).collect()
             })
             .collect();
-        Index { frame, houses, streets, house_cells, street_cells, by_street, street_of, whole, graph }
+        Index { frame, houses, streets, house_cells, outline_cells, street_cells, by_street, street_of, whole, graph }
     }
 
     fn around<'a>(cells: &'a HashMap<(i32, i32), Vec<u32>>, p: Metres, reach: f64) -> impl Iterator<Item = u32> + 'a {
@@ -90,9 +95,22 @@ impl Index {
         (lo.0..=hi.0).flat_map(move |x| (lo.1..=hi.1).map(move |y| (x, y))).filter_map(|c| cells.get(&c)).flatten().copied()
     }
 
-    /// The house nearest to `p`, if one is within `reach` metres.
-    pub fn house_at(&self, p: LngLat, reach: f64) -> Option<u32> {
+    /// The house `p` lies in, however large it is (of several drawn over each other the smallest: the large one can be hit beside it); else the one whose place is nearest, if that is within `reach` metres. `field` is the
+    /// one the index was made from.
+    pub fn house_at(&self, field: &Field, p: LngLat, reach: f64) -> Option<u32> {
         let m = self.frame.xy(p);
+        let size = |i: u32| Bounds::of(&field.houses[i as usize].ring).span();
+        if let Some(i) = self
+            .outline_cells
+            .get(&cell(m))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|i| field.houses[*i as usize].covers(p))
+            .min_by(|a, b| size(*a).total_cmp(&size(*b)))
+        {
+            return Some(i);
+        }
         let dist = |i: u32| (self.houses[i as usize][0] - m[0]).hypot(self.houses[i as usize][1] - m[1]);
         Self::around(&self.house_cells, m, reach).map(|i| (dist(i), i)).filter(|(d, _)| *d <= reach).min_by(|a, b| a.partial_cmp(b).unwrap()).map(|(_, i)| i)
     }
@@ -221,8 +239,8 @@ impl Index {
         if a == b {
             return vec![a];
         }
-        let want = street_name(field, ha);
-        if want.is_empty() || want != street_name(field, hb) {
+        let want = field.street_of(ha);
+        if want.is_empty() || want != field.street_of(hb) {
             return vec![a, b];
         }
         let (pa, pb) = (self.houses[a as usize], self.houses[b as usize]);
@@ -232,7 +250,7 @@ impl Index {
             .houses
             .iter()
             .enumerate()
-            .filter(|(_, h)| street_name(field, h) == want)
+            .filter(|(_, h)| field.street_of(h) == want)
             .filter_map(|(i, _)| {
                 let p = self.houses[i];
                 let t = ((p[0] - pa[0]) * dx + (p[1] - pa[1]) * dy) / len2;

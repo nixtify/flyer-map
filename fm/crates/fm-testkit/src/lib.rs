@@ -87,7 +87,7 @@ pub fn inner(col: u32, row: u32, part: u32) -> Vec<[f64; 2]> {
 }
 
 pub fn new_gruppe(id: &str) -> Body {
-    Body::Gruppe { gruppe: GruppeIn { id: gruppe(id), name: id.to_uppercase(), color: 1, size: None, base_rev: 0 } }
+    Body::Gruppe { gruppe: GruppeIn { id: gruppe(id), name: id.to_uppercase(), color: 1, size: None, schalter: None, base_rev: 0 } }
 }
 pub fn area(id: &str, art: Art, group: Option<&str>, parent: Option<&str>, ring: Vec<[f64; 2]>, base_rev: u64) -> Body {
     Body::Gebiet {

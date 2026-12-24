@@ -11,28 +11,31 @@ use crate::{
     limits::Limits,
     mit,
     model::{Gebiet, Join, Lauf, LaufStatus},
+    rights_team::as_switched,
     world::{Held, World},
 };
 use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Capability, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Role, Scope};
 
-/// The grants of a caller that count in this state of the Aktion, plus those that follow from it. The guests of a Lauf are in while it lets them
-/// ([`lets_guests_in`]). Whoever collects along in a Gebiet works in it as a Helper for as long as they are at it and still have the right that let
-/// them take it over ([`mit::grants`]). Nothing is stored for this.
+/// The grants of a caller that count in this state of the Aktion, as the lead of their Gruppe has switched them, plus those that follow from it. The guests
+/// of a Lauf are in while it lets them ([`lets_guests_in`]). Whoever collects along in a Gebiet works in it as a Helper for as long as they are at it and
+/// still have the right that let them take it over ([`mit::grants`]). Nothing is stored for this.
 pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId, now: u64) -> AccessSet {
     let counts = |g: &&Grant| match &g.scope {
         // (the id of a Lauf says nothing without its Aktion)
         Scope::Lauf { aktion: own, lauf, .. } => own == aktion && world.laeufe.get(lauf).is_some_and(lets_guests_in),
         _ => true,
     };
-    let mut grants: Vec<Grant> = caller.access.grants.iter().filter(counts).cloned().collect();
-    grants.extend(mit::grants(&caller.access.grants, &caller.principal, world, org, aktion, now));
+    let own: Vec<Grant> = caller.access.grants.iter().filter(counts).map(|g| as_switched(g, world)).collect();
+    let mut grants = own.clone();
+    grants.extend(mit::grants(&own, &caller.principal, world, org, aktion, now));
     let open = world.laeufe.values().filter(|l| l.join == Join::Alle && lets_guests_in(l));
     grants.extend(open.filter_map(|l| guest_from_the_aktion(caller, world, l, org, aktion, now)));
     AccessSet::new(grants)
 }
 
 /// A Lauf open to all Gruppen: whoever works in its task elsewhere in the Aktion is in it like a guest, with no capability they lack where they come from.
-/// Whoever may mark there anyway needs nothing.
+/// Whoever may mark there anyway needs nothing. What their Gruppe has switched off is missing there too, but does not decide whether they are in: no
+/// switch changes what somebody sees.
 fn guest_from_the_aktion(caller: &Caller, world: &World, lauf: &Lauf, org: &OrgId, aktion: &AktionId, now: u64) -> Option<Grant> {
     let gebiet = world.gebiet(&lauf.blatt.gebiet)?;
     let aufgabe = gebiet.aufgabe(&lauf.blatt)?;
@@ -43,7 +46,8 @@ fn guest_from_the_aktion(caller: &Caller, world: &World, lauf: &Lauf, org: &OrgI
     let whole = Resource::aktion(org, aktion);
     let belongs = |own: &&Grant| decide(&AccessSet::new(vec![(*own).clone()]), now, Action::Overview, &whole).is_allowed();
     let works = |own: &&Grant| own.role.works_in(aufgabe, &own.scope) && own.has(Capability::Read) && own.has(Capability::Mark);
-    let own = caller.access.grants.iter().filter(belongs).find(works)?;
+    // of several the one that lets them mark, else any: in which order they were given says nothing
+    let own = caller.access.grants.iter().filter(belongs).filter(works).map(|g| as_switched(g, world)).max_by_key(|g| g.has(Capability::Mark))?;
     let mut grant = Grant::new(Role::Guest, Scope::Lauf { org: org.clone(), aktion: aktion.clone(), lauf: lauf.id.clone() });
     grant.minus = Role::Guest.capabilities().iter().copied().filter(|c| !own.has(*c)).collect();
     Some(grant)
@@ -75,7 +79,7 @@ fn ended_lately<'a>(caller: &'a Caller, world: &'a World, org: &'a OrgId, aktion
             let end = lately(l)?;
             Some((guest_from_the_aktion(caller, world, l, org, aktion, now)?, l, end))
         }))
-        .chain(mit::lately(&caller.access.grants, &caller.principal, world, (org, aktion), now, SAMMELN_LATE_MS))
+        .chain(mit::lately(caller.access.grants.iter().map(|g| as_switched(g, world)).collect(), &caller.principal, world, (org, aktion), now, SAMMELN_LATE_MS))
 }
 
 /// What one command, or one reader, is judged with.

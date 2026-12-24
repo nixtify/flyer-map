@@ -5,7 +5,7 @@ use fm_domain::{Art, Body, GruppeIn, Reason, RingFault, Verdict, Why};
 use support::*;
 
 fn group(id: &str, name: &str, color: u8, base_rev: u64) -> Body {
-    Body::Gruppe { gruppe: GruppeIn { id: gruppe(id), name: name.into(), color, size: None, base_rev } }
+    Body::Gruppe { gruppe: GruppeIn { id: gruppe(id), name: name.into(), color, size: None, schalter: None, base_rev } }
 }
 
 #[test]
