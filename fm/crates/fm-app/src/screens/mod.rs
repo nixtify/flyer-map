@@ -7,6 +7,7 @@ pub mod bilanz;
 pub mod controls;
 pub mod credit;
 pub mod diag;
+pub mod einrichten;
 pub mod forms;
 pub mod gallery;
 pub mod gallery_overlays;

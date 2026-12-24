@@ -13,7 +13,10 @@ use crate::{
     kdf, seal,
 };
 use fm_host::{db::Db, http::response::Response};
-use fm_identity::{recovery, totp};
+use fm_identity::{
+    account::{clean_handle, PASSWORD_MAX},
+    recovery, totp,
+};
 use serde_json::{json, Value};
 
 /// A person who has just proved who they are: `me`, and what the browser is to keep (the session, and the mark of a known device).
@@ -70,8 +73,8 @@ pub async fn check_second_factor<D: Db>(c: &Ctx<'_, D>, person_id: &str, totp_co
 /// `POST /v6/session/password` `{handle, password, totp?, recovery_code?, label?}`.
 pub async fn password<D: Db>(c: &Ctx<'_, D>) -> Done {
     let body = c.body(2_000)?;
-    let handle = persons::clean_handle(&text(&body, "handle", 80)?).ok_or_else(|| fail(Code::InvalidCredentials, "sign-in failed"))?;
-    let password = text(&body, "password", super::accounts::PASSWORD_MAX)?;
+    let handle = clean_handle(&text(&body, "handle", 80)?).ok_or_else(|| fail(Code::InvalidCredentials, "sign-in failed"))?;
+    let password = text(&body, "password", PASSWORD_MAX)?;
     let person = persons::by_handle(c.db, &handle).await?.filter(|p| p.disabled_at.is_none());
     let keys = brake::name(c.request, c.env, "sign-in", &handle, person.as_ref());
     brake::check(c.db, c.env, &keys).await?;
