@@ -1,6 +1,7 @@
 //! The map for the diagnostics: how long the style took, faults and lost graphics (counted, never their text: it can hold addresses),
 //! and a probe of what it holds (layers, sources, tiles: they must not grow with use).
 use super::{bridge, view::with};
+use fm_domain::BlattId;
 use wasm_bindgen::{prelude::*, JsCast};
 
 pub fn faults(map: &bridge::MlMap, made: f64) {
@@ -53,7 +54,7 @@ pub fn notes(core: crate::core::Core, ui: crate::app::state::Ui, drawn: leptos::
         let epoch = drawn.get();
         core.rev.track();
         let worked = ui.working.get();
-        let sheet = worked.as_ref().and_then(|g| core.peek(|i| i.device.sheet(g)).flatten());
+        let sheet = worked.as_ref().and_then(|g| core.peek(|i| i.device.sheet(&BlattId::own(g))).flatten());
         let pins = match (&sheet, worked.as_ref().and_then(|g| core.ground(g))) {
             (Some(s), Some(ground)) => super::layers::pins(&ground.field, s.notes.values()),
             _ => super::layers::pins(&fm_field::Field::default(), []),

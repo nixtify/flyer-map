@@ -14,17 +14,7 @@ use leptos::prelude::*;
 
 fn with_changes(core: Core, g: &GebietId, name: Option<String>, gruppe: Option<Option<GruppeId>>) -> Option<Body> {
     let gb = core.peek(|i| i.device.world().gebiet(g).cloned()).flatten()?;
-    Some(Body::Gebiet {
-        gebiet: GebietIn {
-            id: gb.id,
-            art: gb.art,
-            gruppe: gruppe.unwrap_or(gb.gruppe),
-            parent: gb.parent,
-            name: name.unwrap_or(gb.name),
-            ring: gb.ring,
-            base_rev: gb.rev,
-        },
-    })
+    Some(Body::Gebiet { gebiet: GebietIn { gruppe: gruppe.unwrap_or(gb.gruppe.clone()), name: name.unwrap_or(gb.name.clone()), ..GebietIn::of(&gb) } })
 }
 
 #[component]

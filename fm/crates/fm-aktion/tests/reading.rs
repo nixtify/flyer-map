@@ -1,7 +1,7 @@
 //! What is read is cut to who reads: the world, a sheet, the entries missed. And the keeping adds nothing to the rules and loses nothing: random
 //! beats against the server and against the bare rules end in the same state, through waking and through failed writes.
 use fm_aktion::{Aktion, Config, Fault, MemJournal};
-use fm_domain::{clock::ClockState, handle, judge::SERVER, Art, Body, Caller, Counts, Event, Frame, GebietId, Key, Limits, Reason, Sheet, Status, World};
+use fm_domain::{clock::ClockState, handle, judge::SERVER, Art, BlattId, Body, Caller, Event, Frame, Key, Limits, Reason, Sheet, Status, World};
 use fm_protocol::{Catchup, SheetPage};
 use fm_testkit::*;
 use std::collections::BTreeMap;
@@ -38,16 +38,25 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
     beat(&mut a, "gx", &admin(), Body::GebietRemove { id: gebiet("a3"), base_rev: 1 });
     let seen = |a: &mut Aktion<MemJournal>, who: &Caller| {
         let s = a.snapshot(who, NOW).expect("snapshot");
-        let ids = |keys: Vec<&GebietId>| keys.into_iter().map(|g| g.to_string()).collect::<Vec<_>>().join(" ");
-        (ids(s.world.gebiete.keys().collect()), ids(s.tallies.keys().collect()), s.world.gruppen.len(), s.world.laeufe.len())
+        let ids = |keys: Vec<String>| keys.join(" ");
+        (
+            ids(s.world.gebiete.keys().map(|g| g.to_string()).collect()),
+            ids(s.tallies.keys().map(|b| b.to_string()).collect()),
+            s.world.gruppen.len(),
+            s.world.laeufe.len(),
+        )
     };
-    assert_eq!(seen(&mut a, &admin()), ("a1 a2 h h1 h2".into(), "a1 a2 h h1 h2".into(), 2, 1), "nothing deleted");
+    assert_eq!(seen(&mut a, &admin()), ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 1), "nothing deleted");
     assert_eq!(seen(&mut a, &anna()), ("a1 a2".into(), "a1".into(), 2, 1), "the outlines of her world, the progress of her Gruppe");
     assert_eq!(seen(&mut a, &ben()), ("a1 a2".into(), "a2".into(), 2, 0), "a Lauf is of those who may read its Gebiet");
-    assert_eq!(seen(&mut a, &helper("hugo")), ("h h1 h2".into(), "h h1 h2".into(), 2, 0));
+    assert_eq!(
+        seen(&mut a, &helper("hugo")),
+        ("a1 a2 h h1 h2".into(), "a1!e a2!e h h1 h2".into(), 2, 0),
+        "a Helper may collect everywhere, and learns nothing of the distributing"
+    );
     assert!(matches!(a.snapshot(&stranger(), NOW), Err(Reason::Forbidden { .. })));
     let snapshot = a.snapshot(&anna(), NOW).expect("snapshot");
-    assert_eq!((snapshot.head, snapshot.tallies[&gebiet("a1")].houses), (a.head(), [0, 1, 0, 0]));
+    assert_eq!((snapshot.head, snapshot.tallies[&blatt("a1")].houses), (a.head(), [0, 1, 0, 0]));
     assert!(snapshot.world.gebiete.values().all(|h| !h.deleted));
 }
 
@@ -55,7 +64,7 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
 fn a_sheet_goes_out_as_it_is_stored_plus_what_came_after() {
     let mut a = furnished(Config::default());
     beat(&mut a, "m1", &anna(), one("a1", 1, NOW));
-    let read = |a: &mut Aktion<MemJournal>| a.sheet(&anna(), &gebiet("a1"), NOW).expect("sheet");
+    let read = |a: &mut Aktion<MemJournal>| a.sheet(&anna(), &blatt("a1"), NOW).expect("sheet");
     let fresh = read(&mut a);
     assert_eq!((fresh.parts.len(), fresh.tail.len()), (0, 1), "nothing saved yet: the one entry");
     a.rest().expect("rest");
@@ -69,10 +78,10 @@ fn a_sheet_goes_out_as_it_is_stored_plus_what_came_after() {
     let mut sheet = Sheet::default();
     assert!(typed.lay_over(&mut sheet));
     assert_eq!(sheet.live_marks().map(|(k, _)| k.to_string()).collect::<Vec<_>>(), ["h:w1", "h:w2"]);
-    assert!(matches!(a.sheet(&anna(), &gebiet("a2"), NOW), Err(Reason::Forbidden { .. })), "the outline is not the marks");
-    assert_eq!(a.sheet(&anna(), &gebiet("h1"), NOW), Err(Reason::NotFound));
+    assert!(matches!(a.sheet(&anna(), &blatt("a2"), NOW), Err(Reason::Forbidden { .. })), "the outline is not the marks");
+    assert_eq!(a.sheet(&anna(), &blatt("h1"), NOW), Err(Reason::NotFound));
     a.submit(0, &anna(), command("open", one("a1", 3, NOW)), NOW);
-    assert_eq!(a.sheet(&anna(), &gebiet("a1"), NOW), Err(Reason::Storage), "while a beat is open nothing is read");
+    assert_eq!(a.sheet(&anna(), &blatt("a1"), NOW), Err(Reason::Storage), "while a beat is open nothing is read");
 }
 
 #[test]
@@ -109,18 +118,18 @@ fn catching_up_shows_what_the_caller_may_see_and_says_when_it_is_too_late() {
 fn giving_a_gebiet_to_another_gruppe_is_said_and_changes_what_people_may_see() {
     let mut a = furnished(Config::default());
     let before = a.sight(&anna(), NOW);
-    assert_eq!(before.get(&gebiet("a1")), Some(&true));
+    assert_eq!(before.get(&blatt("a1")), Some(&true));
     let done = beat(&mut a, "give", &admin(), area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 1));
     assert!(done.rights_moved);
-    assert_eq!(a.sight(&anna(), NOW).get(&gebiet("a1")), Some(&false), "she still sees the outline and no longer the marks");
-    assert!(!a.ctx(&anna(), NOW).sees(a.world(), &Event::MarkSet { gebiet: gebiet("a1"), key: house(1), status: Status::Open, op: stamp(NOW, "x"), by: None }));
+    assert_eq!(a.sight(&anna(), NOW).get(&blatt("a1")), Some(&false), "she still sees the outline and no longer the marks");
+    assert!(!a.ctx(&anna(), NOW).sees(a.world(), &Event::MarkSet { blatt: blatt("a1"), key: house(1), status: Status::Open, op: stamp(NOW, "x"), by: None }));
     assert!(!beat(&mut a, "rename", &admin(), area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 2)).rights_moved);
 }
 
 /// The bare rules, run next to the server with the same commands.
 struct Rules {
     world: World,
-    sheets: BTreeMap<GebietId, Sheet>,
+    sheets: BTreeMap<BlattId, Sheet>,
     clock: ClockState,
 }
 
@@ -130,14 +139,14 @@ impl Rules {
             self.sheets.insert(needed, Sheet::default());
         }
     }
-    fn written(&self) -> BTreeMap<GebietId, Sheet> {
+    fn written(&self) -> BTreeMap<BlattId, Sheet> {
         self.sheets.iter().filter(|(_, s)| **s != Sheet::default()).map(|(g, s)| (g.clone(), s.clone())).collect()
     }
 }
 
 /// Every sheet the server holds or has stored, read the way a device reads it (an admin may read them all, also those of deleted Gebiete).
-fn sheets_of(aktion: &mut Aktion<MemJournal>) -> BTreeMap<GebietId, Sheet> {
-    let ids: Vec<GebietId> = aktion.world().gebiete.keys().cloned().collect();
+fn sheets_of(aktion: &mut Aktion<MemJournal>) -> BTreeMap<BlattId, Sheet> {
+    let ids: Vec<BlattId> = aktion.world().gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| blatt).collect();
     let mut out = BTreeMap::new();
     for id in ids {
         let mut sheet = Sheet::default();
@@ -160,15 +169,9 @@ fn the_keeping_adds_nothing_to_the_rules_and_loses_nothing() {
             rules.run(&admin(), &body, NOW);
         }
         let (people, mut now, mut cid, mut failed) = (crowd(), NOW, 0u64, 0);
-        for round in 0..260 {
+        for round in 0..400 {
             now += 1 + rng.below(1_500) as u64;
-            let counts = |g: &str, keys: Option<&[Key]>| {
-                let on = |key: &Key| keys.is_none_or(|k| k.contains(key));
-                rules.sheets.get(&gebiet(g)).map_or(Counts::default(), |s| Counts {
-                    marks: s.live_marks().filter(|(k, _)| on(k)).count() as u32,
-                    notes: s.notes.values().filter(|n| !n.deleted && on(&n.key)).count() as u32,
-                })
-            };
+            let counts = |g: &str, keys: Option<&[Key]>| held_in(|blatt| rules.sheets.get(blatt).cloned(), g, keys);
             let commands: Vec<(Caller, Body)> = (0..1 + rng.below(4))
                 .map(|_| {
                     let who = rng.pick(&people).clone();

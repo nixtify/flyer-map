@@ -1,6 +1,6 @@
 //! The live channel: one WebSocket per device and Aktion.
 use crate::VERSION;
-use fm_domain::{Answer, Command, Entry, GebietId, LaufId, Tally};
+use fm_domain::{Answer, BlattId, Command, Entry, LaufId, Tally};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -59,7 +59,7 @@ pub enum ServerMsg {
     /// Who is there. Passing: not part of the log.
     Presence { online: Vec<Online> },
     /// How far Gebiete are (live marks by status). Passing: not part of the log.
-    Progress { tallies: BTreeMap<GebietId, Tally> },
+    Progress { tallies: BTreeMap<BlattId, Tally> },
     /// The server changes the beat.
     Pace { pace_ms: u32 },
     /// The channel cannot go on.

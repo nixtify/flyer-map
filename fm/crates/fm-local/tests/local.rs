@@ -1,6 +1,6 @@
 //! The try-out Aktion runs the real server; a real device (fm-client) talks to it.
 use fm_client::{Config, Device, Do};
-use fm_domain::{Action, GebietId, Key, Status};
+use fm_domain::{Action, BlattId, GebietId, Key, Status};
 use fm_local::{frame, Local, Persona};
 use fm_protocol::{PeopleAsk, ServerMsg};
 use fm_rights::{Grant, Role, Scope};
@@ -99,7 +99,7 @@ fn every_persona_starts_live_and_sees_what_its_rights_allow() {
 #[test]
 fn the_others_work_and_the_device_is_told() {
     let mut pair = Pair::new(Persona::Admin);
-    let g = GebietId::new("nordstadt");
+    let g = BlattId::own(&GebietId::new("nordstadt"));
     let dos = pair.device.open(&g, pair.now);
     pair.run(dos);
     let before = pair.device.tally(&g).houses[Status::Completed.index()];
@@ -120,12 +120,12 @@ fn the_others_work_and_the_device_is_told() {
 #[test]
 fn a_mark_of_the_person_is_stored_by_the_server() {
     let mut pair = Pair::new(Persona::Member);
-    let g = GebietId::new("am-hang");
+    let g = BlattId::own(&GebietId::new("am-hang"));
     let dos = pair.device.open(&g, pair.now);
     pair.run(dos);
-    let field = pair.local.pinned_field(pair.device.world().gebiet(&g).unwrap()).expect("its map is pinned");
+    let field = pair.local.pinned_field(pair.device.world().gebiet(&g.gebiet).unwrap()).expect("its map is pinned");
     let key: Key = field.houses[0].key.clone();
-    assert!(pair.device.may(Action::Mark, &g, pair.now));
+    assert!(pair.device.may_in(Action::Mark, &g, pair.now));
     let dos = pair.device.mark(&g, &key, Status::NotDeliverable, pair.now).unwrap();
     pair.run(dos);
     pair.settle();
@@ -139,9 +139,9 @@ fn a_mark_of_the_person_is_stored_by_the_server() {
 #[test]
 fn a_viewer_cannot_mark_and_the_device_knows_it_before_asking() {
     let mut pair = Pair::new(Persona::Viewer);
-    let g = GebietId::new("nordstadt");
-    assert!(!pair.device.may(Action::Mark, &g, pair.now));
-    let field = pair.local.pinned_field(pair.device.world().gebiet(&g).unwrap()).expect("its map is pinned");
+    let g = BlattId::own(&GebietId::new("nordstadt"));
+    assert!(!pair.device.may_in(Action::Mark, &g, pair.now));
+    let field = pair.local.pinned_field(pair.device.world().gebiet(&g.gebiet).unwrap()).expect("its map is pinned");
     assert!(pair.device.mark(&g, &field.houses[0].key, Status::Completed, pair.now).is_err());
 }
 

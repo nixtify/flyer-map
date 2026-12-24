@@ -1,6 +1,6 @@
 //! What lies in the storage: the saved world ([`Record`]) and one [`Beat`] per stored row of the log. JSON, so that a newer server reads what an
 //! older one wrote; the sheets are `fm_domain::block::Part`.
-use fm_domain::{AktionId, CommandId, Entry, GebietId, OpId, OrgId, Tally, Verdict, World};
+use fm_domain::{AktionId, BlattId, CommandId, Entry, OpId, OrgId, Tally, Verdict, World};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -44,10 +44,10 @@ pub struct Record {
     /// `(beat, position of its last entry)` of the beats still in the log, oldest first.
     pub index: Vec<(u64, u64)>,
     pub acks: Vec<Ack>,
-    /// Live marks by status of every Gebiet that has any, as of this save.
-    pub tallies: BTreeMap<GebietId, Tally>,
-    /// Into how many parts the sheet of a Gebiet is cut.
-    pub parts: BTreeMap<GebietId, u32>,
+    /// Live marks by status of every sheet that has any, as of this save.
+    pub tallies: BTreeMap<BlattId, Tally>,
+    /// Into how many parts a sheet is cut.
+    pub parts: BTreeMap<BlattId, u32>,
 }
 
 /// FNV-1a over the command as it is written: the fingerprint of an [`Ack`].

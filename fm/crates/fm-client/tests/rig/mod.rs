@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 use fm_aktion::{Aktion, Channel, Config as ServerConfig, MemJournal, Out};
 use fm_client::{Config, Device, Do, Notice, StoredBase, StoredOutbox};
-use fm_domain::{Body, Caller, Frame, GebietId, Limits, Reason, Status};
+use fm_domain::{BlattId, Body, Caller, Frame, Limits, Reason, Status};
 use fm_protocol::{ClientFrame, ClientMsg, SheetPage, Snapshot};
 use fm_testkit::*;
 
@@ -27,7 +27,7 @@ pub struct Rig {
     pub hold: bool,
     /// What the device asked the host to fetch, not yet brought.
     pub wants_snapshot: bool,
-    pub wants_sheets: Vec<GebietId>,
+    pub wants_sheets: Vec<BlattId>,
     pub sent: Vec<ClientMsg>,
     pub told: Vec<Notice>,
     pub disk: (StoredOutbox, Option<StoredBase>),
@@ -133,7 +133,7 @@ impl Rig {
         self.route(outs);
     }
 
-    pub fn page(&mut self, g: &GebietId) -> Result<SheetPage, Reason> {
+    pub fn page(&mut self, g: &BlattId) -> Result<SheetPage, Reason> {
         self.beat();
         self.server.sheet(&self.who, g, self.now).map(|bytes| bytes.page().expect("readable"))
     }
@@ -184,19 +184,19 @@ impl Rig {
     }
 
     pub fn open(&mut self, g: &str) {
-        let dos = self.device.open(&gebiet(g), self.now);
+        let dos = self.device.open(&blatt(g), self.now);
         self.run(dos);
         self.bring();
     }
     pub fn mark(&mut self, g: &str, n: usize, status: Status) {
-        let dos = self.device.mark(&gebiet(g), &house(n), status, self.now).expect("may mark");
+        let dos = self.device.mark(&blatt(g), &house(n), status, self.now).expect("may mark");
         self.run(dos);
     }
     pub fn status(&self, g: &str, n: usize) -> Status {
-        self.device.status(&gebiet(g), &house(n))
+        self.device.status(&blatt(g), &house(n))
     }
     pub fn stored(&mut self, g: &str, n: usize) -> Option<Status> {
-        self.server.sheet(&admin(), &gebiet(g), self.now).ok().and_then(|b| b.page()).and_then(|page| {
+        self.server.sheet(&admin(), &blatt(g), self.now).ok().and_then(|b| b.page()).and_then(|page| {
             let mut sheet = fm_domain::Sheet::default();
             page.lay_over(&mut sheet);
             sheet.marks.get(&house(n)).map(|m| m.status)

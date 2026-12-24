@@ -17,7 +17,7 @@ use crate::{
     },
     ui::*,
 };
-use fm_domain::{Action, Art, GebietId, LaufId};
+use fm_domain::{Action, Art, BlattId, GebietId, LaufId};
 use leptos::prelude::*;
 
 /// More Gebiete than this: the card has a field to find one.
@@ -60,7 +60,7 @@ fn spots(core: Core) -> Vec<Spot> {
                         (l.id.clone(), overview::clock(l.started_at, offset), here.max(usize::from(l.persons)), i.device.may_join(&l.id, now))
                     });
                     let may_start = g.art == Art::Austeilen && i.device.may(Action::StartRun, &g.id, now);
-                    let percent = Progress::of(&i.device.tally(&g.id), overview::houses(g)).percent();
+                    let percent = Progress::of(&i.device.tally(&BlattId::own(&g.id)), overview::houses(g)).percent();
                     let resume = (run.is_none() && i.device.may(Action::StartRun, &g.id, now))
                         .then(|| overview::resumable(world, &g.id, now).map(|l| (l.id.clone(), overview::clock(l.started_at, offset))))
                         .flatten();

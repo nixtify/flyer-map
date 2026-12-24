@@ -28,7 +28,7 @@ fn parse(bytes: &[u8]) -> Value {
 fn the_paths_the_edge_forwards_to() {
     assert_eq!(part("/push"), Some(Part::Push));
     assert_eq!(part("/snapshot"), Some(Part::Snapshot));
-    assert_eq!(part("/marks?gebiet=a1"), Some(Part::Sheet(gebiet("a1"))));
+    assert_eq!(part("/marks?gebiet=a1"), Some(Part::Sheet(blatt("a1"))));
     assert_eq!(part("/catchup?x=1&since=17"), Some(Part::Catchup(17)));
     for bad in ["/marks", "/marks?gebiet=", "/catchup?since=x", "/live", "/"] {
         assert_eq!(part(bad), None, "{bad}");
@@ -53,9 +53,9 @@ fn a_push_is_answered_once_stored_and_the_sockets_hear_it() {
     assert!(snap["world"]["gebiete"].get("a2").is_some(), "Anna sees the outline of every Gebiet of her world");
     assert!(snap["world"]["gebiete"].get("h1").is_none(), "but not those of Abholen");
     assert!(snap["tallies"].get("a1").is_some() && snap["tallies"].get("a2").is_none(), "and how far only those she may read");
-    assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(gebiet("a2")), b"", NOW).status, 403, "the marks of another Gruppe are not hers to read");
-    assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(gebiet("h1")), b"", NOW).status, 404, "of Abholen she does not even learn");
-    assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(gebiet("a1")), b"", NOW).status, 200);
+    assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(blatt("a2")), b"", NOW).status, 403, "the marks of another Gruppe are not hers to read");
+    assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(blatt("h1")), b"", NOW).status, 404, "of Abholen she does not even learn");
+    assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(blatt("a1")), b"", NOW).status, 200);
     let since = parse(&serve(&mut a, &mut ch, &anna(), Part::Catchup(0), b"", NOW).body);
     assert_eq!(since["t"], "entries");
 }
@@ -82,11 +82,11 @@ fn a_read_while_a_beat_is_open_stores_the_beat_first_instead_of_turning_the_read
     let _ = ch.connect(&a, 1, anna(), NOW);
     let head = a.head();
     let _ = ch.frame(&mut a, 1, ClientFrame::new(ClientMsg::Subscribe { since: Some(head) }), NOW);
-    let mark = command("m1", fm_domain::Body::Marks { gebiet: gebiet("a1"), marks: vec![mark_in(1, fm_domain::Status::Completed, 1)] });
+    let mark = command("m1", fm_domain::Body::Marks { blatt: blatt("a1"), marks: vec![mark_in(1, fm_domain::Status::Completed, 1)] });
     let _ = ch.frame(&mut a, 1, ClientFrame::new(ClientMsg::Commands { commands: vec![mark] }), NOW);
     assert!(a.has_open(), "the mark waits for the beat");
     // Lea opens the Gebiet meanwhile
-    let served = serve(&mut a, &mut ch, &lead(), Part::Sheet(gebiet("a1")), b"", NOW + 10);
+    let served = serve(&mut a, &mut ch, &lead(), Part::Sheet(blatt("a1")), b"", NOW + 10);
     assert_eq!(served.status, 200, "read at once, not 503");
     assert!(!a.has_open(), "the beat was stored for it");
     assert!(String::from_utf8_lossy(&served.body).contains(house(1).as_str()), "and the sheet holds Anna's mark");
@@ -96,7 +96,7 @@ fn a_read_while_a_beat_is_open_stores_the_beat_first_instead_of_turning_the_read
         &mut a,
         1,
         ClientFrame::new(ClientMsg::Commands {
-            commands: vec![command("m2", fm_domain::Body::Marks { gebiet: gebiet("a1"), marks: vec![mark_in(2, fm_domain::Status::Later, 2)] })],
+            commands: vec![command("m2", fm_domain::Body::Marks { blatt: blatt("a1"), marks: vec![mark_in(2, fm_domain::Status::Later, 2)] })],
         }),
         NOW + 20,
     );
@@ -106,7 +106,7 @@ fn a_read_while_a_beat_is_open_stores_the_beat_first_instead_of_turning_the_read
         &mut a,
         1,
         ClientFrame::new(ClientMsg::Commands {
-            commands: vec![command("m3", fm_domain::Body::Marks { gebiet: gebiet("a1"), marks: vec![mark_in(3, fm_domain::Status::Later, 3)] })],
+            commands: vec![command("m3", fm_domain::Body::Marks { blatt: blatt("a1"), marks: vec![mark_in(3, fm_domain::Status::Later, 3)] })],
         }),
         NOW + 40,
     );

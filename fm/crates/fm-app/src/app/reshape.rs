@@ -57,7 +57,7 @@ pub fn save(core: Core, ui: Ui) {
         }
         ring
     });
-    let body = Body::Gebiet { gebiet: GebietIn { id: old.id, art: old.art, gruppe: old.gruppe, parent: old.parent, name: old.name, ring, base_rev: old.rev } };
+    let body = Body::Gebiet { gebiet: GebietIn { ring, ..GebietIn::of(&old) } };
     if let Err(r) = core.check(&body) {
         ui.say(format!("Geht so nicht: {}", words::reason(&r)));
         return;

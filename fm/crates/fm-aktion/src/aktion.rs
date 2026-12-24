@@ -7,7 +7,7 @@ use crate::{
     state::{OpenError, State},
     Config,
 };
-use fm_domain::{handle, judge::validate, Answer, Caller, Command, Ctx, Entry, Event, Frame, GebietId, Reason, Verdict, World};
+use fm_domain::{handle, judge::validate, Answer, BlattId, Caller, Command, Ctx, Entry, Event, Frame, Reason, Verdict, World};
 use std::collections::BTreeMap;
 
 pub(crate) fn reason_of(fault: &Fault) -> Reason {
@@ -94,17 +94,19 @@ impl<J: Journal> Aktion<J> {
         Ctx::new(&self.frame.org, &self.frame.aktion, caller, &self.state.world, now, &self.frame.limits)
     }
 
-    /// The live Gebiete a caller may know of, and whether it may read them. A device whose sight changed after a beat that moved rights starts
+    /// The sheets of the live Gebiete a caller may know of, and whether it may read them. A device whose sight changed after a beat that moved rights starts
     /// over from a snapshot.
-    pub fn sight(&self, caller: &Caller, now: u64) -> BTreeMap<GebietId, bool> {
+    pub fn sight(&self, caller: &Caller, now: u64) -> BTreeMap<BlattId, bool> {
         let cx = self.ctx(caller, now);
         let live = self.state.world.gebiete.values().filter(|h| !h.deleted).map(|h| &h.value);
-        live.filter(|g| cx.may(fm_rights::Action::Outline, g)).map(|g| (g.id.clone(), cx.may(fm_rights::Action::Read, g))).collect()
+        live.filter(|g| cx.knows(g))
+            .flat_map(|g| g.blaetter().into_iter().map(|(_, blatt)| (blatt.clone(), cx.may_in(fm_rights::Action::Read, g, &blatt))).collect::<Vec<_>>())
+            .collect()
     }
 
-    /// How far a Gebiet is (live marks by status).
-    pub fn tally(&self, gebiet: &GebietId) -> fm_domain::Tally {
-        self.state.tally(gebiet)
+    /// How far a Gebiet is in one task (live marks by status).
+    pub fn tally(&self, blatt: &BlattId) -> fm_domain::Tally {
+        self.state.tally(blatt)
     }
 
     fn reload(&mut self) {
@@ -160,8 +162,8 @@ impl<J: Journal> Aktion<J> {
         let handled = loop {
             match handle(&mut self.state.world, &mut self.state.sheets, &self.frame, caller, &mut self.state.clock, now, &command.body) {
                 Ok(handled) => break handled,
-                Err(gebiet) => {
-                    if let Err(fault) = self.state.need(&mut self.journal, &gebiet) {
+                Err(blatt) => {
+                    if let Err(fault) = self.state.need(&mut self.journal, &blatt) {
                         return (Verdict::rejected(reason_of(&fault)), false);
                     }
                 }

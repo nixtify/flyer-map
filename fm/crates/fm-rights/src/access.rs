@@ -1,5 +1,5 @@
 //! The one decision function. A request brings the caller's grants (loaded once, at the edge); everything allowed or forbidden is answered here.
-use crate::{Action, AktionId, Art, Grant, OrgId, Resource, Role, Scope};
+use crate::{Action, AktionId, Grant, OrgId, Resource, Role, Scope};
 use serde::{Deserialize, Serialize};
 
 /// All grants of one session. Cheap to build, cheap to ask.
@@ -27,8 +27,8 @@ pub enum Denial {
     Expired,
     /// Grants exist, but not for this place.
     OutOfScope,
-    /// A grant covers the place, but its role does not work in this world (a Helper on a Austeilen-Gebiet, a Member on Abholen).
-    WrongArt,
+    /// A grant covers the place, but its role does not work in this task (a Helper does not distribute).
+    WrongAufgabe,
     /// A grant covers the place, but its role lacks the capability.
     MissingCapability,
     /// The role does not fit the scope it should be handed out at.
@@ -106,19 +106,19 @@ pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource)
             let mut seen = false;
             for g in active.iter().filter(|g| touches(&g.scope, &resource.org, aktion)) {
                 seen = true;
-                if resource.art.is_none_or(|art| g.role.works_in(art)) {
+                if resource.aufgabe.is_none_or(|a| g.role.sees_outlines(a, resource.gruppe.is_some()) || (g.role.works_in(a) && covers(&g.scope, resource))) {
                     return Decision::Allow;
                 }
             }
-            Decision::Deny(if seen { Denial::WrongArt } else { Denial::OutOfScope })
+            Decision::Deny(if seen { Denial::WrongAufgabe } else { Denial::OutOfScope })
         }
         _ => {
             let Some(capability) = action.capability() else { return Decision::Deny(Denial::MissingCapability) };
             let mut reason = Denial::OutOfScope;
             for g in active.iter().filter(|g| covers(&g.scope, resource)) {
-                if resource.art.is_some_and(|art| !g.role.works_in(art)) {
+                if resource.aufgabe.is_some_and(|a| !g.role.works_in(a)) {
                     if reason == Denial::OutOfScope {
-                        reason = Denial::WrongArt;
+                        reason = Denial::WrongAufgabe;
                     }
                     continue;
                 }
@@ -161,9 +161,4 @@ pub fn may_grant(access: &AccessSet, now: u64, role: Role, scope: &Scope) -> Dec
         return Decision::Deny(Denial::Expired);
     }
     Decision::Deny(reason)
-}
-
-/// Used by tests and by the app to list what a role may do in a world.
-pub fn arts_of(role: Role) -> Vec<Art> {
-    [Art::Austeilen, Art::Abholen].into_iter().filter(|a| role.works_in(*a)).collect()
 }

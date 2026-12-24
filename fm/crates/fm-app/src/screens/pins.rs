@@ -4,7 +4,7 @@
 use crate::{app::state::Ui, core::Core, map::layers::pin_color, model::words, ui::*};
 use fm_domain::{
     note::{Pin, PinStatus},
-    Action, GebietId, Key, NoteId, Notiz,
+    Action, BlattId, GebietId, Key, NoteId, Notiz,
 };
 use leptos::prelude::*;
 
@@ -25,7 +25,7 @@ pub fn Pins(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoView {
     let pins = Memo::new(move |_| {
         core.read(|i| {
             i.device
-                .sheet(&g.get_value())
+                .sheet(&BlattId::own(&g.get_value()))
                 .map(|s| s.notes.values().filter(|n| n.key == k.get_value() && !n.deleted && n.pin.is_some()).cloned().collect::<Vec<Notiz>>())
         })
         .flatten()

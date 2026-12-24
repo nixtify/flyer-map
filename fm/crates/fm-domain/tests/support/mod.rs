@@ -1,13 +1,13 @@
 //! A bench that runs commands the way the server will: it loads the sheet a command needs and asks again. People, places and commands are
 //! `fm_testkit`.
 #![allow(dead_code)]
-use fm_domain::{clock::ClockState, handle, Body, Caller, Frame, GebietId, Handled, Limits, Reason, Sheet, Verdict, World};
+use fm_domain::{clock::ClockState, handle, BlattId, Body, Caller, Frame, Handled, Limits, Reason, Sheet, Verdict, World};
 pub use fm_testkit::*;
 use std::collections::BTreeMap;
 
 pub struct Bench {
     pub world: World,
-    pub sheets: BTreeMap<GebietId, Sheet>,
+    pub sheets: BTreeMap<BlattId, Sheet>,
     pub clock: ClockState,
     pub frame: Frame,
     pub now: u64,
@@ -64,7 +64,7 @@ impl Bench {
         let before = (self.world.clone(), self.sheets.clone(), self.log.len());
         match self.run(caller, body.clone()).verdict {
             Verdict::Rejected { reason } => {
-                let held = |sheets: &BTreeMap<GebietId, Sheet>| {
+                let held = |sheets: &BTreeMap<BlattId, Sheet>| {
                     sheets.iter().filter(|(_, s)| **s != Sheet::default()).map(|(g, s)| (g.clone(), s.clone())).collect::<Vec<_>>()
                 };
                 assert!(self.world == before.0 && held(&self.sheets) == held(&before.1) && self.log.len() == before.2, "a refused command changed something");
@@ -78,6 +78,6 @@ impl Bench {
         self.world.gebiete[&gebiet(g)].value.rev
     }
     pub fn sheet(&self, g: &str) -> &Sheet {
-        &self.sheets[&gebiet(g)]
+        &self.sheets[&blatt(g)]
     }
 }

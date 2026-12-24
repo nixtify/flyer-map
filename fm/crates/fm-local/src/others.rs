@@ -1,13 +1,13 @@
 //! The other people of the try-out Aktion: each one has a connection of their own to the server and marks a house now and then, as people
 //! out on the street do. They go through the same front door as the person trying the app.
 use crate::{furnish::stamp, people::caller_of, Local};
-use fm_domain::{Body, Caller, Command, GebietId, Key, LaufId, MarkIn, Status};
+use fm_domain::{BlattId, Body, Caller, Command, GebietId, Key, LaufId, MarkIn, Status};
 use fm_protocol::{ClientFrame, ClientMsg};
 
 pub(crate) struct Other {
     pub who: Caller,
     conn: u64,
-    gebiet: GebietId,
+    blatt: BlattId,
     /// The houses still to go to, in the order of the walk.
     todo: Vec<Key>,
     counter: u32,
@@ -20,7 +20,7 @@ impl Other {
         let _ = local.channel.connect(&local.server, conn, who.clone(), now);
         let _ = local.channel.frame(&mut local.server, conn, ClientFrame::new(ClientMsg::Subscribe { since: None }), now);
         let _ = local.channel.frame(&mut local.server, conn, ClientFrame::new(ClientMsg::Presence { lauf }), now);
-        Other { who, conn, gebiet, todo, counter: 0 }
+        Other { who, conn, blatt: BlattId::own(&gebiet), todo, counter: 0 }
     }
 }
 
@@ -31,8 +31,8 @@ pub(crate) fn work(local: &mut Local, now: u64) {
         if local.roll(3) != 0 {
             continue;
         }
-        let gebiet = local.others[i].gebiet.clone();
-        let sheet = local.server.sheet(&local.others[i].who, &gebiet, now).ok().and_then(|bytes| bytes.page());
+        let blatt = local.others[i].blatt.clone();
+        let sheet = local.server.sheet(&local.others[i].who, &blatt, now).ok().and_then(|bytes| bytes.page());
         let mut held = fm_domain::Sheet::default();
         if let Some(page) = sheet {
             page.lay_over(&mut held);
@@ -56,7 +56,7 @@ pub(crate) fn work(local: &mut Local, now: u64) {
         let mark = MarkIn { key, status, op: stamp(&other.who.principal, now, other.counter) };
         let (conn, principal) = (other.conn, other.who.principal.clone());
         let cid = local.next_cid(&principal);
-        let frame = ClientFrame::new(ClientMsg::Commands { commands: vec![Command { cid, body: Body::Marks { gebiet, marks: vec![mark] } }] });
+        let frame = ClientFrame::new(ClientMsg::Commands { commands: vec![Command { cid, body: Body::Marks { blatt, marks: vec![mark] } }] });
         let _ = local.channel.frame(&mut local.server, conn, frame, now);
     }
 }

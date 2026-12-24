@@ -10,16 +10,18 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Begriff | Bedeutung |
 | --- | --- |
 | Organisation | Wer die App betreibt (ein Verein, eine Partei vor Ort). Hat Personen und Aktionen. |
-| Aktion | Eine Verteilkampagne. Ihr Zustand ist ein Protokoll (§4). |
+| Aktion | Eine Kampagne mit zwei Aufgaben: Verteilen und Einsammeln. Ihr Zustand ist ein Protokoll (§4). |
+| Aufgabe | Verteilen oder Einsammeln. Jede hat in einem Gebiet eigene Markierungen, eigene Läufe und eine eigene Zuteilung. |
+| Zuteilung | Welche Gruppe ein Gebiet für eine Aufgabe bearbeitet; einsammeln darf eine andere Gruppe als verteilen. Ohne Zuteilung zum Einsammeln übernehmen es Helfer. |
 | Gruppe | Ein Team in einer Aktion, mit Farbe. Hat Gebiete. |
-| Gebiet | Eine Fläche zum Verteilen, mit Umriss. Darin Häuser und Straßenstücke. |
+| Gebiet | Eine Fläche mit Umriss, darin Häuser und Straßenstücke. Gilt für beide Aufgaben oder ist nur zum Einsammeln gezeichnet (Art `Abholen`). |
 | Sammelgebiet, Teilgebiet | Abholen: ein Sammelgebiet ist in Teilgebiete geschnitten, die Helfer übernehmen und abarbeiten. |
-| Lauf | Ein Einsatz in einem Gebiet mit Zeitfenster; Personen machen mit. |
+| Lauf | Ein Einsatz in einem Gebiet für eine Aufgabe, mit Zeitfenster; Personen machen mit. |
 | Markierung, Status | Der Stand eines Hauses oder Straßenstücks: Offen, Erledigt, Später, Geht nicht. |
 | Hinweis, Notiz, Sonder-Marker | Schalter und Text an einem Haus oder Gebiet; ein Sonder-Marker ist eine Notiz mit Titel und eigenem Status (etwas abzuholen). |
-| Rollen | Inhaber (Organisation), Leitung der Aktion, Gruppenleitung, Mitglied, Helfer (nur Abholen), Zuschauen. |
+| Rollen | Inhaber (Organisation), Leitung der Aktion, Gruppenleitung, Mitglied, Helfer (nur Einsammeln), Zuschauen. |
 | Welt | Gruppen, Gebiete, Läufe, Kartenverweise einer Aktion: klein, ganz im Speicher. |
-| Blatt | Die Markierungen und Notizen eines Gebiets: der große Teil, geladen nach Bedarf. |
+| Blatt | Die Markierungen und Notizen eines Gebiets in einer Aufgabe: der große Teil, geladen nach Bedarf. |
 | Takt | Der Schlag, zu dem Geräte senden und der Server eine Schreibgruppe speichert (Anfangswert 4 s). |
 | Ausgang | Die eigenen Änderungen eines Geräts, die der Server noch nicht bestätigt hat. |
 | Kopie | Der bestätigte Stand einer Aktion auf dem Gerät. |
@@ -90,13 +92,14 @@ Gerät (Browser)                                       Cloudflare
 ### 4.1 Der geteilte Kern
 
 - **Welt**: `judge(welt, zugriff, befehl) -> Ereignisse | Grund` und `apply(welt, ereignis)` sind rein und auf beiden Seiten derselbe Code.
-- **Markierungen und Notizen**: jede ist ein Register „neuester Stempel gewinnt“ (HLC: Zeit, Zähler, Gerät), gesammelt je Gebiet in einem
-  Blatt. Ein Entfernen bekommt je Eintrag den Stempel, der genau ihn schlägt.
+- **Markierungen und Notizen**: jede ist ein Register „neuester Stempel gewinnt“ (HLC: Zeit, Zähler, Gerät), gesammelt je Gebiet
+  und Aufgabe in einem Blatt. Das Blatt der Aufgabe, für die ein Gebiet gezeichnet ist, heißt wie das Gebiet, das zweite trägt den Zusatz
+  `!e` (`BlattId`). So überschreiben sich Verteilen und Einsammeln nie. Ein Entfernen bekommt je Eintrag den Stempel, der genau ihn schlägt.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
   Binärformat erst nach Messung.
-- **Ein Blatt ist zugleich die Seite für das Gerät**: wer ein Gebiet lesen darf, bekommt dessen Blatt-Teile unverändert und die Ereignisse
+- **Ein Blatt ist zugleich die Seite für das Gerät**: wer ein Gebiet in einer Aufgabe lesen darf, bekommt dessen Blatt-Teile unverändert und die Ereignisse
   danach.
 - **Rechte**: `decide(zugriff, handlung, ressource)` in `fm-rights` ist die einzige Stelle. Die Ressource trägt, was der Zustand dazu sagt
   (wer ein Teilgebiet übernommen hat, ob ein Lauf läuft).

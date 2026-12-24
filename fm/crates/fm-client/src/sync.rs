@@ -9,10 +9,6 @@ const ASK_AGAIN_MS: u64 = 15_000;
 /// Commands that were sent and not answered within this time are sent again (the server may have lost the beat they were in).
 const SEND_AGAIN_MS: u64 = 20_000;
 
-fn of_sheet(event: &Event) -> bool {
-    matches!(event, Event::MarkSet { .. } | Event::MarksRemoved { .. } | Event::NoteSet { .. } | Event::NotesRemoved { .. } | Event::HandedOver { .. })
-}
-
 impl Device {
     /// The channel is open. (The server speaks first.)
     pub fn connected(&mut self) -> Vec<Do> {
@@ -80,7 +76,7 @@ impl Device {
         out
     }
 
-    /// What goes out with this beat: the waiting commands in order, then marks (per Gebiet, in batches the protocol allows), then notes. What
+    /// What goes out with this beat: the waiting commands in order, then marks (per sheet, in batches the protocol allows), then notes. What
     /// does not fit into one frame waits for the next beat.
     fn gather(&mut self) -> Vec<Command> {
         let take = self.out.queue.len().min(MAX_COMMANDS);
@@ -90,13 +86,13 @@ impl Device {
             CommandId::new(format!("{}-{}", self.node, *next))
         };
         while commands.len() < MAX_COMMANDS {
-            let Some((gebiet, marks)) = self.out.marks.iter_mut().next() else { break };
+            let Some((blatt, marks)) = self.out.marks.iter_mut().next() else { break };
             let keys: Vec<_> = marks.keys().take(fm_domain::limits::MAX_MARKS).cloned().collect();
             let batch = keys.iter().filter_map(|k| marks.remove(k)).collect();
-            let body = Body::Marks { gebiet: gebiet.clone(), marks: batch };
+            let body = Body::Marks { blatt: blatt.clone(), marks: batch };
             if marks.is_empty() {
-                let gebiet = gebiet.clone();
-                self.out.marks.remove(&gebiet);
+                let blatt = blatt.clone();
+                self.out.marks.remove(&blatt);
             }
             commands.push(Command { cid: cid(&mut self.out.next_cid), body });
         }
@@ -133,12 +129,12 @@ impl Device {
                     match answer.verdict {
                         Verdict::Accepted { refused, .. } => {
                             let mut command = self.out.inflight.remove(at);
-                            if let Body::Marks { gebiet, marks } = &mut command.body {
+                            if let Body::Marks { blatt, marks } = &mut command.body {
                                 // newest index first, so that removing one does not move the others
                                 for item in refused.iter().rev() {
                                     if (item.index as usize) < marks.len() {
                                         let gone = marks.remove(item.index as usize);
-                                        out.push(Do::Tell(Notice::Refused { gebiet: gebiet.clone(), key: gone.key, reason: item.reason.clone() }));
+                                        out.push(Do::Tell(Notice::Refused { blatt: blatt.clone(), key: gone.key, reason: item.reason.clone() }));
                                     }
                                 }
                             }
@@ -198,11 +194,11 @@ impl Device {
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
             say_lauf |= matches!(&entry.event, Event::LaufSet { lauf } if lauf.rev == 1 && self.lauf.as_ref() == Some(&lauf.id));
             // a sheet that is being fetched: keep the entry until the page is here and says how far it reaches
-            if let Some(kept) = entry.event.gebiet().filter(|_| of_sheet(&entry.event)).and_then(|g| self.opening.get_mut(g)) {
+            if let Some(kept) = entry.event.sheet().and_then(|b| self.opening.get_mut(b)) {
                 kept.push(entry);
                 continue;
             }
-            world_changed |= !of_sheet(&entry.event);
+            world_changed |= entry.event.sheet().is_none();
             apply(&mut self.base.world, &mut self.base.sheets, &entry);
         }
         self.base.cursor = self.base.cursor.max(head);
@@ -228,11 +224,11 @@ impl Device {
         out
     }
 
-    /// The live Gebiete of the confirmed world the person may read.
-    fn readable(&self, now: u64) -> std::collections::BTreeSet<fm_domain::GebietId> {
+    /// The sheets of the confirmed world the person may read.
+    fn readable(&self, now: u64) -> std::collections::BTreeSet<fm_domain::BlattId> {
         let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, &self.base.world, self.server_time(now), &self.frame.limits);
         let live = self.base.world.gebiete.values().filter(|h| !h.deleted).map(|h| &h.value);
-        live.filter(|g| cx.may(Action::Read, g)).map(|g| g.id.clone()).collect()
+        live.flat_map(|g| g.blaetter().into_iter().map(move |(_, blatt)| (g, blatt))).filter(|(g, b)| cx.may_in(Action::Read, g, b)).map(|(_, b)| b).collect()
     }
 
     /// The snapshot the device asked for: the world as the server shows it now. Sheets that are held are fetched again (what the person may
@@ -244,8 +240,8 @@ impl Device {
         self.base.stale = false;
         self.look_ahead(now);
         let cx = self.ctx(now);
-        let readable = |g: &fm_domain::GebietId| self.base.world.gebiet(g).is_some_and(|gebiet| cx.may(Action::Read, gebiet));
-        let again: Vec<_> = self.base.sheets.keys().chain(self.opening.keys()).filter(|g| readable(g)).cloned().collect();
+        let readable = |b: &fm_domain::BlattId| self.base.world.gebiet(&b.gebiet).is_some_and(|gebiet| cx.may_in(Action::Read, gebiet, b));
+        let again: Vec<_> = self.base.sheets.keys().chain(self.opening.keys()).filter(|b| readable(b)).cloned().collect();
         self.base.sheets.clear();
         self.opening.clear();
         self.asked.clear();
@@ -257,30 +253,30 @@ impl Device {
             self.resend = !self.out.inflight.is_empty();
             out.extend(self.subscribe());
         }
-        for gebiet in again {
-            self.opening.insert(gebiet.clone(), Vec::new());
-            self.asked.insert(Some(gebiet.clone()), now);
-            out.push(Do::FetchSheet(gebiet));
+        for blatt in again {
+            self.opening.insert(blatt.clone(), Vec::new());
+            self.asked.insert(Some(blatt.clone()), now);
+            out.push(Do::FetchSheet(blatt));
         }
         out
     }
 
-    /// The sheet the device asked for. The entries about the Gebiet that came while it was fetched follow it, as far as the page did not
+    /// The sheet the device asked for. The entries about it that came while it was fetched follow it, as far as the page did not
     /// already hold them.
     pub fn got_sheet(&mut self, page: SheetPage) -> Vec<Do> {
-        let Some(kept) = self.opening.remove(&page.gebiet) else { return Vec::new() };
-        let (gebiet, head) = (page.gebiet.clone(), page.head);
+        let Some(kept) = self.opening.remove(&page.blatt) else { return Vec::new() };
+        let (blatt, head) = (page.blatt.clone(), page.head);
         let mut sheet = Sheet::default();
         if !page.lay_over(&mut sheet) {
             // not one of ours: asked for again on a later tick
-            self.opening.insert(gebiet, kept);
+            self.opening.insert(blatt, kept);
             return Vec::new();
         }
-        self.asked.remove(&Some(gebiet.clone()));
+        self.asked.remove(&Some(blatt.clone()));
         for entry in kept.iter().filter(|e| e.seq > head) {
             sheet.apply(&entry.by, &entry.event);
         }
-        self.base.sheets.insert(gebiet, sheet);
+        self.base.sheets.insert(blatt, sheet);
         vec![Do::SaveBase]
     }
 }

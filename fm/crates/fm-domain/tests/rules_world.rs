@@ -84,6 +84,7 @@ fn changing_a_gebiet_needs_its_revision_and_giving_it_away_the_right_in_both_gru
             id: gebiet("a1"),
             art: Art::Austeilen,
             gruppe: Some(gruppe(group)),
+            einsammeln: None,
             parent: None,
             name: name.into(),
             ring: square(0, 0),

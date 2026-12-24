@@ -12,7 +12,7 @@ use crate::{
     },
     ui::*,
 };
-use fm_domain::{Action, Art, Body, GebietId, Join, LaufId};
+use fm_domain::{Action, Art, BlattId, Body, GebietId, Join, LaufId};
 use leptos::prelude::*;
 
 #[derive(Clone, PartialEq)]
@@ -49,7 +49,7 @@ fn seen(core: Core, ui: Ui, g: &GebietId) -> Option<Seen> {
             line: overview::gebiet_line(world, gebiet, houses),
             art: gebiet.art,
             rev: gebiet.rev,
-            progress: Progress::of(&i.device.tally(g), houses),
+            progress: Progress::of(&i.device.tally(&BlattId::own(g)), houses),
             run,
             out_there,
             collected_by_me: gebiet.collected.as_ref().map(|c| c.by == i.device.me().principal),

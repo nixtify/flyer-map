@@ -45,14 +45,23 @@ fn carry_out(core: Core, p: &Plan) -> (u32, u32) {
     for (n, area) in p.new_gebiete.iter().enumerate() {
         let id = GebietId::new(id_from(&area.name, tail + 1_000 + n as u64));
         let gruppe = (!area.team.is_empty()).then(|| gruppen.get(&fold(&area.team)).cloned()).flatten();
-        let gebiet = GebietIn { id: id.clone(), art: Art::Austeilen, gruppe, parent: None, name: area.name.clone(), ring: area.ring.clone(), base_rev: 0 };
+        let gebiet = GebietIn {
+            id: id.clone(),
+            art: Art::Austeilen,
+            gruppe,
+            einsammeln: None,
+            parent: None,
+            name: area.name.clone(),
+            ring: area.ring.clone(),
+            base_rev: 0,
+        };
         if step(Body::Gebiet { gebiet }) {
             made.push(id);
         }
     }
     for (id, ring, rev) in &p.reshaped {
         let Some(old) = core.peek(|i| i.device.world().gebiet(id).cloned()).flatten() else { continue };
-        let gebiet = GebietIn { id: old.id, art: old.art, gruppe: old.gruppe, parent: old.parent, name: old.name, ring: ring.clone(), base_rev: *rev };
+        let gebiet = GebietIn { ring: ring.clone(), base_rev: *rev, ..GebietIn::of(&old) };
         if step(Body::Gebiet { gebiet }) {
             made.push(id.clone());
         }

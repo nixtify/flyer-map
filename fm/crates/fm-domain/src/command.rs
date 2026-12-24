@@ -1,14 +1,15 @@
 //! What a device asks of the Aktion. Every command carries a [`CommandId`]: sent twice, it happens once. The `*In` structs are what a device says
 //! about a thing; what the server adds (who, when, the revision) is in `model`.
 use crate::{
+    blatt::BlattId,
     clock::OpId,
     ids::{CommandId, LaufId, NoteId},
     key::Key,
-    model::{Counts, Join, Ring},
+    model::{Art, Counts, Gebiet, Join, Ring},
     note::{Flag, Pin},
     status::Status,
 };
-use fm_rights::{Art, GebietId, GruppeId};
+use fm_rights::{GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -29,7 +30,8 @@ pub struct MarkIn {
 pub struct NoteIn {
     pub id: NoteId,
     pub key: Key,
-    pub gebiet: GebietId,
+    #[serde(rename = "gebiet")]
+    pub blatt: BlattId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flag: Option<Flag>,
     pub text: String,
@@ -51,7 +53,7 @@ pub struct GruppeIn {
     pub base_rev: u64,
 }
 
-/// Create (`base_rev` 0) or change a Gebiet. Its world (`art`) never changes after creation.
+/// Create (`base_rev` 0) or change a Gebiet. What it is for (`art`) never changes after creation.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GebietIn {
     pub id: GebietId,
@@ -59,16 +61,35 @@ pub struct GebietIn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gruppe: Option<GruppeId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub einsammeln: Option<GruppeId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<GebietId>,
     pub name: String,
     pub ring: Ring,
     pub base_rev: u64,
 }
 
+impl GebietIn {
+    /// The Gebiet as it is: what an edit of it starts from.
+    pub fn of(g: &Gebiet) -> GebietIn {
+        GebietIn {
+            id: g.id.clone(),
+            art: g.art,
+            gruppe: g.gruppe.clone(),
+            einsammeln: g.einsammeln.clone(),
+            parent: g.parent.clone(),
+            name: g.name.clone(),
+            ring: g.ring.clone(),
+            base_rev: g.rev,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LaufIn {
     pub id: LaufId,
-    pub gebiet: GebietId,
+    #[serde(rename = "gebiet")]
+    pub blatt: BlattId,
     pub persons: u16,
     pub join: Join,
 }
@@ -76,9 +97,10 @@ pub struct LaufIn {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum Body {
-    /// Edits of marks in one Gebiet. The right to mark is decided once for the Gebiet; each mark is judged on its own.
+    /// Edits of marks in one Gebiet and task. The right to mark is decided once for the sheet; each mark is judged on its own.
     Marks {
-        gebiet: GebietId,
+        #[serde(rename = "gebiet")]
+        blatt: BlattId,
         marks: Vec<MarkIn>,
     },
     /// Write or delete a note.
@@ -100,7 +122,7 @@ pub enum Body {
         id: GebietId,
         base_rev: u64,
     },
-    /// Take a free Gebiet over (Abholen).
+    /// Take a free Gebiet over to collect in it.
     Collect {
         gebiet: GebietId,
     },
@@ -123,11 +145,11 @@ pub enum Body {
         id: LaufId,
     },
     /// Go on with an ended Lauf (FEATURES.md D1, "nachtragen"): it runs again, and what was marked since its end counts with it. Only within a day
-    /// of its end, and only while no other Lauf runs in its Gebiet.
+    /// of its end, and only while no other Lauf runs there.
     RunResume {
         id: LaufId,
     },
-    /// Remove marks and notes of a Gebiet for good (tombstones remain). Without `keys`: every orphan of a deleted Gebiet; with `keys`: those of a
+    /// Remove marks and notes of a Gebiet for good, in all its tasks (tombstones remain). Without `keys`: every orphan of a deleted Gebiet; with `keys`: those of a
     /// live or deleted Gebiet. `expect` must equal what would be removed: the person has seen the numbers and agreed to them.
     Cleanup {
         gebiet: GebietId,
@@ -141,7 +163,8 @@ pub enum Body {
         base_rev: u64,
         map: crate::map::MapPins,
     },
-    /// Give the marks and notes on `keys` that are in `from` (alive or deleted) to `to`: a Gebiet that was reshaped or drawn again keeps its progress.
+    /// Give the marks and notes on `keys` that are in `from` (alive or deleted) to `to`: a Gebiet that was reshaped or drawn again keeps its progress,
+    /// in every task.
     Move {
         from: GebietId,
         to: GebietId,

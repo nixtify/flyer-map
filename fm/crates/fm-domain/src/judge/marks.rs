@@ -1,8 +1,9 @@
-//! Marks: edits of the status of houses and streets. The right to mark is asked once for the Gebiet; each edit is judged on its own (key, stamp).
+//! Marks: edits of the status of houses and streets. The right to mark is asked once for the sheet; each edit is judged on its own (key, stamp).
 //! The newest stamp per key wins, whatever the order or the number of deliveries: an edit that is not newer is `stale`, and says so.
 use super::{sheet, validate, Judged, Recount, J};
 use crate::{
     answer::{Reason, Refused},
+    blatt::BlattId,
     command::MarkIn,
     event::Event,
     key::Key,
@@ -11,22 +12,22 @@ use crate::{
     state::Sheets,
     world::World,
 };
-use fm_rights::{Action, GebietId};
+use fm_rights::Action;
 use std::collections::BTreeMap;
 
-pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, gebiet: &GebietId, marks: &[MarkIn]) -> J<Judged> {
+pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId, marks: &[MarkIn]) -> J<Judged> {
     if marks.is_empty() {
         return Err(Reason::BadValue.into());
     }
     if marks.len() > MAX_MARKS {
         return Err(Reason::TooLarge { limit: MAX_MARKS as u32 }.into());
     }
-    let held = cx.visible(world, gebiet)?;
+    let (held, resource) = cx.sheet(world, blatt)?;
     if held.deleted {
         return Err(Reason::Deleted.into());
     }
-    cx.require(Action::Mark, &cx.gebiet_resource(&held.value))?;
-    let stored = sheet(sheets, gebiet)?;
+    cx.require(Action::Mark, &resource)?;
+    let stored = sheet(sheets, blatt)?;
     // judge each edit on its own; of several for one key in the batch only the newest is looked at
     let mut done = Judged::default();
     let mut newest: BTreeMap<&Key, (usize, &MarkIn)> = BTreeMap::new();
@@ -63,11 +64,11 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, gebiet: &Gebiet
     }
     // oldest stamp first: the order in the log is the order of the race
     winners.sort_by(|a, b| a.op.cmp(&b.op));
-    done.events = winners.iter().map(|m| Event::MarkSet { gebiet: gebiet.clone(), key: m.key.clone(), status: m.status, op: m.op.clone(), by: None }).collect();
+    done.events = winners.iter().map(|m| Event::MarkSet { blatt: blatt.clone(), key: m.key.clone(), status: m.status, op: m.op.clone(), by: None }).collect();
     done.applied = winners.len() as u32;
     done.refused.sort_by_key(|r| r.index);
     if let (Some(lo), Some(hi)) = (walls.iter().min(), walls.iter().max()) {
-        done.recount.push(Recount { gebiet: gebiet.clone(), lo: *lo, hi: *hi });
+        done.recount.push(Recount { blatt: blatt.clone(), lo: *lo, hi: *hi });
     }
     Ok(done)
 }

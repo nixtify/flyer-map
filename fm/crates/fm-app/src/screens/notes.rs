@@ -8,7 +8,7 @@ use crate::{
     model::{overview, words},
     ui::*,
 };
-use fm_domain::{note::Flag, Action, EntityKind, GebietId, Key, Notiz};
+use fm_domain::{note::Flag, Action, BlattId, EntityKind, GebietId, Key, Notiz};
 use leptos::prelude::*;
 
 pub fn flag_icon(flag: Flag) -> IconName {
@@ -54,7 +54,7 @@ fn place_of(core: Core, g: &GebietId, key: &Key) -> String {
 #[component]
 pub fn NotesSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     // the marks and notes of the Gebiet while the window is open (unless the person works there anyway)
-    let held = core.peek(|i| i.device.opened().contains(&gebiet)).unwrap_or(false);
+    let held = core.peek(|i| i.device.opened().contains(&BlattId::own(&gebiet))).unwrap_or(false);
     if !held {
         core.open(&gebiet);
         let g = gebiet.clone();
@@ -70,12 +70,14 @@ pub fn NotesSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     let me = core.peek(|i| i.device.me().principal.clone()).unwrap_or_default();
     let may = Memo::new(move |_| core.read(|i| i.device.may(Action::Annotate, &g.get_value(), crate::core::now())).unwrap_or(false));
     let notes = Memo::new(move |_| {
-        let mut v: Vec<Notiz> =
-            core.read(|i| i.device.sheet(&g.get_value()).map(|s| s.notes.values().filter(|n| !n.deleted).cloned().collect())).flatten().unwrap_or_default();
+        let mut v: Vec<Notiz> = core
+            .read(|i| i.device.sheet(&BlattId::own(&g.get_value())).map(|s| s.notes.values().filter(|n| !n.deleted).cloned().collect()))
+            .flatten()
+            .unwrap_or_default();
         v.sort_by(|a, b| b.rev.cmp(&a.rev));
         v
     });
-    let loaded = Memo::new(move |_| core.read(|i| i.device.sheet(&g.get_value()).is_some()).unwrap_or(false));
+    let loaded = Memo::new(move |_| core.read(|i| i.device.sheet(&BlattId::own(&g.get_value())).is_some()).unwrap_or(false));
     let shown = move || {
         let k = kind.get();
         notes.get().into_iter().filter(|n| k.is_empty() || kind_of(n) == k).collect::<Vec<_>>()

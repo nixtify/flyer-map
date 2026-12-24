@@ -3,7 +3,7 @@ use crate::Capability;
 /// What someone wants to do. Every action needs one capability; the resource decides where it must hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
-    /// See the Aktion exists and its name, plus the outlines of the Gebiete of the world one works in.
+    /// See the Aktion exists and its name, plus the outlines of the Gebiete in the tasks one works in.
     Enter,
     /// See the outline of a Gebiet (not its marks).
     Outline,

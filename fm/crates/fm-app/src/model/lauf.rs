@@ -32,7 +32,7 @@ pub fn duration(from: u64, to: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fm_domain::{clock::encode_clock, clock::ClockState, GebietId, Join, Key, LaufId, LaufStatus, Mark};
+    use fm_domain::{clock::encode_clock, clock::ClockState, BlattId, GebietId, Join, Key, LaufId, LaufStatus, Mark};
 
     fn mark(sheet: &mut Sheet, key: Key, status: Status, at: u64, by: &str) {
         let op = encode_clock(&ClockState { wall: at, counter: 0, node: "n".into() });
@@ -43,7 +43,7 @@ mod tests {
     fn who_set_how_many_houses_while_the_lauf_ran() {
         let lauf = Lauf {
             id: LaufId::new("l"),
-            gebiet: GebietId::new("g"),
+            blatt: BlattId::own(&GebietId::new("g")),
             persons: 2,
             join: Join::Team,
             status: LaufStatus::Ended,

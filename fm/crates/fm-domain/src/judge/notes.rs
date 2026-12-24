@@ -19,7 +19,7 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, input: &NoteIn)
         return Err(Reason::BadKey.into());
     }
     // a note on a whole Gebiet is a note on the Gebiet it is in
-    if input.key.as_str().strip_prefix("a:").is_some_and(|area| area != input.gebiet.as_str()) {
+    if input.key.as_str().strip_prefix("a:").is_some_and(|area| area != input.blatt.gebiet.as_str()) {
         return Err(Reason::BadKey.into());
     }
     validate::stamp(&input.rev, cx.now, cx.limits)?;
@@ -33,12 +33,12 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, input: &NoteIn)
     if !input.deleted && input.flag.is_none() && pin.is_none() && text.is_empty() {
         return Err(Reason::BadText.into());
     }
-    let held = cx.visible(world, &input.gebiet)?;
+    let (held, resource) = cx.sheet(world, &input.blatt)?;
     if held.deleted {
         return Err(Reason::Deleted.into());
     }
-    cx.require(Action::Annotate, &cx.gebiet_resource(&held.value))?;
-    let stored = sheet(sheets, &input.gebiet)?;
+    cx.require(Action::Annotate, &resource)?;
+    let stored = sheet(sheets, &input.blatt)?;
     match stored.notes.get(&input.id) {
         // a note stays what it was made as: on its key, a Sonder-Marker or not
         Some(note) if note.key != input.key || (!input.deleted && note.pin.is_some() != pin.is_some()) => return Err(Reason::Exists.into()),
@@ -54,7 +54,7 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, input: &NoteIn)
     let note = Notiz {
         id: input.id.clone(),
         key: input.key.clone(),
-        gebiet: input.gebiet.clone(),
+        blatt: input.blatt.clone(),
         flag,
         text,
         rev: input.rev.clone(),

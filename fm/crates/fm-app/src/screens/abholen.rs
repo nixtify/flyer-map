@@ -10,7 +10,7 @@ use crate::{
     },
     ui::*,
 };
-use fm_domain::{Action, Art, GebietId, Status};
+use fm_domain::{Action, Art, BlattId, GebietId, Status};
 use leptos::prelude::*;
 
 /// The parts of a collecting area as its sheet lists them: id, name, who has it ("frei", "bei dir", "übernommen"), how far.
@@ -30,7 +30,7 @@ fn parts(core: Core, main: &GebietId) -> Vec<(GebietId, String, String, u32)> {
                         Some(c) if c.by == me => "bei dir".to_string(),
                         Some(_) => "übernommen".to_string(),
                     };
-                    let p = Progress::of(&i.device.tally(&g.id), overview::houses(g)).percent();
+                    let p = Progress::of(&i.device.tally(&BlattId::own(&g.id)), overview::houses(g)).percent();
                     (g.id.clone(), g.name.clone(), who, p)
                 })
                 .collect()
@@ -42,14 +42,16 @@ fn parts(core: Core, main: &GebietId) -> Vec<(GebietId, String, String, u32)> {
 
 /// Every open house of a Gebiet set to done, in one step that can be taken back ("Gebiet erledigt").
 fn all_done(core: Core, ui: Ui, g: &GebietId) {
-    let held = core.peek(|i| i.device.sheet(g).is_some()).unwrap_or(false);
+    let blatt = BlattId::own(g);
+    let held = core.peek(|i| i.device.sheet(&blatt).is_some()).unwrap_or(false);
     let Some(ground) = core.ground(g).filter(|_| held) else {
         core.open(g);
         ui.say("Die Häuser werden noch geladen. Gleich noch einmal.");
         return;
     };
-    let keys: Vec<_> =
-        core.peek(|i| ground.field.houses.iter().filter(|h| i.device.status(g, &h.key) == Status::Open).map(|h| h.key.clone()).collect()).unwrap_or_default();
+    let keys: Vec<_> = core
+        .peek(|i| ground.field.houses.iter().filter(|h| i.device.status(&blatt, &h.key) == Status::Open).map(|h| h.key.clone()).collect())
+        .unwrap_or_default();
     if keys.is_empty() {
         ui.note("Alles schon erledigt");
         return;
@@ -66,7 +68,7 @@ fn all_done(core: Core, ui: Ui, g: &GebietId) {
 #[component]
 pub fn Abholen(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     // the marks of the part while its sheet is open (how far it is, and "Gebiet erledigt" sets what is still open)
-    if !core.peek(|i| i.device.opened().contains(&gebiet)).unwrap_or(true) {
+    if !core.peek(|i| i.device.opened().contains(&BlattId::own(&gebiet))).unwrap_or(true) {
         core.open(&gebiet);
         let g = gebiet.clone();
         on_cleanup(move || {

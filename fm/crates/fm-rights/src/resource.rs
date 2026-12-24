@@ -1,12 +1,17 @@
 use crate::{AktionId, GebietId, GruppeId, OrgId, Scope};
 use serde::{Deserialize, Serialize};
 
-/// The two kinds of Gebiete. They are separate worlds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// The two tasks of an Aktion. Each has its own marks, its own Läufe and its own Zuteilung: the same Gebiet can be distributed by one Gruppe and
+/// collected by another, and neither sees or changes what the other did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Art {
-    Austeilen,
-    Abholen,
+pub enum Aufgabe {
+    Verteilen,
+    Einsammeln,
+}
+
+impl Aufgabe {
+    pub const ALL: [Aufgabe; 2] = [Aufgabe::Verteilen, Aufgabe::Einsammeln];
 }
 
 /// What a right is asked about: where in the tree the thing lives.
@@ -14,11 +19,11 @@ pub enum Art {
 pub struct Resource {
     pub org: OrgId,
     pub aktion: Option<AktionId>,
-    /// The Gruppe it belongs to (Austeilen-Gebiete, Läufe, the Gruppe itself).
+    /// The Gruppe it belongs to (the one a Gebiet is given to for the task, or the Gruppe itself).
     pub gruppe: Option<GruppeId>,
     pub gebiet: Option<GebietId>,
-    /// For Gebiete and what hangs on them (marks, notes): which world.
-    pub art: Option<Art>,
+    /// For Gebiete and what hangs on them (marks, notes, Läufe): in which task.
+    pub aufgabe: Option<Aufgabe>,
 }
 
 impl Resource {
@@ -33,7 +38,7 @@ impl Resource {
     }
 
     pub fn organisation(org: &OrgId) -> Resource {
-        Resource { org: org.clone(), aktion: None, gruppe: None, gebiet: None, art: None }
+        Resource { org: org.clone(), aktion: None, gruppe: None, gebiet: None, aufgabe: None }
     }
 
     pub fn aktion(org: &OrgId, aktion: &AktionId) -> Resource {
@@ -44,8 +49,8 @@ impl Resource {
         Resource { gruppe: Some(gruppe.clone()), ..Resource::aktion(org, aktion) }
     }
 
-    /// A Gebiet of the given world; `gruppe` is its Gruppe for Austeilen (none for Abholen).
-    pub fn gebiet(org: &OrgId, aktion: &AktionId, gebiet: &GebietId, art: Art, gruppe: Option<&GruppeId>) -> Resource {
-        Resource { gebiet: Some(gebiet.clone()), art: Some(art), gruppe: gruppe.cloned(), ..Resource::aktion(org, aktion) }
+    /// A Gebiet in one task; `gruppe` is the Gruppe it is given to for that task.
+    pub fn gebiet(org: &OrgId, aktion: &AktionId, gebiet: &GebietId, aufgabe: Aufgabe, gruppe: Option<&GruppeId>) -> Resource {
+        Resource { gebiet: Some(gebiet.clone()), aufgabe: Some(aufgabe), gruppe: gruppe.cloned(), ..Resource::aktion(org, aktion) }
     }
 }

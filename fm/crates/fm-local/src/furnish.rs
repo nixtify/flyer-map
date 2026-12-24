@@ -3,7 +3,7 @@
 use crate::{others::Other, people::caller_of, Local};
 use fm_domain::{
     clock::{encode_clock, ClockState},
-    Art, Body, Command, GebietId, GebietIn, GruppeId, GruppeIn, Join, Key, LaufId, LaufIn, MarkIn, Status,
+    Art, BlattId, Body, Command, GebietId, GebietIn, GruppeId, GruppeIn, Join, Key, LaufId, LaufIn, MarkIn, Status,
 };
 use fm_field::Field;
 use fm_maps::made_up;
@@ -84,6 +84,7 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
             id: GebietId::new(plan.id),
             art: plan.art,
             gruppe: plan.gruppe.map(GruppeId::new),
+            einsammeln: None,
             parent: plan.parent.map(GebietId::new),
             name: plan.name.into(),
             ring: ring_of(plan),
@@ -116,12 +117,12 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
         for (w, worker) in workers.iter().enumerate() {
             let mine: Vec<MarkIn> = marks.iter().filter(|(who, _)| *who == w).map(|(_, m)| m.clone()).collect();
             for chunk in mine.chunks(fm_domain::limits::MAX_MARKS) {
-                put(local, worker, Body::Marks { gebiet: GebietId::new(plan.id), marks: chunk.to_vec() }, now);
+                put(local, worker, Body::Marks { blatt: BlattId::own(&GebietId::new(plan.id)), marks: chunk.to_vec() }, now);
             }
         }
     }
     // a Lauf under way in the Nordstadt, opened by its Lead
-    let run = LaufIn { id: LaufId::new("lauf-nordstadt"), gebiet: GebietId::new("nordstadt"), persons: 3, join: Join::Team };
+    let run = LaufIn { id: LaufId::new("lauf-nordstadt"), blatt: BlattId::own(&GebietId::new("nordstadt")), persons: 3, join: Join::Team };
     put(local, "p-lea", Body::RunStart { run }, now - 50 * 60 * 1000);
     let done = local.server.commit();
     debug_assert!(done.answers.iter().all(|(_, a)| a.verdict.is_accepted()), "the try-out Aktion is furnished by the rules: {:?}", done.answers);

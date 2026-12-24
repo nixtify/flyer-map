@@ -63,7 +63,7 @@ fn act(core: Core, ui: Ui, body: Body) -> bool {
 /// Give a Gebiet to this Gruppe, or take it back (it then belongs to none).
 fn hand(core: Core, ui: Ui, gebiet: &fm_domain::GebietId, to: Option<GruppeId>) {
     let Some(g) = core.peek(|i| i.device.world().gebiet(gebiet).cloned()).flatten() else { return };
-    let body = Body::Gebiet { gebiet: GebietIn { id: g.id, art: g.art, gruppe: to, parent: g.parent, name: g.name, ring: g.ring, base_rev: g.rev } };
+    let body = Body::Gebiet { gebiet: GebietIn { gruppe: to, ..GebietIn::of(&g) } };
     act(core, ui, body);
 }
 

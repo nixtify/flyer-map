@@ -5,14 +5,14 @@ use crate::{
     model::words,
     ui::*,
 };
-use fm_domain::{note::Flag, Action, GebietId, Key, NoteId, Notiz, Status};
+use fm_domain::{note::Flag, Action, BlattId, GebietId, Key, NoteId, Notiz, Status};
 use leptos::prelude::*;
 
 use crate::screens::notes::flag_icon;
 
 #[component]
 pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoView {
-    let (g, k) = (gebiet.clone(), key.clone());
+    let (g, k) = (BlattId::own(&gebiet), key.clone());
     let status = Memo::new(move |_| core.read(|i| i.device.status(&g, &k)).unwrap_or(Status::Open));
     let g = gebiet.clone();
     let may = Memo::new(move |_| {
@@ -22,7 +22,7 @@ pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoVi
     let notes = Memo::new(move |_| {
         core.read(|i| {
             i.device
-                .sheet(&g)
+                .sheet(&BlattId::own(&g))
                 .map(|s| s.notes.values().filter(|n| n.key == k2 && !n.deleted && n.pin.is_none()).cloned().collect::<Vec<Notiz>>())
                 .unwrap_or_default()
         })

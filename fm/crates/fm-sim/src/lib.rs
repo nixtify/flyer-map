@@ -3,7 +3,7 @@
 //! sockets, the clock and the disk are played. Every choice comes from one seed.
 use fm_aktion::{Aktion, Channel, Config, ConnState, Fault, MemJournal, Out};
 use fm_client::{Device, Do, Notice, StoredBase, StoredOutbox};
-use fm_domain::{Body, Caller, Frame, GebietId, Key, Limits, OpId, Reason, Sheet, Status};
+use fm_domain::{BlattId, Body, Caller, Frame, Key, Limits, OpId, Reason, Sheet, Status};
 use fm_protocol::{ClientMsg, ServerMsg, SheetPage, Snapshot};
 use fm_testkit::{admin, aktion, command, furniture, org, Rng, NOW};
 use std::collections::{BTreeMap, VecDeque};
@@ -17,13 +17,13 @@ pub fn frame() -> Frame {
 
 enum Fetch {
     Snapshot,
-    Sheet(GebietId),
+    Sheet(BlattId),
 }
 
 /// The answer to a fetch, on its way to the phone (it can be overtaken by frames of the channel).
 enum Arrival {
     Snapshot(Result<Snapshot, Reason>),
-    Sheet(GebietId, Result<SheetPage, Reason>),
+    Sheet(BlattId, Result<SheetPage, Reason>),
 }
 
 /// One device, the person holding it, and what lies between it and the server.
@@ -42,7 +42,7 @@ pub struct Phone {
     disk_out: StoredOutbox,
     disk_base: Option<StoredBase>,
     /// The last thing the person set each mark to here (unless they were told it is refused), and the stamp it got.
-    pub made: BTreeMap<(GebietId, Key), (OpId, Status)>,
+    pub made: BTreeMap<(BlattId, Key), (OpId, Status)>,
     /// The newest stamp the phone ever gave: its stamps only go up, whatever happens to its clock or to the app.
     newest: Option<OpId>,
     pub notices: Vec<Notice>,
@@ -196,16 +196,16 @@ impl Sim {
                 Do::Tell(notice) => {
                     let phone = &mut self.phones[p];
                     match &notice {
-                        Notice::Rejected { body: Body::Marks { gebiet, marks }, .. } => {
+                        Notice::Rejected { body: Body::Marks { blatt, marks }, .. } => {
                             for m in marks {
-                                let key = (gebiet.clone(), m.key.clone());
+                                let key = (blatt.clone(), m.key.clone());
                                 if phone.made.get(&key).is_some_and(|(op, _)| *op == m.op) {
                                     phone.made.remove(&key);
                                 }
                             }
                         }
-                        Notice::Refused { gebiet, key, .. } => {
-                            phone.made.remove(&(gebiet.clone(), key.clone()));
+                        Notice::Refused { blatt, key, .. } => {
+                            phone.made.remove(&(blatt.clone(), key.clone()));
                         }
                         _ => {}
                     }
@@ -265,7 +265,7 @@ impl Sim {
         self.server.snapshot(who, self.now).map(|s| s.world).unwrap_or_default()
     }
 
-    pub fn true_sheet(&mut self, who: &Caller, g: &GebietId) -> Result<Sheet, Reason> {
+    pub fn true_sheet(&mut self, who: &Caller, g: &BlattId) -> Result<Sheet, Reason> {
         let page = self.server.sheet(who, g, self.now)?.page().expect("a readable page");
         let mut sheet = Sheet::default();
         assert!(page.lay_over(&mut sheet));

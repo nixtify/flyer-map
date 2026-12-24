@@ -54,12 +54,12 @@ fn entries(core: Core) -> Vec<Entry> {
         }
     }
     for l in overview::running(&world) {
-        if let Some(g) = world.gebiet(&l.gebiet) {
+        if let Some(g) = world.gebiet(&l.blatt.gebiet) {
             out.push(Entry::new(
                 Kind::Lauf,
                 format!("Lauf in {}", g.name),
                 format!("{} · {} Personen", crate::model::words::houses(l.houses), l.persons),
-                Target::Lauf(l.gebiet.clone()),
+                Target::Lauf(l.blatt.gebiet.clone()),
             ));
         }
     }

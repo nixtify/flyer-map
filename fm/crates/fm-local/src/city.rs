@@ -1,7 +1,7 @@
 //! A large Aktion for measuring: a whole city of Gebiete, partly done, and nobody else at work, so that whatever the app does while nobody
 //! touches it is its own doing. Put in through the server's front door, like the try-out Aktion.
 use crate::{furnish::put, furnish::stamp, Local};
-use fm_domain::{Art, Body, GebietId, GebietIn, GruppeId, GruppeIn, MarkIn, Status};
+use fm_domain::{Art, BlattId, Body, GebietId, GebietIn, GruppeId, GruppeIn, MarkIn, Status};
 use fm_maps::{assemble, made_up, Piece};
 use std::collections::BTreeMap;
 
@@ -37,6 +37,7 @@ fn gebiet(local: &mut Local, n: i64, pieces: &mut BTreeMap<String, Piece>, now: 
         id: id.clone(),
         art: Art::Austeilen,
         gruppe: Some(gruppe_id(n as usize % GRUPPEN.len())),
+        einsammeln: None,
         parent: None,
         name: format!("Stadt {}", n + 1),
         ring: ring.clone(),
@@ -64,6 +65,6 @@ fn gebiet(local: &mut Local, n: i64, pieces: &mut BTreeMap<String, Piece>, now: 
         .map(|(i, house)| MarkIn { key: house.key.clone(), status: Status::Completed, op: stamp("p-kim", now - 60 * 60 * 1000 + i, 0) })
         .collect();
     for chunk in marks.chunks(fm_domain::limits::MAX_MARKS) {
-        put(local, "p-kim", Body::Marks { gebiet: id.clone(), marks: chunk.to_vec() }, now);
+        put(local, "p-kim", Body::Marks { blatt: BlattId::own(&id), marks: chunk.to_vec() }, now);
     }
 }

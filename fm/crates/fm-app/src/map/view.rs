@@ -9,6 +9,7 @@ use crate::{
     app::state::{Camera, Ui},
     core::Core,
 };
+use fm_domain::BlattId;
 use fm_field::LngLat;
 use leptos::{html, prelude::*, task::spawn_local};
 use std::cell::RefCell;
@@ -234,7 +235,8 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         let Some(g) = ui.working.get() else { return };
         let Some(ground) = core.ground(&g) else { return };
         let keys = ground.field.houses.iter().map(|h| h.key.clone()).chain(ground.field.streets.iter().map(|s| s.key.clone()));
-        let wanted: Vec<_> = core.read(|i| keys.map(|k| (k.clone(), i.device.status(&g, &k))).collect()).unwrap_or_default();
+        let blatt = BlattId::own(&g);
+        let wanted: Vec<_> = core.read(|i| keys.map(|k| (k.clone(), i.device.status(&blatt, &k))).collect()).unwrap_or_default();
         with(|h| h.painted.paint(&h.map, wanted.into_iter()));
     });
 

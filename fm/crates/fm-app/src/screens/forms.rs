@@ -9,7 +9,7 @@ use crate::{
     model::words,
     ui::*,
 };
-use fm_domain::{Art, Body, GebietId, GebietIn, GruppeId, Join, LaufId, LaufIn};
+use fm_domain::{Art, BlattId, Body, GebietId, GebietIn, GruppeId, Join, LaufId, LaufIn};
 use leptos::prelude::*;
 
 /// An id for a new thing from its name: lower case letters and digits, and a short random tail so that two devices do not meet.
@@ -60,6 +60,7 @@ pub fn SaveDrawing(core: Core, ui: Ui) -> impl IntoView {
                 id: GebietId::new(id_from(&n, tail)),
                 art: art.get(),
                 gruppe: if art.get() == Art::Austeilen { gruppe.get() } else { None },
+                einsammeln: None,
                 parent: parent.clone(),
                 name: n.trim().to_string(),
                 ring,
@@ -144,7 +145,7 @@ pub fn StartLauf(core: Core, ui: Ui, gebiet: GebietId, then_mark: bool) -> impl 
     let tail = crate::core::now();
     let g = gebiet.clone();
     let body = Memo::new(move |_| Body::RunStart {
-        run: LaufIn { id: LaufId::new(format!("lauf-{:x}", tail % 0xffffff)), gebiet: g.clone(), persons: persons.get() as u16, join: join.get() },
+        run: LaufIn { id: LaufId::new(format!("lauf-{:x}", tail % 0xffffff)), blatt: BlattId::own(&g), persons: persons.get() as u16, join: join.get() },
     });
     let verdict = Memo::new(move |_| {
         core.rev.track();

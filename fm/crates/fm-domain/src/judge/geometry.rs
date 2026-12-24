@@ -1,13 +1,13 @@
-//! The geometry rules of Gebiete, in one place: an outline must be a proper shape, must not lie over another Gebiet of the same world and level,
+//! The geometry rules of Gebiete, in one place: an outline must be a proper shape, must not lie over another Gebiet of the same art and level,
 //! a sub-area must lie inside its main area, and a main area must keep its sub-areas inside. The geometry itself is `fm-area`.
 use crate::{
     answer::{Reason, RingFault},
-    model::{Gebiet, Ring},
+    model::{Art, Gebiet, Ring},
     rights::Ctx,
     world::World,
 };
 use fm_area::{check, within, DrawError};
-use fm_rights::{Action, Art, GebietId};
+use fm_rights::GebietId;
 
 fn shape(error: DrawError) -> Reason {
     match error {
@@ -33,8 +33,8 @@ pub(super) fn children<'w>(world: &'w World, main: &'w GebietId) -> impl Iterato
     world.gebiete.values().filter(|h| !h.deleted).map(|h| &h.value).filter(move |g| g.parent.as_ref() == Some(main))
 }
 
-/// May `ring` be the outline of the Gebiet `this` (new or reshaped) of world `art`, inside `parent` if it is a sub-area? Sub-areas are compared with
-/// their siblings, everything else with the Gebiete of its world that are not sub-areas. The Gebiet that is in the way is only named to a caller
+/// May `ring` be the outline of the Gebiet `this` (new or reshaped) of `art`, inside `parent` if it is a sub-area? Sub-areas are compared with
+/// their siblings, everything else with the Gebiete of its art that are not sub-areas. The Gebiet that is in the way is only named to a caller
 /// who may see it.
 pub(super) fn outline(world: &World, cx: &Ctx, ring: &Ring, art: Art, parent: Option<&Gebiet>, this: &GebietId) -> Result<(), Reason> {
     check(ring, &[]).map_err(shape)?;
@@ -52,7 +52,7 @@ pub(super) fn outline(world: &World, cx: &Ctx, ring: &Ring, art: Art, parent: Op
     let rings: Vec<Ring> = neighbours.iter().map(|g| g.ring.clone()).collect();
     match check(ring, &rings) {
         Ok(()) => Ok(()),
-        Err(DrawError::OverlapsArea(i)) => Err(Reason::Overlaps { with: neighbours.get(i).filter(|g| cx.may(Action::Outline, g)).map(|g| g.id.clone()) }),
+        Err(DrawError::OverlapsArea(i)) => Err(Reason::Overlaps { with: neighbours.get(i).filter(|g| cx.knows(g)).map(|g| g.id.clone()) }),
         Err(other) => Err(shape(other)),
     }
 }

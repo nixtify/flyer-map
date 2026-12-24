@@ -10,7 +10,7 @@ use fm_domain::{
     block::{cut, part_of_key, part_of_note, Part},
     clock::{decode_clock, encode_clock, ClockState},
     judge::SERVER,
-    Entry, Event, Frame, GebietId, Sheet, Sheets, Tally, Verdict, World,
+    BlattId, Entry, Event, Frame, Sheet, Sheets, Tally, Verdict, World,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
@@ -39,20 +39,15 @@ pub(crate) struct Loaded {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Held(pub BTreeMap<GebietId, Loaded>);
+pub(crate) struct Held(pub BTreeMap<BlattId, Loaded>);
 
 impl Sheets for Held {
-    fn get(&self, gebiet: &GebietId) -> Option<&Sheet> {
-        self.0.get(gebiet).map(|l| &l.sheet)
+    fn get(&self, blatt: &BlattId) -> Option<&Sheet> {
+        self.0.get(blatt).map(|l| &l.sheet)
     }
-    fn get_mut(&mut self, gebiet: &GebietId) -> Option<&mut Sheet> {
-        self.0.get_mut(gebiet).map(|l| &mut l.sheet)
+    fn get_mut(&mut self, blatt: &BlattId) -> Option<&mut Sheet> {
+        self.0.get_mut(blatt).map(|l| &mut l.sheet)
     }
-}
-
-/// Is the event about marks or notes (a sheet), and not about the world?
-pub(crate) fn of_sheet(event: &Event) -> bool {
-    matches!(event, Event::MarkSet { .. } | Event::MarksRemoved { .. } | Event::NoteSet { .. } | Event::NotesRemoved { .. } | Event::HandedOver { .. })
 }
 
 pub(crate) struct State {
@@ -69,8 +64,8 @@ pub(crate) struct State {
     pub acks: VecDeque<Ack>,
     pub recent: HashMap<(String, String), (u64, Verdict)>,
     pub sheets: Held,
-    pub tallies: BTreeMap<GebietId, Tally>,
-    pub parts: BTreeMap<GebietId, u32>,
+    pub tallies: BTreeMap<BlattId, Tally>,
+    pub parts: BTreeMap<BlattId, u32>,
     /// The stored entries the saved world does not include yet.
     pub tail: Vec<Entry>,
 }
@@ -127,10 +122,8 @@ impl State {
                 break;
             }
             for entry in &beat.entries {
-                if of_sheet(&entry.event) {
-                    if let Some(gebiet) = entry.event.gebiet() {
-                        state.need(journal, gebiet)?;
-                    }
+                if let Some(blatt) = entry.event.sheet() {
+                    state.need(journal, blatt)?;
                 }
             }
             state.take(beat, config);
@@ -138,28 +131,28 @@ impl State {
         Ok(state)
     }
 
-    /// Hold the sheet of a Gebiet: as it is stored, or empty when nothing was ever written to it.
-    pub fn need<J: Journal>(&mut self, journal: &mut J, gebiet: &GebietId) -> Result<(), Fault> {
-        if self.sheets.0.contains_key(gebiet) {
+    /// Hold a sheet: as it is stored, or empty when nothing was ever written to it.
+    pub fn need<J: Journal>(&mut self, journal: &mut J, blatt: &BlattId) -> Result<(), Fault> {
+        if self.sheets.0.contains_key(blatt) {
             return Ok(());
         }
         let mut sheet = Sheet::default();
-        for part in 0..self.parts.get(gebiet).copied().unwrap_or(0) {
-            let Some(bytes) = journal.get(&sheet_key(gebiet.as_str(), part))? else { continue };
+        for part in 0..self.parts.get(blatt).copied().unwrap_or(0) {
+            let Some(bytes) = journal.get(&sheet_key(blatt, part))? else { continue };
             let readable = serde_json::from_slice::<Part>(&bytes).is_ok_and(|block| block.lay_over(&mut sheet));
             if !readable {
                 return Err(Fault::Failed("a stored sheet part cannot be read".into()));
             }
         }
-        self.sheets.0.insert(gebiet.clone(), Loaded { sheet, ..Loaded::default() });
+        self.sheets.0.insert(blatt.clone(), Loaded { sheet, ..Loaded::default() });
         Ok(())
     }
 
     /// Note which stored parts an event makes stale.
     pub fn touch(&mut self, event: &Event) {
-        let Some(gebiet) = event.gebiet().filter(|_| of_sheet(event)) else { return };
-        let parts = self.parts.get(gebiet).copied().unwrap_or(1);
-        let Some(loaded) = self.sheets.0.get_mut(gebiet) else { return };
+        let Some(blatt) = event.sheet() else { return };
+        let parts = self.parts.get(blatt).copied().unwrap_or(1);
+        let Some(loaded) = self.sheets.0.get_mut(blatt) else { return };
         loaded.used = true;
         let (keys, notes): (&[_], &[_]) = match event {
             Event::MarkSet { key, .. } => (std::slice::from_ref(key), &[]),
@@ -206,25 +199,25 @@ impl State {
         self.tail.extend(beat.entries);
     }
 
-    /// How far a Gebiet is: counted when its sheet is held, else as of the last save.
-    pub fn tally(&self, gebiet: &GebietId) -> Tally {
-        self.sheets.0.get(gebiet).map(|l| l.sheet.tally()).or_else(|| self.tallies.get(gebiet).copied()).unwrap_or_default()
+    /// How far a Gebiet is in one task: counted when its sheet is held, else as of the last save.
+    pub fn tally(&self, blatt: &BlattId) -> Tally {
+        self.sheets.0.get(blatt).map(|l| l.sheet.tally()).or_else(|| self.tallies.get(blatt).copied()).unwrap_or_default()
     }
 
     /// The blocks that save the state as it is now: the world, and the parts of the sheets that changed. A sheet that has outgrown its parts is
     /// cut into more (never fewer), and then written whole.
     pub fn save_puts(&mut self, frame: &Frame, config: &Config) -> Vec<(String, Vec<u8>)> {
         let mut puts = Vec::new();
-        for (gebiet, loaded) in self.sheets.0.iter_mut().filter(|(_, l)| !l.dirty.is_empty()) {
-            let have = self.parts.get(gebiet).copied().unwrap_or(1);
+        for (blatt, loaded) in self.sheets.0.iter_mut().filter(|(_, l)| !l.dirty.is_empty()) {
+            let have = self.parts.get(blatt).copied().unwrap_or(1);
             let size = loaded.sheet.marks.len() * config.mark_bytes + loaded.sheet.notes.len() * config.note_bytes;
             let want = (size.div_ceil(config.part_bytes.max(1)).max(1) as u32).next_power_of_two().max(have);
-            let all = want != have || !self.parts.contains_key(gebiet);
-            self.parts.insert(gebiet.clone(), want);
+            let all = want != have || !self.parts.contains_key(blatt);
+            self.parts.insert(blatt.clone(), want);
             for (number, part) in cut(&loaded.sheet, want, |p| all || loaded.dirty.contains(&p)) {
-                puts.push((sheet_key(gebiet.as_str(), number), serde_json::to_vec(&part).unwrap_or_default()));
+                puts.push((sheet_key(blatt, number), serde_json::to_vec(&part).unwrap_or_default()));
             }
-            self.tallies.insert(gebiet.clone(), loaded.sheet.tally());
+            self.tallies.insert(blatt.clone(), loaded.sheet.tally());
         }
         let record = Record {
             v: VERSION,
