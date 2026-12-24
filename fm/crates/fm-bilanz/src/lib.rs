@@ -15,7 +15,7 @@ pub use auswertung::{auswertung, Auswertung, Basis, Summe};
 pub use csv::{laeufe_csv, Koepfe, SPALTEN};
 pub use feed::{feed, Feed, Zeile};
 pub use stand::Progress;
-pub use verlauf::{verlauf, Anteil, Eintrag, Verlauf};
+pub use verlauf::{verlauf, Anteil, Eintrag, Meldung, Verlauf};
 
 use fm_domain::{Aufgabe, Gebiet, Lauf, LaufStatus, World};
 
@@ -34,6 +34,24 @@ pub fn most_persons(lauf: &Lauf, now: u64) -> u16 {
 /// Until when a Lauf counts: the end of its last stretch that was no pause. (`now` while it is under way and nobody rests.)
 pub fn counts_until(lauf: &Lauf, now: u64) -> u64 {
     lauf.stretches(now).last().map_or(lauf.started_at, |(_, to, _)| *to)
+}
+
+/// So long without a break nobody is out (ms).
+pub const VERGESSEN_AB_MS: u64 = 12 * 60 * 60 * 1000;
+
+/// Did nobody think of ending this Lauf? Where silence says nothing (collecting: [`fm_domain::regung`]) its clock runs on through the night, and what it
+/// shows then is no time anybody worked.
+pub fn vergessen(lauf: &Lauf) -> bool {
+    let Some(end) = lauf.ended_at.filter(|_| lauf.regung.is_none()) else { return false };
+    let (mut from, mut to) = (0, 0);
+    // (a stretch ends when the number of people changes too: that is no break)
+    lauf.stretches(end).into_iter().any(|(began, ended, _)| {
+        if began != to {
+            from = began;
+        }
+        to = ended;
+        to - from >= VERGESSEN_AB_MS
+    })
 }
 
 /// The ended Läufe of a task, each with its end; also those in a Gebiet that has been deleted since: the work was done.

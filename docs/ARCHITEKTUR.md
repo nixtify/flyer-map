@@ -124,6 +124,7 @@ Gerät (Browser)                                       Cloudflare
   dort. Sagen dürfen es, wer dabei ist und wer dort Läufe starten darf; zurücknehmen dieselben, dann laufen die Läufe mit denen weiter, die bis dahin dabei
   waren (`Mitwirkend.blieb`) und nicht schon anderswo sind, außer das Gebiet gehört inzwischen einer anderen Gruppe. Solange es gilt, beginnt dort kein Lauf. Wie ein Gebiet für das Einsammeln steht (frei, übernommen,
   fertig), sagt `World::sammelstand`, niemand rechnet es selbst aus.
+  Die Meldung erfährt jeder, der auch den Fortschritt des Gebiets erfährt (`Ctx::sees_progress`); wer sie gemacht hat, steht nicht darin.
 - **Nachtragen**: Wer dort Läufe starten darf, kann einem beendeten Lauf Häuser hinzufügen (`MarkIn.nachtrag`) und eine geschätzte Dauer nennen
   (`RunEstimate`). Die Häuser sagen nichts über die Zeit, und die Schätzung steht getrennt (`LaufTime.geschaetzt`).
   Kommt eine Änderung verspätet, steht sie an ihrer Zeit und gilt bis zur nächsten Änderung derselben Sache. Ein verspätetes Ende gilt frühestens
@@ -163,7 +164,7 @@ Gerät (Browser)                                       Cloudflare
 - **Wer einen Lauf sieht** (`Join`, `Ctx::sees_lauf`): solange er läuft bei „privat“ nur wer ihn begonnen hat, wer hereingelassen wurde und wer die Aktion
   leitet, dazu wer darin einsammelt oder eingesammelt hat (sonst erführe sein Gerät nicht, dass es gegangen ist), bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in
   dem Gebiet, ohne gespeichertes Recht: es folgt aus dem Zustand und endet mit dem Lauf. Ein beendeter Lauf gehört zum Fortschritt, ihn sieht jeder, der die
-  Aktion und das Gebiet kennt. Ebenso, wie weit ein Gebiet in jeder Aufgabe ist (`Ctx::sees_progress`, nur Zahlen je Status), auch das einer anderen Gruppe.
+  Aktion und das Gebiet kennt. Ebenso, wie weit ein Gebiet in jeder Aufgabe ist (`Ctx::sees_progress`, nur Zahlen je Status und ob es als Ganzes fertig gemeldet ist), auch das einer anderen Gruppe.
   Gäste eines Laufs erfahren davon nichts. Beendete Läufe bleiben für immer im Schnappschuss und in der Kopie, mit Gebiet und Gruppe, auch wenn diese gelöscht sind. Von einem privaten Lauf erfahren andere höchstens die Kennung an seinen Markierungen, nicht wer darin unterwegs ist.
 - **Nachreichen**: War das Gerät eines Gastes beim Ende ohne Netz, nimmt der Akteur noch 2 Stunden lang (`LATE_MS`) an, was es davor markiert oder
   notiert hat, sonst nichts. Es zählt der Stempel der Änderung; was danach liegt, wird einzeln abgelehnt. Lesen und Verbinden bleiben zu. Das Gerät

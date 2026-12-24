@@ -137,6 +137,7 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
     for of in &mut done {
         history::go_out(local, of, now);
     }
+    history::collect(local, now);
     // a Lauf under way in the Nordstadt, opened by its Lead
     let began = now - 50 * 60 * 1000;
     let lauf = LaufId::new("lauf-nordstadt");

@@ -266,7 +266,8 @@ impl<'a> Ctx<'a> {
             return self.sees_lauf(world, lauf);
         }
         if let Event::FertigSet { blatt, .. } = event {
-            return self.may_in(Action::Read, &held.value, blatt);
+            // (it is part of how far the Gebiet is)
+            return self.sees_progress(world, blatt);
         }
         event.sheet().map_or_else(|| self.knows(&held.value), |blatt| self.may_in(Action::Read, &held.value, blatt))
     }
