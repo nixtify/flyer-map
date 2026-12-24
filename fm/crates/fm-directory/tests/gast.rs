@@ -151,3 +151,16 @@ fn an_id_that_is_none_reaches_no_akteur() {
     assert_eq!(s.invite(json!({})).code(), "forbidden");
     assert!(s.w.app.akteure.asked().is_empty());
 }
+
+#[test]
+fn a_guest_reports_a_fault_and_reads_no_reports() {
+    let s = setup();
+    let guest = s.redeem(&s.invite(json!({}))).cookie.unwrap();
+    let aktion = s.lauf["aktion"].as_str().unwrap();
+    let report = |id: &str| json!({ "id": id, "aktion_id": aktion, "art": "fehler", "text": "Karte leer", "version": "v", "geraet": "g" });
+    assert_eq!(s.w.post("/v6/meldungen", report("m1"), Some(&guest)).status, 201);
+    assert_eq!(s.w.get(&format!("/v6/meldungen?aktion={aktion}"), &guest).status, 403);
+    assert_eq!(s.w.get("/v6/meldungen/m1", &guest).status, 403);
+    s.w.advance(24 * HOUR + 1);
+    assert_eq!(s.w.post("/v6/meldungen", report("m2"), Some(&guest)).status, 404, "the right is over");
+}

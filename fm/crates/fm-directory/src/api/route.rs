@@ -53,6 +53,8 @@ pub enum Route {
     Invite(String),
     InviteRedeem,
     Grant(String),
+    Meldungen,
+    Meldung(String),
     Audit,
 }
 
@@ -95,6 +97,8 @@ pub fn route(path: &str) -> Option<Route> {
         ["invites", "redeem"] => Route::InviteRedeem,
         ["invites", i] => Route::Invite(id(i)?),
         ["grants", g] => Route::Grant(id(g)?),
+        ["meldungen"] => Route::Meldungen,
+        ["meldungen", m] => Route::Meldung(id(m)?),
         ["audit"] => Route::Audit,
         _ => return None,
     })
@@ -134,6 +138,8 @@ impl Route {
             Route::Invite(_) => "/v6/invites/:id",
             Route::InviteRedeem => "/v6/invites/redeem",
             Route::Grant(_) => "/v6/grants/:id",
+            Route::Meldungen => "/v6/meldungen",
+            Route::Meldung(_) => "/v6/meldungen/:id",
             Route::Audit => "/v6/audit",
         }
     }
