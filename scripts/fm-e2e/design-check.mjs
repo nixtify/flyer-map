@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+import { OTHER_CODE, codePath } from './other-code.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const DIST = fileURLToPath(new URL('../../dist-fm/', import.meta.url));
@@ -22,7 +23,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const found = [];
 let views = 0;
 
@@ -116,6 +117,51 @@ async function open(width, height, persona, dark, language = 'de') {
   return { context, page };
 }
 
+/** The first screen where a server answers and nobody is signed in: joining with an invitation, and its QR scanner. */
+async function joining(width, height, dark, tag, language = 'de') {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600, colorScheme: dark ? 'dark' : 'light', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.route('**/v6/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }));
+  // the camera as the step wants it: the one of the browser, one still being asked for, one refused, or one that sees a foreign code
+  await page.addInitScript((other) => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (wanted) => {
+      if (window.camera === 'asked') return new Promise(() => {});
+      if (window.camera === 'refused') return Promise.reject(new DOMException('', 'NotAllowedError'));
+      if (window.camera !== 'other') return real(wanted);
+      const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
+      const c = canvas.getContext('2d');
+      const draw = () => {
+        c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#ffffff'; c.fillRect(0, 0, 640, 480);
+        c.setTransform(300 / other.side, 0, 0, 300 / other.side, 170, 90); c.fillStyle = '#000000'; c.fill(new Path2D(other.path));
+      };
+      draw(); setInterval(draw, 100);
+      return Promise.resolve(canvas.captureStream(10));
+    };
+  }, codePath(OTHER_CODE));
+  await page.goto(`${base}?debug&sprache=${language}`);
+  await page.waitForSelector('#splash', { state: 'detached' });
+  await step(page, `${tag} join`, async () => {
+    await page.locator('.join-actions').waitFor();
+    await page.locator('.start-card input[placeholder="ABCDE-FGHJK"]').fill('abcdefghjk');
+    await page.locator('.join-actions').scrollIntoViewIfNeeded();
+  });
+  await step(page, `${tag} scanner`, async () => {
+    await page.locator('.join-actions .btn').first().click();
+    await page.locator('.scanner video.on').waitFor();
+  });
+  for (const [camera, ready] of [['asked', '.scanner .loading'], ['refused', '.scanner-says.failed .btn'], ['other', '.scanner-says:not(.failed) p:not(:empty)']]) {
+    await step(page, `${tag} scanner ${camera}`, async () => {
+      await page.keyboard.press('Escape');
+      await page.locator('.scanner').waitFor({ state: 'detached' });
+      await page.evaluate((c) => { window.camera = c; }, camera);
+      await page.locator('.join-actions .btn').first().click();
+      await page.locator(ready).waitFor();
+    });
+  }
+  await context.close();
+}
+
 /** One view: reached and checked, or named as not reached (the check goes on with the next). */
 async function step(page, where, go) {
   try {
@@ -197,6 +243,7 @@ for (const [width, height] of SIZES) {
     await close(page);
     await context.close();
     // marking, as a member: the card of the marker, the bench and its rows
+    await joining(width, height, dark, tag);
     const m = await open(width, height, 'Mitglied', dark);
     await step(m.page, `${tag} marker`, () => press(m.page, 'Markieren'));
     await step(m.page, `${tag} bench`, async () => {
@@ -232,6 +279,7 @@ if (!process.env.ONLY || process.env.ONLY === '360') {
   await step(page, '360-en settings', () => page.getByRole('button', { name: 'Account and settings' }).click());
   await helpViews(page, '360-en', { question: 'How do I start?', field: 'Search help', nothing: 'xylophone', install: 'Install as an app', back: 'Back' });
   await context.close();
+  await joining(360, 780, false, '360-en', 'en');
 }
 
 await browser.close();

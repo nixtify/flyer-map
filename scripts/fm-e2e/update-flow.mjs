@@ -205,6 +205,27 @@ const strange = await page.evaluate(async () => {
 });
 ok(!strange.ran && !strange.sent && strange.named.includes('connect-src'), `a script that got in does not run and reaches nobody (${JSON.stringify(strange)})`);
 
+// 10. somebody holds the phone still in front of a QR code: a build that waits does not close the scanner, it comes when that is done
+{
+  host.publish('I');
+  const own = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const scan = await (await own.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const running = () => scan.evaluate(() => document.querySelector('meta[name=build]')?.content);
+  await scan.goto(host.base);
+  await scan.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await scan.getByRole('button', { name: 'QR scannen' }).click();
+  await scan.locator('.scanner video.on').waitFor();
+  host.publish('K');
+  await scan.evaluate(() => dispatchEvent(new Event('visibilitychange')));
+  await within('the new build to wait', () => scan.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()).waiting));
+  await scan.waitForTimeout(13000);
+  ok(await running() === 'I' && await scan.locator('.scanner').isVisible(), `the scanner stays open while a new build waits (${await running()})`);
+  await scan.getByRole('button', { name: 'Schließen' }).click();
+  await within('the new build once it is closed', async () => await running() === 'K', 30000);
+  ok(true, 'and once it is closed the new build comes by itself');
+  await own.close();
+}
+
 assert.equal(errors.filter((e) => !e.includes('damaged on purpose')).length, 0, errors.join(' | '));
 await browser.close();
 host.close();

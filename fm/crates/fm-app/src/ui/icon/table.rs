@@ -51,6 +51,7 @@ define_icons! {
     Located "located" => r#"<circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>"#,
     Compass "compass" => r#"<circle cx="12" cy="12" r="8.5"/><path d="M15.2 8.8l-1.6 4.8-4.8 1.6 1.6-4.8z"/>"#,
     Grid "grid" => r#"<rect x="4.5" y="4.5" width="6" height="6" rx="1.6"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.6"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.6"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.6"/>"#,
+    Qr "qr" => r#"<rect x="4" y="4" width="6" height="6" rx="1.2"/><rect x="14" y="4" width="6" height="6" rx="1.2"/><rect x="4" y="14" width="6" height="6" rx="1.2"/><path d="M14 14h2.5v2.5M20 14v2.5M14 20h2.5M20 20v-.1"/>"#,
     Search "search" => r#"<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>"#,
     Chart "chart" => r#"<path d="M5 20V11M12 20V5M19 20v-6"/>"#,
     Layers "layers" => r#"<path d="M12 4l8.500 4.500L12 13 3.500 8.500zM3.500 12.500L12 17l8.500-4.500M3.500 16L12 20.500 20.500 16"/>"#,

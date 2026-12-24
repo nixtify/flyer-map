@@ -1,4 +1,6 @@
-//! What the browser offers besides the page: a short vibration, a sound, the width of the screen.
+//! What the browser offers besides the page: the camera, a short vibration, a sound, the width of the screen.
+pub mod back;
+pub mod camera;
 pub mod install;
 pub mod vibration;
 pub mod worker;

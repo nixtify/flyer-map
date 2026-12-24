@@ -55,11 +55,11 @@ fn a_tap_finds_the_nearest_house_within_reach() {
     let field = block_field();
     let index = Index::new(&field);
     let frame = Frame::at(field.houses[5].at);
-    assert_eq!(index.house_at(field.houses[5].at, 10.0), Some(5));
-    assert_eq!(index.house_at(frame.lnglat([6.0, 0.0]), 10.0), Some(5));
-    assert_eq!(index.house_at(frame.lnglat([0.0, 14.0]), 10.0), None, "out of reach");
+    assert_eq!(index.house_at(&field, field.houses[5].at, 10.0), Some(5));
+    assert_eq!(index.house_at(&field, frame.lnglat([6.0, 0.0]), 10.0), Some(5));
+    assert_eq!(index.house_at(&field, frame.lnglat([0.0, 14.0]), 10.0), None, "out of reach");
     // far away from everything
-    assert_eq!(index.house_at([14.0, 52.0], 30.0), None);
+    assert_eq!(index.house_at(&field, [14.0, 52.0], 30.0), None);
     let street = index.street_at(field.streets[0].line[0], 8.0).expect("a street at its own end");
     assert!(field.streets[street as usize].line.contains(&field.streets[0].line[0]));
 }
@@ -203,8 +203,16 @@ fn ends_a_hair_apart_still_meet() {
 fn a_street_is_all_its_pieces_and_bare_without_houses() {
     let street =
         |key: &str, x: f64| fm_field::Street { key: fm_domain::Key::segment(key), name: "Weg".into(), line: vec![[x, 51.2], [x + 0.0001, 51.2]], path: false };
-    let house =
-        fm_field::House { key: fm_domain::Key::house("h1"), at: [13.00015, 51.20005], ring: Vec::new(), street: Some(2), number: "1".into(), addr: None };
+    let house = fm_field::House {
+        key: fm_domain::Key::house("h1"),
+        at: [13.00015, 51.20005],
+        ring: Vec::new(),
+        street: Some(2),
+        number: "1".into(),
+        addr: None,
+        more: Vec::new(),
+        holes: Vec::new(),
+    };
     // out of order on purpose: the pieces come in the order of the field, the street is in the order of its pieces
     let field = Field { streets: vec![street("a~2", 13.0002), street("a~0", 13.0), street("a~1", 13.0001), street("b", 13.001)], houses: vec![house] };
     let index = Index::new(&field);
@@ -222,4 +230,48 @@ fn a_street_is_all_its_pieces_and_bare_without_houses() {
     // a triangle whose box holds the middle of b, but not the triangle itself
     let slant = vec![[13.0009, 51.1999], [13.0013, 51.2009], [13.0009, 51.2009], [13.0009, 51.1999]];
     assert!(index.streets_in(&slant).is_empty());
+}
+
+#[test]
+fn a_house_with_several_numbers_says_the_first_of_them_and_stays_one_line() {
+    let mut field = block_field();
+    let house = &mut field.houses[0];
+    (house.addr, house.number) = (Some("Marktstraße".into()), "5".into());
+    let more = |street: Option<&str>, number: &str| fm_field::Address { street: street.map(String::from), number: number.into() };
+    house.more = vec![more(None, "5a"), more(Some("Am Wall"), "2")];
+    assert_eq!(field.address(&field.houses[0]), "Marktstraße 5, 5a, Am Wall 2");
+    field.houses[0].more.extend([more(None, "7"), more(None, "9")]);
+    assert_eq!(field.address(&field.houses[0]), "Marktstraße 5, 5a, Am Wall 2, 7, …");
+    // the further ones come along when a Gebiet is cut out
+    let part = field.within(&town::blocks(0, 0, 2, 2));
+    assert_eq!(part.houses[0].more.len(), 4);
+}
+
+#[test]
+fn a_tap_on_the_wall_of_a_block_finds_the_block_and_in_its_courtyard_what_stands_there() {
+    let mut field = block_field();
+    let frame = Frame::at(field.houses[0].at);
+    let square = |r: f64| [[-r, -r], [r, -r], [r, r], [-r, r], [-r, -r]].map(|p| frame.lnglat(p)).to_vec();
+    let mut block = field.houses[0].clone();
+    (block.key, block.ring, block.holes) = (fm_domain::Key::house("block"), square(100.0), vec![square(80.0)]);
+    // its place is its entrance, far from most of its walls
+    block.at = frame.lnglat([0.0, 90.0]);
+    field.houses.truncate(1);
+    field.houses.push(block);
+    let index = Index::new(&field);
+    assert_eq!(index.house_at(&field, frame.lnglat([90.0, -90.0]), 8.0), Some(1));
+    assert_eq!(index.house_at(&field, frame.lnglat([2.0, 1.0]), 8.0), Some(0));
+    assert_eq!(index.house_at(&field, frame.lnglat([40.0, 40.0]), 8.0), None, "open ground");
+}
+
+#[test]
+fn of_two_houses_drawn_over_each_other_a_tap_finds_the_smaller() {
+    let mut field = block_field();
+    let frame = Frame::at(field.houses[0].at);
+    let mut around = field.houses[0].clone();
+    around.ring = [[-50.0, -50.0], [50.0, -50.0], [50.0, 50.0], [-50.0, 50.0], [-50.0, -50.0]].map(|p| frame.lnglat(p)).to_vec();
+    field.houses = vec![around, field.houses[0].clone()];
+    let index = Index::new(&field);
+    assert_eq!(index.house_at(&field, field.houses[1].at, 8.0), Some(1));
+    assert_eq!(index.house_at(&field, frame.lnglat([40.0, 40.0]), 8.0), Some(0));
 }
