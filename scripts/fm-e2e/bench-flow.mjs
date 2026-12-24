@@ -501,17 +501,23 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForTimeout(400);
   await page.waitForFunction(() => ['fm-houses', 'fm-dots'].some((s) => window.__fmMap.querySourceFeatures(s).length > 0), null, { timeout: 15000 });
   await page.waitForTimeout(800);
-  const house = await page.evaluate(() => {
-    const m = window.__fmMap; const f = m.querySourceFeatures('fm-houses')[0] ?? m.querySourceFeatures('fm-dots')[0];
-    const g = f.geometry; const at = g.type === 'Point' ? g.coordinates : g.coordinates[0].slice(0, 4).reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
-    m.jumpTo({ center: at, zoom: 18 });
-    const c = m.getCanvas().getBoundingClientRect(); const p = m.project(at);
-    return [c.x + p.x, c.y + p.y];
+  await page.evaluate(() => {
+    const m = window.__fmMap; const ring = m.querySourceFeatures('fm-areas').find((f) => f.properties.key === 'am-hang').geometry.coordinates[0];
+    m.jumpTo({ center: [0, 1].map((i) => ring.reduce((a, p) => a + p[i], 0) / ring.length), zoom: 17.5 });
   });
   await page.waitForTimeout(600);
+  // an open house, looked up right before the tap: others of the try-out mark too, and a tap on a done house opens it again
+  const house = await page.evaluate(() => {
+    const m = window.__fmMap; const canvas = m.getCanvas(); const c = canvas.getBoundingClientRect();
+    for (const f of m.querySourceFeatures('fm-houses')) {
+      if (m.getFeatureState({ source: 'fm-houses', id: f.properties.key }).s) continue;
+      const p = m.project(f.geometry.coordinates[0].slice(0, 4).reduce((a, q) => [a[0] + q[0] / 4, a[1] + q[1] / 4], [0, 0]));
+      if (document.elementFromPoint(c.x + p.x, c.y + p.y) === canvas) return [c.x + p.x, c.y + p.y];
+    }
+    return null;
+  });
+  ok(house, 'marker: an open house on the screen');
   await page.mouse.click(house[0], house[1]);
-  // a tap is worked on a moment after the click: a search opened before that takes it for the tap that closes it, and nothing is marked
-  await page.waitForFunction(() => JSON.parse(window.__fmDiag()).counters['marking.tap'] === 1, null, { timeout: 5000 });
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
   await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item:has-text("Am Hang")').click();
   const counted = await page.waitForFunction(() => document.querySelector('.lauf-sheet .stat-n')?.textContent === '1', null, { timeout: 8000 }).then(() => true, () => false);
