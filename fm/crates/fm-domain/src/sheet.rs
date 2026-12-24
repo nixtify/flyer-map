@@ -119,7 +119,7 @@ impl Sheet {
                 note.rev = rev.clone();
                 note.deleted = true;
                 note.text.clear();
-                note.flag = None;
+                (note.flag, note.pin) = (None, None);
             }
         }
     }

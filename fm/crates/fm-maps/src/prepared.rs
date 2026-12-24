@@ -5,6 +5,9 @@ use fm_domain::map::{is_name, CellId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Where a server offers these files, in front of their paths.
+pub const ROUTE: &str = "/v7/karte/";
+
 /// So many cells a side stand in one file: about 33 by 35 km, so that a Gebiet needs one or two of them.
 const SIDE: i32 = 16;
 
@@ -56,6 +59,13 @@ pub fn piece_path(name: &str) -> String {
     format!("s/{name}")
 }
 
+/// Is this the path of a list or of a piece? A server hands out nothing else.
+pub fn is_path(path: &str) -> bool {
+    let number = |n: &str| n.parse::<i32>().is_ok_and(|v| v.to_string() == n);
+    let list = |p: &str| p.strip_suffix(".json").and_then(|p| p.split_once('_')).is_some_and(|(x, y)| number(x) && number(y));
+    path.strip_prefix("s/").is_some_and(is_name) || path.strip_prefix("b/").is_some_and(list)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,5 +81,16 @@ mod tests {
         assert_eq!((back.get(CellId { x: -1, y: 2 }).unwrap().stand.as_str(), back.get(CellId { x: 1, y: 2 })), ("2026-12-19", None));
         assert_eq!(Block::read(br#"{"cells":{"1_2":{"name":"../x","stand":""}}}"#), None, "a name goes into an address");
         assert_eq!(Block::read(b"<html>"), None);
+    }
+
+    #[test]
+    fn only_lists_and_pieces_have_a_path() {
+        let cell = CellId { x: -17, y: 16 };
+        assert!(is_path(&Block::path(cell)) && is_path(&piece_path(&"a1".repeat(32))));
+        for other in
+            ["", "s/", "s/readme.txt", "b/1_2", "b/1.json", "b/+1_2.json", "b/01_2.json", "b/../s_1.json", "b/1_2_3.json", "x/1_2.json", "../b/1_2.json"]
+        {
+            assert!(!is_path(other), "{other}");
+        }
     }
 }

@@ -1,6 +1,7 @@
 // The app in a browser against the real server on workerd (run by scripts/fm-edge-local.sh after the edge flow): sign in, choose the
 // Aktion, the houses come from KV, a mark reaches a second device that joined with a code, and a device that is offline for a while
 // keeps its edits and delivers them when it is back.
+import { readField } from './field.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -65,6 +66,7 @@ async function device(width, height, kept = {}) {
     return street.asked > 2 ? r.fulfill({ json: STREET_STYLE }) : undefined;
   });
   // the settings this device kept from before
+  await context.addInitScript(readField);
   await context.addInitScript((k) => { for (const [name, value] of Object.entries(k)) if (localStorage.getItem(name) === null) localStorage.setItem(name, value); }, kept);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -81,7 +83,7 @@ const credits = (page) => page.evaluate(() => [...document.querySelectorAll('.cr
   return [r.left + 2, r.right - 2].every((x) => [r.top + 1, r.top + r.height / 2, r.bottom - 1].every((y) => a.contains(document.elementFromPoint(x, y))));
 }).map((a) => `${a.textContent} ${a.href}`));
 const OSM = '© OpenStreetMap https://www.openstreetmap.org/copyright';
-const houseState = (page, key) => page.evaluate((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s ?? 0, key);
+const houseState = (page, key) => page.evaluate((k) => window.__field.state('houses', k).s ?? 0, key);
 
 // 1. Lea on a desktop: sign in, choose the Aktion, work in the Nordstadt
 const lea = await device(1440, 900);
@@ -102,8 +104,8 @@ await lea.page.waitForSelector('.shell.desktop');
 ok(true, 'signed in and in the Aktion');
 await lea.page.locator('.panel .list-item:has-text("Nordstadt")').click();
 await lea.page.getByText('Hier verteilen').click();
-await lea.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 15000 }).catch(async (e) => {
-  console.log('  state:', JSON.stringify(await lea.page.evaluate(() => ({ houses: window.__fmMap?.querySourceFeatures('fm-houses').length, dots: window.__fmMap?.querySourceFeatures('fm-dots').length, zoom: window.__fmMap?.getZoom(), sheet: document.querySelector('.sheet.open h2')?.textContent, bar: !!document.querySelector('.workbar[role=region]') }))));
+await lea.page.waitForFunction(() => window.__field.all('houses').length > 20, null, { timeout: 15000 }).catch(async (e) => {
+  console.log('  state:', JSON.stringify(await lea.page.evaluate(() => ({ houses: window.__field.all('houses').length, dots: window.__field.all('dots').length, zoom: window.__fmMap?.getZoom(), sheet: document.querySelector('.sheet.open h2')?.textContent, bar: !!document.querySelector('.workbar[role=region]') }))));
   throw e;
 });
 ok(lea.street.asked === 1, `the houses came from KV, and are drawn while the street map does not answer (asked ${lea.street.asked}×)`);
@@ -137,10 +139,10 @@ await sleep(600);
 ok((await credits(lea.page)).length === 3, 'back on a wide window they stand beside the list, not under it');
 if (process.env.SHOTS) await lea.page.screenshot({ path: `${process.env.SHOTS}/quellen-1440.png` });
 // another colour scheme is another style: ours and the street map are put on again; without a network nobody is asked until it is back
-const laidAgain = (d) => document.documentElement.dataset.theme === d && !!window.__fmMap.getLayer('probe-roads') && window.__fmMap.querySourceFeatures('fm-houses').length > 20;
+const laidAgain = (d) => document.documentElement.dataset.theme === d && !!window.__fmMap.getLayer('probe-roads') && window.__field.all('houses').length > 20;
 await lea.context.setOffline(true);
 await lea.page.emulateMedia({ colorScheme: 'dark' });
-await lea.page.waitForFunction(() => document.documentElement.dataset.theme === 'dark' && !window.__fmMap.getLayer('probe-roads') && window.__fmMap.querySourceFeatures('fm-houses').length > 20, null, { timeout: 15000 });
+await lea.page.waitForFunction(() => document.documentElement.dataset.theme === 'dark' && !window.__fmMap.getLayer('probe-roads') && window.__field.all('houses').length > 20, null, { timeout: 15000 });
 await sleep(500);
 ok(lea.street.asked === 3, `another colour scheme without a network: the houses are there, nobody is asked (asked ${lea.street.asked}×)`);
 await lea.context.setOffline(false);
@@ -152,15 +154,15 @@ await lea.page.evaluate(() => window.__fmMap.jumpTo({ zoom: 17.3, center: window
 await sleep(800);
 const target = await lea.page.evaluate(() => {
   const m = window.__fmMap; const c = m.getContainer().getBoundingClientRect();
-  for (const f of m.querySourceFeatures('fm-houses')) {
+  for (const f of window.__field.all('houses')) {
     const r = f.geometry.coordinates[0]; const p = m.project([(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]);
-    if (p.x > 520 && p.x < c.width - 120 && p.y > 160 && p.y < c.height - 220 && !(m.getFeatureState({ source: 'fm-houses', id: f.properties.key }).s)) return { key: f.properties.key, x: c.x + p.x, y: c.y + p.y };
+    if (p.x > 520 && p.x < c.width - 120 && p.y > 160 && p.y < c.height - 220 && !f.s) return { key: f.key, x: c.x + p.x, y: c.y + p.y };
   }
   return null;
 });
 ok(target, 'an open house on screen');
 await lea.page.mouse.click(target.x, target.y);
-await lea.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, target.key);
+await lea.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, target.key);
 ok(true, 'marked at once on her device');
 // her list of people stays open beside the map while somebody joins (FEATURES.md B9)
 await lea.page.getByRole('button', { name: 'Team', exact: true }).click();
@@ -180,8 +182,8 @@ ok(joined, `who joins by invitation shows in the open list of people (${(await l
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
 await mio.page.getByText('Hier verteilen').click();
-await mio.page.waitForFunction((k) => window.__fmMap?.getFeatureState({ source: 'fm-houses', id: k }).s === 1, target.key, { timeout: 15000 }).catch(async (e) => {
-  console.log('  phone:', JSON.stringify(await mio.page.evaluate((k) => ({ houses: window.__fmMap?.querySourceFeatures('fm-houses').length, state: window.__fmMap?.getFeatureState({ source: 'fm-houses', id: k }), sw: !!navigator.serviceWorker.controller, snack: document.querySelector('.snackbar')?.textContent }), target.key)));
+await mio.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, target.key, { timeout: 15000 }).catch(async (e) => {
+  console.log('  phone:', JSON.stringify(await mio.page.evaluate((k) => ({ houses: window.__field.all('houses').length, state: window.__field.state('houses', k), sw: !!navigator.serviceWorker.controller, snack: document.querySelector('.snackbar')?.textContent }), target.key)));
   console.log('  errors:', errors.slice(0, 5));
   throw e;
 });
@@ -193,29 +195,29 @@ ok(own.length === 1 && own[0] === OSM, `and OpenStreetMap is still named: our st
 // 3. Mio offline: marks are kept on the phone and go out when it is back
 await mio.context.setOffline(true);
 // a house both devices have loaded (the desktop shows more of the map than the phone; a house only the desktop has is no test of the phone)
-const onPhone = await mio.page.evaluate(() => window.__fmMap.querySourceFeatures('fm-houses').map((x) => x.properties.key));
+const onPhone = await mio.page.evaluate(() => window.__field.all('houses').map((x) => x.key));
 const second = await lea.page.evaluate(([skip, phone]) => {
   const m = window.__fmMap;
-  const f = m.querySourceFeatures('fm-houses').find((x) => x.properties.key !== skip && phone.includes(x.properties.key) && !(m.getFeatureState({ source: 'fm-houses', id: x.properties.key }).s));
-  if (!f) return { none: true, phone: phone.length, desk: m.querySourceFeatures('fm-houses').length, free: m.querySourceFeatures('fm-houses').filter((x) => !m.getFeatureState({ source: 'fm-houses', id: x.properties.key }).s).length, both: m.querySourceFeatures('fm-houses').filter((x) => phone.includes(x.properties.key)).length };
-  return f.properties.key;
+  const f = window.__field.all('houses').find((x) => x.key !== skip && phone.includes(x.key) && !x.s);
+  if (!f) return { none: true, phone: phone.length, desk: window.__field.all('houses').length, free: window.__field.all('houses').filter((x) => !x.s).length, both: window.__field.all('houses').filter((x) => phone.includes(x.key)).length };
+  return f.key;
 }, [target.key, onPhone]);
-if (typeof second !== 'string') console.log('  no house on both:', JSON.stringify(second));
+if (typeof second !== 'number') console.log('  no house on both:', JSON.stringify(second));
 const where = await mio.page.evaluate((k) => {
-  const m = window.__fmMap; const f = m.querySourceFeatures('fm-houses').find((x) => x.properties.key === k); const r = f.geometry.coordinates[0];
+  const m = window.__fmMap; const f = window.__field.all('houses').find((x) => x.key === k); const r = f.geometry.coordinates[0];
   m.jumpTo({ center: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], zoom: 17.5 }); return true;
 }, second);
 ok(where, 'the phone looks at the second house');
 await sleep(600);
 const vp = mio.page.viewportSize();
 await mio.page.mouse.click(vp.width / 2, vp.height / 2);
-await mio.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, second);
+await mio.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, second);
 const kept = await mio.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('fm7/out/')).map((k) => JSON.parse(localStorage.getItem(k))));
 ok(kept.some((o) => Object.values(o.marks ?? {}).some((m) => Object.keys(m).length > 0) || (o.inflight ?? []).length > 0), 'the edit is kept on the phone while offline');
 await sleep(6000);
 ok((await houseState(lea.page, second)) !== 1, 'and has not reached the other device');
 await mio.context.setOffline(false);
-await lea.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, second, { timeout: 90000 });
+await lea.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, second, { timeout: 90000 });
 ok(true, 'back online, the edit arrives');
 
 // 4. what a start without network rests on: the service worker holds the page, the app's files and the pieces of map seen
@@ -240,8 +242,8 @@ await mio.page.locator('.start .list-item:has-text("Frühjahr")').click();
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
 await mio.page.getByText('Hier verteilen').click();
-await mio.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 15000 });
-await mio.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, second, { timeout: 15000 });
+await mio.page.waitForFunction(() => window.__field.all('houses').length > 20, null, { timeout: 15000 });
+await mio.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, second, { timeout: 15000 });
 ok(true, 'without network the phone opens the Aktion from its copy, with the status it saw');
 await mio.context.setOffline(false);
 const cached = await mio.page.evaluate(async (name) => {
@@ -266,7 +268,7 @@ ok(shown, 'the phone shows somebody out at once (the dot in the bar), without a 
 const link = (await call('POST', '/v6/invites', { body: { role: 'guest', scope: { kind: 'lauf', org, aktion, lauf: lauf.id }, max_uses: 5 }, cookie: owner })).json;
 const follows = (page) => page.evaluate((c) => { location.hash = `#code=${c}`; }, link.code);
 const rights = (page) => page.evaluate(async () => (await (await fetch('/v6/me')).json()).grants.map((g) => g.role).join());
-const inLauf = (page) => page.waitForFunction(() => !!document.querySelector('.bench') && window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 20000 }).then(() => true, () => false);
+const inLauf = (page) => page.waitForFunction(() => !!document.querySelector('.bench') && window.__field.all('houses').length > 20, null, { timeout: 20000 }).then(() => true, () => false);
 await mio.page.getByRole('button', { name: 'Fertig' }).click();
 await mio.page.locator('.bench').waitFor({ state: 'detached' });
 const typed = mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
@@ -300,7 +302,7 @@ ok(over && !(await mio.page.locator('.bench').count()), 'its link leads nowhere 
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
 await mio.page.getByText('Hier verteilen').click();
-await mio.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, second, { timeout: 20000 });
+await mio.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, second, { timeout: 20000 });
 // (both were refused on purpose)
 const refusals = [`403 /v6/aktionen/${aktion}/snapshot`, '404 /v6/invites/redeem'];
 errors.splice(0, errors.length, ...errors.filter((e) => !refusals.includes(e)));
@@ -351,8 +353,11 @@ ok(renamed === 'Treppenhaus', `an invitation renamed from the team list, kept by
 ok(await lea.page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Treppenhaus' }).count() === 1, 'and the list shows it');
 
 // the street map of a new Gebiet, made on this device (as v5; on the owner's phone, 2026-11-30, the one Overpass server answered 502, no
-// map was made and nothing was said): the first server answers 502, the next one gives the data; under the search bar the Gebiet is named
-// as one without a map, "Kartendaten laden" makes it and the step shows meanwhile; then its houses are there
+// map was made and nothing was said): our own server never answers whether its cell is prepared, the first map server answers 502, the next
+// one gives the data; under the search bar the Gebiet is named as one without a map, "Kartendaten laden" makes it and the step shows
+// meanwhile; then its houses are there
+let hung = 0;
+await lea.context.route(/\/v7\/karte\//, () => { hung++; });
 const asked = [];
 await lea.context.route(/\/api\/interpreter/, async (route) => {
   const host = new URL(route.request().url()).hostname;
@@ -376,7 +381,8 @@ await mapStatus.locator('.map-job .progress').waitFor({ timeout: 5000 });
 // the first server refuses at once, the next one takes its time: the step names it, or what comes after it
 const STEP = /Kartendaten laden · lz4\.overpass-api\.de|Straßen berechnen|Hochladen|Häuser zählen/;
 let step = '';
-await until('the step to show', async () => { step = await mapStatus.textContent(); return /Neubau/.test(step) && STEP.test(step); }, 5000);
+await until('the step to show', async () => { step = await mapStatus.textContent(); return /Neubau/.test(step) && STEP.test(step); }, 25000);
+ok(hung === 1, `what does not answer is given up, once for a whole list (${hung})`);
 ok(true, `the step shows while it is made (${step})`);
 let ready = '';
 await until('the map of the Neubau', async () => {
@@ -385,6 +391,21 @@ await until('the map of the Neubau', async () => {
 }, 30000);
 ok(Number(/(\d+) Häuser/.exec(ready)[1]) > 0, `made, with its houses (${ready})`);
 ok(asked[0] === 'overpass-api.de' && asked[1] === 'lz4.overpass-api.de', `the next server is asked when one fails (${asked.join(', ')})`);
+await lea.context.unroute(/\/v7\/karte\//);
+// where somebody prepared the map, it comes from our own server and the map source is not asked
+const askedBefore = asked.length;
+const PREPARED = JSON.parse(process.env.SHELF);
+const old = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [
+  command({ t: 'gebiet', gebiet: { id: 'altbau', art: 'austeilen', gruppe: 'nord', name: 'Altbau', ring: PREPARED.ring, base_rev: 0 } }),
+] } });
+ok(old.json.answers.every((a) => a.verdict.t === 'accepted'), 'a Gebiet where the map is prepared');
+await mapStatus.locator('.map-job', { hasText: 'Altbau' }).waitFor({ timeout: 15000 });
+await mapStatus.getByRole('button', { name: 'Kartendaten laden' }).click();
+await until('the map of the Altbau', async () => {
+  ready = await lea.page.evaluate(() => [...document.querySelectorAll('.note.open, .bench-flash.quiet')].map((n) => n.textContent).join(' ')) || ready;
+  return /Karte bereit · Altbau · \d+ Häuser/.test(ready) && (await mapStatus.locator('.map-job').count()) === 0;
+}, 30000);
+ok(Number(/Altbau · (\d+) Häuser/.exec(ready)[1]) > 0 && asked.length === askedBefore, `prepared: its houses are there without the map source (${ready})`);
 await lea.context.unroute(/\/api\/interpreter/);
 // and what pinned it is at the server: nothing of hers waits in this Aktion
 const waitingOf = () => lea.page.evaluate((a) => {
@@ -476,22 +497,22 @@ ok(true, 'without a server the app starts from the device and offers to go on in
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
 await mio.page.getByText('Hier verteilen').click();
-await mio.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 20000 });
-await mio.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, second, { timeout: 15000 });
+await mio.page.waitForFunction(() => window.__field.all('houses').length > 20, null, { timeout: 20000 });
+await mio.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, second, { timeout: 15000 });
 ok(true, 'the houses come from the device, with the status it saw');
 const third = await mio.page.evaluate(([a, b]) => {
   const m = window.__fmMap;
-  const f = m.querySourceFeatures('fm-houses').find((x) => ![a, b].includes(x.properties.key) && !(m.getFeatureState({ source: 'fm-houses', id: x.properties.key }).s));
+  const f = window.__field.all('houses').find((x) => ![a, b].includes(x.key) && !x.s);
   const r = f.geometry.coordinates[0];
   m.jumpTo({ center: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], zoom: 17.5 });
-  return f.properties.key;
+  return f.key;
 }, [target.key, second]);
 await sleep(600);
 const vp2 = mio.page.viewportSize();
 await mio.page.mouse.click(vp2.width / 2, vp2.height / 2);
-await mio.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, third);
-const waiting = await mio.page.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith('fm7/out/')).some((x) => localStorage.getItem(x).includes(k)), third);
-ok(waiting, 'a mark made without a server is shown and kept in the outbox');
+await mio.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, third);
+const waiting = await mio.page.evaluate(() => Object.keys(localStorage).filter((x) => x.startsWith('fm7/out/')).map((x) => localStorage.getItem(x)).join());
+ok(new Set(waiting.match(/"h:[^"]+"/g)).size === 1, 'a mark made without a server is shown and kept in the outbox');
 // a Lauf begun without a server, and the app is closed in between: its person is where they were, marking in it (Lauf and place are on the device)
 await mio.page.getByRole('button', { name: 'Fertig' }).click();
 await mio.page.locator('.bench').waitFor({ state: 'detached' });

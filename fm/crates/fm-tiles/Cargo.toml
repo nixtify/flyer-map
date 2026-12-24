@@ -1,0 +1,15 @@
+[package]
+name = "fm-tiles"
+version.workspace = true
+edition.workspace = true
+description = "What the map draws of houses and street pieces, as vector tiles: a tile is made when the map asks for it, from the Gebiete laid out and the statuses told. Pure."
+publish.workspace = true
+
+[dependencies]
+fm-field = { path = "../fm-field" }
+
+[dev-dependencies]
+fm-domain = { path = "../fm-domain" }
+
+[lints]
+workspace = true

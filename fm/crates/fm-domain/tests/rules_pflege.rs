@@ -180,6 +180,39 @@ fn what_was_marked_after_the_end_does_not_go_with_the_lauf() {
     assert_eq!(completed(&b), [1, 3, 7], "but not what was added to it on purpose");
 }
 
+/// What a Lauf holds is settled when a mark arrives. An end set further back afterwards does not take it out again: whoever takes the Lauf back sees the
+/// house go, and it stays gone with the Lauf.
+#[test]
+fn an_earlier_end_does_not_take_a_mark_out_of_its_lauf() {
+    let mut b = Bench::furnished();
+    b.now = NOW;
+    b.ok(&lead(), run_start("l1", "a1"));
+    b.now = NOW + 60_000;
+    b.ok(&anna(), done_in("l1", 1, NOW + 50_000, "phone"));
+    b.ok(&lead(), Body::RunEnd { id: l("l1"), at: Some(NOW + 40_000) });
+    assert_eq!((b.world.laeufe[&l("l1")].ended_at, completed(&b)), (Some(NOW + 40_000), vec![1]));
+    b.ok(&lead(), withdraw("l1"));
+    assert_eq!(completed(&b), Vec::<usize>::new());
+    let gone = remove(&b, "l1");
+    b.ok(&lead(), gone);
+    assert_eq!(completed(&b), Vec::<usize>::new());
+    assert!(!b.sheet("a1").marks.contains_key(&house(1)), "nothing is kept of it");
+}
+
+/// Two Läufe of one sheet can overlap when one of them was begun without a network. Who was at both has a mark that names neither in the one that counts.
+#[test]
+fn a_mark_from_two_laeufe_at_once_is_in_the_one_that_counts() {
+    let mut b = Bench::furnished();
+    let collect_at = |id: &str, at: u64| Body::Collect(fm_domain::CollectIn { gebiet: gebiet("h1"), lauf: l(id), persons: 1, at: Some(at) });
+    b.ok(&admin(), collect_at("s1", NOW));
+    b.now = NOW + 60_000;
+    b.ok(&admin(), end("s1"));
+    b.ok(&admin(), withdraw("s1"));
+    b.ok(&admin(), collect_at("s2", NOW + 30_000));
+    b.ok(&admin(), marks("h1", vec![mark(house(1), Status::Completed, stamp(NOW + 40_000, "admin"))]));
+    assert_eq!(b.sheet("h1").marks[&house(1)].lauf, Some(l("s2")));
+}
+
 /// The state of a house in both Gebiete after it was handed from a1 to a2.
 fn both(b: &Bench, n: usize) -> (bool, bool) {
     let done = |g: &str| b.sheets.get(&blatt(g)).and_then(|s| s.marks.get(&house(n))).is_some_and(|m| !m.removed && m.status == Status::Completed);

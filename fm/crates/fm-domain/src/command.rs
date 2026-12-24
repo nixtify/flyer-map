@@ -48,7 +48,7 @@ pub struct NoteIn {
     pub rev: OpId,
     #[serde(default)]
     pub deleted: bool,
-    /// A Sonder-Marker (on a house or a street piece only); its hint is the text.
+    /// A Sondermarker; the text says more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<Pin>,
 }

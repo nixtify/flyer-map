@@ -29,7 +29,8 @@ pub struct Schicht {
 pub enum Geltung {
     /// Taken back, or counted again (`gilt`), by the Lauf of revision `rev`.
     Stand { rev: u64, gilt: bool },
-    /// Dropped for good with everything until `bis`, its end (ms): such marks are not even kept.
+    /// Dropped for good, with every mark the server had put in it. `bis`, its end (ms), is for what comes later: a mark from after it was made in no
+    /// Lauf and stays.
     Weg { bis: u64 },
 }
 

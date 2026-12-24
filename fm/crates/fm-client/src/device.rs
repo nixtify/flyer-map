@@ -80,6 +80,9 @@ pub(crate) enum Door {
 pub(crate) struct Opening {
     pub since: u64,
     pub kept: Vec<Entry>,
+    /// The person might not read the notes for a while meanwhile, until the copy had this position (or still may not): what was written then was not told
+    /// to them, and a page from before does not hold it.
+    pub gap: Option<u64>,
 }
 
 pub struct Device {
@@ -213,7 +216,7 @@ impl Device {
         Ok(vec![Do::SaveOutbox])
     }
 
-    /// Write, change or delete a note (with `pin`, a Sonder-Marker whose hint is the text). `id` is `None` for a new one; the id it got is
+    /// Write, change or delete a note (with `pin`, a Sondermarker). `id` is `None` for a new one; the id it got is
     /// returned.
     #[allow(clippy::too_many_arguments)]
     pub fn note(
@@ -227,13 +230,13 @@ impl Device {
         deleted: bool,
         now: u64,
     ) -> Result<(NoteId, Vec<Do>), Reason> {
-        if !is_note_key(key.as_str()) || (pin.is_some() && key.kind().is_none()) {
+        if !is_note_key(key.as_str()) {
             return Err(Reason::BadKey);
         }
         let text = clean_text(text);
         let pin = match pin {
-            Some(p) => Some(clean_pin(p).ok_or(Reason::BadText)?),
-            None => None,
+            Some(p) if !deleted => Some(clean_pin(p, key.as_str(), &text)?),
+            _ => None,
         };
         if !deleted && flag.is_none() && pin.is_none() && text.is_empty() {
             return Err(Reason::BadText);
@@ -291,15 +294,14 @@ impl Device {
         if self.base.sheets.contains_key(blatt) || self.opening.contains_key(blatt) || validate::id(blatt.gebiet.as_str()).is_err() {
             return Vec::new();
         }
-        self.opening.insert(blatt.clone(), Opening { since: self.base.cursor, kept: Vec::new() });
-        self.asked.insert(Some(blatt.clone()), now);
-        vec![Do::FetchSheet(blatt.clone())]
+        vec![self.fetch(blatt.clone(), now)]
     }
 
     /// Let the marks and notes of a Gebiet go (it is no longer shown). Pending edits in it stay pending.
     pub fn close(&mut self, blatt: &BlattId) -> Vec<Do> {
         self.opening.remove(blatt);
         self.asked.remove(&Some(blatt.clone()));
+        self.base.with_notes.remove(blatt);
         if self.base.sheets.remove(blatt).is_some() {
             return vec![Do::SaveBase];
         }

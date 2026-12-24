@@ -64,3 +64,10 @@ bilanz-spalte-haeuser = Houses
 bilanz-ohne-netz = The shares appear as soon as you are online again.
 bilanz-laeuft = Under way · { $personen }
 bilanz-ungefaehr = ≈ { $zahl }
+bilanz-gemeldet = reported done as a whole
+bilanz-vergessen = left running
+bilanz-vergessene = { $n ->
+    [one] { $n } run left running, without time
+   *[other] { $n } runs left running, without time
+}
+bilanz-spalte-hinweis = Note

@@ -2,8 +2,8 @@
 #[path = "../../fm-domain/tests/support/mod.rs"]
 mod support;
 
-use fm_bilanz::{auswertung, feed, laeufe_csv, verlauf, Anteil, Basis, Feed, Koepfe, Progress, Verlauf};
-use fm_domain::{map::MapPins, Aufgabe, Body, LaufId, Status, Tally};
+use fm_bilanz::{auswertung, feed, laeufe_csv, vergessen, verlauf, Anteil, Basis, Feed, Koepfe, Meldung, Progress, Verlauf, SPALTEN};
+use fm_domain::{map::MapPins, Aufgabe, Body, Change, LaufId, Status, Tally};
 use support::*;
 
 const MIN: u64 = 60_000;
@@ -261,9 +261,136 @@ fn a_lauf_that_says_nothing_about_the_pace_is_left_out_of_it() {
 
 #[test]
 fn the_table_of_the_laeufe() {
-    let koepfe = Koepfe { spalten: ["Gebiet", "Gruppe", "Beginn", "Bis", "Minuten", "Geschätzt", "Personen", "Stunden", "Häuser"], ohne_gruppe: "-" };
+    let koepfe = Koepfe {
+        spalten: ["Gebiet", "Gruppe", "Beginn", "Bis", "Minuten", "Geschätzt", "Personen", "Stunden", "Häuser", "Hinweis"],
+        ohne_gruppe: "-",
+        vergessen: "vergessen",
+    };
     let table = laeufe_csv(&worked().world, Aufgabe::Verteilen, &koepfe, |at| ((at - NOW) / MIN).to_string());
     let lines: Vec<&str> = table.split("\r\n").collect();
-    assert_eq!(lines[0], "\u{feff}Gebiet;Gruppe;Beginn;Bis;Minuten;Geschätzt;Personen;Stunden;Häuser");
-    assert_eq!(lines[1..], ["Gebiet a1;NORD;0;120;120;0;3;6,00;60", "Gebiet a1;NORD;120;120;60;60;1;1,00;0", "Gebiet a2;SUED;120;180;60;0;2;2,00;10", ""]);
+    assert_eq!(lines[0], "\u{feff}Gebiet;Gruppe;Beginn;Bis;Minuten;Geschätzt;Personen;Stunden;Häuser;Hinweis");
+    assert_eq!(lines[1..], ["Gebiet a1;NORD;0;120;120;0;3;6,00;60;", "Gebiet a1;NORD;120;120;60;60;1;1,00;0;", "Gebiet a2;SUED;120;180;60;0;2;2,00;10;", ""]);
+}
+
+/// Who collects need not mark anything, so a Lauf nobody ended runs on through the nights. Its houses were done, its hours were not worked.
+#[test]
+fn a_forgotten_lauf_keeps_its_houses_and_loses_its_time() {
+    let mut b = known(&[]);
+    start(&mut b, "forgotten", "h1", 1);
+    start(&mut b, "good", "h2", 2);
+    set(&mut b, "h1", "forgotten", 0..5, Status::Completed);
+    set(&mut b, "h2", "good", 0..8, Status::Completed);
+    b.now = NOW + 12 * HOUR - 1;
+    end(&mut b, "good");
+    assert!(!vergessen(&b.world.laeufe[&LaufId::new("good")]), "a very long day");
+    b.now = NOW + 72 * HOUR;
+    let running = &of(&b, "h1", 10).eintraege[0];
+    assert!(running.under_way && !running.vergessen, "it can still be ended for when it was over");
+    end(&mut b, "forgotten");
+    assert!(of(&b, "h1", 10).eintraege[0].vergessen);
+    let a = auswertung(&b.world, Aufgabe::Einsammeln).gesamt;
+    assert_eq!((a.laeufe, a.vergessene, a.houses, a.time.ran, a.basis.laeufe, a.basis.houses), (2, 1, 13, 12 * HOUR - 1, 1, 8));
+    let koepfe = Koepfe { spalten: [""; SPALTEN], ohne_gruppe: "-", vergessen: "vergessen" };
+    let table = laeufe_csv(&b.world, Aufgabe::Einsammeln, &koepfe, |_| String::new());
+    let forgotten: Vec<&str> = table.split("\r\n").filter(|line| line.ends_with(";vergessen")).collect();
+    assert_eq!(forgotten, ["Gebiet h1;'-;;;;;1;;5;vergessen"], "no sum in a spreadsheet takes its time in");
+
+    // set right: it was over after two hours
+    let id = LaufId::new("forgotten");
+    let uhr = vec![Change { at: NOW, persons: 1, paused: false }];
+    b.ok(&admin(), Body::RunCorrect { seen: b.world.laeufe[&id].changes(), id, uhr, ended_at: Some(NOW + 2 * HOUR) });
+    let a = auswertung(&b.world, Aufgabe::Einsammeln).gesamt;
+    assert_eq!((a.vergessene, a.basis.laeufe, a.basis.houses), (0, 2, 13));
+}
+
+/// Three days of two hours each, with the nights as breaks, were worked.
+#[test]
+fn a_long_lauf_with_breaks_was_not_forgotten() {
+    let mut b = known(&[]);
+    start(&mut b, "l", "h1", 1);
+    set(&mut b, "h1", "l", 0..1, Status::Completed);
+    b.now = NOW;
+    let pause =
+        |b: &mut Bench, paused: bool| b.ok(&admin(), Body::RunUpdate { id: LaufId::new("l"), persons: None, join: None, paused: Some(paused), at: None });
+    for _ in 0..2 {
+        b.now += 7 * HOUR;
+        pause(&mut b, true);
+        b.now += 17 * HOUR;
+        pause(&mut b, false);
+    }
+    b.now += 7 * HOUR;
+    end(&mut b, "l");
+    let e = &of(&b, "h1", 10).eintraege[0];
+    assert_eq!((e.vergessen, e.time.ran), (false, 21 * HOUR));
+}
+
+/// That somebody joined or left is no break: the clock went on.
+#[test]
+fn a_lauf_is_forgotten_also_when_its_people_changed_on_the_way() {
+    let mut b = known(&[]);
+    start(&mut b, "l", "h1", 1);
+    b.now += 7 * HOUR;
+    persons(&mut b, "l", 2);
+    b.now += 5 * HOUR;
+    end(&mut b, "l");
+    assert!(vergessen(&b.world.laeufe[&LaufId::new("l")]));
+}
+
+/// Where silence is a break, a Lauf that ran so long was worked in all along.
+#[test]
+fn a_long_day_of_distributing_was_not_forgotten() {
+    let mut b = known(&[]);
+    start(&mut b, "l", "a1", 1);
+    for n in 1..=26 {
+        b.now = NOW + n * HOUR / 2;
+        set(&mut b, "a1", "l", n as usize..n as usize + 1, Status::Completed);
+    }
+    end(&mut b, "l");
+    let e = &of(&b, "a1", 100).eintraege[0];
+    assert!(!e.vergessen && e.time.ran >= 13 * HOUR, "{e:?}");
+}
+
+/// "Gebiet fertig" marks no house, and is all the same what the group goes by.
+#[test]
+fn what_is_said_to_be_done_as_a_whole_is_done() {
+    let mut b = known(&[("h", 20), ("h1", 10), ("h2", 10)]);
+    start(&mut b, "l", "h1", 1);
+    set(&mut b, "h1", "l", 0..3, Status::Completed);
+    set(&mut b, "h1", "l", 3..4, Status::NotDeliverable);
+    set(&mut b, "h1", "l", 4..6, Status::Later);
+    b.now = NOW + HOUR;
+    let before = of(&b, "h1", 10);
+    b.ok(&admin(), fertig("h1", true));
+    let v = of(&b, "h1", 10);
+    assert_eq!((v.stand.percent(), v.stand.nope, v.stand.open(), percents(&v)), (100, 1, 0, vec![40, 0]));
+    assert_eq!(v.meldung, Some(Meldung { at: b.now, geschaetzt: 0, anteil: Anteil { done: 6, nope: 0, percent: 60 } }));
+    let f = feed(&b.world, Aufgabe::Einsammeln, tally(&b));
+    let h = f.gebiete.iter().find(|z| z.gebiet.id == gebiet("h")).unwrap();
+    assert_eq!((h.stand.unwrap().percent(), h.teile.iter().map(|z| z.gemeldet.is_some()).collect::<Vec<_>>()), (50, vec![true, false]));
+    b.ok(&admin(), fertig("h1", false));
+    let v = of(&b, "h1", 10);
+    assert_eq!((v.stand, v.meldung), (before.stand, None), "taken back everything is as it was");
+}
+
+/// A Lauf taken back is no work done: it neither drags the average down nor stands in the lists, until it counts again.
+#[test]
+fn a_lauf_taken_back_is_in_no_number() {
+    let mut b = known(&[("a1", 20)]);
+    start(&mut b, "l1", "a1", 3);
+    set(&mut b, "a1", "l1", 0..10, Status::Completed);
+    b.now += HOUR;
+    end(&mut b, "l1");
+    let seen = |b: &Bench| {
+        (
+            auswertung(&b.world, Aufgabe::Verteilen).gesamt.laeufe,
+            the_feed(b).gebiete.iter().map(|z| z.laeufe.len()).sum::<usize>(),
+            of(b, "a1", 20).eintraege.len(),
+        )
+    };
+    let before = seen(&b);
+    assert_eq!(before, (1, 1, 1));
+    b.ok(&admin(), Body::RunWithdraw { id: LaufId::new("l1"), gilt: false });
+    assert_eq!(seen(&b), (0, 0, 0));
+    b.ok(&admin(), Body::RunWithdraw { id: LaufId::new("l1"), gilt: true });
+    assert_eq!(seen(&b), before);
 }

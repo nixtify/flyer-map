@@ -109,7 +109,8 @@ pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resou
     let here = |lauf: &&Lauf| lauf.blatt == *blatt;
     let along = || {
         let at = mark.op.decode()?.wall;
-        world.laeufe.values().filter(here).find(|l| l.was_dabei(cx.principal, at))
+        // (at two at once: rather the one that counts)
+        world.laeufe.values().filter(here).filter(|l| l.was_dabei(cx.principal, at)).min_by_key(|l| l.zurueck.is_some())
     };
     let lauf = mark.lauf.as_ref().and_then(|id| world.laeufe.get(id)).filter(here).or_else(along)?;
     let before_its_end = lauf.ended_at.is_none_or(|end| mark.op.decode().is_some_and(|c| c.wall <= end));
@@ -247,8 +248,11 @@ pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Resul
         cx.require(Action::CountPersons, &resource)?;
     }
     if new.join.is_some() || new.paused.is_some() || new.persons.is_none() {
-        let along = new.join.is_none() && lauf.is_dabei(cx.principal);
-        cx.require(if along { Action::Mark } else { Action::StartRun }, &resource)?;
+        if new.join.is_none() && lauf.is_dabei(cx.principal) {
+            cx.works(&resource)?;
+        } else {
+            cx.require(Action::StartRun, &resource)?;
+        }
     }
     let at = moment(new.at, lauf.started_at, cx);
     if too_late(lauf, at, cx) {

@@ -1,9 +1,9 @@
 //! The whole system in one process (ARCHITEKTUR.md §2, Leitsatz 4). Devices (`fm_client::Device`), the server of an Aktion with its live channel
 //! (`fm_aktion`), and between them a network that loses connections and a storage that fails. Nothing here is a mock of our own code: only the
 //! sockets, the clock and the disk are played. Every choice comes from one seed.
-use fm_aktion::{Aktion, Channel, Config, ConnState, Fault, MemJournal, Out};
+use fm_aktion::{log_key, Aktion, Channel, Config, ConnState, Fault, MemJournal, Out};
 use fm_client::{Device, Do, Notice, StoredBase, StoredOutbox};
-use fm_domain::{BlattId, Body, Caller, Command, Frame, Key, LaufId, Limits, OpId, Reason, Sheet, Status};
+use fm_domain::{BlattId, Body, Caller, Command, Entry, Event, Frame, Key, LaufId, Limits, OpId, Reason, Sheet, Status};
 use fm_protocol::{ClientMsg, ServerMsg, SheetPage, Snapshot};
 use fm_rights::AccessSet;
 use fm_testkit::{admin, aktion, command, furniture, org, Rng, NOW};
@@ -47,8 +47,7 @@ pub struct Phone {
     disk_out: StoredOutbox,
     disk_base: Option<StoredBase>,
     /// The last thing the person set each mark to here (unless they were told it is refused), and the stamp it got.
-    /// And the Lauf the server counts it in, which the phone need not know ([`Sim::count_along`]).
-    pub made: BTreeMap<(BlattId, Key), (OpId, Status, Option<LaufId>)>,
+    pub made: BTreeMap<(BlattId, Key), (OpId, Status)>,
     /// The newest stamp the phone ever gave: its stamps only go up, whatever happens to its clock or to the app.
     newest: Option<OpId>,
     pub notices: Vec<Notice>,
@@ -70,6 +69,13 @@ impl Phone {
     }
 }
 
+/// A row of the server's log, as far as it is read here.
+#[derive(serde::Deserialize)]
+struct Beat {
+    no: u64,
+    entries: Vec<Entry>,
+}
+
 pub struct Sim {
     pub rng: Rng,
     pub now: u64,
@@ -82,6 +88,10 @@ pub struct Sim {
     /// Faults happen only while this is set.
     pub rough: bool,
     pub stats: BTreeMap<&'static str, u64>,
+    /// The Lauf each mark was put in when it reached the server, if any.
+    pub counted: BTreeMap<(BlattId, Key, OpId), LaufId>,
+    /// The log is read up to this beat.
+    beat: u64,
 }
 
 const PACE_MS: u32 = 4_000;
@@ -133,6 +143,8 @@ impl Sim {
             phones,
             rough: true,
             stats: BTreeMap::new(),
+            counted: BTreeMap::new(),
+            beat: 0,
         }
     }
 
@@ -259,25 +271,25 @@ impl Sim {
         phone.open.retain(|g| phone.device.may_in(fm_domain::Action::Read, g, now));
     }
 
-    /// Whoever collects along marks in that Lauf, whatever their phone calls it: noted while the server has the Lauf, for it may be thrown away later,
-    /// and another one begin.
-    pub(crate) fn count_along(&mut self) {
-        let world = self.server.world();
-        for phone in &mut self.phones {
-            for ((blatt, _), (op, _, lauf)) in &mut phone.made {
-                let at = op.decode().expect("a stamp of a phone").wall;
-                let along = world.laeufe.values().find(|l| l.blatt == *blatt && l.was_dabei(&phone.who.principal, at));
-                if let Some(along) =
-                    along.filter(|_| lauf.as_ref().is_none_or(|own| world.laeufe.get(own).is_none_or(|l| l.blatt != *blatt) && !world.laeufe_weg.contains(own)))
-                {
-                    *lauf = Some(along.id.clone());
+    /// Read in the log in which Lauf the server put each mark: the phone need not know, and once a Lauf is thrown away nothing else tells.
+    fn read_log(&mut self) {
+        while let Some(beat) = self.beat_after(self.beat) {
+            self.beat = beat.no;
+            for entry in beat.entries {
+                if let Event::MarkSet { blatt, key, op, lauf: Some(lauf), .. } = entry.event {
+                    self.counted.insert((blatt, key, op), lauf);
                 }
             }
         }
     }
 
+    fn beat_after(&mut self, no: u64) -> Option<Beat> {
+        let row = log_key((no + 1) % self.config.ring);
+        let beat: Beat = serde_json::from_slice(self.server.journal_mut().blocks.get(&row)?).expect("a beat of the log");
+        (beat.no == no + 1).then_some(beat)
+    }
+
     fn commit(&mut self) {
-        self.count_along();
         if self.rough && self.rng.chance(6) {
             self.server.journal_mut().fail_in = Some((1, if self.rng.chance(30) { Fault::Quota } else { Fault::Failed("sim".into()) }));
             self.count("storage faults");
@@ -287,6 +299,7 @@ impl Sim {
             self.count("storage faults felt");
         }
         *self.stats.entry("armed").or_default() = self.stats.get("storage faults").copied().unwrap_or(0);
+        self.read_log();
         self.route(outs);
     }
 
@@ -307,6 +320,7 @@ impl Sim {
                         self.server.submit(0, &who, command, self.now);
                     }
                     let (outs, answers) = self.channel.commit_answering(&mut self.server, self.now, Some(0));
+                    self.read_log();
                     self.route(outs);
                     self.count("handed in after the end");
                     answers

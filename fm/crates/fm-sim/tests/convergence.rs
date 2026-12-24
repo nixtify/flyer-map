@@ -58,11 +58,11 @@ fn run(seed: u64, steps: usize) -> Sim {
     // no edit a person saw take effect is lost: the server holds it, or something newer that came from elsewhere
     for p in 0..sim.phones.len() {
         let made = sim.phones[p].made.clone();
-        for ((g, key), (op, status, lauf)) in made {
+        for ((g, key), (op, status)) in made {
             let sheet: Sheet = sim.true_sheet(&admin(), &g).unwrap_or_default();
             let lost = format!("seed {seed}, phone {p}: the mark on {key} in {g} stamped {op} is lost");
-            // (a mark of a Lauf that was thrown away is gone with it, on purpose)
-            if lauf.is_some_and(|lauf| matches!(sheet.geltung.get(&lauf), Some(Geltung::Weg { .. }))) {
+            // (a mark the server had put in a Lauf that was thrown away is gone with it, on purpose)
+            if sim.counted.get(&(g.clone(), key.clone(), op.clone())).is_some_and(|lauf| matches!(sheet.geltung.get(lauf), Some(Geltung::Weg { .. }))) {
                 continue;
             }
             if sim.phones[p].is_unheard(&g, &key, &op) {
@@ -123,7 +123,7 @@ fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_los
 fn the_same_over_many_more_seeds() {
     std::thread::scope(|threads| {
         for part in 0..4 {
-            threads.spawn(move || (100 + part..250).step_by(4).for_each(|seed| drop(run(seed, 8_000))));
+            threads.spawn(move || (100 + part..1_300).step_by(4).for_each(|seed| drop(run(seed, 8_000))));
         }
     });
 }

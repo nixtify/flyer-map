@@ -48,16 +48,26 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
         } else {
             Shares::Offline
         };
-        let stand = i.device.known_tally(blatt).map(|tally| Progress::of(&tally, houses)).filter(|p| p.houses > 0);
+        let stand = i
+            .device
+            .known_tally(blatt)
+            .map(|tally| Progress::of(&tally, houses))
+            .map(|p| if v.meldung.is_some() { p.as_a_whole() } else { p })
+            .filter(|p| p.houses > 0);
         Some(Seen {
-            percent: stand.map(|p| p.percent()),
-            line: stand.map_or_else(|| t().bilanz_stand_fehlt(), |p| bilanz::stand(&p)),
+            // (of a Gebiet without a map only the word is known)
+            percent: stand.map(|p| p.percent()).or(v.meldung.map(|_| 100)),
+            line: match stand {
+                Some(p) => bilanz::stand(&p),
+                None if v.meldung.is_some() => t().bilanz_gemeldet(),
+                None => t().bilanz_stand_fehlt(),
+            },
             teile: if held {
-                v.eintraege.iter().map(|e| e.anteil.percent).chain([v.uebrige.percent]).filter(|p| *p > 0).collect()
+                v.eintraege.iter().map(|e| e.anteil.percent).chain([v.uebrige.percent]).chain(v.meldung.map(|m| m.anteil.percent)).filter(|p| *p > 0).collect()
             } else {
                 stand.map(|p| p.percent()).into_iter().collect()
             },
-            punkte: bilanz::punkte(&v, held, moment),
+            punkte: bilanz::punkte(&v, held, moment(crate::core::now()), moment),
             shares,
         })
     })

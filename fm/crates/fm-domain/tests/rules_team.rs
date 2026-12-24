@@ -236,3 +236,44 @@ fn the_switches_go_along_when_a_member_collects() {
         assert!(matches!(b.no(&both, again), Reason::Forbidden { .. } | Reason::RunEnded));
     }
 }
+
+/// In what is given to her Gruppe a Member joins, says it is done and takes that back, whichever of the two is switched off. To begin there is another matter.
+#[test]
+fn whoever_works_there_collects_along_whatever_is_switched_off() {
+    let done = |yes| fertig("a1!e", yes);
+    for off in [Capability::StartRun, Capability::Mark] {
+        let mut b = Bench::furnished();
+        b.ok(&admin(), collected_by(area("a1", fm_domain::Art::Austeilen, Some("nord"), None, square(0, 0), 1), "nord"));
+        let body = switch(&b, "nord", &[(off, false)]);
+        b.ok(&lead(), body);
+        if off == Capability::StartRun {
+            assert_eq!(b.no(&anna(), collect("s0", "a1")), NOT_ALLOWED);
+        }
+        b.ok(&lead(), collect("s1", "a1"));
+        b.ok(&anna(), collect("s1", "a1"));
+        let paused = Body::RunUpdate { id: LaufId::new("s1"), persons: None, join: None, paused: Some(true), at: None };
+        b.ok(&anna(), paused);
+        b.now += 1_000;
+        b.ok(&anna(), done(true));
+        b.now += 1_000;
+        b.ok(&anna(), done(false));
+        assert!(b.world.laeufe[&LaufId::new("s1")].is_dabei("anna"), "{off:?}");
+    }
+    // what is nobody's she takes over as anybody does, but not to hold it and do nothing in it
+    for (off, may) in [(Capability::StartRun, true), (Capability::Mark, false)] {
+        let mut b = Bench::furnished();
+        let body = switch(&b, "nord", &[(off, false)]);
+        b.ok(&lead(), body);
+        let mut both = anna();
+        both.access.grants.extend(viewer().access.grants);
+        if may {
+            b.ok(&both, collect("s1", "a1"));
+        } else {
+            assert_eq!(b.no(&both, collect("s1", "a1")), NOT_ALLOWED);
+            // a right in another Aktion, where she may mark, changes nothing here
+            let scope = fm_rights::Scope::Gruppe { org: org(), aktion: fm_rights::AktionId::new("elsewhere"), gruppe: fm_rights::GruppeId::new("x") };
+            both.access.grants.push(fm_rights::Grant::new(fm_rights::Role::Member, scope));
+            assert_eq!(b.no(&both, collect("s1", "a1")), NOT_ALLOWED);
+        }
+    }
+}
