@@ -87,7 +87,7 @@ fn base_streets(map: &MlMap) {
     let (w, h) = (size[0], size[1]);
     let zoom = bridge::view(map).get_index(2);
     if zoom < 12.5 {
-        measure::feed(map, layers::BASE, &layers::lines(&[]));
+        bridge::set_data(map, layers::BASE, &layers::lines(&[]));
         return;
     }
     let corners: Vec<[f64; 2]> = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)]
@@ -98,7 +98,7 @@ fn base_streets(map: &MlMap) {
         })
         .collect();
     let b = fm_field::geo::Bounds::of(&corners);
-    measure::feed(map, layers::BASE, &layers::lines(&fm_maps::made_up::streets([b.min[1], b.min[0], b.max[1], b.max[0]])));
+    bridge::set_data(map, layers::BASE, &layers::lines(&fm_maps::made_up::streets([b.min[1], b.min[0], b.max[1], b.max[0]])));
 }
 
 #[component]
@@ -155,9 +155,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
                 }
             });
             let tap = Closure::<dyn FnMut(f64, f64)>::new(move |x: f64, y: f64| {
-                if ui.working.with_untracked(Option::is_some) {
-                    measure::tapped();
-                }
+                measure::tapped();
                 let point = with(|h| {
                     let p = bridge::unproject(&h.map, x, y).to_vec();
                     let v = bridge::view(&h.map).to_vec();

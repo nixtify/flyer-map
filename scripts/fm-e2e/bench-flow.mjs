@@ -510,6 +510,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   });
   await page.waitForTimeout(600);
   await page.mouse.click(house[0], house[1]);
+  // a tap is worked on a moment after the click: a search opened before that takes it for the tap that closes it, and nothing is marked
+  await page.waitForFunction(() => JSON.parse(window.__fmDiag()).counters['marking.tap'] === 1, null, { timeout: 5000 });
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
   await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item:has-text("Am Hang")').click();
   const counted = await page.waitForFunction(() => document.querySelector('.lauf-sheet .stat-n')?.textContent === '1', null, { timeout: 8000 }).then(() => true, () => false);
@@ -1134,7 +1136,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const still = await told();
   ok(before.fed > 0 && still.fed === before.fed && still.frames === before.frames, `diag: a map at rest is not fed and counts no frames (${JSON.stringify([before, still])})`);
   await p2.evaluate(() => new Promise((done) => { window.__fmMap.once('moveend', done); window.__fmMap.panBy([120, 80], { duration: 600 }); }));
-  ok((await told()).frames > still.frames, `diag: the frames of a moving map (${(await told()).frames})`);
+  const moved = await told();
+  ok(moved.frames > still.frames && moved.fed === still.fed, `diag: the frames of a moving map, which is fed nothing new (${JSON.stringify(moved)})`);
   await d.close();
 }
 

@@ -66,7 +66,7 @@ const houses = await page.evaluate(() => {
   }
   return out;
 });
-assert.ok(houses.length >= MARKS, `enough open houses on screen (${houses.length})`);
+assert.ok(houses.length > MARKS, `enough open houses on screen (${houses.length})`);
 const costs = [];
 await feeds();
 for (const h of houses.slice(0, MARKS)) {
@@ -86,6 +86,15 @@ console.log(`a mark, until it is stored: scripts ${mark.ms} ms (worst ${mark.wor
 const tap = told.histograms['map.tap_ms'];
 console.log(`the app itself: a tap until its colour is on the screen ${Math.round(tap?.p50)} ms (${tap?.count} taps), map fed ${told.counters['map.fed']} times since the start`);
 assert.equal(tap?.count, MARKS, 'every tap is timed once');
+// a tap that only opens the house, and a status chosen there later: that is no answer to the tap
+await page.locator('.bench-tool').click();
+await page.getByRole('radio', { name: 'Ansehen' }).click();
+const next = houses[MARKS];
+await page.mouse.click(next.x, next.y);
+await page.locator('.sheet.open').getByRole('button', { name: 'Erledigt' }).or(page.locator('.sheet.open').getByRole('radio', { name: 'Erledigt' })).first().click();
+await page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s, next.key, { timeout: 10000 });
+await page.waitForTimeout(500);
+assert.equal(await page.evaluate(() => JSON.parse(window.__fmDiag()).histograms['map.tap_ms'].count), MARKS, 'a colour that did not come from a tap is not timed');
 
 await cdp.send('HeapProfiler.collectGarbage');
 const heapMb = +((await metrics()).JSHeapUsedSize / 1048576).toFixed(0);

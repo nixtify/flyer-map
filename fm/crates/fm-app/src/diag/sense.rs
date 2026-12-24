@@ -15,6 +15,8 @@ struct Frames {
     watchers: u32,
     /// the map is being moved, or still glides
     map_moves: bool,
+    /// the page was in the background: the next gap is that pause, no slow frame
+    paused: bool,
     hook: Option<Closure<dyn Fn(f64)>>,
 }
 
@@ -46,7 +48,10 @@ pub fn watch() {
                 hidden_at.set(at);
                 ("page.hidden", "Seite im Hintergrund")
             }
-            "visible" => ("page.visible", "Seite wieder sichtbar"),
+            "visible" => {
+                FRAMES.with(|f| f.borrow_mut().paused = true);
+                ("page.visible", "Seite wieder sichtbar")
+            }
             "online" => ("page.online", "Netz wieder da"),
             "offline" => ("page.offline", "Netz weg"),
             "network" => ("page.network", "Netzart gewechselt"),
@@ -100,6 +105,9 @@ pub fn map_moves(on: bool) {
 }
 
 fn frame(gap: f64) {
+    if FRAMES.with(|f| std::mem::take(&mut f.borrow_mut().paused)) {
+        return;
+    }
     let t = now();
     if gap > 32.0 {
         fm_diag::count("map.frame.over32", 1);

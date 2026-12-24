@@ -4,11 +4,10 @@ use super::bridge;
 use std::cell::Cell;
 use wasm_bindgen::{prelude::*, JsCast};
 
-/// A colour that comes later than this after a tap belongs to something else (somebody else's mark).
-const TAP_MS: f64 = 5000.0;
-
 thread_local! {
+    /// When the map understood the last tap, and the tap whose mark waits for its colour.
     static TAPPED: Cell<Option<f64>> = const { Cell::new(None) };
+    static MARKING: Cell<Option<f64>> = const { Cell::new(None) };
 }
 
 /// Tells the frame counter when the map moves: only those frames say how it feels.
@@ -20,9 +19,20 @@ pub fn follow(map: &bridge::MlMap) {
     }
 }
 
-/// The map understood a tap inside a Gebiet that is worked in.
+/// The map understood a tap. What it does is decided later: most taps mark nothing.
 pub fn tapped() {
     TAPPED.set(Some(crate::diag::now()));
+    MARKING.set(None);
+}
+
+/// The tap marks something: the colours that come next are its answer.
+pub fn tap_marks() {
+    MARKING.set(TAPPED.take());
+}
+
+/// The mark was refused: no colour will come.
+pub fn tap_refused() {
+    MARKING.set(None);
 }
 
 /// Houses or streets were given another colour: `keys` of them.
@@ -30,14 +40,14 @@ pub fn painted(keys: usize) {
     if keys == 0 {
         return;
     }
-    let Some(at) = TAPPED.take().filter(|at| crate::diag::now() - at < TAP_MS) else { return };
+    let Some(at) = MARKING.take() else { return };
     // the next frame draws the colour, the one after it begins when that is done
     leptos::prelude::request_animation_frame(move || {
         leptos::prelude::request_animation_frame(move || fm_diag::observe("map.tap_ms", crate::diag::now() - at));
     });
 }
 
-/// New data for one source of the map.
+/// New data of the Aktion for one source of the map (not the made-up streets of the try-out, which follow every move).
 pub fn feed(map: &bridge::MlMap, source: &str, json: &str) {
     fm_diag::count("map.fed", 1);
     bridge::set_data(map, source, json);
