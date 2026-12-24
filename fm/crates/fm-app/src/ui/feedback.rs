@@ -93,14 +93,14 @@ pub fn Banner(
 pub fn Empty(
     icon: IconName,
     #[prop(into)] title: Signal<String>,
-    #[prop(into)] text: Signal<String>,
+    #[prop(optional, into)] text: Option<Signal<String>>,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     view! {
         <div class="empty">
             <span class="shape"><Icon name=icon /></span>
             <h3 class="title-l">{move || title.get()}</h3>
-            <p class="body">{move || text.get()}</p>
+            {text.map(|text| view! { <p class="body">{move || text.get()}</p> })}
             {children.map(|c| c())}
         </div>
     }
