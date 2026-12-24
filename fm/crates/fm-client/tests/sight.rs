@@ -49,21 +49,24 @@ fn a_copy_made_by_older_rules_of_sight_is_made_anew() {
 #[test]
 fn a_copy_written_by_an_app_of_before_is_made_anew() {
     let mut rig = Rig::live(anna());
+    let rahmen = fm_domain::RahmenIn { einsammeln: fm_domain::Stand::Geplant, ..fm_domain::RahmenIn::of(&Default::default()) };
+    rig.other(&admin(), fm_domain::Body::Rahmen { rahmen });
     rig.other(&admin(), run_start("l1", "a1"));
     rig.now += 60_000;
     rig.other(&admin(), fm_domain::Body::RunUpdate { id: fm_domain::LaufId::new("l1"), persons: Some(9), join: None, paused: None, at: None });
     rig.beat();
     rig.drop_connection();
-    let whole = rig.device.world().laeufe.clone();
+    let whole = rig.device.world().clone();
     let mut old = serde_json::to_value(rig.disk.1.as_ref().expect("a stored copy")).expect("JSON");
-    old.as_object_mut().expect("an object").remove("form");
+    old["form"] = 1.into();
+    old["world"].as_object_mut().expect("a world").remove("rahmen");
     old["world"]["laeufe"]["l1"].as_object_mut().expect("a Lauf").remove("uhr");
     rig.disk.1 = Some(serde_json::from_value(old).expect("readable"));
     rig.restart();
-    assert_ne!(rig.device.world().laeufe, whole);
+    assert_ne!(rig.device.world(), &whole);
     rig.tick(60_000);
     rig.bring();
-    assert_eq!(rig.device.world().laeufe, whole);
+    assert_eq!(rig.device.world(), &whole);
 }
 
 /// A page read while the Gebiet was hers for a moment, and overtaken by the news that it is not, is not kept.

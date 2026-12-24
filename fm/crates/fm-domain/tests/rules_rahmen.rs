@@ -60,12 +60,18 @@ fn a_task_takes_marks_and_laeufe_while_it_runs() {
     assert_eq!(status(&b, "l1"), (LaufStatus::Active, None));
     assert_eq!(status(&b, "l2"), (LaufStatus::Ended, Some(NOW + HOUR)), "its Lauf ends with the task");
     b.now = NOW + 2 * HOUR;
+    assert_eq!(b.ok(&admin(), Body::RunEnd { id: LaufId::new("l2"), at: Some(NOW + HOUR / 2) }), (1, 0), "it had ended before, offline");
+    assert_eq!(status(&b, "l2"), (LaufStatus::Ended, Some(NOW + HOUR / 2)));
+    assert_eq!(b.no(&admin(), Body::RunEnd { id: LaufId::new("l2"), at: Some(NOW + HOUR) }), Reason::RunEnded, "the earlier end counts");
     assert_eq!(mark_at(&mut b, "a1", 1, NOW + 2 * HOUR), Ok(()));
     assert_eq!(mark_at(&mut b, "a1!e", 1, NOW + 2 * HOUR), Err(Reason::AufgabeRuht));
     assert_eq!(mark_at(&mut b, "a1!e", 1, NOW + HOUR), Ok(()), "a phone that was offline");
     let start = |id: &str, at| Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt("a1!e"), persons: 1, join: fm_domain::Join::Team, at } };
     assert_eq!(b.no(&admin(), start("l3", None)), Reason::AufgabeRuht);
     assert_eq!(b.ok(&admin(), start("l3", Some(NOW))), (1, 0), "begun before the end, offline");
+    assert_eq!(status(&b, "l3"), (LaufStatus::Ended, Some(NOW + HOUR)), "and it ended with the task");
+    assert_eq!(b.ok(&admin(), Body::RunResume { id: LaufId::new("l2"), at: Some(NOW + HOUR - 1) }), (1, 0));
+    assert_eq!(status(&b, "l2"), (LaufStatus::Ended, Some(NOW + HOUR)), "gone on with likewise");
     assert_eq!(b.no(&admin(), Body::RunResume { id: LaufId::new("l2"), at: None }), Reason::AufgabeRuht);
     for stand in [Stand::Aus, Stand::Geplant] {
         let other = collecting(&b, stand);
