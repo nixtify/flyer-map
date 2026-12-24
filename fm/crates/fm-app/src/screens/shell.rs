@@ -27,9 +27,9 @@ use leptos::prelude::*;
 
 fn title(core: Core, place: &Place) -> String {
     match place {
-        Place::Gebiet(g) | Place::StartLauf { gebiet: g, .. } => {
+        Place::Gebiet(g) | Place::StartLauf(g) => {
             let name = core.read(|i| i.device.world().gebiet(g).map(|x| x.name.clone())).flatten().unwrap_or_else(|| "Gebiet".into());
-            if matches!(place, Place::StartLauf { .. }) {
+            if matches!(place, Place::StartLauf(_)) {
                 format!("Lauf in {name}")
             } else {
                 name
@@ -99,6 +99,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         if !b.is_empty() {
             shown.set_value(true);
             ui.camera.set(Some(Camera::Fit([b.min[0], b.min[1], b.max[0], b.max[1]])));
+            crate::app::actions::back_out(core, ui);
         }
     });
     // the keys of a desktop: Escape closes what is on top (and lets a Strecke go), Enter sets a Strecke; while working, 1 2 3 choose the status, A T W S L the tool, Ctrl+Z goes back
@@ -250,12 +251,11 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
                 Place::Invite => view! { <crate::screens::access::InviteSheet core=core ui=ui /> }.into_any(),
                 Place::SaveDrawing => view! { <SaveDrawing core=core ui=ui /> }.into_any(),
-                Place::StartLauf { gebiet, then_mark } => view! { <StartLauf core=core ui=ui gebiet=gebiet then_mark=then_mark /> }.into_any(),
+                Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
             };
             let back = match place {
-                Place::StartLauf { gebiet, then_mark: false } => Some(Callback::new(move |()| ui.show(Place::Gebiet(gebiet.clone())))),
                 Place::Help | Place::Diagnose => Some(Callback::new(move |()| ui.show(Place::Settings))),
-                Place::Notes(g) => Some(Callback::new(move |()| ui.show(Place::Gebiet(g.clone())))),
+                Place::StartLauf(g) | Place::Notes(g) => Some(Callback::new(move |()| ui.show(Place::Gebiet(g.clone())))),
                 _ => None,
             };
             match back {

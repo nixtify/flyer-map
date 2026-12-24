@@ -69,7 +69,7 @@ mod tests {
 
     fn mark(s: &mut Sheet, key: Key, status: Status, at: u64, by: &str) {
         let op = encode_clock(&ClockState { wall: at, counter: 0, node: "n".into() });
-        s.marks.insert(key, Mark { status, op, by: by.into(), removed: false });
+        s.marks.insert(key, Mark { status, op, by: by.into(), lauf: None, removed: false });
     }
 
     #[test]

@@ -108,7 +108,7 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
         }
         Cmd::Leave => {
             ui.close();
-            ui.working.set(None);
+            actions::stop_working(core, ui);
             core.stop();
         }
     }

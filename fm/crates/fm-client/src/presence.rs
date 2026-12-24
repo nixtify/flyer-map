@@ -8,22 +8,22 @@ impl Device {
     /// (the server forgets it with the connection). Whether the person may be in it is the server's to say (`fm_domain::judge::may_join`): it
     /// tells nobody otherwise.
     pub fn join(&mut self, lauf: Option<fm_domain::LaufId>) -> Vec<Do> {
-        if self.lauf == lauf {
+        if self.out.lauf == lauf {
             return Vec::new();
         }
-        self.lauf = lauf.clone();
+        self.out.lauf = lauf.clone();
+        let mut out = vec![Do::SaveOutbox];
         if self.link == Link::Live {
-            vec![Do::Send(ClientMsg::Presence { lauf })]
-        } else {
-            Vec::new()
+            out.push(Do::Send(ClientMsg::Presence { lauf }));
         }
+        out
     }
 
     /// Start the feed from what the device holds, and say again which Lauf the person is out with.
     pub(crate) fn subscribe(&self) -> Vec<Do> {
         let mut out = vec![Do::Send(ClientMsg::Subscribe { since: Some(self.base.cursor) })];
-        if self.lauf.is_some() {
-            out.push(Do::Send(ClientMsg::Presence { lauf: self.lauf.clone() }));
+        if self.out.lauf.is_some() {
+            out.push(Do::Send(ClientMsg::Presence { lauf: self.out.lauf.clone() }));
         }
         out
     }

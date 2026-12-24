@@ -2,6 +2,9 @@
 use fm_domain::{note::Flag, Reason, RingFault, Status};
 use fm_rights::Role;
 
+pub const LAUF_WHAT: &str = "Ein Lauf ist ein gemeinsamer Einsatz. Gezählt wird, was du und alle, die mitmachen, ab jetzt markieren.";
+pub const LAUF_NOTHING_YET: &str = "In diesem Lauf ist noch nichts markiert.";
+pub const LAUF_NOBODY_KNOWN: &str = "Wer in diesem Lauf markiert hat, wurde nicht festgehalten.";
 pub const UPDATE_THERE: &str = "Neue Version ist da.";
 pub const UPDATE_ENDS_TRYOUT: &str = "Neue Version da. Die Probe beginnt neu.";
 pub const UPDATE_NOW: &str = "Jetzt aktualisieren";

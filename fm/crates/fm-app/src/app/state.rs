@@ -80,11 +80,8 @@ pub enum Place {
     Invite,
     /// Name and Gruppe of a Gebiet just drawn.
     SaveDrawing,
-    /// Start a Lauf in a Gebiet; `then_mark`: and go marking in it at once, out with it (the marker button, FEATURES.md N5).
-    StartLauf {
-        gebiet: GebietId,
-        then_mark: bool,
-    },
+    /// Start a Lauf in a Gebiet, and go marking in it at once (FEATURES.md N5).
+    StartLauf(GebietId),
 }
 
 /// What the map is asked to do.

@@ -4,7 +4,7 @@
 //! A part is compact JSON: the people are listed once, each mark is an array `[key, status, stamp, person, removed]`.
 use crate::{
     clock::OpId,
-    ids::NoteId,
+    ids::{LaufId, NoteId},
     key::Key,
     model::Notiz,
     sheet::{Mark, Sheet},
@@ -24,6 +24,9 @@ pub struct Part {
     /// `(key, status, stamp, person, removed)`
     pub m: Vec<(Key, u8, OpId, u32, u8)>,
     pub n: Vec<Notiz>,
+    /// The marks made in a Lauf, by their position in `m`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub l: BTreeMap<LaufId, Vec<u32>>,
 }
 
 /// FNV-1a, 64 bit: the same on every machine, which a part number must be.
@@ -53,6 +56,9 @@ pub fn cut(sheet: &Sheet, parts: u32, wanted: impl Fn(u32) -> bool) -> BTreeMap<
             part.by.push(mark.by.clone());
             part.by.len() as u32 - 1
         });
+        if let Some(lauf) = &mark.lauf {
+            part.l.entry(lauf.clone()).or_default().push(part.m.len() as u32);
+        }
         part.m.push((key.clone(), mark.status.index() as u8, mark.op.clone(), person, u8::from(mark.removed)));
     }
     for note in sheet.notes.values() {
@@ -69,9 +75,10 @@ impl Part {
         if self.v != VERSION {
             return false;
         }
-        for (key, status, op, person, removed) in self.m {
+        let mut laeufe: BTreeMap<u32, LaufId> = self.l.into_iter().flat_map(|(lauf, at)| at.into_iter().map(move |i| (i, lauf.clone()))).collect();
+        for (i, (key, status, op, person, removed)) in (0..).zip(self.m) {
             let (Some(status), Some(by)) = (Status::ALL.get(usize::from(status)), self.by.get(person as usize)) else { return false };
-            sheet.put_mark(&key, Mark { status: *status, op, by: by.clone(), removed: removed != 0 });
+            sheet.put_mark(&key, Mark { status: *status, op, by: by.clone(), lauf: laeufe.remove(&i), removed: removed != 0 });
         }
         for note in self.n {
             sheet.put_note(note);

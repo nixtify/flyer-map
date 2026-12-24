@@ -1,6 +1,6 @@
 //! Marks: edits of the status of houses and streets. The right to mark is asked once for the sheet; each edit is judged on its own (key, stamp).
 //! The newest stamp per key wins, whatever the order or the number of deliveries: an edit that is not newer is `stale`, and says so.
-use super::{sheet, validate, Judged, Recount, J};
+use super::{lauf, sheet, validate, Judged, J};
 use crate::{
     answer::{Reason, Refused},
     blatt::BlattId,
@@ -44,19 +44,17 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
         }
     }
     // against what is held (a tombstone is held too: an edit older than the removal stays removed)
-    let wall = |op: &crate::OpId| op.decode().map(|c| c.wall);
     let mut winners: Vec<&MarkIn> = Vec::new();
-    let (mut new_rows, mut walls) = (0u32, Vec::new());
+    let mut new_rows = 0u32;
     for (_, mark) in newest.values() {
         match stored.marks.get(&mark.key) {
             Some(current) if current.op >= mark.op => {
                 done.stale += 1;
                 continue;
             }
-            Some(current) => walls.extend(wall(&current.op)),
+            Some(_) => {}
             None => new_rows += 1,
         }
-        walls.extend(wall(&mark.op));
         winners.push(mark);
     }
     if new_rows > 0 && (stored.marks.len() as u32).saturating_add(new_rows) > cx.limits.max_marks_per_gebiet {
@@ -64,11 +62,16 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
     }
     // oldest stamp first: the order in the log is the order of the race
     winners.sort_by(|a, b| a.op.cmp(&b.op));
-    done.events = winners.iter().map(|m| Event::MarkSet { blatt: blatt.clone(), key: m.key.clone(), status: m.status, op: m.op.clone(), by: None }).collect();
+    let set = |m: &&MarkIn| Event::MarkSet {
+        blatt: blatt.clone(),
+        key: m.key.clone(),
+        status: m.status,
+        op: m.op.clone(),
+        by: None,
+        lauf: lauf::of_mark(world, cx, blatt, m),
+    };
+    done.events = winners.iter().map(set).collect();
     done.applied = winners.len() as u32;
     done.refused.sort_by_key(|r| r.index);
-    if let (Some(lo), Some(hi)) = (walls.iter().min(), walls.iter().max()) {
-        done.recount.push(Recount { blatt: blatt.clone(), lo: *lo, hi: *hi });
-    }
     Ok(done)
 }

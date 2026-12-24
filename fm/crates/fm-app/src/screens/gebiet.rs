@@ -23,6 +23,8 @@ struct Seen {
     rev: u64,
     progress: Progress,
     run: Option<(LaufId, u64, u16, u32, Join)>,
+    /// The Lauf under way that the person may be in: marking from here is marking in it.
+    joins: Option<LaufId>,
     out_there: usize,
     collected_by_me: Option<bool>,
     may_read: bool,
@@ -50,6 +52,10 @@ fn seen(core: Core, ui: Ui, g: &GebietId) -> Option<Seen> {
             art: gebiet.art,
             rev: gebiet.rev,
             progress: Progress::of(&i.device.tally(&BlattId::own(g)), houses),
+            joins: {
+                let mine = i.device.lauf().filter(|l| world.laeufe.get(*l).is_some_and(|x| x.blatt == BlattId::own(g)));
+                mine.or(run.as_ref().map(|r| &r.0)).filter(|l| i.device.may_join(l, now)).cloned()
+            },
             run,
             out_there,
             collected_by_me: gebiet.collected.as_ref().map(|c| c.by == i.device.me().principal),
@@ -159,16 +165,16 @@ pub fn GebietSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                                     <div class="row">
                                         <IconButton icon=IconName::Minus label="Eine Person weniger" tone=Tone::Tonal disabled=persons <= 1 on_click={
                                             let id = id.clone();
-                                            move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None }, "")
+                                            move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None, paused: None, at: None }, "")
                                         } />
                                         <IconButton icon=IconName::Plus label="Eine Person mehr" tone=Tone::Tonal on_click={
                                             let id = id.clone();
-                                            move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None }, "")
+                                            move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None, paused: None, at: None }, "")
                                         } />
                                         <span class="grow"></span>
                                         <Button label="Lauf beenden" tone=Tone::Danger on_click={
                                             let id = id2.clone();
-                                            move |()| act(core, ui, Body::RunEnd { id: id.clone() }, "Lauf beendet")
+                                            move |()| act(core, ui, Body::RunEnd { id: id.clone(), at: None }, "Lauf beendet")
                                         } />
                                     </div>
                                 </Show>
@@ -188,11 +194,11 @@ pub fn GebietSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                             view! { <Button label="Fertig hier" tone=Tone::Tonal size=Size::M block=true icon=IconName::Exit on_click=move |()| { actions::stop_working(core, ui); ui.close(); } /> }.into_any()
                         } else {
                             let label = if s.may_mark { "Hier verteilen" } else { "Häuser ansehen" };
-                            view! { <Button label=label tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click=move |()| { actions::work_in(core, ui, &g1); ui.close(); } /> }.into_any()
+                            view! { <Button label=label tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click=move |()| actions::go_out(core, ui, &g1, s.joins.clone()) /> }.into_any()
                         }}
                         <ButtonGroup>
                             <Show when=move || s.may_run && s.run.is_none() && s.art == Art::Austeilen>
-                                <Button label="Lauf starten" tone=Tone::Tonal icon=IconName::Flag on_click={ let g = g2.clone(); move |()| ui.show(Place::StartLauf { gebiet: g.clone(), then_mark: false }) } />
+                                <Button label="Lauf starten" tone=Tone::Tonal icon=IconName::Flag on_click={ let g = g2.clone(); move |()| ui.show(Place::StartLauf(g.clone())) } />
                             </Show>
                             <Show when=move || s.may_collect && s.collected_by_me.is_none() && s.art == Art::Abholen>
                                 <Button label="Übernehmen" tone=Tone::Tonal icon=IconName::Hand on_click={ let g = g3.clone(); move |()| act(core, ui, Body::Collect { gebiet: g.clone() }, "Übernommen") } />

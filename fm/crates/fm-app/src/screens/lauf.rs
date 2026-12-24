@@ -34,7 +34,8 @@ struct Seen {
     may_link: bool,
     /// Ended within a day, nothing else runs in its Gebiet, and the person may start one: it can be gone on with (D1).
     may_resume: bool,
-    working_here: bool,
+    /// The person marks in it already.
+    out_with_it: bool,
 }
 
 fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
@@ -48,16 +49,17 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         let now = crate::core::now();
         let offset = -(js_sys::Date::new_0().get_timezone_offset() as i64);
         let active = l.status == LaufStatus::Active;
-        let end = l.ended_at.unwrap_or(now);
+        // pauses do not count
+        let ran = lauf::duration(l.time(i.device.server_time(now)).ran);
         let when = match l.ended_at {
-            Some(e) => format!("{} bis {} · {}", overview::clock(l.started_at, offset), overview::clock(e, offset), lauf::duration(l.started_at, end)),
-            None => format!("seit {} · {}", overview::clock(l.started_at, offset), lauf::duration(l.started_at, end)),
+            Some(e) => format!("{} bis {} · {ran}", overview::clock(l.started_at, offset), overview::clock(e, offset)),
+            None => format!("seit {} · {ran}", overview::clock(l.started_at, offset)),
         };
         let me = i.device.me().principal.clone();
         let sheet = i.device.sheet(&l.blatt);
         let held = sheet.is_some();
         let who = sheet
-            .map(|s| lauf::who_did(&s, l, now))
+            .map(|s| lauf::who_did(&s, id))
             .unwrap_or_default()
             .into_iter()
             .map(|(p, n)| {
@@ -89,7 +91,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
                 && overview::running_in(world, &l.blatt.gebiet).is_none()
                 && overview::resumable(world, &l.blatt.gebiet, now).is_some_and(|r| &r.id == id),
             may_link: active && may_grant(&i.device.me().access, now, Role::Member, &scope).is_allowed(),
-            working_here: working.as_ref() == Some(&l.blatt.gebiet),
+            out_with_it: working.as_ref() == Some(&l.blatt.gebiet) && i.device.lauf() == Some(id),
         })
     })
     .flatten()
@@ -167,7 +169,9 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                     {if !s.held {
                         view! { <div class="row"><Loading size=LoadingSize::Small /><span class="body muted">"Wird geladen …"</span></div> }.into_any()
                     } else if s.who.is_empty() {
-                        view! { <p class="body muted">"In diesem Lauf ist noch nichts markiert."</p> }.into_any()
+                        // a Lauf from before marks knew theirs has houses and nobody to name
+                        let text = if s.houses == 0 { words::LAUF_NOTHING_YET } else { words::LAUF_NOBODY_KNOWN };
+                        view! { <p class="body muted">{text}</p> }.into_any()
                     } else {
                         view! {
                             <ul class="list" aria-label="Wer hat wie viel">
@@ -187,12 +191,12 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                             <span class="label grow">"Personen gezählt"</span>
                             <IconButton icon=IconName::Minus label="Eine Person weniger" tone=Tone::Tonal disabled=persons <= 1 on_click={
                                 let id = i1.clone();
-                                move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None }, "")
+                                move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None, paused: None, at: None }, "")
                             } />
                             <span class="title tabular">{persons}</span>
                             <IconButton icon=IconName::Plus label="Eine Person mehr" tone=Tone::Tonal on_click={
                                 let id = i2.clone();
-                                move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None }, "")
+                                move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None, paused: None, at: None }, "")
                             } />
                         </div>
                         <Choice
@@ -202,22 +206,18 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                             value=Signal::derive(move || s.join)
                             on_change={
                                 let id = i3.clone();
-                                move |j| act(core, ui, Body::RunUpdate { id: id.clone(), persons: None, join: Some(j) }, "")
+                                move |j| act(core, ui, Body::RunUpdate { id: id.clone(), persons: None, join: Some(j), paused: None, at: None }, "")
                             }
                         />
                     </Show>
                     <div class="stack">
                         <Show when=move || s.may_resume>
-                            <Button label="Fortsetzen" tone=Tone::Filled size=Size::M block=true icon=IconName::Repeat on_click=move |()| act(core, ui, Body::RunResume { id: lauf_id.get_value() }, "Lauf geht weiter") />
+                            <Button label="Fortsetzen" tone=Tone::Filled size=Size::M block=true icon=IconName::Repeat on_click=move |()| act(core, ui, Body::RunResume { id: lauf_id.get_value(), at: None }, "Lauf geht weiter") />
                         </Show>
-                        <Show when=move || s.may_join && !s.working_here>
+                        <Show when=move || s.may_join && !s.out_with_it>
                             <Button label="Mitmachen" tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click={
                                 let (g, id) = (g1.clone(), id.clone());
-                                move |()| {
-                                    ui.close();
-                                    actions::work_in(core, ui, &g);
-                                    core.join_lauf(Some(id.clone()));
-                                }
+                                move |()| actions::go_out(core, ui, &g, Some(id.clone()))
                             } />
                         </Show>
                         <ButtonGroup>
@@ -248,7 +248,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
             <Button label="Abbrechen" tone=Tone::Text on_click=move |()| ending.set(false) />
             <Button label="Beenden" tone=Tone::Danger on_click=move |()| {
                 ending.set(false);
-                act(core, ui, Body::RunEnd { id: lauf_id.get_value() }, "Lauf beendet");
+                act(core, ui, Body::RunEnd { id: lauf_id.get_value(), at: None }, "Lauf beendet");
             } />
         </Dialog>
     }

@@ -1,10 +1,7 @@
 //! Two short forms: saving a Gebiet just drawn (name, Gruppe, kind), and starting a Lauf (how many people, who may join). Both are judged on
 //! the device while they are filled in, so a reason shows before anything is sent.
 use crate::{
-    app::{
-        actions,
-        state::{Place, Ui},
-    },
+    app::{actions, state::Ui},
     core::Core,
     model::words,
     ui::*,
@@ -139,13 +136,19 @@ pub fn SaveDrawing(core: Core, ui: Ui) -> impl IntoView {
 }
 
 #[component]
-pub fn StartLauf(core: Core, ui: Ui, gebiet: GebietId, then_mark: bool) -> impl IntoView {
+pub fn StartLauf(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     let persons = RwSignal::new(2.0);
     let join = RwSignal::new(Join::Team);
     let tail = crate::core::now();
     let g = gebiet.clone();
     let body = Memo::new(move |_| Body::RunStart {
-        run: LaufIn { id: LaufId::new(format!("lauf-{:x}", tail % 0xffffff)), blatt: BlattId::own(&g), persons: persons.get() as u16, join: join.get() },
+        run: LaufIn {
+            id: LaufId::new(format!("lauf-{:x}", tail % 0xffffff)),
+            blatt: BlattId::own(&g),
+            persons: persons.get() as u16,
+            join: join.get(),
+            at: None,
+        },
     });
     let verdict = Memo::new(move |_| {
         core.rev.track();
@@ -160,19 +163,13 @@ pub fn StartLauf(core: Core, ui: Ui, gebiet: GebietId, then_mark: bool) -> impl 
                 _ => None,
             };
             core.act(body);
-            if then_mark {
-                // from the marker button: straight to the map, marking, out with the Lauf
-                ui.close();
-                actions::work_in(core, ui, &g);
-                core.join_lauf(id);
-            } else {
-                ui.show(Place::Gebiet(g.clone()));
-            }
+            // who starts it is out with it: straight to the map, marking
+            actions::go_out(core, ui, &g, id);
         }
     };
     view! {
         <div class="stack">
-            <p class="body muted">"Ein Lauf ist ein gemeinsamer Einsatz: ab jetzt wird gezählt, was erledigt wird, und alle sehen, wer unterwegs ist."</p>
+            <p class="body muted">{words::LAUF_WHAT}</p>
             <div class="row">
                 <span class="title grow">"Personen"</span>
                 <span class="headline tabular">{move || persons.get() as u16}</span>

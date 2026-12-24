@@ -1,5 +1,6 @@
 //! The device's side of the channel: connecting, the feed, sending on the beat, catching up, starting over.
 use crate::device::{Device, Do, Link, Notice, Opening};
+use crate::stored::FORM;
 use fm_domain::{apply, BlattId, Body, Command, CommandId, Entry, Event, Reason, Sheet, Verdict};
 use fm_protocol::{ClientMsg, ProtocolError, ServerMsg, SheetPage, Snapshot, MAX_COMMANDS};
 use fm_rights::Action;
@@ -114,8 +115,9 @@ impl Device {
                 self.offset = server_now as i64 - now as i64;
                 self.pace_ms = pace_ms;
                 self.last_slot = server_now / u64::from(pace_ms.max(1));
+                let old = self.base.sight < sight || self.base.form < FORM;
                 // a device that has nothing, or is behind what is kept, or ahead of what ever was, starts from a snapshot
-                if self.fresh || self.base.stale || self.base.sight < sight || self.base.cursor < floor || self.base.cursor > head {
+                if self.fresh || self.base.stale || old || self.base.cursor < floor || self.base.cursor > head {
                     return self.ask_snapshot(now);
                 }
                 self.link = Link::Live;
@@ -201,7 +203,7 @@ impl Device {
         // the Lauf the person joined before the server knew it (started on this device a moment ago): say it again now that it is there
         let mut say_lauf = false;
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
-            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf } if lauf.rev == 1 && self.lauf.as_ref() == Some(&lauf.id));
+            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf } if lauf.rev == 1 && self.out.lauf.as_ref() == Some(&lauf.id));
             // a sheet that is being fetched: keep the entry until the page is here and says how far it reaches
             if let Some(opening) = entry.event.sheet().and_then(|b| self.opening.get_mut(b)) {
                 opening.kept.push(entry);
@@ -213,7 +215,7 @@ impl Device {
         self.base.cursor = self.base.cursor.max(head);
         let mut out = vec![Do::SaveBase];
         if say_lauf && self.link == Link::Live {
-            out.push(Do::Send(ClientMsg::Presence { lauf: self.lauf.clone() }));
+            out.push(Do::Send(ClientMsg::Presence { lauf: self.out.lauf.clone() }));
         }
         let settling = self.out.settling.len();
         self.out.settling.retain(|(at, _)| *at > self.base.cursor);
@@ -258,7 +260,7 @@ impl Device {
         self.asked.remove(&None);
         self.offset = snapshot.server_now as i64 - now as i64;
         (self.base.world, self.base.cursor, self.base.tallies, self.fresh) = (snapshot.world, snapshot.head, snapshot.tallies, false);
-        (self.base.stale, self.base.sight) = (false, snapshot.sight);
+        (self.base.stale, self.base.sight, self.base.form) = (false, snapshot.sight, FORM);
         self.look_ahead(now);
         let cx = self.ctx(now);
         let readable = |b: &BlattId| self.base.world.gebiet(&b.gebiet).is_some_and(|gebiet| cx.may_in(Action::Read, gebiet, b));

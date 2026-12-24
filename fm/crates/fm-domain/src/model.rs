@@ -120,19 +120,26 @@ pub enum LaufStatus {
     Ended,
 }
 
-/// A shared outing: one Gebiet in one task, a time window, the people counted by hand. `houses` is the number of houses done there since the start
-/// (completed by an edit made within the window), counted from the marks and never accumulated, so replays and late edits cannot skew it.
+/// A shared outing: one Gebiet in one task, a clock, the people counted by hand. `houses` is the number of houses that stand completed by a mark
+/// made in it, wherever that mark is now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lauf {
     pub id: LaufId,
     #[serde(rename = "gebiet")]
     pub blatt: BlattId,
+    /// The Gruppe that had the Gebiet for this task when it began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gruppe: Option<GruppeId>,
+    /// How many are out now (or were at the end).
     pub persons: u16,
     pub join: Join,
     pub status: LaufStatus,
     pub started_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<u64>,
+    /// When how many were out, and the pauses ([`Lauf::changes`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uhr: Vec<crate::uhr::Change>,
     pub houses: u32,
     /// Who opened it.
     pub by: String,

@@ -14,6 +14,8 @@ pub const MAX_RING_POINTS: usize = 1_000;
 pub const COLORS: u8 = 32;
 /// People counted by hand in a Lauf.
 pub const MAX_PERSONS: u16 = 999;
+/// How often the people or the pauses of one Lauf can change.
+pub const MAX_RUN_CHANGES: usize = 100;
 /// A device clock this far ahead of the server is refused (10 minutes): a broken clock must not win every race.
 pub const FUTURE_SKEW_MS: u64 = 10 * 60 * 1000;
 /// An edit older than this (60 days) is refused: it was made before anything this Aktion still remembers.

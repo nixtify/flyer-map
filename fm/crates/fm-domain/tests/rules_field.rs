@@ -3,16 +3,9 @@ mod support;
 
 use fm_domain::{
     note::{Flag, Pin, PinStatus},
-    Art, Body, Counts, Event, Key, LaufId, LaufStatus, NoteId, NoteIn, Reason, Refused, Status, Verdict, Why,
+    Art, Body, Counts, Event, Key, LaufId, NoteId, NoteIn, Reason, Refused, Status, Verdict, Why,
 };
 use support::*;
-
-fn forbidden(why: Why) -> Reason {
-    Reason::Forbidden { why }
-}
-fn one(g: &str, n: usize, status: Status, wall: u64, node: &str) -> Body {
-    marks(g, vec![mark(house(n), status, stamp(wall, node))])
-}
 
 #[test]
 fn marking_needs_the_right_in_that_gebiet_and_who_may_not_see_it_learns_nothing() {
@@ -135,65 +128,6 @@ fn whoever_took_a_gebiet_over_works_in_it_until_it_is_given_back() {
 }
 
 #[test]
-fn a_lauf_counts_the_houses_done_in_its_window_from_the_marks() {
-    let mut b = Bench::furnished();
-    let lauf = |b: &Bench| b.world.laeufe[&LaufId::new("l1")].clone();
-    assert_eq!(b.no(&viewer(), run_start("l1", "a1")), forbidden(Why::MissingCapability));
-    assert_eq!(b.ok(&lead(), run_start("l1", "a1")), (1, 0));
-    assert_eq!(b.no(&lead(), run_start("l2", "a1")), Reason::RunActive);
-    assert_eq!(b.no(&admin(), run_start("l1", "a2")), Reason::Exists);
-    assert_eq!(b.no(&admin(), Body::GebietRemove { id: gebiet("a1"), base_rev: 1 }), Reason::InUse);
-    b.now = NOW + 1_000;
-    let done = b.run(&anna(), one("a1", 1, Status::Completed, NOW + 500, "anna"));
-    assert!(matches!(done.events.as_slice(), [Event::MarkSet { .. }, Event::LaufSet { lauf }] if lauf.houses == 1 && lauf.rev == 2));
-    b.ok(&anna(), one("a1", 2, Status::Completed, NOW - 10_000, "anna"));
-    assert_eq!(lauf(&b).houses, 1, "done before the Lauf began");
-    b.ok(&anna(), one("a1", 1, Status::Open, NOW + 800, "anna"));
-    assert_eq!((lauf(&b).houses, lauf(&b).rev), (0, 3), "undone: counted again, not subtracted");
-    b.ok(&anna(), one("a1", 1, Status::Completed, NOW + 900, "anna"));
-    assert_eq!(b.ok(&lead(), Body::RunUpdate { id: LaufId::new("l1"), persons: Some(5), join: None }), (1, 0));
-    assert_eq!(b.ok(&lead(), Body::RunUpdate { id: LaufId::new("l1"), persons: Some(5), join: None }), (0, 1));
-    assert_eq!(b.no(&lead(), Body::RunUpdate { id: LaufId::new("l1"), persons: Some(1000), join: None }), Reason::BadValue);
-    b.now = NOW + 5_000;
-    assert_eq!(b.ok(&lead(), Body::RunEnd { id: LaufId::new("l1") }), (1, 0));
-    assert_eq!((lauf(&b).status, lauf(&b).ended_at, lauf(&b).houses, lauf(&b).persons), (LaufStatus::Ended, Some(NOW + 5_000), 1, 5));
-    assert_eq!(b.no(&lead(), Body::RunEnd { id: LaufId::new("l1") }), Reason::RunEnded);
-    b.now = NOW + 60_000;
-    b.ok(&anna(), one("a1", 3, Status::Completed, NOW + 2_000, "late"));
-    assert_eq!((lauf(&b).houses, lauf(&b).status), (2, LaufStatus::Ended), "a phone that was offline: the edit was made within the window");
-    b.ok(&anna(), one("a1", 4, Status::Completed, NOW + 30_000, "anna"));
-    assert_eq!(lauf(&b).houses, 2, "made after the Lauf ended");
-    assert_eq!(b.ok(&lead(), run_start("l2", "a1")), (1, 0), "the Gebiet is free for the next Lauf");
-}
-
-/// Going on with an ended Lauf (FEATURES.md D1, "nachtragen"): within a day of its end, while no other runs in its Gebiet, by who may start one;
-/// what was marked since its end counts with it.
-#[test]
-fn an_ended_lauf_is_gone_on_with_and_what_was_marked_since_counts() {
-    let mut b = Bench::furnished();
-    let lauf = |b: &Bench| b.world.laeufe[&LaufId::new("l1")].clone();
-    let resume = || Body::RunResume { id: LaufId::new("l1") };
-    b.ok(&lead(), run_start("l1", "a1"));
-    assert_eq!(b.no(&lead(), resume()), Reason::RunActive, "it runs");
-    b.now = NOW + 1_000;
-    b.ok(&lead(), Body::RunEnd { id: LaufId::new("l1") });
-    b.ok(&anna(), one("a1", 1, Status::Completed, NOW + 2_000, "anna"));
-    assert_eq!(lauf(&b).houses, 0, "after its end: not counted");
-    assert_eq!(b.no(&viewer(), resume()), forbidden(Why::MissingCapability));
-    b.now = NOW + 3_000;
-    assert_eq!(b.ok(&anna(), resume()), (1, 0), "a member may, as for starting");
-    assert_eq!((lauf(&b).status, lauf(&b).ended_at, lauf(&b).houses), (LaufStatus::Active, None, 1), "runs again; what was marked counts");
-    // another one in the Gebiet: the ended one waits
-    b.ok(&lead(), Body::RunEnd { id: LaufId::new("l1") });
-    b.ok(&lead(), run_start("l2", "a1"));
-    assert_eq!(b.no(&lead(), resume()), Reason::RunActive, "another Lauf runs in the Gebiet");
-    b.ok(&lead(), Body::RunEnd { id: LaufId::new("l2") });
-    // too late: a day after its end
-    b.now += fm_domain::judge::RESUME_WITHIN_MS + 1;
-    assert_eq!(b.no(&lead(), resume()), Reason::RunEnded, "more than a day ago");
-}
-
-#[test]
 fn a_clean_up_removes_what_was_agreed_to_and_it_stays_removed() {
     let mut b = Bench::furnished();
     for n in 1..=3 {
@@ -226,7 +160,8 @@ fn a_clean_up_removes_what_was_agreed_to_and_it_stays_removed() {
 fn marks_handed_to_another_gebiet_keep_their_stamp_and_author() {
     let mut b = Bench::furnished();
     b.ok(&admin(), area("a3", Art::Austeilen, Some("nord"), None, square(2, 0), 0));
-    b.ok(&anna(), one("a1", 3, Status::Completed, NOW + 100, "anna"));
+    b.ok(&lead(), run_start("l1", "a1"));
+    b.ok(&anna(), marks("a1", vec![in_lauf("l1", mark(house(3), Status::Completed, stamp(NOW + 100, "anna")))]));
     b.ok(
         &anna(),
         Body::Note {
@@ -242,7 +177,6 @@ fn marks_handed_to_another_gebiet_keep_their_stamp_and_author() {
             },
         },
     );
-    b.ok(&lead(), run_start("l1", "a3"));
     let hand = |from: &str, to: &str| Body::Move { from: gebiet(from), to: gebiet(to), keys: vec![house(3), house(9)] };
     assert_eq!(b.no(&anna(), hand("a1", "a3")), forbidden(Why::MissingCapability));
     assert_eq!(b.no(&admin(), hand("a1", "h1")), Reason::WrongArt);
@@ -252,8 +186,10 @@ fn marks_handed_to_another_gebiet_keep_their_stamp_and_author() {
     assert_eq!((arrived.by.as_str(), &arrived.op, arrived.status), ("anna", &stamp(NOW + 100, "anna"), Status::Completed));
     assert_eq!(b.sheet("a3").notes[&NoteId::new("n1")].blatt, blatt("a3"));
     assert_eq!(b.sheet("a1").counts(), Counts::default());
-    assert_eq!(b.world.laeufe[&LaufId::new("l1")].houses, 1, "the Lauf of the new Gebiet counts what arrived (it was done within its window)");
+    assert_eq!(b.world.laeufe[&LaufId::new("l1")].houses, 1, "the house still counts for the Lauf it was done in");
     assert_eq!(b.ok(&admin(), hand("a1", "a3")), (0, 2), "again: nothing left to hand over");
+    b.ok(&anna(), one("a3", 3, Status::Open, NOW + 200, "anna"));
+    assert_eq!(b.world.laeufe[&LaufId::new("l1")].houses, 0, "and no more when it is undone there");
 }
 
 /// Who may be in a Lauf (and tell the others so while marking): whoever may mark in its Gebiet, while it is under way; a closed one is its
@@ -272,11 +208,11 @@ fn who_may_be_in_a_lauf() {
     assert_eq!(may(&b, &viewer(), "l1"), Err(forbidden(Why::MissingCapability)), "who only looks is not out");
     assert_eq!(may(&b, &anna(), "l9"), Err(Reason::NotFound));
     // closed: the opener's alone
-    b.ok(&lead(), Body::RunUpdate { id: LaufId::new("l1"), persons: None, join: Some(Join::Closed) });
+    b.ok(&lead(), Body::RunUpdate { id: LaufId::new("l1"), persons: None, join: Some(Join::Closed), paused: None, at: None });
     assert_eq!(may(&b, &anna(), "l1"), Err(forbidden(Why::NoGrant)));
     assert_eq!(may(&b, &lead(), "l1"), Ok(()));
     // ended: nobody
-    b.ok(&lead(), Body::RunEnd { id: LaufId::new("l1") });
+    b.ok(&lead(), Body::RunEnd { id: LaufId::new("l1"), at: None });
     assert_eq!(may(&b, &lead(), "l1"), Err(Reason::RunEnded));
 }
 

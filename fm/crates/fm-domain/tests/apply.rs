@@ -22,7 +22,7 @@ fn entry(seq: u64, by: &str, event: Event) -> Entry {
     Entry { seq, at: 1_000 + seq, by: by.to_string(), event }
 }
 fn set(g: &str, key: Key, status: Status, op: OpId) -> Event {
-    Event::MarkSet { blatt: blatt(g), key, status, op, by: None }
+    Event::MarkSet { blatt: blatt(g), key, status, op, by: None, lauf: None }
 }
 
 /// Edits and removals of a dozen keys, each with a stamp of its own.
@@ -97,7 +97,7 @@ fn an_older_edit_never_brings_a_removed_mark_back_and_a_newer_one_does() {
     sheet.apply("b", &set("g", house(2), Status::Later, stamp(150, "b")));
     assert_eq!(sheet.live_marks().count(), 0, "the tombstone of a key that was never marked holds too");
     sheet.apply("b", &set("g", house(1), Status::Later, stamp(250, "b")));
-    assert_eq!(sheet.marks[&house(1)], Mark { status: Status::Later, op: stamp(250, "b"), by: "b".into(), removed: false });
+    assert_eq!(sheet.marks[&house(1)], Mark { status: Status::Later, op: stamp(250, "b"), by: "b".into(), lauf: None, removed: false });
 }
 
 fn note(id: &str, text: &str, rev: OpId) -> Notiz {
@@ -128,11 +128,11 @@ fn a_hand_over_leaves_tombstones_in_the_old_gebiet_and_the_marks_keep_their_auth
     apply(&mut world, &mut sheets, &entry(1, "anna", set("old", house(1), Status::Completed, made.clone())));
     apply(&mut world, &mut sheets, &entry(2, "anna", Event::NoteSet { note: Notiz { blatt: blatt("old"), ..note("n1", "dog", stamp(110, "anna")) } }));
     // the Move of an admin: the mark arrives in the new Gebiet with its stamp and author, the old Gebiet is told what left
-    let arrives = Event::MarkSet { blatt: blatt("new"), key: house(1), status: Status::Completed, op: made.clone(), by: Some("anna".into()) };
+    let arrives = Event::MarkSet { blatt: blatt("new"), key: house(1), status: Status::Completed, op: made.clone(), by: Some("anna".into()), lauf: None };
     apply(&mut world, &mut sheets, &entry(3, "admin", arrives));
     let left = Event::HandedOver { from: blatt("old"), to: blatt("new"), keys: vec![house(1)], notes: vec![NoteId::new("n1")], rev: stamp(500, "srv") };
     apply(&mut world, &mut sheets, &entry(4, "admin", left));
-    assert_eq!(sheets[&blatt("new")].marks[&house(1)], Mark { status: Status::Completed, op: made, by: "anna".into(), removed: false });
+    assert_eq!(sheets[&blatt("new")].marks[&house(1)], Mark { status: Status::Completed, op: made, by: "anna".into(), lauf: None, removed: false });
     assert_eq!(sheets[&blatt("old")].counts(), fm_domain::Counts::default());
     assert!(sheets[&blatt("old")].marks[&house(1)].removed && sheets[&blatt("old")].notes[&NoteId::new("n1")].deleted);
 }
@@ -175,11 +175,13 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
     let lauf = |rev, houses| Lauf {
         id: LaufId::new("l1"),
         blatt: blatt("g"),
+        gruppe: None,
         persons: 4,
         join: Join::Team,
         status: LaufStatus::Active,
         started_at: 10,
         ended_at: None,
+        uhr: vec![],
         houses,
         by: "lead".into(),
         rev,
@@ -211,7 +213,7 @@ fn applying_a_log_twice_is_applying_it_once_and_an_entry_about_a_sheet_not_held_
 }
 
 #[test]
-fn a_sheet_counts_what_is_there_and_what_a_lauf_has_done() {
+fn a_sheet_counts_what_is_there() {
     let mut sheet = Sheet::default();
     sheet.apply("a", &set("g", house(1), Status::Completed, stamp(100, "a")));
     sheet.apply("a", &set("g", house(2), Status::Completed, stamp(200, "a")));
@@ -221,11 +223,6 @@ fn a_sheet_counts_what_is_there_and_what_a_lauf_has_done() {
     sheet.apply("admin", &Event::MarksRemoved { blatt: blatt("g"), keys: vec![house(4)], rev: stamp(300, "srv") });
     assert_eq!(sheet.tally(), Tally { houses: [0, 2, 1, 0], segments: [0, 1, 0, 0] });
     assert_eq!(sheet.counts().marks, 4);
-    assert_eq!(
-        (sheet.done_between(150, None), sheet.done_between(0, Some(150)), sheet.done_between(0, None)),
-        (1, 1, 2),
-        "houses only, by the stamp of the edit"
-    );
 }
 
 #[test]

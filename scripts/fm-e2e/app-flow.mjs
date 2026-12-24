@@ -397,6 +397,18 @@ await mio.page.mouse.click(vp2.width / 2, vp2.height / 2);
 await mio.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, third);
 const waiting = await mio.page.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith('fm7/out/')).some((x) => localStorage.getItem(x).includes(k)), third);
 ok(waiting, 'a mark made without a server is shown and kept in the outbox');
+// a Lauf begun without a server, and the app is closed in between: its person is where they were, marking in it (Lauf and place are on the device)
+await mio.page.getByRole('button', { name: 'Fertig' }).click();
+await mio.page.locator('.bench').waitFor({ state: 'detached' });
+await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
+await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
+await mio.page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
+await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
+await mio.page.waitForSelector('.bench');
+await mio.page.reload();
+await mio.page.getByRole('button', { name: /Weiter in Frühjahr/ }).click({ timeout: 20000 });
+ok(await mio.page.waitForSelector('.bench', { timeout: 20000 }).then(() => true, () => false), 'a Lauf begun without a server goes on after a restart, marking in its Gebiet');
 ok(errors.slice(before).filter((e) => !/^\d{3} /.test(e)).length === 0, `no faults without a server: ${errors.slice(before).join(' | ')}`);
 await browser.close();
 console.log(`app flow: ${checks} checks passed`);

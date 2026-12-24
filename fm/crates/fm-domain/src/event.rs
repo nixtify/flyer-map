@@ -6,7 +6,7 @@
 use crate::{
     blatt::BlattId,
     clock::OpId,
-    ids::NoteId,
+    ids::{LaufId, NoteId},
     key::Key,
     model::{Gebiet, Gruppe, Lauf, Notiz},
     status::Status,
@@ -28,6 +28,9 @@ pub enum Event {
         op: OpId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
+        /// The Lauf it was made in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lauf: Option<LaufId>,
     },
     /// Marks cleaned away. They stay as tombstones stamped `rev` by the server: an older edit that arrives later does not bring them back.
     MarksRemoved {

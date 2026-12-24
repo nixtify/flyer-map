@@ -7,7 +7,8 @@ use crate::{
     clock::ClockState,
     command::Body,
     event::Event,
-    judge::{judge, No, Recount},
+    ids::LaufId,
+    judge::{judge, No},
     limits::Limits,
     model::Lauf,
     rights::Ctx,
@@ -15,6 +16,7 @@ use crate::{
     world::World,
 };
 use fm_rights::{AktionId, OrgId};
+use std::collections::BTreeMap;
 
 /// The Aktion a command is for, and the bounds the host has set for it.
 #[derive(Clone, Debug)]
@@ -40,19 +42,28 @@ impl Handled {
     }
 }
 
-/// The Läufe of a sheet whose window meets the span, counted again from the marks: the houses that stand completed by an edit stamped within the
-/// window. Counted, never added up, so a repeated delivery, an edit that arrives late or an edit undone cannot skew it.
-fn recount(world: &World, sheets: &impl Sheets, span: &Recount) -> Vec<Event> {
-    let Some(sheet) = sheets.get(&span.blatt) else { return Vec::new() };
-    let meets = |l: &Lauf| l.blatt == span.blatt && l.started_at <= span.hi && l.ended_at.is_none_or(|end| end >= span.lo);
-    let mut events = Vec::new();
-    for lauf in world.laeufe.values().filter(|l| meets(l)) {
-        let houses = sheet.done_between(lauf.started_at, lauf.ended_at);
-        if houses != lauf.houses {
-            events.push(Event::LaufSet { lauf: Lauf { houses, rev: lauf.rev + 1, ..lauf.clone() } });
+/// How many houses more (or fewer) each Lauf has done. Every event is looked at once, before and after it is applied: an edit that arrives twice or
+/// loses its race changes nothing, and a mark handed to another Gebiet still counts for the Lauf it was made in.
+#[derive(Default)]
+struct Done(BTreeMap<LaufId, i64>);
+
+impl Done {
+    fn add(&mut self, sheets: &impl Sheets, event: &Event, by: i64) {
+        let Some(sheet) = event.sheet().and_then(|blatt| sheets.get(blatt)) else { return };
+        let keys = match event {
+            Event::MarkSet { key, .. } => std::slice::from_ref(key),
+            Event::MarksRemoved { keys, .. } | Event::HandedOver { keys, .. } => keys,
+            _ => return,
+        };
+        for lauf in keys.iter().filter_map(|key| sheet.counts_for(key)) {
+            *self.0.entry(lauf.clone()).or_default() += by;
         }
     }
-    events
+
+    fn events(self, world: &World) -> Vec<Event> {
+        let changed = self.0.into_iter().filter(|(_, n)| *n != 0).filter_map(|(id, n)| Some((world.laeufe.get(&id)?, n)));
+        changed.map(|(l, n)| Event::LaufSet { lauf: Lauf { houses: l.houses.saturating_add_signed(n as i32), rev: l.rev + 1, ..l.clone() } }).collect()
+    }
 }
 
 /// Do one command of `caller` at server time `now` (ms), or refuse it. All or nothing: a refused command changed nothing.
@@ -79,14 +90,15 @@ pub fn handle(
         Err(No::Reason(reason)) => return Ok(Handled::refused(reason)),
         Err(No::Sheet(blatt)) => return Err(blatt),
     };
+    let mut done = Done::default();
     for event in &judged.events {
+        done.add(sheets, event, -1);
         apply_event(world, sheets, &caller.principal, event);
+        done.add(sheets, event, 1);
     }
-    for span in &judged.recount {
-        for event in recount(world, sheets, span) {
-            apply_event(world, sheets, &caller.principal, &event);
-            judged.events.push(event);
-        }
+    for event in done.events(world) {
+        apply_event(world, sheets, &caller.principal, &event);
+        judged.events.push(event);
     }
     let verdict = Verdict::Accepted { applied: judged.applied, stale: judged.stale, refused: judged.refused, orphans: judged.orphans };
     Ok(Handled { verdict, events: judged.events, rights_moved: judged.rights_moved })

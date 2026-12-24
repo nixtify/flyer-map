@@ -4,9 +4,6 @@ mod support;
 use fm_domain::{Art, Body, GruppeIn, Reason, RingFault, Verdict, Why};
 use support::*;
 
-fn forbidden(why: Why) -> Reason {
-    Reason::Forbidden { why }
-}
 fn group(id: &str, name: &str, color: u8, base_rev: u64) -> Body {
     Body::Gruppe { gruppe: GruppeIn { id: gruppe(id), name: name.into(), color, base_rev } }
 }

@@ -122,7 +122,9 @@ fn giving_a_gebiet_to_another_gruppe_is_said_and_changes_what_people_may_see() {
     let done = beat(&mut a, "give", &admin(), area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 1));
     assert!(done.rights_moved);
     assert_eq!(a.sight(&anna(), NOW).get(&blatt("a1")), Some(&false), "she still sees the outline and no longer the marks");
-    assert!(!a.ctx(&anna(), NOW).sees(a.world(), &Event::MarkSet { blatt: blatt("a1"), key: house(1), status: Status::Open, op: stamp(NOW, "x"), by: None }));
+    assert!(!a
+        .ctx(&anna(), NOW)
+        .sees(a.world(), &Event::MarkSet { blatt: blatt("a1"), key: house(1), status: Status::Open, op: stamp(NOW, "x"), by: None, lauf: None }));
     assert!(!beat(&mut a, "rename", &admin(), area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 2)).rights_moved);
 }
 

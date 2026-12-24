@@ -79,9 +79,6 @@ pub struct Device {
     pub(crate) seen: World,
     /// Sheets that are being fetched, and the entries about them that came meanwhile.
     pub(crate) opening: BTreeMap<BlattId, Opening>,
-    /// Let go by the person while a pending command may still need them (the rules of some commands read the sheet): kept until nothing is
-    /// pending, so that what such a command does stays shown.
-    pub(crate) closing: BTreeSet<BlattId>,
     /// What was asked of the host and not answered, and when: `None` is the snapshot.
     pub(crate) asked: BTreeMap<Option<BlattId>, u64>,
     pub(crate) link: Link,
@@ -97,8 +94,6 @@ pub struct Device {
     /// When the oldest command that is still unanswered was (last) sent.
     pub(crate) sent_at: u64,
     pub(crate) online: Vec<Online>,
-    /// The Lauf the person is out with on this device: said to the others while connected (FEATURES.md N5).
-    pub(crate) lauf: Option<fm_domain::LaufId>,
     pub(crate) shut: bool,
 }
 
@@ -119,7 +114,6 @@ impl Device {
             out,
             seen: World::default(),
             opening: BTreeMap::new(),
-            closing: BTreeSet::new(),
             asked: BTreeMap::new(),
             fresh,
             pace_ms: 4_000,
@@ -129,15 +123,14 @@ impl Device {
             resend: false,
             sent_at: 0,
             online: Vec::new(),
-            lauf: None,
             shut: false,
         };
         device.look_ahead(now);
         device
     }
 
-    /// The server's time, as far as the device knows it.
-    pub(crate) fn server_time(&self, now: u64) -> u64 {
+    /// The server's clock, as far as this device knows it.
+    pub fn server_time(&self, now: u64) -> u64 {
         now.saturating_add_signed(self.offset)
     }
 
@@ -163,17 +156,6 @@ impl Device {
             let _ = handle(&mut seen, &mut Looking(&self.base.sheets), &self.frame, &self.me, &mut clock, self.server_time(now), &command.body);
         }
         self.seen = seen;
-        // nothing is pending any more that could need a sheet the person let go: now it goes
-        if !self.closing.is_empty() && !self.world_pending() {
-            for g in std::mem::take(&mut self.closing) {
-                self.base.sheets.remove(&g);
-            }
-        }
-    }
-
-    /// Is a command of the world still on its way (queued, sent, or answered and not yet in the copy)?
-    fn world_pending(&self) -> bool {
-        self.out.settling.iter().map(|(_, c)| c).chain(&self.out.inflight).chain(&self.out.queue).any(|c| of_world(&c.body))
     }
 
     pub(crate) fn relay(&mut self) {
@@ -191,7 +173,9 @@ impl Device {
             return Err(Reason::Deleted);
         }
         cx.require(Action::Mark, &resource)?;
-        let mark = MarkIn { key: key.clone(), status, op: self.stamp(now) };
+        // the Lauf the person is out with, if it is one of this sheet
+        let lauf = self.lauf().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.blatt == *blatt)).cloned();
+        let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf };
         self.out.marks.entry(blatt.clone()).or_default().insert(key.clone(), mark);
         self.relay();
         Ok(vec![Do::SaveOutbox])
@@ -237,7 +221,8 @@ impl Device {
 
     /// Any other command (a Gebiet drawn, a Lauf started, …). It is judged ahead for the view and sent with the next beat; the id is how the
     /// answer will name it.
-    pub fn act(&mut self, body: Body, now: u64) -> (CommandId, Vec<Do>) {
+    pub fn act(&mut self, mut body: Body, now: u64) -> (CommandId, Vec<Do>) {
+        body.happens_at(self.server_time(now));
         self.out.next_cid += 1;
         let cid = CommandId::new(format!("{}-{}", self.node, self.out.next_cid));
         self.out.queue.push(Command { cid: cid.clone(), body });
@@ -262,7 +247,6 @@ impl Device {
 
     /// Start to hold the marks and notes of a Gebiet in one task (the person opened it).
     pub fn open(&mut self, blatt: &BlattId, now: u64) -> Vec<Do> {
-        self.closing.remove(blatt);
         if self.base.sheets.contains_key(blatt) || self.opening.contains_key(blatt) || validate::id(blatt.gebiet.as_str()).is_err() {
             return Vec::new();
         }
@@ -275,10 +259,6 @@ impl Device {
     pub fn close(&mut self, blatt: &BlattId) -> Vec<Do> {
         self.opening.remove(blatt);
         self.asked.remove(&Some(blatt.clone()));
-        if self.base.sheets.contains_key(blatt) && self.world_pending() {
-            self.closing.insert(blatt.clone());
-            return Vec::new();
-        }
         if self.base.sheets.remove(blatt).is_some() {
             return vec![Do::SaveBase];
         }
