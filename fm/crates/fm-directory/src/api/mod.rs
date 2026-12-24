@@ -10,6 +10,7 @@ pub mod people;
 pub mod recovery;
 pub mod route;
 pub mod second_factor;
+pub mod setup;
 pub mod sign_in;
 
 use crate::{

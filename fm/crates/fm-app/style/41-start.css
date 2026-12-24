@@ -9,3 +9,7 @@
 @keyframes blob { 50% { border-radius: 62% 38% 35% 65% / 55% 62% 38% 45%; } to { border-radius: 45% 55% 70% 30% / 40% 50% 50% 60%; } }
 @media (prefers-reduced-motion: reduce) { .start-mark { animation: none; } }
 .start-card { display: flex; flex-direction: column; gap: 0.75rem; padding: 1.25rem; border-radius: var(--shape-xl); background: var(--surface-low); }
+/* The first setup (src/screens/einrichten.rs). */
+.setup-place { padding: 0 1rem 0.5rem; }
+.setup-account { padding-block: 0.75rem 0; }
+.setup-value { padding-inline: 1rem; overflow-wrap: anywhere; user-select: all; }
