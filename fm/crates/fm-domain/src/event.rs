@@ -1,6 +1,6 @@
 //! The log. Every change of the state of an Aktion is one numbered [`Entry`]; the state is a function of the entries alone ([`crate::apply`]).
 //!
-//! Every event is about one Gebiet, or one sheet of it (or about Gruppen), so that "who is told" is one question about one thing. A hand-over between two Gebiete is
+//! Every event is about one Gebiet, or one sheet of it (or about Gruppen or the whole Aktion), so that "who is told" is one question about one thing. A hand-over between two Gebiete is
 //! therefore two kinds of event: the marks and notes arrive in the new Gebiet as `MarkSet` and `NoteSet`, and the old Gebiet is told what left it
 //! (`HandedOver`).
 use crate::{
@@ -9,6 +9,7 @@ use crate::{
     ids::{LaufId, NoteId},
     key::Key,
     model::{Gebiet, Gruppe, Lauf, Notiz},
+    rahmen::Rahmen,
     status::Status,
 };
 use fm_rights::{GebietId, GruppeId};
@@ -56,6 +57,10 @@ pub enum Event {
         keys: Vec<Key>,
         notes: Vec<NoteId>,
         rev: OpId,
+    },
+    /// The time window or the tasks of the Aktion changed.
+    RahmenSet {
+        rahmen: Rahmen,
     },
     GruppeSet {
         gruppe: Gruppe,
@@ -113,6 +118,7 @@ impl Event {
             Event::NoteSet { .. } => "note-set",
             Event::NotesRemoved { .. } => "notes-removed",
             Event::HandedOver { .. } => "handed-over",
+            Event::RahmenSet { .. } => "rahmen-set",
             Event::GruppeSet { .. } => "gruppe-set",
             Event::GruppeRemoved { .. } => "gruppe-removed",
             Event::GebietSet { .. } => "gebiet-set",
@@ -124,14 +130,14 @@ impl Event {
         }
     }
 
-    /// The Gebiet the event is about, when it is about one (rights are decided on it); `None` for Gruppen.
+    /// The Gebiet the event is about, when it is about one (rights are decided on it); `None` for Gruppen and the Aktion as such.
     pub fn gebiet(&self) -> Option<&GebietId> {
         match self {
             Event::Collected { gebiet, .. } | Event::Released { gebiet } => Some(gebiet),
             Event::GebietSet { gebiet, .. } => Some(&gebiet.id),
             Event::GebietRemoved { id, .. } => Some(id),
             Event::LaufSet { lauf } | Event::LaufEnded { lauf } => Some(&lauf.blatt.gebiet),
-            Event::GruppeSet { .. } | Event::GruppeRemoved { .. } => None,
+            Event::RahmenSet { .. } | Event::GruppeSet { .. } | Event::GruppeRemoved { .. } => None,
             _ => self.sheet().map(|blatt| &blatt.gebiet),
         }
     }

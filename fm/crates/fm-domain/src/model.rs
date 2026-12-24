@@ -19,6 +19,9 @@ pub struct Gruppe {
     pub id: GruppeId,
     pub name: String,
     pub color: u8,
+    /// How many people it has, as its lead says: not everybody has a device or an account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u16>,
     pub rev: u64,
 }
 

@@ -27,6 +27,7 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
         return Err(Reason::Deleted.into());
     }
     cx.require(Action::Mark, &resource)?;
+    let aufgabe = held.value.aufgabe(blatt).ok_or(Reason::NotFound)?;
     let stored = sheet(sheets, blatt)?;
     // judge each edit on its own; of several for one key in the batch only the newest is looked at
     let mut done = Judged::default();
@@ -37,6 +38,8 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
             done.refused.push(refuse(Reason::BadKey));
         } else if let Err(reason) = validate::stamp(&mark.op, cx.now, cx.limits) {
             done.refused.push(refuse(reason));
+        } else if !mark.op.decode().is_some_and(|c| world.rahmen.takes(aufgabe, c.wall)) {
+            done.refused.push(refuse(Reason::AufgabeRuht));
         } else if newest.get(&mark.key).is_some_and(|(_, prior)| prior.op >= mark.op) {
             done.stale += 1;
         } else {

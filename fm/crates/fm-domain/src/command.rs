@@ -5,8 +5,9 @@ use crate::{
     clock::OpId,
     ids::{CommandId, LaufId, NoteId},
     key::Key,
-    model::{Art, Counts, Gebiet, Join, Ring},
+    model::{Art, Counts, Gebiet, Gruppe, Join, Ring},
     note::{Flag, Pin},
+    rahmen::{Rahmen, Stand},
     status::Status,
     uhr::Change,
 };
@@ -54,7 +55,35 @@ pub struct GruppeIn {
     pub id: GruppeId,
     pub name: String,
     pub color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u16>,
     pub base_rev: u64,
+}
+
+impl GruppeIn {
+    /// The Gruppe as it is: what an edit of it starts from.
+    pub fn of(g: &Gruppe) -> GruppeIn {
+        GruppeIn { id: g.id.clone(), name: g.name.clone(), color: g.color, size: g.size, base_rev: g.rev }
+    }
+}
+
+/// The frame of the Aktion as it shall be, made on the revision `base_rev` (0: it was never set).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RahmenIn {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub von: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bis: Option<u64>,
+    pub verteilen: Stand,
+    pub einsammeln: Stand,
+    pub base_rev: u64,
+}
+
+impl RahmenIn {
+    /// The frame as it is: what an edit of it starts from.
+    pub fn of(r: &Rahmen) -> RahmenIn {
+        RahmenIn { von: r.von, bis: r.bis, verteilen: r.verteilen.stand, einsammeln: r.einsammeln.stand, base_rev: r.rev }
+    }
 }
 
 /// Create (`base_rev` 0) or change a Gebiet. What it is for (`art`) never changes after creation.
@@ -113,6 +142,10 @@ pub enum Body {
     /// Write or delete a note.
     Note {
         note: NoteIn,
+    },
+    /// Set the time window and the tasks of the Aktion.
+    Rahmen {
+        rahmen: RahmenIn,
     },
     Gruppe {
         gruppe: GruppeIn,
@@ -210,6 +243,7 @@ impl Body {
         match self {
             Body::Marks { .. } => "marks",
             Body::Note { .. } => "note",
+            Body::Rahmen { .. } => "rahmen",
             Body::Gruppe { .. } => "gruppe",
             Body::GruppeRemove { .. } => "gruppe-remove",
             Body::Gebiet { .. } => "gebiet",

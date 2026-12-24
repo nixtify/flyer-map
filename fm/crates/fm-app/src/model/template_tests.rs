@@ -8,7 +8,7 @@ fn square(x: f64) -> Vec<[f64; 2]> {
 fn world() -> World {
     let mut w = World::default();
     for (id, name, color) in [("g1", "Nord", 0u8), ("g2", "Süd", 3)] {
-        w.gruppen.insert(GruppeId::new(id), Held { value: Gruppe { id: GruppeId::new(id), name: name.into(), color, rev: 1 }, deleted: false });
+        w.gruppen.insert(GruppeId::new(id), Held { value: Gruppe { id: GruppeId::new(id), name: name.into(), color, size: None, rev: 1 }, deleted: false });
     }
     let gebiet = |id: &str, name: &str, art: Art, gruppe: Option<&str>, parent: Option<&str>, x: f64| Gebiet {
         id: GebietId::new(id),

@@ -31,6 +31,8 @@ fn check(b: &Bench) {
         assert!(uhr.windows(2).all(|w| w[0].at < w[1].at), "{uhr:?}");
         assert!((uhr[0].at, uhr[uhr.len() - 1].persons) == (lauf.started_at, lauf.persons) && uhr[uhr.len() - 1].at <= lauf.ended_at.unwrap_or(b.now));
         assert!(lauf.ended_at.is_some() == (lauf.status == LaufStatus::Ended));
+        let runs = || b.world.gebiete[&lauf.blatt.gebiet].value.aufgabe(&lauf.blatt).is_some_and(|a| b.world.rahmen.runs(a));
+        assert!(lauf.ended_at.is_some() || runs(), "nothing runs in a task at rest");
         assert!(lauf.ended_at.is_some() || live(&lauf.blatt.gebiet).is_some(), "what runs, runs in a live Gebiet");
     }
     for sheet in b.sheets.values() {
@@ -93,6 +95,7 @@ fn whatever_people_send_the_state_makes_sense_and_the_log_is_the_state() {
         "note-set",
         "notes-removed",
         "handed-over",
+        "rahmen-set",
         "gruppe-set",
         "gruppe-removed",
         "gebiet-set",

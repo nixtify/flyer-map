@@ -173,6 +173,9 @@ impl Device {
             return Err(Reason::Deleted);
         }
         cx.require(Action::Mark, &resource)?;
+        if resource.aufgabe.is_some_and(|aufgabe| !self.seen.rahmen.runs(aufgabe)) {
+            return Err(Reason::AufgabeRuht);
+        }
         // the Lauf the person is out with, if it is one of this sheet
         let lauf = self.lauf().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.blatt == *blatt)).cloned();
         let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf };

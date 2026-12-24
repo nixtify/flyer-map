@@ -1,6 +1,6 @@
 //! The random source, and what the people of the small Aktion might send next.
 use crate::*;
-use fm_domain::{note::Flag, Counts, NoteId, NoteIn, Sheet, World};
+use fm_domain::{note::Flag, Counts, NoteId, NoteIn, RahmenIn, Sheet, Stand, World};
 
 /// xorshift64*: small, fixed, good enough to shuffle and to choose.
 pub struct Rng(pub u64);
@@ -147,10 +147,25 @@ pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts:
             };
             Body::Note { note }
         }
-        48..=52 => {
+        48 => {
+            // mostly running, so that the others have something to do
+            let mut stand = || if rng.chance(75) { Stand::Laeuft } else { *rng.pick(&[Stand::Aus, Stand::Geplant, Stand::Abgeschlossen]) };
+            let (verteilen, einsammeln) = (stand(), stand());
+            let base_rev = base_rev(rng, Some(world.rahmen.rev));
+            Body::Rahmen { rahmen: RahmenIn { von: Some(1), bis: Some(rng.below(9) as u64), verteilen, einsammeln, base_rev } }
+        }
+        49..=52 => {
             let id = team(world, rng.pick(&GRUPPEN));
             let rev = base_rev(rng, world.gruppen.get(&gruppe(&id)).map(|h| h.value.rev));
-            Body::Gruppe { gruppe: GruppeIn { id: gruppe(&id), name: format!("{id} {}", rng.below(3)), color: rng.below(32) as u8, base_rev: rev } }
+            Body::Gruppe {
+                gruppe: GruppeIn {
+                    id: gruppe(&id),
+                    name: format!("{id} {}", rng.below(3)),
+                    color: rng.below(32) as u8,
+                    size: Some(rng.below(9) as u16),
+                    base_rev: rev,
+                },
+            }
         }
         53..=54 => {
             let id = team(world, rng.pick(&GRUPPEN));

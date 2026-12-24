@@ -8,14 +8,12 @@ use crate::{
     model::{search::natural, words},
     ui::*,
 };
-use fm_domain::{Art, Body, GebietIn, GruppeId, GruppeIn, Reason};
+use fm_domain::{Art, Body, GebietIn, Gruppe, GruppeId, GruppeIn, Reason};
 use leptos::prelude::*;
 
 #[derive(Clone, PartialEq)]
 struct Seen {
-    name: String,
-    color: u8,
-    rev: u64,
+    held: Gruppe,
     may_edit: bool,
     may_delete: bool,
     /// Every Gebiet a Gruppe can have: id, name, the name of its Gruppe now (if any), in this one.
@@ -24,7 +22,7 @@ struct Seen {
 
 fn seen(core: Core, id: &GruppeId) -> Option<Seen> {
     core.rev.track();
-    let (name, color, rev, gebiete) = core
+    let (held, gebiete) = core
         .peek(|i| {
             let w = i.device.world();
             let g = w.gruppe(id)?;
@@ -38,13 +36,14 @@ fn seen(core: Core, id: &GruppeId) -> Option<Seen> {
                 })
                 .collect();
             gebiete.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| natural(&a.1, &b.1)));
-            Some((g.name.clone(), g.color, g.rev, gebiete))
+            Some((g.clone(), gebiete))
         })
         .flatten()?;
-    let same = Body::Gruppe { gruppe: GruppeIn { id: id.clone(), name: name.clone(), color, base_rev: rev } };
+    let same = Body::Gruppe { gruppe: GruppeIn::of(&held) };
+    let rev = held.rev;
     let may_edit = core.check(&same).is_ok();
     let may_delete = matches!(core.check(&Body::GruppeRemove { id: id.clone(), base_rev: rev }), Ok(()) | Err(Reason::HasChildren));
-    Some(Seen { name, color, rev, may_edit, may_delete, gebiete })
+    Some(Seen { held, may_edit, may_delete, gebiete })
 }
 
 fn act(core: Core, ui: Ui, body: Body) -> bool {
@@ -77,14 +76,14 @@ pub fn GruppeSheet(core: Core, ui: Ui, gruppe: GruppeId) -> impl IntoView {
     let id = StoredValue::new(gruppe);
     let save = move |name: String, color: u8| {
         let Some(s) = info.get_untracked() else { return };
-        act(core, ui, Body::Gruppe { gruppe: GruppeIn { id: id.get_value(), name, color, base_rev: s.rev } });
+        act(core, ui, Body::Gruppe { gruppe: GruppeIn { name, color, ..GruppeIn::of(&s.held) } });
     };
     view! {
         {move || {
             let Some(s) = info.get() else {
                 return view! { <Empty icon=IconName::Users title="Nicht mehr da" text="Diese Gruppe gibt es nicht mehr." /> }.into_any();
             };
-            let (name, color, may_edit) = (s.name.clone(), s.color, s.may_edit);
+            let (name, color, may_edit) = (s.held.name.clone(), s.held.color, s.may_edit);
             let in_it = s.gebiete.iter().filter(|g| g.3).count();
             view! {
                 <div class="stack gruppe-sheet">
@@ -98,7 +97,7 @@ pub fn GruppeSheet(core: Core, ui: Ui, gruppe: GruppeId) -> impl IntoView {
                     <div class="gruppe-colors" role="radiogroup" aria-label="Farbe">
                         {(0..OWN_COLORS_FROM)
                             .map(|c| {
-                                let n2 = s.name.clone();
+                                let n2 = s.held.name.clone();
                                 view! {
                                     <button
                                         type="button"
@@ -122,7 +121,7 @@ pub fn GruppeSheet(core: Core, ui: Ui, gruppe: GruppeId) -> impl IntoView {
                             aria-label="Eigene Farbe"
                             disabled=!may_edit
                             on:change={
-                                let n3 = s.name.clone();
+                                let n3 = s.held.name.clone();
                                 move |e| {
                                     if let Some(h) = crate::ui::theme::hue_of(&event_target_value(&e)) {
                                         save(n3.clone(), own_color(h));
@@ -176,7 +175,7 @@ pub fn GruppeSheet(core: Core, ui: Ui, gruppe: GruppeId) -> impl IntoView {
             <Button label="Abbrechen" tone=Tone::Text on_click=move |()| renaming.set(false) />
             <Button label="Speichern" tone=Tone::Filled disabled=Signal::derive(move || new_name.with(|n| n.trim().is_empty())) on_click=move |()| {
                 if let Some(s) = info.get_untracked() {
-                    save(new_name.get_untracked().trim().to_string(), s.color);
+                    save(new_name.get_untracked().trim().to_string(), s.held.color);
                 }
                 renaming.set(false);
             } />
@@ -185,7 +184,7 @@ pub fn GruppeSheet(core: Core, ui: Ui, gruppe: GruppeId) -> impl IntoView {
             <Button label="Abbrechen" tone=Tone::Text on_click=move |()| deleting.set(false) />
             <Button label="Löschen" tone=Tone::Danger on_click=move |()| {
                 if let Some(s) = info.get_untracked() {
-                    if act(core, ui, Body::GruppeRemove { id: id.get_value(), base_rev: s.rev }) {
+                    if act(core, ui, Body::GruppeRemove { id: id.get_value(), base_rev: s.held.rev }) {
                         ui.note("Gruppe gelöscht");
                         ui.close();
                     }

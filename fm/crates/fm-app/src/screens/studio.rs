@@ -162,7 +162,13 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
     let make = move || {
         let n = name.get_untracked().trim().to_string();
         let body = Body::Gruppe {
-            gruppe: GruppeIn { id: GruppeId::new(crate::screens::forms::id_from(&n, crate::core::now())), name: n, color: color.get_untracked(), base_rev: 0 },
+            gruppe: GruppeIn {
+                id: GruppeId::new(crate::screens::forms::id_from(&n, crate::core::now())),
+                name: n,
+                color: color.get_untracked(),
+                size: None,
+                base_rev: 0,
+            },
         };
         match core.check(&body) {
             Ok(()) => {
