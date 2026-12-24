@@ -21,7 +21,8 @@ not_found_handling = "none"
 TOML
 # wrangler names every file it uploads, and the names say which places these are: its words stay here, but for the number of what went wrong
 "$ROOT/node_modules/.bin/wrangler" deploy -c "$WORK/wrangler.toml" > "$WORK/log" 2>&1 < /dev/null || {
-  echo "not shipped, wrangler says: $(grep -oE '\[code: [0-9]{1,6}\]' "$WORK/log" | sort -u | tr '\n' ' ' || true)"; exit 1; }
+  CODES="$(grep -oE '\[code: [0-9]{1,6}\]' "$WORK/log" | sort -u | tr '\n' ' ' || true)"
+  echo "not shipped, wrangler says: ${CODES:-no code (ship it from home to see why)}"; exit 1; }
 THERE="$(karten_there)"
 [ "$THERE" = yes ] || { echo "wrangler shipped, but Cloudflare does not list $KARTEN"; exit 1; }
 # not how many files: whoever prepares the same cities at home could tell the place by it

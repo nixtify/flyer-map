@@ -100,6 +100,8 @@ test('what goes wrong is said by its number only', () => {
   const { code, said } = p.run('fm-karten-deploy.sh', [map(p.root)]);
   assert.equal(code, 1);
   assert.equal(said, 'not shipped, wrangler says: [code: 10000] \n');
+  const mute = place({ wrangler: 'echo "/b/27_160.json is too large"; exit 1' });
+  assert.equal(mute.run('fm-karten-deploy.sh', [map(mute.root)]).said, 'not shipped, wrangler says: no code (ship it from home to see why)\n');
   assert.equal(p.run('fm-karten-deploy.sh', [join(p.root, 'scripts')]).code, 1, 'another folder is no map');
 });
 
