@@ -58,6 +58,12 @@ pub fn contains(frame: &Frame, points: &[LngLat], p: LngLat) -> bool {
     inside
 }
 
+/// Is the point in the area of this closed ring?
+pub fn holds(ring: &[LngLat], p: LngLat) -> bool {
+    let points = open(ring);
+    contains(&Frame::around(&points), &points, p)
+}
+
 fn orient(p: [f64; 2], q: [f64; 2], r: [f64; 2]) -> f64 {
     (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
 }

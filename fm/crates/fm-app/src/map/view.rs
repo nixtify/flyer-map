@@ -17,7 +17,7 @@ use wasm_bindgen::{closure::Closure, JsCast};
 
 pub(super) struct Held {
     pub(super) map: MlMap,
-    painted: Painted,
+    pub(super) painted: Option<Painted>,
     sel: Marked,
     hint: Marked,
     /// The street pieces drawn over the others ([`layers::HINT`]).
@@ -131,7 +131,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             listen(&map, "style.load", move || {
                 with(|h| {
                     install(&h.map, dark.get_untracked());
-                    h.painted.forget();
+                    h.painted = None;
                     h.forget_marked();
                     if !real {
                         base_streets(&h.map);
@@ -178,8 +178,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             tap.forget();
             super::strokes::wire(&map, ui, on_stroke);
             MAP.with(|m| {
-                *m.borrow_mut() =
-                    Some(Held { map, painted: Painted::default(), sel: Marked::default(), hint: Marked::default(), way: Vec::new(), note: Marked::default() })
+                *m.borrow_mut() = Some(Held { map, painted: None, sel: Marked::default(), hint: Marked::default(), way: Vec::new(), note: Marked::default() })
             });
         });
     });
@@ -206,51 +205,53 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         });
     });
 
-    // the houses and streets of the Gebiet being worked in
-    // which ground is there: it changes when the pieces of the Gebiet have arrived (from KV they come later), not with every mark
-    // counts the times the houses were put on the map anew (which wipes their colours and marks): what paints on them follows it
+    // the houses and streets of the Gebiet being worked in, and their colours: every change the device knows of
+    // counts the times the houses were put on the map anew (which wipes the marks on them): what marks them follows it
     let drawn = RwSignal::new(0u32);
-    let made = Memo::new(move |_| {
+    Effect::new(move |_| {
+        epoch.track();
+        // the pieces of the Gebiet may arrive later (from KV, or the background thread a moment slower than the finger): `rev` moves then
         core.rev.track();
-        ui.working.get().and_then(|g| core.ground(&g).map(|gr| (g, std::rc::Rc::as_ptr(&gr) as usize)))
+        let work = ui.working.get().and_then(|g| Some((core.ground(&g)?, BlattId::own(&g))));
+        let anew = with(|h| {
+            let Some((ground, blatt)) = work else {
+                let was = h.painted.take().is_some();
+                if was {
+                    Painted::clear(&h.map);
+                }
+                return was;
+            };
+            core.peek(|i| {
+                let status = |key: &Key| i.device.status(&blatt, key);
+                match &mut h.painted {
+                    Some(p) if p.is_of(&ground) => {
+                        measure::painted(p.follow(&h.map, status));
+                        false
+                    }
+                    p => {
+                        *p = Some(Painted::new(&h.map, ground, status));
+                        true
+                    }
+                }
+            })
+            .unwrap_or(false)
+        });
+        if anew == Some(true) {
+            with(|h| {
+                measure::feed(&h.map, layers::HINT, &layers::lines(&[]));
+                h.way.clear();
+                h.forget_marked();
+            });
+            drawn.update(|d| *d += 1);
+        }
     });
+
     // "Nur Straßen mit Häusern" (P10): streets without houses are not drawn either
     let houses_only = Memo::new(move |_| ui.marking.with(|m| m.houses_only));
     Effect::new(move |_| {
         epoch.track();
-        let hide_bare = houses_only.get();
-        // read, not only tracked: a memo that is only tracked is never worked out and so never follows `rev`. Houses that arrived after
-        // "Hier verteilen" (the background thread a moment slower than the finger) were then never drawn.
-        let _ = made.get();
-        let ground = ui.working.get().and_then(|g| core.ground(&g));
-        let empty = fm_field::Field::default();
-        let field = ground.as_ref().map(|g| &g.field).unwrap_or(&empty);
-        with(|h| {
-            h.painted.forget();
-            bridge::clear_state(&h.map, layers::HOUSES);
-            bridge::clear_state(&h.map, layers::DOTS);
-            bridge::clear_state(&h.map, layers::STREETS);
-            let bare = |i: usize| hide_bare && ground.as_ref().is_some_and(|g| g.index.bare(i as u32));
-            measure::feed(&h.map, layers::STREETS, &layers::streets(field, bare));
-            measure::feed(&h.map, layers::HINT, &layers::lines(&[]));
-            h.way.clear();
-            measure::feed(&h.map, layers::HOUSES, &layers::houses(field));
-            measure::feed(&h.map, layers::DOTS, &layers::dots(field));
-            h.forget_marked();
-        });
-        drawn.update(|d| *d += 1);
-    });
-
-    // the colours: every change the device knows of, and again whenever the houses were put on anew (in whichever order the two run)
-    Effect::new(move |_| {
-        epoch.track();
-        drawn.track();
-        let Some(g) = ui.working.get() else { return };
-        let Some(ground) = core.ground(&g) else { return };
-        let keys = ground.field.houses.iter().map(|h| h.key.clone()).chain(ground.field.streets.iter().map(|s| s.key.clone()));
-        let blatt = BlattId::own(&g);
-        let wanted: Vec<_> = core.read(|i| keys.map(|k| (k.clone(), i.device.status(&blatt, &k))).collect()).unwrap_or_default();
-        with(|h| h.painted.paint(&h.map, wanted.into_iter())).inspect(|keys| measure::painted(*keys));
+        let filter = layers::street_filter(houses_only.get());
+        with(|h| bridge::set_filter(&h.map, layers::STREETS_LINE, &filter));
     });
 
     // the house of the open sheet, and what a Strecke or a stroke of Wischen would set (again after the houses were put on anew)
@@ -268,12 +269,12 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         // the houses light up by their flag, the street pieces are drawn over the others
         let (houses, way): (Vec<_>, Vec<_>) = hint.into_iter().partition(|k| k.kind() == Some(EntityKind::House));
         with(|h| {
-            h.sel.set(&h.map, "sel", sel);
-            h.hint.set(&h.map, "hint", houses);
+            h.sel.set(&h.map, h.painted.as_ref(), "sel", sel);
+            h.hint.set(&h.map, h.painted.as_ref(), "hint", houses);
             if h.way != way {
                 let lit: std::collections::HashSet<_> = way.iter().collect();
                 let ground = ui.working.get_untracked().and_then(|g| core.ground(&g));
-                let shown = ground.map(|g| layers::streets(&g.field, |i| !lit.contains(&g.field.streets[i].key)));
+                let shown = ground.map(|g| layers::way(&g.field, |key| lit.contains(key)));
                 measure::feed(&h.map, layers::HINT, &shown.unwrap_or_else(|| layers::lines(&[])));
                 h.way = way;
             }

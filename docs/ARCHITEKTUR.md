@@ -19,7 +19,7 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Sammelgebiet, Teilgebiet | Abholen: ein Sammelgebiet ist in Teilgebiete geschnitten, die Helfer übernehmen und abarbeiten. |
 | Lauf | Ein Einsatz in einem Gebiet für eine Aufgabe, mit Uhr, Pausen und Personenzahl. Mehrere je Gebiet sind möglich, auch zugleich. |
 | Markierung, Status | Der Stand eines Hauses oder Straßenstücks: Offen, Erledigt, Später, Geht nicht. |
-| Hinweis, Notiz, Sonder-Marker | Schalter und Text an einem Haus oder Gebiet; ein Sonder-Marker ist eine Notiz mit Titel und eigenem Status (etwas abzuholen). |
+| Hinweis, Notiz, Sondermarker | Schalter und Text an einem Haus oder Gebiet. Ein Sondermarker ist eine Notiz über etwas, um das sich jemand kümmern muss: vergessen, noch nicht abgeholt oder eine Besonderheit, am Haus, am Straßenstück, an einem Punkt oder am ganzen Gebiet, offen oder erledigt. |
 | Rollen | Inhaber (Organisation), Leitung der Aktion, Gruppenleitung, Mitglied, Helfer (nur Einsammeln), Zuschauen, Gast (nur ein Lauf). |
 | Welt | Gruppen, Gebiete, Läufe, Kartenverweise einer Aktion: klein, ganz im Speicher. |
 | Blatt | Die Markierungen und Notizen eines Gebiets in einer Aufgabe: der große Teil, geladen nach Bedarf. |
@@ -55,8 +55,8 @@ Personen arbeiten gleichzeitig am selben Stand, auch mit schlechtem Netz und off
    zurück. Uhr, Zufall, Netz und Speicher kommen von außen. Nur die Wirte kennen Cloudflare oder den Browser, und sie entscheiden nichts.
 4. **Das ganze System ist im Test ein Programm.** Viele Geräte, der Akteur und ein fehlerhaftes Netz laufen in einem deterministischen
    Prozess mit Startwert (`fm-sim`). Fehler sind wiederholbar, nicht „manchmal“.
-5. **Die Oberfläche ist nur Ansicht.** Nichts Schweres blockiert je eine Geste. Schweres (Ableiten, Zusammensetzen der Stücke) läuft im
-   Hintergrund-Thread (`fm-derive`).
+5. **Die Oberfläche ist nur Ansicht.** Nichts Schweres blockiert je eine Geste. Schweres (Ableiten, Zusammensetzen der Stücke, Kacheln der Karte)
+   läuft im Hintergrund-Thread (`fm-derive`).
 6. **Abgeleitetes wird einmal abgeleitet und nach Inhalt benannt.** Kartendaten sind unveränderliche Stücke; welche Stücke ein Gebiet
    benutzt, steht im Protokoll, damit alle dieselben Häuser sehen.
 7. **Rechte, die aus dem Zustand folgen, sind Regeln, keine Datensätze.** Wer ein Teilgebiet übernommen hat, darf darin markieren, weil
@@ -77,7 +77,7 @@ Gerät (Browser)                                       Cloudflare
            │ Aufträge                       ◄──────────────────────────►│ fm-aktion: Protokoll, Blätter,      │
 ┌──────────▼──── Hintergrund-Thread ────────┐                           │ Live-Kanal; SQLite im Objekt        │
 │ fm-derive: Stück ableiten, Gebiet aus     │                           └─────────────────────────────────────┘
-│ Stücken zusammensetzen                    │
+│ Stücken zusammensetzen, Kacheln der Karte │
 └───────────────────────────────────────────┘
 ```
 
@@ -124,6 +124,7 @@ Gerät (Browser)                                       Cloudflare
   dort. Sagen dürfen es, wer dabei ist und wer dort Läufe starten darf; zurücknehmen dieselben, dann laufen die Läufe mit denen weiter, die bis dahin dabei
   waren (`Mitwirkend.blieb`) und nicht schon anderswo sind, außer das Gebiet gehört inzwischen einer anderen Gruppe. Solange es gilt, beginnt dort kein Lauf. Wie ein Gebiet für das Einsammeln steht (frei, übernommen,
   fertig), sagt `World::sammelstand`, niemand rechnet es selbst aus.
+  Die Meldung erfährt jeder, der auch den Fortschritt des Gebiets erfährt (`Ctx::sees_progress`); wer sie gemacht hat, steht nicht darin.
 - **Nachtragen**: Wer dort Läufe starten darf, kann einem beendeten Lauf Häuser hinzufügen (`MarkIn.nachtrag`) und eine geschätzte Dauer nennen
   (`RunEstimate`). Die Häuser sagen nichts über die Zeit, und die Schätzung steht getrennt (`LaufTime.geschaetzt`).
   Kommt eine Änderung verspätet, steht sie an ihrer Zeit und gilt bis zur nächsten Änderung derselben Sache. Ein verspätetes Ende gilt frühestens
@@ -147,6 +148,10 @@ Gerät (Browser)                                       Cloudflare
   eine Person. Weitergeben entscheidet `hand_out`: keine Fähigkeit, die der Gebende dort nicht hat (auch keine, die erst aus dem Übernehmen folgt), keine Aufgabe, in der er nicht arbeitet, nicht länger
   als sein eigenes Recht. Eine Einladung wird beim Einlösen noch einmal daran gemessen, was ihr Ersteller dann vergeben darf. Ein Inhaber ist ohne Ende
   und ohne Abzug, und der letzte kann nicht entfernt werden (geprüft in derselben SQL-Anweisung).
+- **Notizen lesen** (`ReadNotes`): Was jemand geschrieben hat, lesen nur, die dort arbeiten: die Gruppe, die Leitung, Gäste des Laufs und wer dort
+  gerade einsammelt. Wer nur zuschaut oder als Helfer nirgends dabei ist, sieht die Markierungen, die Texte nicht. Der Server schickt gespeicherte
+  Teile eines Blatts sonst unverändert; nur Teile mit Notizen packt er für diese Leute aus und lässt die Notizen weg (`fm-aktion/src/read.rs`). Beginnt oder
+  endet das Recht, holt das Gerät das eine Blatt neu oder wirft die Notizen gleich weg (`notes_come_or_go`); es merkt sich je Blatt, ob es mit Notizen kam.
 - **Schalter je Team** (`Gruppe.schalter`, `rights_team.rs`): Die Teamleitung ändert für ihre Mitglieder den Standard der Rolle: Markieren, Notizen,
   Läufe starten, Personenzahl, Gäste einladen (alle an) und einen beendeten Lauf berichtigen (aus). Gespeichert ist nur, was abweicht. Kein Recht wird
   dafür umgeschrieben, es folgt aus dem Zustand und gilt sofort, auch für später Beigetretene. `plus` und `minus` einer Person gehen vor. Kein Schalter ändert, was
@@ -163,7 +168,7 @@ Gerät (Browser)                                       Cloudflare
 - **Wer einen Lauf sieht** (`Join`, `Ctx::sees_lauf`): solange er läuft bei „privat“ nur wer ihn begonnen hat, wer hereingelassen wurde und wer die Aktion
   leitet, dazu wer darin einsammelt oder eingesammelt hat (sonst erführe sein Gerät nicht, dass es gegangen ist), bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in
   dem Gebiet, ohne gespeichertes Recht: es folgt aus dem Zustand und endet mit dem Lauf. Ein beendeter Lauf gehört zum Fortschritt, ihn sieht jeder, der die
-  Aktion und das Gebiet kennt. Ebenso, wie weit ein Gebiet in jeder Aufgabe ist (`Ctx::sees_progress`, nur Zahlen je Status), auch das einer anderen Gruppe.
+  Aktion und das Gebiet kennt. Ebenso, wie weit ein Gebiet in jeder Aufgabe ist (`Ctx::sees_progress`, nur Zahlen je Status und ob es als Ganzes fertig gemeldet ist), auch das einer anderen Gruppe.
   Gäste eines Laufs erfahren davon nichts. Beendete Läufe bleiben für immer im Schnappschuss und in der Kopie, mit Gebiet und Gruppe, auch wenn diese gelöscht sind. Von einem privaten Lauf erfahren andere höchstens die Kennung an seinen Markierungen, nicht wer darin unterwegs ist.
 - **Nachreichen**: War das Gerät eines Gastes beim Ende ohne Netz, nimmt der Akteur noch 2 Stunden lang (`LATE_MS`) an, was es davor markiert oder
   notiert hat, sonst nichts. Es zählt der Stempel der Änderung; was danach liegt, wird einzeln abgelehnt. Lesen und Verbinden bleiben zu. Das Gerät
@@ -256,6 +261,8 @@ Gerät (Browser)                                       Cloudflare
   den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
 - **Ein neues Format der Kartenstücke geht auch nicht mit zurück.** Eine App von vor Format 2 (§5) öffnet kein Gebiet, das inzwischen damit
   angeheftet wurde; das gilt nach einem Zurück und für Geräte, die das Update noch nicht übernommen haben. Neuere Apps lesen beide Formate.
+- **Neue Arten von Einträgen gehen auch nicht mit zurück.** Ein Worker von vor Protokoll 11 kennt „Gebiet fertig“ nicht, einer von vor 12 keinen
+  erledigten Sondermarker. Sobald so etwas gespeichert ist, öffnet er die Aktion oder das Blatt nicht mehr. Neuere lesen alles Alte.
 - Beide Links teilen sich die Tagesgrenzen des Kontos (§5a). Auf Unstable sammeln sich die Migrationen aller Pull Requests an, und jede läuft nach
   ihrem Dateinamen genau einmal. Wird eine nach dem Prüfen noch umbenannt oder geändert, passt die Datenbank dort nicht mehr (eine Änderung am Inhalt
   meldet niemand) und muss neu angelegt werden.
@@ -287,6 +294,10 @@ Gerät (Browser)                                       Cloudflare
 - **Im Protokoll angeheftet**: welche Stücke ein Gebiet benutzt, ist ein Ereignis (`MapPin`). Anheften darf, wer das Gebiet zeichnen darf,
   und nur, was in dieser Aktion hochgeladen wurde. Ein neuer Umriss löst die Anheftung.
 - Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.
+- **Gezeichnet wird nur der Ausschnitt** (`fm-tiles`): Der Hintergrund-Thread hält jedes ausgelegte Gebiet und macht daraus die Kacheln,
+  nach denen die Karte fragt (`fm://z/x/y`): bis Zoom 15 Punkte, ab 16 Umrisse, Straßen ab 14. Ein Haus hat auf der Karte eine Zahl: Platz
+  des Gebiets mal 2^20 plus Stelle im `Field`. Die Kachel trägt den Status, den es beim Auslegen hatte; was sich danach ändert, sagt die App
+  der Karte je Haus (`fm-app/src/map/paint.rs`), ohne dass eine Kachel neu gemacht wird.
 - **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
   übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist
   sein ganzer Umriss ein Weg, der selbst schon Gebäude ist, zählt nur dieser und übernimmt Adresse, Art und Innenhöfe. Innenhöfe (`holes`)
@@ -360,6 +371,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 0 | `fm-area` | Gebiete zeichnen: Einrasten, verbundenes Zeichnen, Teilen, Prüfen |
 | 0 | `fm-bilanz` | Fortschritt, Verlauf eines Gebiets je Lauf, Feed, Auswertung je Gruppe, CSV; nur gezählt, nichts gespeichert |
 | 0 | `fm-field` | Häuser und Straßenstücke eines Gebiets; was ein Werkzeug trifft; Weg entlang der Straßen |
+| 0 | `fm-tiles` | Häuser und Straßenstücke der Gebiete als Vektorkacheln für die Karte |
 | 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen, Log über die Seite hinaus |
 | 0 | `fm-qr` | QR-Codes zeichnen und in einem Bild finden |
 | 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
@@ -373,7 +385,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 1 | `fm-host` | Traits für Datenbank, HTTP, Plattform (die D1-Seite liegt noch darin, siehe `docs/FEATURES.md`, Abschnitt I) |
 | 2 | `fm-edge` | Cloudflare: Rand-Worker, Akteur als Durable Object, D1, KV |
 | 2 | `fm-app` | Leptos-Oberfläche, MapLibre-Brücke, Gerätewirt (`core`) |
-| 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen, QR-Codes lesen |
+| 2 | `fm-derive` | Hintergrund-Thread: Ableiten, Zusammensetzen, Kacheln, QR-Codes lesen |
 | 2 | `fm-city` | Werkzeug: eine ganze Stadt aus einem Auszug vorbereiten; weder App noch Server sind daraus gebaut |
 
 ## 7. Feste Entscheidungen
