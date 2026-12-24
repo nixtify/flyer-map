@@ -84,11 +84,11 @@ fn a_sonderaenderung_has_a_share_and_no_hours() {
     let before = auswertung(&b.world, Aufgabe::Verteilen);
     let Body::RunStart { run } = run_start("s1", "a1") else { unreachable!() };
     b.ok(&admin(), Body::RunStart { run: fm_domain::LaufIn { sonder: true, ..run } });
-    set(&mut b, "a1", "s1", 8..12, Status::Completed);
+    set(&mut b, "a1", "s1", 10..14, Status::Completed);
     b.now += HOUR;
     end(&mut b, "s1");
     let v = of(&b, "a1", 100);
-    assert_eq!(v.eintraege.iter().map(|e| (e.sonder, e.anteil.percent)).collect::<Vec<_>>(), [(false, 8), (true, 4)]);
+    assert_eq!(v.eintraege.iter().map(|e| (e.sonder, e.anteil.percent)).collect::<Vec<_>>(), [(false, 10), (true, 4)]);
     assert_eq!(auswertung(&b.world, Aufgabe::Verteilen), before);
     assert_eq!(the_feed(&b).gebiete.iter().map(|z| z.laeufe.len()).sum::<usize>(), 1);
 }
