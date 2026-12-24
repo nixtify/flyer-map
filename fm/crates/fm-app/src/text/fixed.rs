@@ -104,6 +104,9 @@ fn literals(code: &str) -> Vec<(usize, String)> {
     out
 }
 
+/// Attributes whose value a person reads or hears: there a word in small letters counts too.
+const SAID: [&str; 6] = ["label=", "title=", "text=", "placeholder=", "headline=", "support="];
+
 /// A capital followed by a small letter at the start of a word, or a German letter.
 fn for_people(text: &str) -> bool {
     text.chars().any(|c| "äöüÄÖÜß".contains(c))
@@ -138,7 +141,12 @@ fn no_words_for_people_stand_in_the_code() {
         }
         let lines: Vec<&str> = code.lines().collect();
         let log = |line: usize| lines.get(line - 1).is_some_and(|l| l.contains("fm_diag::"));
-        let words: Vec<_> = literals(&code).into_iter().filter(|(line, l)| for_people(l) && !NAMES.contains(&l.as_str()) && !log(*line)).collect();
+        let said = |line: usize, l: &str| {
+            let at = |a: &&str| lines.get(line - 1).is_some_and(|x| x.contains(&format!("{a}\"{l}\"")));
+            l.chars().any(char::is_alphabetic) && SAID.iter().any(at)
+        };
+        let words: Vec<_> =
+            literals(&code).into_iter().filter(|(line, l)| (for_people(l) || said(*line, l)) && !NAMES.contains(&l.as_str()) && !log(*line)).collect();
         if NOT_YET.contains(&name.as_str()) {
             if !words.is_empty() {
                 moved.retain(|m| *m != name);

@@ -1,5 +1,6 @@
 //! The words of the app. They live in `i18n/<language>/<screen>.ftl` (Fluent, docs/MANIFEST-TECHNIK.md §4); `build.rs` makes a function of
-//! each, so `karte-naeher` is `t().karte_naeher()` and a text that is missing, unused or called with the wrong arguments does not get built.
+//! each, so `karte-naeher` is `t().karte_naeher()`. A text that is missing or called with the wrong arguments does not get built; one that nobody
+//! uses is a warning, which `scripts/rs-check.sh` does not let pass.
 #[cfg(test)]
 mod fixed;
 
@@ -52,5 +53,7 @@ mod tests {
         let en = speak(L10n::En);
         assert_eq!((en.allgemein_haeuser(1), en.allgemein_haeuser(12)), ("1 house".into(), "12 houses".into()));
         assert_eq!(t().navigation_lauf_in("Nordstadt"), "Run in Nordstadt", "the language stays once chosen");
+        // the thread may run another test after this one
+        speak(L10n::De);
     }
 }

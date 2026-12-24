@@ -92,6 +92,8 @@ Gerät (Browser)                                       Cloudflare
   Datei am SHA-256 geprüft und wartet dann. Gewechselt wird von selbst, wenn niemand markiert, zeichnet oder schreibt, sonst auf „Jetzt
   aktualisieren“. Fehlt eine Datei, bleibt der alte Build. Solange etwas verloren ginge (Text in einem Feld, Änderungen, für die auf dem
   Gerät kein Platz war), wechselt auch ein Tipp nicht. Kann ein Build nicht starten, übernimmt der nächste sofort.
+- **Texte**: `fm-app/build.rs` macht mit `fluent-typed` aus jedem Text in `fm-app/i18n/<sprache>/` eine Funktion, die Ansichten rufen `t().…` auf
+  (`fm-app/src/text`). Fehlt ein Text in einer Sprache, baut die App nicht.
 - **Was die Seite darf**, steht in `fm-app/web/index.html` (Content-Security-Policy: nur eigene Skripte, Verbindungen nur zu den dort
   genannten Orten) und in `fm-app/web/_headers` (keine fremden Rahmen, keine Kamera, kein Mikrofon). Ein neuer fremder Dienst muss dort
   eingetragen werden, sonst sperrt ihn der Browser.
