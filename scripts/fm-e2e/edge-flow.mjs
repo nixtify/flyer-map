@@ -151,7 +151,41 @@ mio.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: 
 await until('answer after the sleep', () => of(mio.inbox, 'answers')[0]);
 await until('news after the sleep (the sockets kept who they are)', () => entries(kim.inbox).some((e) => e.event.key === 'h:4'));
 
-// 7. rights that end close the connections they let in
+// 7. a guest of a Lauf: let in by a link, sees and marks where the Lauf is, and is out when it ends
+const push = (cookie, ...commands) => call('POST', `/v6/aktionen/${aktion}/push`, { cookie, body: { commands: commands.map(command) } });
+await push(owner, { t: 'gebiet', gebiet: { id: 'a2', art: 'austeilen', gruppe: 'nord', name: 'Hafen', ring, base_rev: 0 } });
+is((await push(member, { t: 'run-start', run: { id: 'l1', gebiet: 'a1', persons: 2, join: 'link' } })).json.answers[0].verdict.t, 'accepted', 'a member starts a Lauf that is open by link');
+const toLauf = { role: 'guest', scope: { kind: 'lauf', org, aktion, lauf: 'l1' }, max_uses: 3 };
+is((await call('POST', '/v6/invites', { body: { ...toLauf, scope: { ...toLauf.scope, lauf: 'l9' } }, cookie: member })).status, 403, 'nobody is let into a Lauf that is not there');
+const link = await call('POST', '/v6/invites', { body: toLauf, cookie: member });
+is(link.status, 201, 'who started it hands out the link');
+const joined = await call('POST', '/v6/invites/redeem', { body: { code: link.json.code, display_name: 'Gast' } });
+const gast = joined.cookie;
+is([joined.status, joined.json.me.grants.length, joined.json.me.grants[0].role], [200, 1, 'guest'], 'the guest is in');
+const theirs = (await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: gast })).json;
+is([Object.keys(theirs.world.gebiete), Object.keys(theirs.world.gruppen)], [['a1'], []], 'and sees the Gebiet of the Lauf, nothing else');
+is([(await sheetOf('a1', gast)).status, (await sheetOf('a2', gast)).status, (await sheetOf('a1!e', gast)).status], [200, 404, 403], 'reads its sheet and no other');
+is((await call('GET', `/v6/aktionen/${aktion}/people`, { cookie: gast })).status, 403, 'nor who else is there');
+is((await call('POST', '/v6/invites', { body: toLauf, cookie: gast })).status, 403, 'and brings nobody along');
+is((await call('GET', `/v6/aktionen/${aktion}/guest?lauf=l1`, { cookie: owner })).status, 404, 'the question of the directory is no route for a device');
+const phone = socket(aktion, gast);
+await phone.opened;
+phone.send({ t: 'subscribe' });
+phone.send({ t: 'commands', commands: [
+  command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:7', status: 'completed', op: stamp('gast') }] }),
+  command({ t: 'marks', gebiet: 'a2', marks: [{ key: 'h:7', status: 'completed', op: stamp('gast') }] }),
+  command({ t: 'run-end', id: 'l1' }),
+] });
+is((await until('the answers for the guest', () => of(phone.inbox, 'answers')[0])).answers.map((a) => a.verdict.t), ['accepted', 'rejected', 'rejected'], 'marks there, not elsewhere, and does not end it');
+const ending = Date.now();
+is((await push(member, { t: 'run-end', id: 'l1' })).json.answers[0].verdict.t, 'accepted', 'the Lauf ends');
+ok((await Promise.race([phone.closed.then(() => true), sleep(5000)])) === true, 'the guest is disconnected');
+ok(of(phone.inbox, 'error').length > 0 && Date.now() - ending < 5000, `told why, within five seconds (${Date.now() - ending} ms)`);
+is((await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: gast })).status, 403, 'nothing is left to see');
+is((await push(gast, { t: 'marks', gebiet: 'a1', marks: [{ key: 'h:8', status: 'completed', op: stamp('gast') }] })).status, 403, 'nor to mark');
+is((await call('POST', '/v6/invites/redeem', { body: { code: link.json.code } })).status, 404, 'and the link is dead');
+
+// 8. rights that end close the connections they let in
 const people = (await call('GET', `/v6/aktionen/${aktion}/people`, { cookie: owner })).json.people;
 const grant = people.find((p) => p.display_name === 'Mio').grant_id;
 // one capability switched off: the open connection had the old rights, the next one has the new ones

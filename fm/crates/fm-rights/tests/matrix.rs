@@ -2,7 +2,7 @@
 //! of those: with every single capability switched off, switched on, after its end, and at every other place.
 mod support;
 
-use fm_rights::{decide, Action, Aufgabe, Capability, Grant, Resource, Role, Scope};
+use fm_rights::{decide, Action, Aufgabe, Capability, Grant, LaufId, Resource, Role, Scope};
 use support::*;
 
 const VERTEILEN: Aufgabe = Aufgabe::Verteilen;
@@ -41,12 +41,14 @@ fn table() -> Vec<(Role, Scope, &'static str, &'static str)> {
         (Role::Viewer, aktion, "r", "r"),
         (Role::Viewer, gruppe, "r", "r"),
         (Role::Viewer, gebiet, "r", "r"),
+        (Role::Guest, at_lauf("a1", "l1"), "rmawko", "rmawko"),
     ]
 }
 
-/// The Gebiet `x1` of the Gruppe `g1`, in one task.
+/// The Gebiet `x1` of the Gruppe `g1`, in one task, with the Lauf `l1` in it.
 fn here(aufgabe: Aufgabe) -> Resource {
-    Resource::gebiet(&org(), &aktion("a1"), &gebiet("x1"), aufgabe, Some(&gruppe("g1")))
+    let gebiet = Resource::gebiet(&org(), &aktion("a1"), &gebiet("x1"), aufgabe, Some(&gruppe("g1")));
+    Resource { laeufe: vec![LaufId::new("l1")], ..gebiet }
 }
 
 fn may(grant: &Grant, now: u64, action: Action, resource: &Resource) -> bool {
@@ -55,7 +57,7 @@ fn may(grant: &Grant, now: u64, action: Action, resource: &Resource) -> bool {
 
 #[test]
 fn the_table_names_every_role_at_every_place_it_fits() {
-    let places = [at_org(), at_aktion("a1"), at_gruppe("a1", "g1"), at_gebiet("a1", "x1")];
+    let places = [at_org(), at_aktion("a1"), at_gruppe("a1", "g1"), at_gebiet("a1", "x1"), at_lauf("a1", "l1")];
     let fitting = places.iter().flat_map(|scope| Role::ALL.into_iter().filter(|role| role.fits(scope)).map(move |role| (role, scope.clone())));
     let mut missing: Vec<_> = fitting.collect();
     missing.retain(|(role, scope)| !table().iter().any(|(r, s, ..)| r == role && s == scope));

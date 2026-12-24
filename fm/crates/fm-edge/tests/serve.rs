@@ -30,7 +30,8 @@ fn the_paths_the_edge_forwards_to() {
     assert_eq!(part("/snapshot"), Some(Part::Snapshot));
     assert_eq!(part("/marks?gebiet=a1"), Some(Part::Sheet(blatt("a1"))));
     assert_eq!(part("/catchup?x=1&since=17"), Some(Part::Catchup(17)));
-    for bad in ["/marks", "/marks?gebiet=", "/catchup?since=x", "/live", "/"] {
+    assert_eq!(part("/guest?lauf=l1"), Some(Part::Guest(fm_domain::LaufId::new("l1"))));
+    for bad in ["/guest", "/marks", "/marks?gebiet=", "/catchup?since=x", "/live", "/"] {
         assert_eq!(part(bad), None, "{bad}");
     }
 }
@@ -112,4 +113,19 @@ fn a_read_while_a_beat_is_open_stores_the_beat_first_instead_of_turning_the_read
     );
     assert_eq!(serve(&mut a, &mut ch, &lead(), Part::Catchup(0), b"", NOW + 50).status, 200);
     assert!(!a.has_open());
+}
+
+/// The directory asks for whoever made the link; the answer is the grant their guest joins with.
+#[test]
+fn whom_a_lauf_lets_in_is_the_akteurs_to_say() {
+    let (mut a, mut ch) = open();
+    serve(&mut a, &mut ch, &admin(), Part::Push, &body(furniture()), NOW);
+    let start = json!({ "commands": [command("l", link_lauf("l1", "a1"))] }).to_string();
+    serve(&mut a, &mut ch, &anna(), Part::Push, start.as_bytes(), NOW);
+    let mut ask = |who: &fm_domain::Caller, lauf: &str| serve(&mut a, &mut ch, who, Part::Guest(fm_domain::LaufId::new(lauf)), b"", NOW);
+    let given = ask(&anna(), "l1");
+    assert_eq!(given.status, 200);
+    let grant = guest("gast", &["l1"]).access.grants.remove(0).until(NOW + fm_rights::GUEST_MS);
+    assert_eq!(serde_json::from_slice::<fm_rights::Grant>(&given.body).unwrap(), grant);
+    assert_eq!((ask(&ben(), "l1").status, ask(&viewer(), "l1").status, ask(&anna(), "l9").status), (403, 403, 404));
 }

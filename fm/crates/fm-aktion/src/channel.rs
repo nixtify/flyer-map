@@ -223,6 +223,16 @@ impl Channel {
             answers.entry(sender).or_default().push(answer);
         }
         let mine = from.and_then(|f| answers.remove(&f)).unwrap_or_default();
+        if done.rights_moved {
+            // whose last right went with a Lauf hears the answers to what they sent before, and is out
+            let out_now: Vec<u64> = self.conns.iter().filter(|(_, c)| aktion.ctx(&c.caller, now).enter().is_err()).map(|(id, _)| *id).collect();
+            for id in &out_now {
+                if let Some(answers) = answers.remove(id) {
+                    out.push(Out::Send(*id, ServerMsg::Answers { answers, head: done.head }));
+                }
+            }
+            out.extend(self.drop_all(out_now));
+        }
         for (id, answers) in answers {
             if self.conns.contains_key(&id) {
                 out.push(Out::Send(id, ServerMsg::Answers { answers, head: done.head }));
@@ -264,9 +274,12 @@ impl Channel {
             }
         }
         if std::mem::take(&mut self.presence_due) {
-            let online: Vec<Online> =
-                self.conns.values().filter(|c| c.subscribed).map(|c| Online { principal: c.caller.principal.clone(), lauf: c.lauf.clone() }).collect();
-            out.extend(self.conns.iter().filter(|(_, c)| c.subscribed).map(|(id, _)| Out::Send(*id, ServerMsg::Presence { online: online.clone() })));
+            let there = |c: &Conn| Online { principal: c.caller.principal.clone(), lauf: c.lauf.clone() };
+            for (id, conn) in self.conns.iter().filter(|(_, c)| c.subscribed) {
+                let cx = aktion.ctx(&conn.caller, now);
+                let met = self.conns.values().filter(|c| c.subscribed && (c.caller.principal == conn.caller.principal || cx.meets(c.lauf.as_ref())));
+                out.push(Out::Send(*id, ServerMsg::Presence { online: met.map(there).collect() }));
+            }
         }
         (out, mine)
     }

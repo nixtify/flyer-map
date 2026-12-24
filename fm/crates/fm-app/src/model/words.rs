@@ -68,6 +68,7 @@ pub fn role(role: Role) -> &'static str {
         Role::Member => "Mitglied",
         Role::Helper => "Helfer",
         Role::Viewer => "Zuschauen",
+        Role::Guest => "Gast im Lauf",
     }
 }
 
@@ -80,6 +81,7 @@ pub fn role_does(role: Role) -> &'static str {
         Role::Member => "Verteilt und startet Läufe",
         Role::Helper => "Übernimmt Abholgebiete",
         Role::Viewer => "Sieht nur, wie weit es ist",
+        Role::Guest => "Macht mit, solange der Lauf läuft",
     }
 }
 

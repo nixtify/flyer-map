@@ -52,10 +52,11 @@ impl<J: Journal> Aktion<J> {
         cx.enter()?;
         let world = &self.state.world;
         let reads = |blatt: &BlattId| world.gebiete.get(&blatt.gebiet).is_some_and(|h| cx.may_in(Action::Read, &h.value, blatt));
+        let overview = cx.overview();
         let recent = |ended: Option<u64>| ended.is_none_or(|at| at.saturating_add(self.config.recent_runs_ms) >= now);
         let seen = World {
             rahmen: world.rahmen.clone(),
-            gruppen: world.gruppen.iter().filter(|(_, h)| !h.deleted).map(|(id, h)| (id.clone(), h.clone())).collect(),
+            gruppen: world.gruppen.iter().filter(|(_, h)| overview && !h.deleted).map(|(id, h)| (id.clone(), h.clone())).collect(),
             gebiete: world
                 .gebiete
                 .iter()
@@ -121,6 +122,8 @@ impl<J: Journal> Aktion<J> {
                 return;
             }
             next = entry.seq;
+            // a Lauf that let the caller in ended, or goes on: with it went, or came, all there is to see of its Gebiet
+            lost |= matches!(&entry.event, Event::LaufSet { lauf, moved: true } | Event::LaufEnded { lauf } if cx.joined(caller, &lauf.id));
             if cx.sees(&self.state.world, &entry.event) {
                 entries.push(entry.clone());
             } else {

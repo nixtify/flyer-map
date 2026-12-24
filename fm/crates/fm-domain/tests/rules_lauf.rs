@@ -117,7 +117,7 @@ fn several_laeufe_run_in_one_gebiet_and_each_counts_its_own_houses() {
     assert_eq!(b.no(&viewer(), run_start("l3", "a1")), forbidden(Why::MissingCapability));
     assert_eq!(b.no(&admin(), Body::GebietRemove { id: gebiet("a1"), base_rev: 1 }), Reason::InUse);
     let first = b.run(&anna(), done(1, NOW, "anna", "l1"));
-    assert!(matches!(first.events.as_slice(), [Event::MarkSet { lauf: Some(_), .. }, Event::LaufSet { lauf }] if lauf.houses == 1));
+    assert!(matches!(first.events.as_slice(), [Event::MarkSet { lauf: Some(_), .. }, Event::LaufSet { lauf, .. }] if lauf.houses == 1));
     b.ok(&lead(), done(2, NOW, "lea", "l2"));
     b.ok(&anna(), one("a1", 3, Status::Completed, NOW, "anna"));
     let houses = |b: &Bench| (lauf(b, "l1").houses, lauf(b, "l2").houses);

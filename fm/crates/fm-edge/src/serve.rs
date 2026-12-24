@@ -2,7 +2,7 @@
 //! pushed by a device that has no socket (their answers come back in the same request, once they are stored). The paths are those the edge
 //! of 6 forwards to (`fm_directory::api::route::Part`).
 use fm_aktion::{Aktion, Channel, Journal, Out};
-use fm_domain::{BlattId, Caller, Command, Reason};
+use fm_domain::{BlattId, Caller, Command, LaufId, Reason};
 use fm_protocol::{MAX_COMMANDS, MAX_PAGE_ENTRIES};
 use serde::Deserialize;
 use serde_json::json;
@@ -16,6 +16,8 @@ pub enum Part {
     Snapshot,
     Sheet(BlattId),
     Catchup(u64),
+    /// May the caller let guests into this Lauf? Asked by the directory, for an invitation; no device gets here.
+    Guest(LaufId),
 }
 
 /// The longest name of a sheet: an id and the suffix of the second task.
@@ -32,6 +34,7 @@ pub fn part(path_and_query: &str) -> Option<Part> {
         "/push" => Some(Part::Push),
         "/snapshot" => Some(Part::Snapshot),
         "/marks" => query(q, "gebiet").filter(|g| !g.is_empty() && g.len() <= MAX_BLATT).map(|g| Part::Sheet(BlattId::from(g.to_string()))),
+        "/guest" => query(q, "lauf").map(|id| Part::Guest(LaufId::new(id))),
         "/catchup" => query(q, "since").and_then(|s| s.parse().ok()).map(Part::Catchup),
         _ => None,
     }
@@ -89,6 +92,10 @@ fn answer<J: Journal>(aktion: &mut Aktion<J>, channel: &mut Channel, caller: &Ca
         },
         Part::Catchup(since) => match aktion.catchup(caller, since, MAX_PAGE_ENTRIES, now) {
             Ok(c) => json_of(200, serde_json::to_value(c).unwrap_or_default()),
+            Err(r) => refused(&r),
+        },
+        Part::Guest(lauf) => match fm_domain::judge::guest(aktion.world(), &aktion.ctx(caller, now), &lauf) {
+            Ok(grant) => json_of(200, serde_json::to_value(grant).unwrap_or_default()),
             Err(r) => refused(&r),
         },
         Part::Push => {

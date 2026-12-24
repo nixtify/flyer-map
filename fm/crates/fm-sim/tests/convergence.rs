@@ -6,7 +6,12 @@ use fm_testkit::*;
 
 fn people() -> Vec<fm_domain::Caller> {
     // anna has two phones
-    vec![admin(), lead(), anna(), anna(), ben(), helper("hugo"), helper("heidi"), viewer()]
+    // gerd looks at sued (that stays, whatever changes), and is a guest of whatever Läufe there are: what they may see comes and goes with them
+    let mut gerd = guest("gerd", &["l0", "l1", "l2", "l3", "l4", "l5"]);
+    gerd.access
+        .grants
+        .insert(0, fm_rights::Grant::new(fm_rights::Role::Viewer, fm_rights::Scope::Gruppe { org: org(), aktion: aktion(), gruppe: gruppe("sued") }));
+    vec![admin(), lead(), anna(), anna(), ben(), helper("hugo"), helper("heidi"), viewer(), gerd]
 }
 
 /// What is there: a device keeps what was deleted as a tombstone, the server does not show it.
@@ -63,7 +68,7 @@ fn run(seed: u64, steps: usize) -> Sim {
 
 #[test]
 fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_lost() {
-    let (mut seen, mut made) = (std::collections::BTreeMap::new(), vec![0; 8]);
+    let (mut seen, mut made) = (std::collections::BTreeMap::new(), vec![0; 9]);
     for seed in [1, 2, 3, 0xC0FFEE, 0xBAD5EED, 20261115] {
         let sim = run(seed, 9_000);
         for (what, n) in &sim.stats {
@@ -78,7 +83,10 @@ fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_los
         made.iter_mut().zip(&stand).for_each(|(sum, n)| *sum += n);
     }
     // the proof is worth what the phones did: everybody who may mark did, on every phone (in one run a Gruppe may lose its Gebiete early)
-    assert!(made[..7].iter().all(|n| *n >= 60) && made[7] == 0, "marks that stand, per phone: {made:?} (the last one only looks)");
+    assert!(
+        made[..7].iter().all(|n| *n >= 60) && made[7] == 0 && made[8] >= 20,
+        "marks that stand, per phone: {made:?} (vera only looks, gerd marks as a guest)"
+    );
     for what in ["crashes", "sleeps", "connections lost", "storage faults felt", "fetches lost", "rights changed"] {
         assert!(seen.get(what).copied().unwrap_or(0) >= 20, "{what} happened often enough: {seen:?}");
     }

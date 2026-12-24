@@ -91,6 +91,9 @@ pub enum Event {
     /// A Lauf was opened, changed or recounted.
     LaufSet {
         lauf: Lauf,
+        /// With this it began, or stopped, to let its guests in ([`crate::rights::lets_guests_in`]): they start over, for what they may see came or went.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        moved: bool,
     },
     /// A Lauf ended (the whole final state).
     LaufEnded {
@@ -136,7 +139,7 @@ impl Event {
             Event::Collected { gebiet, .. } | Event::Released { gebiet } => Some(gebiet),
             Event::GebietSet { gebiet, .. } => Some(&gebiet.id),
             Event::GebietRemoved { id, .. } => Some(id),
-            Event::LaufSet { lauf } | Event::LaufEnded { lauf } => Some(&lauf.blatt.gebiet),
+            Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => Some(&lauf.blatt.gebiet),
             Event::RahmenSet { .. } | Event::GruppeSet { .. } | Event::GruppeRemoved { .. } => None,
             _ => self.sheet().map(|blatt| &blatt.gebiet),
         }

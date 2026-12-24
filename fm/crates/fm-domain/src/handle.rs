@@ -11,7 +11,7 @@ use crate::{
     judge::{judge, No},
     limits::Limits,
     model::Lauf,
-    rights::Ctx,
+    rights::{lets_guests_in, Ctx},
     state::{apply_event, Sheets},
     world::World,
 };
@@ -62,7 +62,9 @@ impl Done {
 
     fn events(self, world: &World) -> Vec<Event> {
         let changed = self.0.into_iter().filter(|(_, n)| *n != 0).filter_map(|(id, n)| Some((world.laeufe.get(&id)?, n)));
-        changed.map(|(l, n)| Event::LaufSet { lauf: Lauf { houses: l.houses.saturating_add_signed(n as i32), rev: l.rev + 1, ..l.clone() } }).collect()
+        changed
+            .map(|(l, n)| Event::LaufSet { lauf: Lauf { houses: l.houses.saturating_add_signed(n as i32), rev: l.rev + 1, ..l.clone() }, moved: false })
+            .collect()
     }
 }
 
@@ -91,7 +93,17 @@ pub fn handle(
         Err(No::Sheet(blatt)) => return Err(blatt),
     };
     let mut done = Done::default();
-    for event in &judged.events {
+    for event in &mut judged.events {
+        // the guests of a Lauf come and go with it
+        let flips = |lauf: &Lauf| world.laeufe.get(&lauf.id).is_some_and(|old| lets_guests_in(old) != lets_guests_in(lauf));
+        match event {
+            Event::LaufSet { lauf, moved } => {
+                *moved = flips(lauf);
+                judged.rights_moved |= *moved;
+            }
+            Event::LaufEnded { lauf } => judged.rights_moved |= flips(lauf),
+            _ => {}
+        }
         done.add(sheets, event, -1);
         apply_event(world, sheets, &caller.principal, event);
         done.add(sheets, event, 1);

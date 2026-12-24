@@ -942,8 +942,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   // with a link: the Leitung hands it on (here: copied); it holds an invitation code after "#", which no server sees
   ok(await page.getByRole('button', { name: 'Link teilen' }).count() === 0, 'lauf: no link while the team joins');
   await page.locator('.lauf-sheet').getByRole('radio', { name: 'Mit Link' }).click();
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: 'Link teilen' }).click();
+  // (once the server knows that the Lauf is open: with its next beat)
+  await page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
   await page.waitForTimeout(600);
   const link = await page.evaluate(() => navigator.clipboard.readText());
   ok(/#code=[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(link) && !link.includes('?'), `lauf: the link to join holds the code after # (${link.replace(/code=.*/, 'code=…')})`);
@@ -973,15 +973,15 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const outAfter = await page.waitForFunction(() => !!document.querySelector('.top .searchbar .live-pill'), null, { timeout: 5000 }).then(() => true, () => false);
   ok(outBefore === 0 && outAfter, 'lauf: it runs again, and the person is out with it');
   await page.getByRole('button', { name: 'Fertig' }).click().catch(() => {});
-  // the link is an invitation as a member of this Gebiet, listed with the Gebiet by its name
+  // the link is an invitation as a guest of this Lauf, listed with the Gebiet by its name
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
   await page.locator('.startfeld').waitFor();
   await page.locator('.start-place', { hasText: 'Team' }).click();
   await page.waitForSelector('.page');
-  const linkRow = await page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Gebiet' }).first().textContent().catch(() => '');
-  ok(/Mitglied/.test(linkRow) && /Gebiet Nordstadt/.test(linkRow), `lauf: the link is listed as an invitation into the Gebiet, by name (${linkRow})`);
+  const linkRow = await page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Gast im Lauf' }).first().textContent({ timeout: 5000 }).catch(() => '');
+  ok(/Lauf in Nordstadt/.test(linkRow), `lauf: the link is listed as an invitation into the Lauf, by the name of its Gebiet (${linkRow})`);
   ok(errors.length === 0, `lauf: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
