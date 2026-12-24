@@ -34,7 +34,7 @@ fn a_mark_shows_at_once_goes_out_with_the_beat_and_stays_shown_until_it_is_confi
     rig.beat();
     assert_eq!((rig.status("a1", 1), rig.device.waiting(), rig.stored("a1", 1)), (Status::Later, 0, Some(Status::Later)));
     assert!(rig.device.outbox().settling.is_empty() && rig.device.cursor() == rig.server.head());
-    assert!(rig.device.mark(&blatt("a2"), &house(1), Status::Completed, rig.now).is_err(), "not offered where she may not mark");
+    assert!(rig.device.mark(&blatt("a2"), &[house(1)], Status::Completed, rig.now).is_err(), "not offered where she may not mark");
     assert!(rig.device.may(Action::Mark, &gebiet("a1"), rig.now) && !rig.device.may(Action::Mark, &gebiet("a2"), rig.now));
 }
 

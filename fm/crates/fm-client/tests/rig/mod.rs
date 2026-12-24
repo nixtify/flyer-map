@@ -196,7 +196,7 @@ impl Rig {
         self.bring();
     }
     pub fn mark(&mut self, g: &str, n: usize, status: Status) {
-        let dos = self.device.mark(&blatt(g), &house(n), status, self.now).expect("may mark");
+        let dos = self.device.mark(&blatt(g), &[house(n)], status, self.now).expect("may mark");
         self.run(dos);
     }
     pub fn status(&self, g: &str, n: usize) -> Status {
