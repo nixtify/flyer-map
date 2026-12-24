@@ -54,7 +54,7 @@ fn nothing_is_marked_in_a_task_at_rest() {
     let rahmen = fm_domain::RahmenIn { verteilen: fm_domain::Stand::Abgeschlossen, ..fm_domain::RahmenIn::of(&Default::default()) };
     rig.other(&admin(), Body::Rahmen { rahmen });
     rig.beat();
-    assert_eq!(rig.device.mark(&blatt("a1"), &house(1), Status::Completed, rig.now), Err(fm_domain::Reason::AufgabeRuht));
+    assert_eq!(rig.device.mark(&blatt("a1"), &[house(1)], Status::Completed, rig.now), Err(fm_domain::Reason::AufgabeRuht));
 }
 
 /// A phone without a network, and the app is closed in between: the Lauf began and paused when the person said so, and the marks are its own.

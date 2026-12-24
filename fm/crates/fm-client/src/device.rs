@@ -167,9 +167,10 @@ impl Device {
         self.overlay = Overlay::of(&self.out);
     }
 
-    /// Set the status of a house or street piece. Shows at once; goes to the server with the next beat.
-    pub fn mark(&mut self, blatt: &BlattId, key: &Key, status: Status, now: u64) -> Result<Vec<Do>, Reason> {
-        if !key.is_wire_valid() {
+    /// Set the status of houses and street pieces, all of them or none. Shows at once; goes to the server with the next beat. However many they
+    /// are, the outbox is stored once: it is written whole each time.
+    pub fn mark(&mut self, blatt: &BlattId, keys: &[Key], status: Status, now: u64) -> Result<Vec<Do>, Reason> {
+        if !keys.iter().all(Key::is_wire_valid) {
             return Err(Reason::BadKey);
         }
         let cx = self.ctx(now);
@@ -183,8 +184,10 @@ impl Device {
         }
         // the Lauf the person is out with, if it is one of this sheet
         let lauf = self.lauf().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.blatt == *blatt)).cloned();
-        let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf };
-        self.out.marks.entry(blatt.clone()).or_default().insert(key.clone(), mark);
+        for key in keys {
+            let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf: lauf.clone() };
+            self.out.marks.entry(blatt.clone()).or_default().insert(key.clone(), mark);
+        }
         self.relay();
         Ok(vec![Do::SaveOutbox])
     }
