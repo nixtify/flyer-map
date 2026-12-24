@@ -1,6 +1,7 @@
 //! What the people in the simulation do with their phones.
 use crate::Sim;
 use fm_domain::{BlattId, Body, Key};
+use fm_rights::{Capability, Grant, Role};
 use fm_testkit::{blatt, held_in, house, random_body};
 
 impl Sim {
@@ -10,7 +11,16 @@ impl Sim {
         let world = self.phones[p].device.world().clone();
         if self.rng.chance(15) {
             let g = blatt(self.rng.pick(&["a1", "a1!e", "a2", "a2!e", "h1", "h2"]));
-            let dos = if self.rng.chance(80) { self.phones[p].device.open(&g, now) } else { self.phones[p].device.close(&g) };
+            let phone = &mut self.phones[p];
+            let dos = if self.rng.chance(80) {
+                if phone.device.may_in(fm_domain::Action::Read, &g, now) {
+                    phone.open.insert(g.clone());
+                }
+                phone.device.open(&g, now)
+            } else {
+                phone.open.remove(&g);
+                phone.device.close(&g)
+            };
             return self.perform(p, dos);
         }
         if self.rng.chance(4) {
@@ -57,6 +67,24 @@ impl Sim {
         };
         self.count("acts");
         self.perform(p, dos);
+    }
+
+    /// Somebody who may changes what the person holds: a capability less, one more, only to look, or what they came with. The edge knows it on every
+    /// phone of theirs from the next request on, and their connections are dropped.
+    pub(crate) fn change_rights(&mut self, p: usize) {
+        let (principal, mut access) = (self.phones[p].who.principal.clone(), self.phones[p].first.clone());
+        match self.rng.below(6) {
+            0 => access.grants[0].minus.push(Capability::Mark),
+            1 => access.grants[0].plus.push(Capability::DrawArea),
+            2 => access.grants = vec![Grant::new(Role::Viewer, access.grants[0].scope.clone())],
+            _ => {}
+        }
+        for phone in self.phones.iter_mut().filter(|phone| phone.who.principal == principal) {
+            phone.who.access = access.clone();
+        }
+        let outs = self.channel.kick(&principal, None);
+        self.route(outs);
+        self.count("rights changed");
     }
 
     /// Where a phone stands, for a failure message.

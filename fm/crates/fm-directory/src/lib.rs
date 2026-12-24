@@ -21,4 +21,8 @@ pub use app::App;
 pub use env::Env;
 
 /// The directory schema, applied by tools and tests (`wrangler d1 migrations` uses the same files).
-pub const SCHEMA: &str = concat!(include_str!("../migrations/0001_directory.sql"), include_str!("../migrations/0002_quota.sql"));
+pub const SCHEMA: &str = concat!(
+    include_str!("../migrations/0001_directory.sql"),
+    include_str!("../migrations/0002_quota.sql"),
+    include_str!("../migrations/0003_capabilities.sql")
+);

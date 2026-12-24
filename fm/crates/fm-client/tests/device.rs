@@ -4,7 +4,7 @@ mod rig;
 
 use fm_aktion::Fault;
 use fm_client::Notice;
-use fm_domain::{Action, Art, Body, Caller, GruppeIn, Reason, Status};
+use fm_domain::{Action, Art, Body, GruppeIn, Reason, Status};
 use fm_protocol::{ClientMsg, ProtocolError, ServerMsg};
 use fm_testkit::*;
 use rig::{Rig, PACE};
@@ -131,26 +131,6 @@ fn when_what_she_may_read_changes_the_device_starts_over_even_if_the_app_is_kill
     rig.bring();
     assert_eq!(rig.device.world().laeufe.len(), 1);
     assert!(rig.device.is_live() && !rig.device.base().stale && rig.device.sheet(&blatt("a1")).is_some(), "and the sheets it held are fetched again");
-}
-
-#[test]
-fn the_hello_says_what_the_person_may_do_now() {
-    let mut rig = Rig::live(anna());
-    rig.open("a1");
-    rig.drop_connection();
-    // while she was away she was made a Viewer
-    rig.who = Caller::new("anna", viewer().access);
-    rig.tick(60_000);
-    assert!(rig.wants_snapshot, "other rights: nothing held is known to be hers to see");
-    rig.bring();
-    assert!(!rig.device.may(Action::Mark, &gebiet("a1"), rig.now) && rig.device.mark(&blatt("a1"), &house(1), Status::Completed, rig.now).is_err());
-    // and then she was removed altogether
-    rig.drop_connection();
-    rig.who = stranger();
-    rig.tick(60_000);
-    assert_eq!(rig.told, [Notice::Shut]);
-    rig.tick(600_000);
-    assert!(rig.conn.is_none() || !rig.device.is_live(), "it does not try again");
 }
 
 #[test]

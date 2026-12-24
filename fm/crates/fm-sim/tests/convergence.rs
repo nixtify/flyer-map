@@ -35,6 +35,9 @@ fn run(seed: u64, steps: usize) -> Sim {
                 Err(_) => assert_eq!(sim.phones[p].device.sheet(g), None, "{name}: holds {g}, which it may not read"),
             }
         }
+        for g in &sim.phones[p].open.clone() {
+            assert!(sim.true_sheet(&who, g).is_err() || opened.contains(g), "{name}: opened {g} and does not hold it");
+        }
         let readable: Vec<BlattId> = sim.server.snapshot(&who, sim.now).map(|s| s.tallies.into_keys().collect()).unwrap_or_default();
         for g in &readable {
             assert_eq!(sim.phones[p].device.tally(g), sim.server.tally(g), "{name}: how far {g} is");
@@ -76,16 +79,18 @@ fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_los
     }
     // the proof is worth what the phones did: everybody who may mark did, on every phone (in one run a Gruppe may lose its Gebiete early)
     assert!(made[..7].iter().all(|n| *n >= 60) && made[7] == 0, "marks that stand, per phone: {made:?} (the last one only looks)");
-    for what in ["crashes", "sleeps", "connections lost", "storage faults felt", "fetches lost"] {
+    for what in ["crashes", "sleeps", "connections lost", "storage faults felt", "fetches lost", "rights changed"] {
         assert!(seen.get(what).copied().unwrap_or(0) >= 20, "{what} happened often enough: {seen:?}");
     }
 }
 
-/// Many more seeds, for a run by hand after a change to the sync (`cargo test -p fm-sim -- --ignored`); about half a minute.
+/// Many more seeds, for a run by hand after a change to the sync (`cargo test -p fm-sim -- --ignored`); about a minute of work, shared among threads.
 #[test]
 #[ignore = "long: run by hand after a change to the sync"]
 fn the_same_over_many_more_seeds() {
-    for seed in 100..250 {
-        run(seed, 7_000);
-    }
+    std::thread::scope(|threads| {
+        for part in 0..4 {
+            threads.spawn(move || (100 + part..250).step_by(4).for_each(|seed| drop(run(seed, 7_000))));
+        }
+    });
 }

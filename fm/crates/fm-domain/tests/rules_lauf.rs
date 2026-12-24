@@ -192,6 +192,24 @@ fn a_lauf_of_a_deleted_gebiet_is_not_gone_on_with() {
     assert_eq!(b.no(&admin(), resume("l1")), Reason::Deleted);
 }
 
+/// Of two ends the earlier counts, but not one from before the Lauf was gone on with.
+#[test]
+fn an_end_said_late_does_not_undo_what_came_after_it() {
+    let mut b = Bench::furnished();
+    let end_at = |hours: u64| Body::RunEnd { id: id("l1"), at: Some(NOW + hours * HOUR) };
+    b.ok(&anna(), run_start("l1", "a1"));
+    b.now = NOW + 2 * HOUR;
+    b.ok(&lead(), end("l1"));
+    b.now = NOW + 3 * HOUR;
+    b.ok(&lead(), resume("l1"));
+    b.now = NOW + 8 * HOUR;
+    b.ok(&lead(), end("l1"));
+    assert_eq!(b.no(&anna(), end_at(1)), Reason::RunEnded);
+    assert_eq!(lauf(&b, "l1").time(b.now).ran, 7 * HOUR);
+    b.ok(&anna(), end_at(5));
+    assert_eq!(lauf(&b, "l1").time(b.now).ran, 4 * HOUR);
+}
+
 /// Somebody forgot to stop the clock: the lead puts it right, and what counts for the Lauf stays.
 #[test]
 fn the_lead_puts_the_times_right_afterwards() {

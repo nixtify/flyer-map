@@ -7,7 +7,7 @@ use crate::{
 };
 use fm_domain::BlattId;
 use fm_protocol::{PeopleAsk, Person};
-use fm_rights::{may_grant, Grant, Scope};
+use fm_rights::{may_take, Grant, Scope};
 use leptos::prelude::*;
 
 pub(crate) fn scope_words(scope: &Scope, name: impl Fn(&str) -> Option<String>) -> String {
@@ -155,7 +155,7 @@ pub fn People(core: Core, ui: Ui) -> impl IntoView {
                     let here = Signal::derive(move || online.with(|o| o.contains(&p2)));
                     let grant = person.grants.first().cloned();
                     let name = person.name.clone();
-                    let may_take = !is_me && grant.as_ref().is_some_and(|g| core.peek(|i| may_grant(&i.device.me().access, crate::core::now(), g.role, &g.scope).is_allowed()).unwrap_or(false));
+                    let may_take = !is_me && grant.as_ref().is_some_and(|g| core.peek(|i| may_take(&i.device.me().access, crate::core::now(), g).is_allowed()).unwrap_or(false));
                     view! {
                         <li class="list-item two">
                             <Avatar name=person.name.clone() />

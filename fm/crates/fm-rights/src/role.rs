@@ -1,4 +1,4 @@
-//! Roles are named sets of capabilities; the rules ask for capabilities, never for roles.
+//! Roles are named sets of capabilities, templates for a [`crate::Grant`]; the rules ask for capabilities, never for roles.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -24,9 +24,43 @@ pub enum Capability {
     ManagePeople,
     /// Security settings of the Organisation; audit log.
     ManageSecurity,
+    /// Write messages in a Lauf.
+    WriteMessages,
+    /// Set markers for the others of a Lauf.
+    SetMarkers,
+    /// See where the others are who share it.
+    SeeLocations,
 }
 
 use Capability::*;
+
+impl Capability {
+    pub const ALL: [Capability; 13] =
+        [Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManageAktion, ManagePeople, ManageSecurity, WriteMessages, SetMarkers, SeeLocations];
+
+    /// The name it is stored and sent under.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Read => "read",
+            Mark => "mark",
+            Annotate => "annotate",
+            DrawArea => "draw-area",
+            ManageGroup => "manage-group",
+            StartRun => "start-run",
+            Collect => "collect",
+            ManageAktion => "manage-aktion",
+            ManagePeople => "manage-people",
+            ManageSecurity => "manage-security",
+            WriteMessages => "write-messages",
+            SetMarkers => "set-markers",
+            SeeLocations => "see-locations",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Capability> {
+        Capability::ALL.into_iter().find(|c| c.as_str() == text)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -65,12 +99,14 @@ impl Role {
 
     pub fn capabilities(self) -> &'static [Capability] {
         match self {
-            Role::Owner => &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManageAktion, ManagePeople, ManageSecurity],
-            Role::Admin => &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManageAktion, ManagePeople],
-            Role::Lead => &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, ManagePeople],
+            Role::Owner => &Capability::ALL,
+            Role::Admin => {
+                &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManageAktion, ManagePeople, WriteMessages, SetMarkers, SeeLocations]
+            }
+            Role::Lead => &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, ManagePeople, WriteMessages, SetMarkers, SeeLocations],
             // members start their own Läufe (owner, 2026-11-29): a Lauf is the work of the group, not of its lead
-            Role::Member => &[Read, Mark, Annotate, StartRun],
-            Role::Helper => &[Read, Mark, Annotate, Collect],
+            Role::Member => &[Read, Mark, Annotate, StartRun, WriteMessages, SetMarkers, SeeLocations],
+            Role::Helper => &[Read, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations],
             Role::Viewer => &[Read],
         }
     }
@@ -80,7 +116,6 @@ impl Role {
     pub fn capabilities_at(self, depth: u8) -> &'static [Capability] {
         match (self, depth) {
             (Role::Helper, 0 | 1) => &[Read, Collect],
-            (Role::Helper, _) => &[Read, Mark, Annotate, Collect],
             _ => self.capabilities(),
         }
     }
@@ -117,13 +152,15 @@ impl Role {
         )
     }
 
-    /// The roles this role may hand out (always at a scope it covers itself, see [`crate::may_grant`]). Nobody hands out more than they have.
+    /// The roles this role may hand out, with the right to manage people at a scope that covers it (see [`crate::hand_out`]). A Member manages nobody
+    /// unless that was added for this one person.
     pub fn may_hand_out(self) -> &'static [Role] {
         match self {
             Role::Owner => &[Role::Owner, Role::Admin, Role::Lead, Role::Member, Role::Helper, Role::Viewer],
             Role::Admin => &[Role::Admin, Role::Lead, Role::Member, Role::Helper, Role::Viewer],
             Role::Lead => &[Role::Member, Role::Viewer],
-            Role::Member | Role::Helper | Role::Viewer => &[],
+            Role::Member => &[Role::Member, Role::Viewer],
+            Role::Helper | Role::Viewer => &[],
         }
     }
 }

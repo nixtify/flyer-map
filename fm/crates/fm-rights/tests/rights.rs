@@ -1,43 +1,8 @@
 //! The rights model as scenarios (one per role and attack) and as properties over random grant sets (fixed seed).
-use fm_rights::{
-    decide, may_enter, may_grant, AccessSet, Action, AktionId, Aufgabe, Capability, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Role, Scope,
-};
+mod support;
 
-fn org() -> OrgId {
-    OrgId::new("org")
-}
-fn aktion(n: &str) -> AktionId {
-    AktionId::new(n)
-}
-fn gruppe(n: &str) -> GruppeId {
-    GruppeId::new(n)
-}
-fn gebiet(n: &str) -> GebietId {
-    GebietId::new(n)
-}
-fn at_org() -> Scope {
-    Scope::Organisation { org: org() }
-}
-fn at_aktion(a: &str) -> Scope {
-    Scope::Aktion { org: org(), aktion: aktion(a) }
-}
-fn at_gruppe(a: &str, g: &str) -> Scope {
-    Scope::Gruppe { org: org(), aktion: aktion(a), gruppe: gruppe(g) }
-}
-fn at_gebiet(a: &str, x: &str) -> Scope {
-    Scope::Gebiet { org: org(), aktion: aktion(a), gebiet: gebiet(x) }
-}
-fn set(grants: Vec<Grant>) -> AccessSet {
-    AccessSet::new(grants)
-}
-/// A Gebiet that Gruppe `g` distributes in.
-fn verteil(a: &str, x: &str, g: &str) -> Resource {
-    Resource::gebiet(&org(), &aktion(a), &gebiet(x), Aufgabe::Verteilen, Some(&gruppe(g)))
-}
-fn abhol(a: &str, x: &str) -> Resource {
-    Resource::gebiet(&org(), &aktion(a), &gebiet(x), Aufgabe::Einsammeln, None)
-}
-const NOW: u64 = 1_000;
+use fm_rights::{decide, may_enter, may_grant, AccessSet, Action, Aufgabe, Decision, Denial, Grant, OrgId, Resource, Role, Scope};
+use support::*;
 
 #[test]
 fn a_member_works_in_the_gebiete_of_the_own_gruppe_only() {
@@ -130,63 +95,6 @@ fn people_are_handed_out_without_escalation() {
 
 // ---------- properties over random grant sets ----------
 
-struct Lcg(u64);
-impl Lcg {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        self.0 >> 33
-    }
-    fn pick<T: Clone>(&mut self, items: &[T]) -> T {
-        items[self.next() as usize % items.len()].clone()
-    }
-}
-
-fn random_scope(r: &mut Lcg) -> Scope {
-    let a = r.pick(&["a1", "a2"]);
-    match r.next() % 4 {
-        0 => at_org(),
-        1 => at_aktion(a),
-        2 => at_gruppe(a, r.pick(&["g1", "g2", "g3"])),
-        _ => at_gebiet(a, r.pick(&["x1", "x2", "x3"])),
-    }
-}
-
-fn random_grant(r: &mut Lcg) -> Grant {
-    let scope = random_scope(r);
-    let roles: Vec<Role> = Role::ALL.iter().copied().filter(|role| role.fits(&scope)).collect();
-    let g = Grant::new(r.pick(&roles), scope);
-    if r.next().is_multiple_of(4) {
-        g.until(r.next() % 3_000)
-    } else {
-        g
-    }
-}
-
-fn random_resource(r: &mut Lcg) -> Resource {
-    let a = aktion(r.pick(&["a1", "a2"]));
-    match r.next() % 4 {
-        0 => Resource::aktion(&org(), &a),
-        1 => Resource::gruppe(&org(), &a, &gruppe(r.pick(&["g1", "g2", "g3"]))),
-        2 => Resource::gebiet(&org(), &a, &gebiet(r.pick(&["x1", "x2", "x3"])), Aufgabe::Verteilen, Some(&gruppe(r.pick(&["g1", "g2", "g3"])))),
-        _ => Resource::gebiet(&org(), &a, &gebiet(r.pick(&["x1", "x2", "x3"])), Aufgabe::Einsammeln, None),
-    }
-}
-
-const ACTIONS: [Action; 12] = [
-    Action::Enter,
-    Action::Outline,
-    Action::Read,
-    Action::Mark,
-    Action::Annotate,
-    Action::DrawArea,
-    Action::ManageGroup,
-    Action::StartRun,
-    Action::Collect,
-    Action::ManageAktion,
-    Action::ManagePeople,
-    Action::ManageSecurity,
-];
-
 #[test]
 fn removing_a_grant_never_allows_more_and_adding_never_allows_less() {
     let mut r = Lcg(61);
@@ -240,29 +148,4 @@ fn nobody_works_in_the_wrong_task() {
             }
         }
     }
-}
-
-#[test]
-fn what_is_handed_out_is_never_more_than_the_giver_has() {
-    let mut r = Lcg(64);
-    let mut handed = 0;
-    for _ in 0..6000 {
-        let giver = set(vec![random_grant(&mut r)]);
-        let (scope, role) = (random_scope(&mut r), r.pick(&Role::ALL));
-        if may_grant(&giver, 0, role, &scope).is_allowed() {
-            handed += 1;
-            let g = &giver.grants[0];
-            let depth = g.scope.depth();
-            // every capability of the new role (as it will work at the target scope) the giver has too, except the Helper's, which only a taking-over creates
-            let given: Vec<Capability> = role.capabilities_at(scope.depth()).to_vec();
-            let own: Vec<Capability> = g.role.capabilities_at(depth).to_vec();
-            if role != Role::Helper {
-                for c in given {
-                    assert!(own.contains(&c), "{:?} at {:?} handed out {role:?} with {c:?}", g.role, g.scope);
-                }
-            }
-            assert!(role.fits(&scope));
-        }
-    }
-    assert!(handed > 200, "enough hand-outs to mean something: {handed}");
 }

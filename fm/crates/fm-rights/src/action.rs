@@ -17,6 +17,9 @@ pub enum Action {
     ManageAktion,
     ManagePeople,
     ManageSecurity,
+    WriteMessages,
+    SetMarkers,
+    SeeLocations,
 }
 
 impl Action {
@@ -34,6 +37,9 @@ impl Action {
             Action::ManageAktion => Capability::ManageAktion,
             Action::ManagePeople => Capability::ManagePeople,
             Action::ManageSecurity => Capability::ManageSecurity,
+            Action::WriteMessages => Capability::WriteMessages,
+            Action::SetMarkers => Capability::SetMarkers,
+            Action::SeeLocations => Capability::SeeLocations,
         })
     }
 }

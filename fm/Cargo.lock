@@ -806,6 +806,7 @@ dependencies = [
  "fm-client",
  "fm-domain",
  "fm-protocol",
+ "fm-rights",
  "fm-testkit",
 ]
 

@@ -3,7 +3,7 @@ use crate::device::{Device, Do, Link, Notice, Opening};
 use crate::stored::FORM;
 use fm_domain::{apply, BlattId, Body, Command, CommandId, Entry, Event, Reason, Sheet, Verdict};
 use fm_protocol::{ClientMsg, ProtocolError, ServerMsg, SheetPage, Snapshot, MAX_COMMANDS};
-use fm_rights::Action;
+use fm_rights::{AccessSet, Action};
 use std::collections::BTreeSet;
 
 /// A fetch that was not answered within this time is asked for again.
@@ -36,12 +36,22 @@ impl Device {
         vec![Do::SaveBase, Do::FetchSnapshot]
     }
 
+    /// Whether the copy was cut by the rights the person has now. Not when they were changed, however long ago, nor when one of them ran out: then
+    /// nothing held is known to be theirs to see.
+    fn cut_right(&self, now: u64) -> bool {
+        self.me.access.active(self.server_time(now)).eq(&self.base.access.grants)
+    }
+
     /// Time passes. Call this about once a second, and whenever the person did something.
     pub fn tick(&mut self, now: u64) -> Vec<Do> {
         if self.shut {
             return Vec::new();
         }
         let mut out = Vec::new();
+        // a right ran out: what it let the person see goes, whether or not the server has anything to tell
+        if self.link == Link::Live && !self.cut_right(now) {
+            out.extend(self.ask_snapshot(now));
+        }
         if let Link::Down { retry_at, .. } = self.link {
             if now >= retry_at {
                 self.link = Link::Connecting;
@@ -109,15 +119,14 @@ impl Device {
     pub fn frame(&mut self, msg: ServerMsg, now: u64) -> Vec<Do> {
         match msg {
             ServerMsg::Hello { head, floor, server_now, pace_ms, you, sight } => {
-                // what the person may do can have changed while the device was away: then nothing it holds is known to be theirs to see
-                self.fresh |= you.access != self.me.access || you.principal != self.me.principal;
+                self.fresh |= you.principal != self.me.principal;
                 self.me = fm_domain::Caller::new(you.principal, you.access);
                 self.offset = server_now as i64 - now as i64;
                 self.pace_ms = pace_ms;
                 self.last_slot = server_now / u64::from(pace_ms.max(1));
                 let old = self.base.sight < sight || self.base.form < FORM;
                 // a device that has nothing, or is behind what is kept, or ahead of what ever was, starts from a snapshot
-                if self.fresh || self.base.stale || old || self.base.cursor < floor || self.base.cursor > head {
+                if self.fresh || self.base.stale || !self.cut_right(now) || old || self.base.cursor < floor || self.base.cursor > head {
                     return self.ask_snapshot(now);
                 }
                 self.link = Link::Live;
@@ -189,8 +198,9 @@ impl Device {
                 vec![Do::Tell(Notice::Update)]
             }
             ServerMsg::Error { code: ProtocolError::Forbidden } => {
-                self.shut = true;
-                vec![Do::Tell(Notice::Shut)]
+                // what the person holds here has changed, or ended: the snapshot is refused if nothing is left, else they go on with what they have
+                self.asked.insert(None, now);
+                vec![Do::FetchSnapshot]
             }
             // the server will close the channel; the device comes back
             ServerMsg::Error { .. } => Vec::new(),
@@ -239,7 +249,7 @@ impl Device {
 
     /// The sheets of the confirmed world the person may read. Deleted Gebiete count too: one that came to the person's Gruppe and was deleted while
     /// the device was away still brings the Läufe it had.
-    fn readable(&self, now: u64) -> BTreeSet<BlattId> {
+    pub(crate) fn readable(&self, now: u64) -> BTreeSet<BlattId> {
         let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, &self.base.world, self.server_time(now), &self.frame.limits);
         let gebiete = self.base.world.gebiete.values().map(|h| &h.value);
         gebiete
@@ -257,6 +267,13 @@ impl Device {
     /// The snapshot the device asked for: the world as the server shows it now. Sheets that are held are fetched again (what the person may
     /// see can have changed); those of Gebiete that are gone or may no longer be read are dropped.
     pub fn got_snapshot(&mut self, snapshot: Snapshot, now: u64) -> Vec<Do> {
+        let holds = |access: &AccessSet| AccessSet::new(access.active(snapshot.server_now).cloned().collect());
+        // cut by other rights than the person has here: from before they changed, or the word that they did is still on its way. It is asked for
+        // again on a later tick.
+        if snapshot.access.as_ref().is_some_and(|access| holds(access) != holds(&self.me.access)) {
+            return Vec::new();
+        }
+        self.base.access = holds(&self.me.access);
         self.asked.remove(&None);
         self.offset = snapshot.server_now as i64 - now as i64;
         (self.base.world, self.base.cursor, self.base.tallies, self.fresh) = (snapshot.world, snapshot.head, snapshot.tallies, false);

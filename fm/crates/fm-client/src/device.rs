@@ -270,8 +270,10 @@ impl Device {
 
     /// The host asked for a sheet (or, with `None`, the snapshot) and the server said no. A sheet the person may not read is no longer asked
     /// for; without access to the Aktion the device stops. Any other failure needs no word: what was not brought is asked for again.
-    pub fn refused(&mut self, what: Option<&BlattId>, reason: &Reason) -> Vec<Do> {
+    pub fn refused(&mut self, what: Option<&BlattId>, reason: &Reason, now: u64) -> Vec<Do> {
         match (what, reason) {
+            // a no from before the Gebiet became theirs, overtaken by the news that it did: it is asked for again on a later tick
+            (Some(blatt), _) if self.readable(now).contains(blatt) => Vec::new(),
             (Some(blatt), Reason::Forbidden { .. } | Reason::NotFound) => {
                 self.opening.remove(blatt);
                 self.asked.remove(&Some(blatt.clone()));

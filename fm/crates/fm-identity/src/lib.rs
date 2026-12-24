@@ -12,6 +12,6 @@ pub mod token;
 pub mod totp;
 
 pub use fm_rights::{
-    decide, may_enter, may_grant, AccessSet, Action, AktionId, Aufgabe, Capability, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Role, Scope,
-    ScopeColumns,
+    decide, hand_out, may_enter, may_grant, may_take, AccessSet, Action, AktionId, Aufgabe, Capability, Decision, Denial, GebietId, Grant, GruppeId, OrgId,
+    Resource, Role, Scope, ScopeColumns,
 };

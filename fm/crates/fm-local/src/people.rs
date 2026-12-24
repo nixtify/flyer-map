@@ -3,7 +3,7 @@
 use crate::{aktion, org, Local};
 use fm_domain::{Caller, GruppeId, Reason, Why};
 use fm_protocol::{Invite, People, PeopleAsk, Person};
-use fm_rights::{may_grant, AccessSet, Action, Grant, Resource, Role, Scope};
+use fm_rights::{may_grant, may_take, AccessSet, Action, Grant, Resource, Role, Scope};
 
 /// As whom the app is tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,7 +117,7 @@ impl Local {
             }
             PeopleAsk::Revoke { principal, grant } => {
                 // whoever could hand the right out may take it away; nobody takes their own
-                if principal == self.me().principal || !may_grant(&self.me().access, now, grant.role, &grant.scope).is_allowed() {
+                if principal == self.me().principal || !may_take(&self.me().access, now, &grant).is_allowed() {
                     return Err(no());
                 }
                 let Some(person) = self.people.iter_mut().find(|p| p.principal == principal) else { return Err(Reason::NotFound) };

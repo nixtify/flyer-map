@@ -91,7 +91,9 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W4 Karte flüssig bei vielen Gebieten und großen Städten, vor allem auf Handys.
 - W5 Straßen-Engine neu durchdacht und sparsam. Der Ansatz von v5 gilt als der beste, war aber noch zu schwer.
 - W6 Lauf-Räume: Standort freiwillig, datenschutzfreundlich und sicher teilen, kurze Nachrichten an die Gruppe, Marker mit Nachricht auf der Karte.
-- W7 Berechtigungen überarbeiten.
+- W7 Berechtigungen überarbeiten. Fertig im Kern und am Server: einzelne Fähigkeiten je Person (`PATCH /v6/grants/:id`, auch in Einladungen), Rechte mit
+  Ende, dazu die neuen Fähigkeiten Nachrichten schreiben, Marker setzen und geteilte Standorte sehen. Es fehlen: Gäste eines einzelnen Laufs und die
+  Oberfläche dafür.
 - W8 Sicherheit mit Angriffstests prüfen und verbessern.
 - W9 Zwei Links: einer mit allen offenen Pull Requests zum Ausprobieren, einer mit dem Stand von `main`.
 

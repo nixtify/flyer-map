@@ -179,7 +179,13 @@ pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts:
         70..=74 => Body::Collect { gebiet: gebiet(&any_gebiet(rng, world)) },
         75..=78 => Body::Release { gebiet: gebiet(&any_gebiet(rng, world)) },
         79..=83 => Body::RunStart {
-            run: LaufIn { id: any_lauf(rng, world, true), blatt: blatt(&any_blatt(rng, world)), persons: rng.below(9) as u16, join: Join::Team, at: None },
+            run: LaufIn {
+                id: any_lauf(rng, world, true),
+                blatt: blatt(&any_blatt(rng, world)),
+                persons: rng.below(9) as u16,
+                join: Join::Team,
+                at: rng.chance(50).then(|| wall(rng)),
+            },
         },
         84..=89 => {
             let at = wall(rng);

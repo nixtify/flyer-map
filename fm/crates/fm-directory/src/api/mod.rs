@@ -18,7 +18,7 @@ use crate::{
     error::{fail, Code, Done},
 };
 use fm_host::{db::Db, http::request::Request};
-use fm_identity::{decide, Action, Resource};
+use fm_identity::{decide, Action, Capability, Resource};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 
@@ -102,6 +102,17 @@ pub fn opt_int(body: &Json, key: &str, min: u64, max: u64) -> Done<Option<u64>> 
             _ => Err(fail(Code::InvalidRequest, format!("{key} out of range"))),
         },
     }
+}
+
+/// An optional list of capabilities, each named once.
+pub fn opt_capabilities(body: &Json, key: &str) -> Done<Option<Vec<Capability>>> {
+    let bad = || fail(Code::InvalidRequest, format!("{key}: a list of capabilities"));
+    let Some(value) = body.get(key) else { return Ok(None) };
+    let named = value.as_array().ok_or_else(bad)?;
+    let mut list = named.iter().map(|v| v.as_str().and_then(Capability::parse)).collect::<Option<Vec<_>>>().ok_or_else(bad)?;
+    list.sort_unstable();
+    list.dedup();
+    Ok(Some(list))
 }
 
 /// Base64url bytes from a field.

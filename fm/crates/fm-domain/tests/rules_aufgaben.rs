@@ -2,7 +2,8 @@
 //! for collecting in `a1`.
 mod support;
 
-use fm_domain::{Art, Body, Counts, GebietIn, LaufId, Reason, Sheet, Status, Verdict, Why};
+use fm_domain::{effective, Art, Body, Caller, Counts, GebietIn, LaufId, Reason, Sheet, Status, Verdict, Why};
+use fm_rights::{Capability, Grant};
 use support::*;
 
 /// The Gebiet `a1` as the furniture has it (distributed by nord), collected in by `group`.
@@ -81,6 +82,20 @@ fn a_helper_collects_where_no_gruppe_does() {
     b.ok(&hugo, Body::Release { gebiet: gebiet("a1") });
     b.ok(&admin(), collect_a1_by(Some("sued"), 1));
     assert_eq!(b.no(&hugo, Body::Collect { gebiet: gebiet("a1") }), Reason::NotFree);
+}
+
+/// Taking a Gebiet over gives what a Helper needs there, but not what was taken from this person, and not beyond the end of their right.
+#[test]
+fn what_was_taken_from_a_helper_does_not_come_back_with_a_gebiet() {
+    let mut b = Bench::furnished();
+    let mut hugo = helper("hugo");
+    hugo.access.grants[0].minus.push(Capability::Annotate);
+    b.ok(&hugo, Body::Collect { gebiet: gebiet("a1") });
+    assert_eq!(b.ok(&hugo, one("a1!e", 1, Status::Completed, NOW, "hugo")), (1, 0));
+    let derived = |b: &Bench, hugo: &Caller| -> Grant { effective(hugo, &b.world, &org(), &aktion(), NOW).grants.pop().expect("the one of the Gebiet") };
+    assert!(derived(&b, &hugo).has(Capability::Mark) && !derived(&b, &hugo).has(Capability::Annotate));
+    hugo.access.grants[0].not_after = Some(NOW + 5);
+    assert_eq!(derived(&b, &hugo).not_after, Some(NOW + 5));
 }
 
 #[test]

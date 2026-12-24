@@ -148,14 +148,14 @@ impl Rig {
             if std::mem::take(&mut self.wants_snapshot) {
                 let dos = match self.snapshot() {
                     Ok(snapshot) => self.device.got_snapshot(snapshot, self.now),
-                    Err(reason) => self.device.refused(None, &reason),
+                    Err(reason) => self.device.refused(None, &reason, self.now),
                 };
                 self.run(dos);
             }
             for g in std::mem::take(&mut self.wants_sheets) {
                 let dos = match self.page(&g) {
                     Ok(page) => self.device.got_sheet(page, self.now),
-                    Err(reason) => self.device.refused(Some(&g), &reason),
+                    Err(reason) => self.device.refused(Some(&g), &reason, self.now),
                 };
                 self.run(dos);
             }

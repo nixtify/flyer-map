@@ -45,11 +45,11 @@ pub fn run(inner: &mut Inner, dos: Vec<Do>, at: u64, core: Core) -> Vec<Heard> {
                     }
                     Do::FetchSnapshot => match local.snapshot(at) {
                         Ok(s) => next.extend(inner.device.got_snapshot(s, at)),
-                        Err(r) => next.extend(inner.device.refused(None, &r)),
+                        Err(r) => next.extend(inner.device.refused(None, &r, at)),
                     },
                     Do::FetchSheet(g) => match local.sheet(&g, at) {
                         Ok(p) => next.extend(inner.device.got_sheet(p, at)),
-                        Err(r) => next.extend(inner.device.refused(Some(&g), &r)),
+                        Err(r) => next.extend(inner.device.refused(Some(&g), &r, at)),
                     },
                     // the try-out Aktion lives in memory: there is nothing to keep across a reload
                     Do::SaveOutbox | Do::SaveBase | Do::Tell(_) => {}

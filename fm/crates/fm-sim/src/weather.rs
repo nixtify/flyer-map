@@ -17,6 +17,7 @@ impl Sim {
         let phone = &mut self.phones[p];
         phone.fetches.clear();
         phone.arriving.clear();
+        phone.open.clear();
         phone.device =
             Device::new(frame(), phone.who.clone(), &phone.name, fm_client::Config::default(), phone.disk_base.clone(), Some(phone.disk_out.clone()), now);
         self.count("crashes");
@@ -80,6 +81,7 @@ impl Sim {
             }
             985..=990 => self.crash(p),
             991..=994 => self.sleep(),
+            995..=997 => self.change_rights(p),
             _ => {
                 self.server.rest().ok();
             }

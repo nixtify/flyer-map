@@ -145,6 +145,7 @@ impl<D: Db, A: Akteure> App<D, A> {
             (Route::Invite(id), "DELETE") => invites::revoke(c, &id).await,
             (Route::Invite(id), "PATCH") => invites::change(c, &id).await,
             (Route::InviteRedeem, "POST") => invites::redeem(c).await,
+            (Route::Grant(id), "PATCH") => people::change(c, &id).await,
             (Route::Grant(id), "DELETE") => people::revoke(c, &id).await,
             (Route::Audit, "GET") => people::audit_log(c).await,
             _ => Err(fail(Code::MethodNotAllowed, "method not allowed")),

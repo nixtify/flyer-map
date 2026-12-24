@@ -2,6 +2,7 @@
 //! person has seen take effect must survive the app being killed. The base is written now and then: losing some of it only means catching up
 //! from a little further back.
 use fm_domain::{BlattId, Command, Key, LaufId, MarkIn, NoteId, NoteIn, OpId, Sheet, Tally, World};
+use fm_rights::AccessSet;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -44,6 +45,9 @@ pub struct StoredBase {
     /// By which app it was written ([`FORM`]).
     #[serde(default)]
     pub form: u32,
+    /// The rights the server cut it by, as they held then.
+    #[serde(default)]
+    pub access: AccessSet,
     pub cursor: u64,
     pub world: World,
     pub sheets: BTreeMap<BlattId, Sheet>,

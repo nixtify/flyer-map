@@ -1,27 +1,29 @@
 //! Invitations: handing them out, listing and withdrawing them, and redeeming one (the way guests and new members come in).
-use super::{opt_int, opt_text, Ctx};
+use super::{opt_capabilities, opt_int, opt_text, Ctx};
 use crate::directory::audit::Event;
 use crate::{
     auth::{brake, caller::access_of, session, Caller},
     directory::{
-        aktionen, audit, grants,
+        aktionen, audit,
+        grants::{self, names},
         invites::{self, InviteRow},
         persons::{self, clean_name, Person},
     },
     error::{fail, Code, Done},
 };
 use fm_host::{db::Db, http::response::Response};
-use fm_identity::{invite, may_grant, Action, Decision, Denial, Resource, Role, Scope};
+use fm_identity::{hand_out, invite, Action, Denial, Grant, Resource, Role, Scope};
 use serde_json::{json, Value};
 
 fn public(row: &InviteRow) -> Value {
     json!({
         "id": row.id, "role": row.role, "scope": row.invite().map(|i| i.scope), "label": row.label, "max_uses": row.max_uses, "uses": row.uses,
         "not_after": row.not_after, "grant_ttl_ms": row.grant_ttl_ms, "created_by": row.created_by, "created_at": row.created_at, "revoked_at": row.revoked_at,
+        "plus": row.invite().map(|i| i.plus), "minus": row.invite().map(|i| i.minus),
     })
 }
 
-fn refusal(d: Denial) -> crate::error::Failure {
+pub(super) fn refusal(d: Denial) -> crate::error::Failure {
     match d {
         Denial::RoleScopeMismatch => fail(Code::InvalidRequest, "this role does not fit that place"),
         Denial::OutOfScope | Denial::NoGrant | Denial::Expired => fail(Code::NotFound, "not found"),
@@ -29,15 +31,22 @@ fn refusal(d: Denial) -> crate::error::Failure {
     }
 }
 
-/// `POST /v6/invites` `{role, scope, label?, max_uses?, valid_hours?, grant_hours?}`. The code is in the answer, once.
+/// `POST /v6/invites` `{role, scope, plus?, minus?, label?, max_uses?, valid_hours?, grant_hours?}`. The code is in the answer, once.
 pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
     let me = c.me()?;
     let body = c.body(5_000)?;
     let role = body.get("role").and_then(Value::as_str).and_then(Role::parse).ok_or_else(|| fail(Code::InvalidRequest, "role unknown"))?;
     let scope: Scope = serde_json::from_value(body.get("scope").cloned().unwrap_or(Value::Null)).map_err(|_| fail(Code::InvalidRequest, "scope malformed"))?;
-    if let Decision::Deny(d) = may_grant(&me.access, c.now(), role, &scope) {
-        return Err(refusal(d));
+    let grant = Grant {
+        plus: opt_capabilities(&body, "plus")?.unwrap_or_default(),
+        minus: opt_capabilities(&body, "minus")?.unwrap_or_default(),
+        ..Grant::new(role, scope.clone())
+    };
+    let ttl_ms = opt_int(&body, "grant_hours", 1, 24 * 365)?.map(|h| h * 3_600_000);
+    if !(Grant { not_after: ttl_ms, ..grant.clone() }).is_sound() {
+        return Err(refusal(Denial::RoleScopeMismatch));
     }
+    let grant = hand_out(&me.access, c.now(), grant).map_err(refusal)?;
     if let Some(aktion) = scope.aktion() {
         if aktionen::get(c.db, &aktion.0).await?.is_none_or(|a| a.org_id != scope.org().0) {
             return Err(fail(Code::NotFound, "aktion not found"));
@@ -60,11 +69,13 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
         max_uses: Some(max_uses),
         uses: 0,
         not_after: Some(now + valid_ms),
-        grant_ttl_ms: opt_int(&body, "grant_hours", 1, 24 * 365)?.map(|h| h * 3_600_000),
+        grant_ttl_ms: ttl_ms,
         label: clean_name(&opt_text(&body, "label", 60)?.unwrap_or_default(), "Einladung"),
         created_by: me.person.id.clone(),
         created_at: now,
         revoked_at: None,
+        plus: names(&grant.plus),
+        minus: names(&grant.minus),
     };
     invites::insert(c.db, &row).await?;
     audit::record(
@@ -189,6 +200,9 @@ pub async fn redeem<D: Db>(c: &Ctx<'_, D>) -> Done {
     if matches!(invitation.role, Role::Owner | Role::Admin) && existing.is_none_or(|e| e.person.kind != "person") {
         return Err(fail(Code::Unauthorized, "sign in with your account to accept this invitation"));
     }
+    // it is worth what its maker may hand out now: somebody whose rights ended has no way back in, nor for others, through a link of theirs
+    let maker = access_of(c.db, &row.created_by, now).await?;
+    let grant = hand_out(&maker, now, invitation.grant_for(now)).map_err(|_| invalid())?;
     if !invites::take_place(c.db, &row.id, now).await? {
         return Err(invalid());
     }
@@ -204,7 +218,6 @@ pub async fn redeem<D: Db>(c: &Ctx<'_, D>) -> Done {
             (guest, opened.session, Some(opened.set_cookie))
         }
     };
-    let grant = invitation.grant_for(now);
     let grant_id = c.env.id("g");
     c.db.batch(&[
         grants::insert_stmt(&grant_id, &person.id, &grant, Some(&row.created_by), Some(&row.id), now),

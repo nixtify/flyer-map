@@ -199,7 +199,7 @@ impl Remote {
                         core.feed(move |inner, at| inner.device.got_snapshot(s, at));
                     }
                 }
-                Ok((403 | 404, _)) => core.feed(|inner, _| inner.device.refused(None, &Reason::Forbidden { why: fm_domain::Why::NoGrant })),
+                Ok((403 | 404, _)) => core.feed(|inner, at| inner.device.refused(None, &Reason::Forbidden { why: fm_domain::Why::NoGrant }, at)),
                 // anything else: the device asks again
                 _ => {}
             }
@@ -215,8 +215,8 @@ impl Remote {
                         core.feed(move |inner, at| inner.device.got_sheet(page, at));
                     }
                 }
-                Ok((403, _)) => core.feed(move |inner, _| inner.device.refused(Some(&blatt), &Reason::Forbidden { why: fm_domain::Why::OutOfScope })),
-                Ok((404, _)) => core.feed(move |inner, _| inner.device.refused(Some(&blatt), &Reason::NotFound)),
+                Ok((403, _)) => core.feed(move |inner, at| inner.device.refused(Some(&blatt), &Reason::Forbidden { why: fm_domain::Why::OutOfScope }, at)),
+                Ok((404, _)) => core.feed(move |inner, at| inner.device.refused(Some(&blatt), &Reason::NotFound, at)),
                 _ => {}
             }
         });

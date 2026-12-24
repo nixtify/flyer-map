@@ -19,9 +19,14 @@ pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId,
     for g in world.gebiete.values().filter(|h| !h.deleted).map(|h| &h.value) {
         if g.collected.as_ref().is_some_and(|c| c.by == caller.principal) {
             let resource = Resource::gebiet(org, aktion, &g.id, Aufgabe::Einsammeln, g.einsammeln.as_ref());
-            if decide(&caller.access, now, Action::Collect, &resource).is_allowed() {
-                grants.push(Grant::new(Role::Helper, Scope::Gebiet { org: org.clone(), aktion: aktion.clone(), gebiet: g.id.clone() }));
-            }
+            let scope = Scope::Gebiet { org: org.clone(), aktion: aktion.clone(), gebiet: g.id.clone() };
+            // what was taken from the person stays taken, and the end of their right is the end of this one
+            let lets = |own: &&Grant| decide(&AccessSet::new(vec![(*own).clone()]), now, Action::Collect, &resource).is_allowed();
+            grants.extend(caller.access.grants.iter().filter(lets).map(|own| Grant {
+                not_after: own.not_after,
+                minus: own.minus.clone(),
+                ..Grant::new(Role::Helper, scope.clone())
+            }));
         }
     }
     AccessSet::new(grants)

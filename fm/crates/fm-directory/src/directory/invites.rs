@@ -1,4 +1,5 @@
 //! Invitations. The code is never stored, only its hash; redeeming is one guarded update, so two devices cannot use the last place together.
+use super::grants::capabilities;
 use fm_host::{
     db::{decode, decode_one, stmt, Db, DbError},
     params,
@@ -24,9 +25,11 @@ pub struct InviteRow {
     pub created_by: String,
     pub created_at: u64,
     pub revoked_at: Option<u64>,
+    pub plus: String,
+    pub minus: String,
 }
 
-const COLUMNS: &str = "id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, revoked_at";
+const COLUMNS: &str = "id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, revoked_at, plus, minus";
 
 impl InviteRow {
     pub fn invite(&self) -> Option<Invite> {
@@ -39,12 +42,14 @@ impl InviteRow {
             not_after: self.not_after,
             grant_ttl_ms: self.grant_ttl_ms,
             revoked: self.revoked_at.is_some(),
+            plus: capabilities(&self.plus)?,
+            minus: capabilities(&self.minus)?,
         })
     }
 }
 
 pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
-    let sql = "INSERT INTO invites (id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)";
+    let sql = "INSERT INTO invites (id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, plus, minus) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)";
     let p = params![
         row.id.as_str(),
         row.code_hash.as_str(),
@@ -59,7 +64,9 @@ pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
         row.grant_ttl_ms,
         row.label.as_str(),
         row.created_by.as_str(),
-        row.created_at
+        row.created_at,
+        row.plus.as_str(),
+        row.minus.as_str()
     ];
     db.batch(&[stmt(sql, p)]).await.map(|_| ())
 }

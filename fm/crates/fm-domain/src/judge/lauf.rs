@@ -157,8 +157,11 @@ pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Resul
 pub(super) fn end(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     cx.require(Action::StartRun, &resource)?;
-    let at = moment(at, lauf.changes().last().map_or(0, |c| c.at), cx);
-    if too_late(lauf, at, cx) {
+    let last = lauf.changes().last().map_or(0, |c| c.at);
+    // an end from before the Lauf was gone on with, or changed, is overtaken by the end it has
+    let overtaken = !active(lauf) && at.is_some_and(|at| at < last);
+    let at = moment(at, last, cx);
+    if overtaken || too_late(lauf, at, cx) {
         return Err(Reason::RunEnded);
     }
     Ok(Judged::one(ended(lauf, at)))

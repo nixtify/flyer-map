@@ -71,7 +71,15 @@ impl<J: Journal> Aktion<J> {
         };
         let blaetter = seen.gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| blatt);
         let tallies: BTreeMap<_, _> = blaetter.filter(reads).map(|blatt| (blatt.clone(), self.state.tally(&blatt))).collect();
-        Ok(Snapshot { head: self.state.head, floor: self.state.floor, server_now: now, world: seen, tallies, sight: SIGHT })
+        Ok(Snapshot {
+            head: self.state.head,
+            floor: self.state.floor,
+            server_now: now,
+            world: seen,
+            tallies,
+            sight: SIGHT,
+            access: Some(caller.access.clone()),
+        })
     }
 
     /// A sheet the caller may read (also of a deleted Gebiet: its orphans are what a clean-up shows).

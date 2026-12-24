@@ -1,5 +1,5 @@
 //! The one decision function. A request brings the caller's grants (loaded once, at the edge); everything allowed or forbidden is answered here.
-use crate::{Action, AktionId, Grant, OrgId, Resource, Role, Scope};
+use crate::{Action, AktionId, Aufgabe, Capability, Grant, OrgId, Resource, Role, Scope};
 use serde::{Deserialize, Serialize};
 
 /// All grants of one session. Cheap to build, cheap to ask.
@@ -122,7 +122,7 @@ pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource)
                     }
                     continue;
                 }
-                if g.role.capabilities_at(g.scope.depth()).contains(&capability) {
+                if g.has(capability) {
                     return Decision::Allow;
                 }
                 reason = Denial::MissingCapability;
@@ -137,28 +137,46 @@ pub fn may_enter(access: &AccessSet, now: u64, org: &OrgId, aktion: &AktionId) -
     decide(access, now, Action::Enter, &Resource::aktion(org, aktion)).is_allowed()
 }
 
-/// May the caller hand out `role` at `scope`? Needs the right to manage people there, a role the giver may hand out, and a role that fits the
-/// scope. Nobody hands out more than they have: that is what [`Role::may_hand_out`] guarantees (tested as a property).
-pub fn may_grant(access: &AccessSet, now: u64, role: Role, scope: &Scope) -> Decision {
-    if !role.fits(scope) {
-        return Decision::Deny(Denial::RoleScopeMismatch);
+/// The grant as the caller may hand it out, or why not. It needs the right to manage people there and a role the giver may hand out. Nobody hands
+/// out more than they have: not a capability they lack there, not in a task they do not work in, and nothing that lasts longer than their own (it is cut to that).
+pub fn hand_out(access: &AccessSet, now: u64, grant: Grant) -> Result<Grant, Denial> {
+    if !grant.is_sound() {
+        return Err(Denial::RoleScopeMismatch);
     }
     if access.grants.is_empty() {
-        return Decision::Deny(Denial::NoGrant);
+        return Err(Denial::NoGrant);
     }
-    let mut reason = Denial::OutOfScope;
-    for g in access.active(now).filter(|g| contains(&g.scope, scope)) {
-        if !g.role.capabilities_at(g.scope.depth()).contains(&crate::Capability::ManagePeople) {
-            reason = Denial::MissingCapability;
-            continue;
+    let own: Vec<&Grant> = access.active(now).filter(|g| contains(&g.scope, &grant.scope)).collect();
+    if own.is_empty() {
+        return Err(if access.active(now).next().is_none() { Denial::Expired } else { Denial::OutOfScope });
+    }
+    if !own.iter().any(|g| g.has(Capability::ManagePeople)) {
+        return Err(Denial::MissingCapability);
+    }
+    // until when what is handed out can last: as long as the longest of the own grants that carry each part of it
+    let mut end = u64::MAX;
+    let mut rests_on = |carries: &dyn Fn(&Grant) -> bool| {
+        let longest = own.iter().filter(|g| carries(g)).map(|g| g.not_after.unwrap_or(u64::MAX)).max().ok_or(Denial::CannotHandOut)?;
+        end = end.min(longest);
+        Ok(())
+    };
+    rests_on(&|g| g.has(Capability::ManagePeople) && g.role.may_hand_out().contains(&grant.role))?;
+    for aufgabe in Aufgabe::ALL.into_iter().filter(|a| grant.role.works_in(*a, &grant.scope)) {
+        for capability in grant.capabilities() {
+            rests_on(&|g| g.has(capability) && g.role.works_in(aufgabe, &g.scope))?;
         }
-        if g.role.may_hand_out().contains(&role) {
-            return Decision::Allow;
-        }
-        reason = Denial::CannotHandOut;
     }
-    if reason == Denial::OutOfScope && access.active(now).next().is_none() {
-        return Decision::Deny(Denial::Expired);
-    }
-    Decision::Deny(reason)
+    end = end.min(grant.not_after.unwrap_or(u64::MAX));
+    Ok(Grant { not_after: (end != u64::MAX).then_some(end), ..grant })
+}
+
+/// May the caller hand out `role` at `scope`, as it comes?
+pub fn may_grant(access: &AccessSet, now: u64, role: Role, scope: &Scope) -> Decision {
+    hand_out(access, now, Grant::new(role, scope.clone())).map_or_else(Decision::Deny, |_| Decision::Allow)
+}
+
+/// May the caller take this grant away, or change it? Whoever may hand out its role there; what was added to it by somebody with more rights does
+/// not protect it.
+pub fn may_take(access: &AccessSet, now: u64, grant: &Grant) -> Decision {
+    may_grant(access, now, grant.role, &grant.scope)
 }
