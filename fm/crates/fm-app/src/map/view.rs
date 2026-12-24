@@ -180,14 +180,18 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         }
     });
 
-    // the Gebiete
+    // the Gebiete: the map gets them when they changed (or the style is new), not with every mark
+    let areas = Memo::new(move |_| {
+        let working = ui.working.get();
+        core.read(|i| layers::areas(i.device.world(), working.as_ref()))
+    });
     Effect::new(move |_| {
         epoch.track();
-        let working = ui.working.get();
-        let data = core.read(|i| layers::areas(i.device.world(), working.as_ref()));
-        if let Some(data) = data {
-            with(|h| bridge::set_data(&h.map, layers::AREAS, &data));
-        }
+        areas.with(|data| {
+            if let Some(data) = data {
+                with(|h| bridge::set_data(&h.map, layers::AREAS, data));
+            }
+        });
     });
 
     // the houses and streets of the Gebiet being worked in

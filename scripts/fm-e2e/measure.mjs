@@ -3,51 +3,12 @@
 // derived. Not a real phone: a stand-in that runs everywhere. Needs dist-fm (scripts/fm-web-build.sh).
 //   node scripts/fm-e2e/measure.mjs        prints the numbers and fails past the limits below
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { launch, median, SLOW } from './probe.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
-const DIST = fileURLToPath(new URL('../../dist-fm/', import.meta.url));
-const SLOW = Number(process.env.SLOW ?? 4);
 /** Limits at four times slower: a tap shows within six frames at 60 Hz; making a Gebiet never freezes the map for longer than 150 ms at a
  * time (measured 60 to 106 ms; it was 439 ms before reading and cutting the pieces moved to the background thread). */
 const TAP_MS = 100, BLOCK_MS = 150;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png' };
-const server = createServer(async (req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
-  const file = join(DIST, path.endsWith('/') ? `${path}index.html` : path);
-  let body;
-  try { body = await readFile(file); } catch { res.writeHead(404).end(); return; }
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(body);
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${server.address().port}/`;
-const browser = await chromium.launch();
-
-async function open(persona) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  const page = await context.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  // every task of the main thread longer than 50 ms, from the start
-  await page.addInitScript(() => {
-    window.__long = [];
-    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push({ at: e.startTime, ms: e.duration }); }).observe({ type: 'longtask', buffered: true });
-  });
-  await page.goto(base + '?debug');
-  await page.waitForSelector('#splash', { state: 'detached' });
-  await page.getByText(persona, { exact: true }).first().click();
-  await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
-  await page.waitForTimeout(900);
-  const cdp = await context.newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOW });
-  return { context, page, errors };
-}
-
-const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+const { open, close } = await launch();
 
 // 1. a finger on a house to its colour: from the pointer going down to the first frame that shows the new status
 {
@@ -155,5 +116,4 @@ const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
   await context.close();
 }
 
-await browser.close();
-server.close();
+await close();

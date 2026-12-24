@@ -212,3 +212,16 @@ fn an_invitation_is_named_and_changed_by_who_manages_it() {
     assert_eq!(kept.invites[0].not_after, NOW + 5 + 28 * day, "without days it holds as before");
     assert_eq!(lead.people(PeopleAsk::Change { id: "nope".into(), label: "x".into(), valid_days: None }, NOW).err(), Some(fm_domain::Reason::NotFound));
 }
+
+/// The city the app is measured on is as large as the plan assumes, and nothing happens in it on its own.
+#[test]
+fn the_city_is_large_and_still() {
+    let mut local = Local::city(Persona::Admin, NOW);
+    let world = local.snapshot(NOW).unwrap().world;
+    let maps: Vec<_> = world.gebiete.values().filter_map(|h| h.value.map.as_ref()).collect();
+    assert_eq!((world.gebiete.len(), maps.len()), (100, 100));
+    let houses: u32 = maps.iter().map(|m| m.houses).sum();
+    assert!((38_000..45_000).contains(&houses), "{houses} houses");
+    local.connect(NOW);
+    assert_eq!(local.beat(NOW + 2_000).len(), 0, "a beat without work says nothing");
+}

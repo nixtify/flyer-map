@@ -1,0 +1,69 @@
+//! A large Aktion for measuring: a whole city of Gebiete, partly done, and nobody else at work, so that whatever the app does while nobody
+//! touches it is its own doing. Put in through the server's front door, like the try-out Aktion.
+use crate::{furnish::put, furnish::stamp, Local};
+use fm_domain::{Art, Body, GebietId, GebietIn, GruppeId, GruppeIn, MarkIn, Status};
+use fm_maps::{assemble, made_up, Piece};
+use std::collections::BTreeMap;
+
+/// Gebiete per side of the city, and the blocks of one (columns, rows): about 400 houses each, 40 000 in all.
+const SIDE: i64 = 10;
+const BLOCKS: (i64, i64) = (9, 6);
+const GRUPPEN: [&str; 5] = ["Nord", "Süd", "Ost", "West", "Mitte"];
+/// How much is done, in percent of the houses.
+const DONE: u64 = 45;
+
+pub(crate) fn build(local: &mut Local, now: u64) {
+    for (n, name) in GRUPPEN.iter().enumerate() {
+        let gruppe = GruppeIn { id: gruppe_id(n), name: (*name).into(), color: n as u8, base_rev: 0 };
+        put(local, "p-kim", Body::Gruppe { gruppe }, now);
+    }
+    let mut pieces: BTreeMap<String, Piece> = BTreeMap::new();
+    for n in 0..SIDE * SIDE {
+        gebiet(local, n, &mut pieces, now);
+    }
+    let done = local.server.commit();
+    debug_assert!(done.answers.iter().all(|(_, a)| a.verdict.is_accepted()), "the city is built by the rules");
+}
+
+fn gruppe_id(n: usize) -> GruppeId {
+    GruppeId::new(format!("g{n}"))
+}
+
+fn gebiet(local: &mut Local, n: i64, pieces: &mut BTreeMap<String, Piece>, now: u64) {
+    let (w, h) = BLOCKS;
+    let ring = made_up::blocks((n % SIDE) * w, (n / SIDE) * h, w, h, 2.0);
+    let id = GebietId::new(format!("stadt-{n}"));
+    let gebiet = GebietIn {
+        id: id.clone(),
+        art: Art::Austeilen,
+        gruppe: Some(gruppe_id(n as usize % GRUPPEN.len())),
+        parent: None,
+        name: format!("Stadt {}", n + 1),
+        ring: ring.clone(),
+        base_rev: 0,
+    };
+    put(local, "p-kim", Body::Gebiet { gebiet }, now);
+    let cells = fm_domain::map::cells_of(&ring).unwrap_or_default();
+    for cell in &cells {
+        if pieces.values().any(|p| p.cell == *cell) {
+            continue;
+        }
+        let Ok(piece) = fm_maps::derive(&local.source(*cell), *cell) else { continue };
+        if let Ok(name) = local.upload(piece.bytes()) {
+            pieces.insert(name, piece);
+        }
+    }
+    let named: Vec<(String, Piece)> = pieces.iter().filter(|(_, p)| cells.contains(&p.cell)).map(|(n, p)| (n.clone(), p.clone())).collect();
+    if let Some(map) = fm_maps::pins(&ring, &named) {
+        put(local, "p-kim", Body::MapPin { gebiet: id.clone(), base_rev: 1, map }, now);
+    }
+    let field = assemble(&named.into_iter().map(|(_, p)| p).collect::<Vec<_>>(), &ring);
+    let marks: Vec<MarkIn> = (0u64..)
+        .zip(&field.houses)
+        .filter(|_| local.roll(100) < DONE)
+        .map(|(i, house)| MarkIn { key: house.key.clone(), status: Status::Completed, op: stamp("p-kim", now - 60 * 60 * 1000 + i, 0) })
+        .collect();
+    for chunk in marks.chunks(fm_domain::limits::MAX_MARKS) {
+        put(local, "p-kim", Body::Marks { gebiet: id.clone(), marks: chunk.to_vec() }, now);
+    }
+}
