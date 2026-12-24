@@ -78,7 +78,7 @@ fn what_is_refused_says_why_and_changes_nothing() {
 fn a_read_while_a_beat_is_open_stores_the_beat_first_instead_of_turning_the_reader_away() {
     let (mut a, mut ch) = open();
     assert_eq!(serve(&mut a, &mut ch, &admin(), Part::Push, &body(furniture()), NOW).status, 200);
-    // Anna marks over her socket; the beat stays open until the alarm
+    // Anna marks over her socket; the beat stays open until its timer
     let _ = ch.connect(&a, 1, anna(), NOW);
     let head = a.head();
     let _ = ch.frame(&mut a, 1, ClientFrame::new(ClientMsg::Subscribe { since: Some(head) }), NOW);

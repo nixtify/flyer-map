@@ -103,8 +103,8 @@ impl<D: Db, A: Akteure> App<D, A> {
         let caller = auth::resolve(&self.db, &self.env, request).await?;
         let c = Ctx::new(&self.db, &self.env, request, caller);
         let response = self.handle_route(&c, found, method).await?;
-        // Rights that ended close the connections they let in; this is after the change was made, and it is best effort (the alarm of the Akteur
-        // drops what the rights no longer allow within a minute).
+        // Rights that ended close the connections they let in; this is after the change was made, and it is best effort (the next beat of the Akteur
+        // drops what the rights no longer allow).
         for (aktion, kick) in c.kicks.take() {
             if let Err(cause) = self.akteure.kick(&aktion, &kick).await {
                 (self.env.log)(&serde_json::json!({ "lvl": "warn", "msg": "v6 kick failed", "cause": cause }).to_string());
