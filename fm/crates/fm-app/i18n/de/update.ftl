@@ -3,5 +3,7 @@
 update-suchen = Nach Updates suchen
 update-aktuell = Die App ist aktuell
 update-laedt = Neue Version wird geladen
-update-abgebrochen = Die neue Version kam nicht vollständig an. Versuch es später noch einmal.
-update-kein-netz = Keine Verbindung. Versuch es später noch einmal.
+update-abgebrochen = Laden abgebrochen, bitte noch einmal
+update-kein-netz = Keine Verbindung
+update-da = Neue Version ist da
+update-wartet = Wartet, bis alles gespeichert ist

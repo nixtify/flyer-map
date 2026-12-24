@@ -77,7 +77,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   „Vorherige Sitzung“ zeigt die letzte, höchstens ihre jüngsten rund 160 kB, und der Bericht nimmt sie mit. Abmelden löscht es.
 - Hilfe: Fragen zum Aufklappen mit Suche, nur zu dem, was die Person darf. Ein Test hält sie an den Wörtern der App fest.
 - Als App installieren: der Weg für iPhone, iPad, Android und PC, das eigene Gerät zuerst; ein Knopf, wo der Browser es anbietet.
-- „Nach Updates suchen“ von Hand: aktuell, wird geladen, keine Verbindung; eine neue Version wird sofort angeboten.
+- „Nach Updates suchen“ von Hand: aktuell, wird geladen, keine Verbindung oder wartet auf Ungespeichertes; sonst
+  wird eine neue Version sofort angeboten.
 
 **Offline**
 - Start ohne Netz aus dem Service Worker, Weiterarbeiten in der zuletzt geöffneten Aktion; Änderungen im Ausgang, nachgeliefert beim

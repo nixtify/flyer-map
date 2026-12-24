@@ -6,7 +6,10 @@ use fm_rights::Capability;
 /// What is known about the person who asks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Reader {
+    /// Works with the tools, now or once a part is taken over.
     marks: bool,
+    /// Has to take over a part before there is anything to mark.
+    empty_handed: bool,
     runs: bool,
     collects: bool,
     draws: bool,
@@ -16,17 +19,17 @@ pub struct Reader {
     guest: bool,
     /// In a real Aktion with a server, not in the try-out.
     remote: bool,
-    /// Has a keyboard.
-    desktop: bool,
+    /// Works with a mouse (and then with a keyboard too), not with fingers.
+    mouse: bool,
 }
 
 impl Reader {
     /// `holds`: does the person hold this capability somewhere in the Aktion?
-    pub fn of(holds: impl Fn(Capability) -> bool, guest: bool, remote: bool, desktop: bool) -> Reader {
-        let collects = holds(Capability::Collect);
+    pub fn of(holds: impl Fn(Capability) -> bool, guest: bool, remote: bool, mouse: bool) -> Reader {
+        let (marks, collects) = (holds(Capability::Mark), holds(Capability::Collect));
         Reader {
-            // who collects may mark once a part is taken over
-            marks: holds(Capability::Mark) || collects,
+            marks: marks || collects,
+            empty_handed: collects && !marks,
             runs: holds(Capability::StartRun),
             collects,
             draws: holds(Capability::DrawArea),
@@ -34,7 +37,7 @@ impl Reader {
             invites: holds(Capability::ManagePeople),
             guest,
             remote,
-            desktop,
+            mouse,
         }
     }
 }
@@ -44,6 +47,13 @@ impl Reader {
 enum For {
     Anyone,
     Marks,
+    /// Marks right away.
+    Ready,
+    EmptyHanded,
+    /// Marks with fingers.
+    Fingers,
+    /// Marks with a mouse, and has keys.
+    Mouse,
     Runs,
     /// Opens a Lauf for people from outside.
     InvitesToRuns,
@@ -54,9 +64,11 @@ enum For {
     Invites,
     /// Has somebody to ask, because they cannot invite themselves.
     Led,
+    /// The same, and marks only in what somebody assigned.
+    Assigned,
+    /// The same, and marks in what they took over themselves.
+    TakesOver,
     Remote,
-    /// Marks with a keyboard at hand.
-    Keys,
 }
 
 impl For {
@@ -64,6 +76,10 @@ impl For {
         match self {
             For::Anyone => true,
             For::Marks => who.marks,
+            For::Ready => who.marks && !who.empty_handed,
+            For::EmptyHanded => who.empty_handed,
+            For::Fingers => who.marks && !who.mouse,
+            For::Mouse => who.marks && who.mouse,
             For::Runs => who.runs,
             For::InvitesToRuns => who.runs && who.invites,
             For::Guest => who.guest,
@@ -72,8 +88,9 @@ impl For {
             For::Manages => who.manages,
             For::Invites => who.invites,
             For::Led => !who.invites,
+            For::Assigned => !who.invites && !who.collects,
+            For::TakesOver => !who.invites && who.collects,
             For::Remote => who.remote,
-            For::Keys => who.desktop && who.marks,
         }
     }
 }
@@ -122,16 +139,19 @@ fn all() -> Vec<Topic> {
         };
     }
     vec![
-        topic!(Marking, Marks, hilfe_anfangen, hilfe_anfangen_antwort, hilfe_anfangen_auch),
+        topic!(Marking, Ready, hilfe_anfangen, hilfe_anfangen_antwort, hilfe_anfangen_auch),
+        topic!(Marking, EmptyHanded, hilfe_anfangen, hilfe_anfangen_abholen, hilfe_anfangen_auch),
         topic!(Marking, Anyone, hilfe_status, hilfe_status_antwort, hilfe_status_auch),
         topic!(Marking, Anyone, hilfe_fortschritt, hilfe_fortschritt_antwort, hilfe_fortschritt_auch),
         topic!(Marking, Marks, hilfe_tippen, hilfe_tippen_antwort, hilfe_tippen_auch),
         topic!(Marking, Marks, hilfe_viele, hilfe_viele_antwort, hilfe_viele_auch),
-        topic!(Marking, Marks, hilfe_bewegen, hilfe_bewegen_antwort, hilfe_bewegen_auch),
+        topic!(Marking, Fingers, hilfe_bewegen, hilfe_bewegen_antwort, hilfe_bewegen_auch),
+        topic!(Marking, Mouse, hilfe_bewegen, hilfe_bewegen_maus, hilfe_bewegen_auch),
         topic!(Marking, Marks, hilfe_strich, hilfe_strich_antwort, hilfe_strich_auch),
         topic!(Marking, Marks, hilfe_zuruecknehmen, hilfe_zuruecknehmen_antwort, hilfe_zuruecknehmen_auch),
         topic!(Marking, Marks, hilfe_doppelt, hilfe_doppelt_antwort, hilfe_doppelt_auch),
-        topic!(Marking, Led, hilfe_gesperrt, hilfe_gesperrt_antwort, hilfe_gesperrt_auch),
+        topic!(Marking, Assigned, hilfe_gesperrt, hilfe_gesperrt_antwort, hilfe_gesperrt_auch),
+        topic!(Marking, TakesOver, hilfe_gesperrt, hilfe_gesperrt_abholen, hilfe_gesperrt_auch),
         topic!(Runs, Anyone, hilfe_lauf, hilfe_lauf_antwort, hilfe_lauf_auch),
         topic!(Runs, Runs, hilfe_lauf_starten, hilfe_lauf_starten_antwort, hilfe_lauf_starten_auch),
         topic!(Runs, InvitesToRuns, hilfe_lauf_gaeste, hilfe_lauf_gaeste_antwort, hilfe_lauf_gaeste_auch),
@@ -158,7 +178,7 @@ fn all() -> Vec<Topic> {
         topic!(App, Remote, hilfe_updates, hilfe_updates_antwort, hilfe_updates_auch),
         topic!(App, Anyone, hilfe_aussehen, hilfe_aussehen_antwort, hilfe_aussehen_auch),
         topic!(App, Remote, hilfe_abmelden, hilfe_abmelden_antwort, hilfe_abmelden_auch),
-        topic!(App, Keys, hilfe_tasten, hilfe_tasten_antwort, hilfe_tasten_auch),
+        topic!(App, Mouse, hilfe_tasten, hilfe_tasten_antwort, hilfe_tasten_auch),
     ]
 }
 
@@ -225,7 +245,34 @@ mod tests {
         let who = as_role(Role::Admin);
         assert!(asked(who).contains(&t().hilfe_netz()) && !asked(who).contains(&t().hilfe_tasten()));
         assert!(!asked(Reader { remote: false, ..who }).contains(&t().hilfe_netz()));
-        assert!(asked(Reader { desktop: true, ..who }).contains(&t().hilfe_tasten()));
+        assert!(asked(Reader { mouse: true, ..who }).contains(&t().hilfe_tasten()));
+    }
+
+    #[test]
+    fn one_question_has_one_answer_the_one_that_fits_the_person() {
+        let answer = |who: &Reader, q: &str| {
+            let mut fit: Vec<_> = fitting(who).into_iter().filter(|x| x.question == q).map(|x| x.answer).collect();
+            assert!(fit.len() <= 1, "{q} is there {} times", fit.len());
+            fit.pop()
+        };
+        for role in Role::ALL {
+            for mouse in [false, true] {
+                let who = Reader { mouse, ..as_role(role) };
+                fitting(&who).iter().for_each(|x| assert!(answer(&who, &x.question).is_some()));
+            }
+        }
+        // a Helper with nothing taken over has no button to start with, and does not need the lead to get going
+        let helper = as_role(Role::Helper);
+        assert_eq!(answer(&helper, &t().hilfe_anfangen()), Some(t().hilfe_anfangen_abholen()));
+        assert_eq!(answer(&helper, &t().hilfe_gesperrt()), Some(t().hilfe_gesperrt_abholen()));
+        // the grant that comes with a part taken over
+        let busy = Reader::of(|c| Role::Helper.capabilities().contains(&c), false, true, false);
+        assert_eq!(answer(&busy, &t().hilfe_anfangen()), Some(t().hilfe_anfangen_antwort()));
+        assert_eq!(answer(&busy, &t().hilfe_gesperrt()), Some(t().hilfe_gesperrt_abholen()));
+        // a mouse draws at once where a finger moves the map
+        let member = as_role(Role::Member);
+        assert_eq!(answer(&member, &t().hilfe_bewegen()), Some(t().hilfe_bewegen_antwort()));
+        assert_eq!(answer(&Reader { mouse: true, ..member }, &t().hilfe_bewegen()), Some(t().hilfe_bewegen_maus()));
     }
 
     #[test]

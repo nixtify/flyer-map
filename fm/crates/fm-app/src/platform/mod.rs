@@ -167,6 +167,11 @@ pub fn dark_signal() -> Signal<bool> {
     now.into()
 }
 
+/// Is the main way to point at things a mouse (or a trackpad), not a finger?
+pub fn mouse() -> bool {
+    window().match_media("(pointer: fine)").ok().flatten().is_some_and(|m| m.matches())
+}
+
 /// Does the browser say it has a network? Follows it as it comes and goes, as long as the owner that asked lives.
 pub fn online_signal() -> Signal<bool> {
     let now = RwSignal::new(window().navigator().on_line());

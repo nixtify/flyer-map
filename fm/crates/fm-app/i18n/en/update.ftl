@@ -3,5 +3,7 @@
 update-suchen = Check for updates
 update-aktuell = The app is up to date
 update-laedt = Loading the new version
-update-abgebrochen = The new version did not arrive completely. Try again later.
-update-kein-netz = No connection. Try again later.
+update-abgebrochen = Loading stopped, please try again
+update-kein-netz = No connection
+update-da = A new version is there
+update-wartet = Waits until everything is saved

@@ -1,5 +1,14 @@
 //! Settings: few things, each said plainly.
-use crate::{app::state::Ui, core::Core, model::words, text::t, ui::*};
+use crate::{
+    app::{
+        state::Ui,
+        update::{Found, Updates},
+    },
+    core::Core,
+    model::words,
+    text::t,
+    ui::*,
+};
 use leptos::prelude::*;
 
 #[component]
@@ -158,8 +167,8 @@ pub fn Settings(core: Core, ui: Ui) -> impl IntoView {
                 } />
             </Show>
             <ul class="list" aria-label="Mehr">
-                <Row headline="Hilfe" lead=Lead::Icon(IconName::Help) on_click=move |()| ui.show(crate::app::state::Place::Help) />
-                <Updates />
+                <Row headline=t().navigation_hilfe() lead=Lead::Icon(IconName::Help) on_click=move |()| ui.show(crate::app::state::Place::Help) />
+                <SearchUpdates />
                 <Row headline="Diagnose" support=crate::diag::version() lead=Lead::Icon(IconName::Chart) on_click=move |()| ui.show(crate::app::state::Place::Diagnose) />
             </ul>
         </div>
@@ -212,8 +221,8 @@ fn AktionName(core: Core, ui: Ui) -> impl IntoView {
 /// Look for a newer version now (it comes by itself too, `app/update.rs`). Not where the browser keeps no version on the device: there every
 /// start is the newest.
 #[component]
-fn Updates() -> impl IntoView {
-    let updates = use_context::<crate::app::update::Updates>().filter(|_| crate::platform::worker::there());
+fn SearchUpdates() -> impl IntoView {
+    let updates = use_context::<Updates>().filter(|_| crate::platform::worker::there());
     let looking = RwSignal::new(false);
     updates.map(|updates| {
         let look = move |()| {
@@ -227,8 +236,19 @@ fn Updates() -> impl IntoView {
                 let _ = looking.try_set(false);
             });
         };
+        updates.found.set(None);
+        let found = Signal::derive(move || {
+            updates.found.get().map_or_else(String::new, |found| match found {
+                Found::Newest => t().update_aktuell(),
+                Found::Loading => t().update_laedt(),
+                Found::There => t().update_da(),
+                Found::Unsaved => t().update_wartet(),
+                Found::Broken => t().update_abgebrochen(),
+                Found::NoAnswer => t().update_kein_netz(),
+            })
+        });
         view! {
-            <Row headline=t().update_suchen() lead=Lead::Icon(IconName::Download) on_click=look>
+            <Row headline=t().update_suchen() support=found lead=Lead::Icon(IconName::Download) on_click=look>
                 {move || looking.get().then(|| view! { <Loading size=LoadingSize::Small /> })}
             </Row>
         }

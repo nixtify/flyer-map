@@ -8,7 +8,6 @@ use crate::{
         words,
     },
     platform::worker::{self, Looked},
-    text::t,
     ui::Snack,
 };
 use leptos::prelude::*;
@@ -20,6 +19,19 @@ const LOOK: Duration = Duration::from_secs(600);
 const TRY: Duration = Duration::from_secs(5);
 /// The Aktion to open again after the change (`sessionStorage`: only this tab, only once).
 const RESUME: &str = "fm-resume";
+
+/// What came of looking for a newer version by hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Found {
+    Newest,
+    Loading,
+    /// It is there and offered.
+    There,
+    /// It is there, but a change now would lose something.
+    Unsaved,
+    Broken,
+    NoAnswer,
+}
 
 /// What is known about the version that waits.
 #[derive(Clone, Copy)]
@@ -34,6 +46,8 @@ pub struct Updates {
     wanted: StoredValue<bool>,
     /// The person looked for it by hand: it is offered as soon as it is there.
     asked: StoredValue<bool>,
+    /// What the search by hand says now.
+    pub found: RwSignal<Option<Found>>,
     /// The person was told, since the app was last brought to the front.
     told: StoredValue<bool>,
     touched: StoredValue<f64>,
@@ -42,7 +56,17 @@ pub struct Updates {
 pub fn watch(core: Core, ui: Ui) {
     let new = StoredValue::new;
     let touched = StoredValue::new(f64::NEG_INFINITY);
-    let w = Updates { core, ui, there: new(false), taken: new(false), wanted: new(false), asked: new(false), told: new(false), touched };
+    let w = Updates {
+        core,
+        ui,
+        there: new(false),
+        taken: new(false),
+        wanted: new(false),
+        asked: new(false),
+        found: RwSignal::new(None),
+        told: new(false),
+        touched,
+    };
     provide_context(w);
     worker::watch(
         move || w.arrived(),
@@ -88,36 +112,41 @@ impl Updates {
     fn dropped(self) {
         if !self.there.get_value() && self.asked.get_value() {
             self.asked.set_value(false);
-            self.ui.say(t().update_abgebrochen());
+            self.found.set(Some(Found::Broken));
         }
     }
 
-    /// Look because the person asks: they hear what came of it, and what is there or on its way is offered instead of waiting for a moment
-    /// in which nobody notices.
+    /// Look because the person asks: `found` says what came of it, and a version that is there or on its way is offered instead of waiting for a
+    /// moment in which nobody notices.
     pub async fn look_now(self) {
-        let looked = worker::look_now().await;
-        if looked == Looked::Waiting {
-            self.there.set_value(true);
-        }
-        let coming = looked == Looked::Coming;
-        self.asked.set_value(coming || self.there.get_value());
+        self.found.set(None);
+        self.asked.set_value(true);
         self.told.set_value(false);
-        if coming {
-            self.ui.note(t().update_laedt());
-        } else if self.there.get_value() {
-            self.settle();
-        } else if looked == Looked::Newest {
-            self.ui.note(t().update_aktuell());
-        } else {
-            self.ui.say(t().update_kein_netz());
+        match worker::look_now().await {
+            Looked::Coming => self.found.set(Some(Found::Loading)),
+            Looked::Waiting => self.arrived(),
+            // one that serves another tab already is not looked for again
+            _ if self.there.get_value() => self.settle(),
+            Looked::Newest => self.nothing(Found::Newest),
+            Looked::NoAnswer => self.nothing(Found::NoAnswer),
         }
+    }
+
+    fn nothing(self, found: Found) {
+        self.asked.set_value(false);
+        self.found.set(Some(found));
     }
 
     fn settle(self) {
         if !self.there.get_value() {
             return;
         }
-        match next(self.moment()) {
+        let next = next(self.moment());
+        if self.asked.get_value() {
+            // whoever asked is only ever kept waiting by something unsaved
+            self.found.set(Some(if next == Next::Wait { Found::Unsaved } else { Found::There }));
+        }
+        match next {
             Next::Switch => self.switch(),
             Next::Offer if !self.told.get_value() && !document().hidden() => {
                 self.told.set_value(true);

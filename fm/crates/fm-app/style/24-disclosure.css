@@ -6,8 +6,9 @@
 .disclosure[open] { border-radius: var(--shape-lg); }
 .disclosure-line { display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0.5rem 1rem; font: var(--type-body-l); cursor: pointer; list-style: none; }
 .disclosure-line::-webkit-details-marker { display: none; }
-/* the corners of the stack cut the ring off when it lies outside */
-.disclosure-line:focus-visible { outline-offset: -0.1875rem; border-radius: inherit; }
+/* the ring goes around the whole surface, whose corners would cut off one inside it */
+.disclosure:has(> .disclosure-line:focus-visible) { position: relative; z-index: 1; outline: 0.1875rem solid var(--secondary); outline-offset: 0.125rem; }
+.disclosure-line:focus-visible { outline: none; }
 .disclosure-line .icon { width: 1.25rem; height: 1.25rem; color: var(--on-surface-variant); transform: rotate(90deg); transition: transform var(--move-fast); }
 .disclosure[open] .disclosure-line .icon { transform: rotate(-90deg); }
 .disclosure-body { padding: 0 1rem 1rem; color: var(--on-surface-variant); }

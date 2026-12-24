@@ -1,7 +1,7 @@
 //! How to put the app on the device (docs/FEATURES.md V): the way for each kind of device, this one's first. Where the browser offers it,
 //! one button does it.
 use crate::{
-    platform::install::{ask, signals, Device},
+    platform::install::{Device, Installing},
     text::t,
     ui::*,
 };
@@ -28,7 +28,6 @@ fn steps(device: Device) -> Vec<Step> {
             (IconName::Check, t.installieren_bestaetigen(), t.installieren_bestaetigen_wo()),
         ],
         Device::Computer => vec![
-            (IconName::Computer, t.installieren_browser(), t.installieren_browser_wie()),
             (IconName::Download, t.installieren_adresse(), t.installieren_adresse_wo()),
             (IconName::Check, t.installieren_bestaetigen(), t.installieren_bestaetigen_wo()),
         ],
@@ -49,28 +48,48 @@ fn step((icon, title, line): Step) -> impl IntoView {
 
 #[component]
 pub fn Install() -> impl IntoView {
-    let device = RwSignal::new(Device::this());
-    let (offered, installed) = signals();
+    let own = Device::this();
+    let device = RwSignal::new(own);
+    let installing = Installing::follow();
+    let (offered, done) = (installing.offered, installing.done);
     let devices = vec![
         (Device::IPhone, t().installieren_iphone(), None),
         (Device::IPad, t().installieren_ipad(), None),
         (Device::Android, t().installieren_android(), None),
         (Device::Computer, t().installieren_pc(), None),
     ];
+    let way = move || {
+        let steps = view! { <ol class="steps card">{steps(device.get()).into_iter().map(step).collect_view()}</ol> };
+        let way = if device.get() == Device::Computer {
+            view! {
+                <section class="stack">
+                    <h3 class="title-s">{t().installieren_chrome()}</h3>
+                    {steps}
+                </section>
+                <section class="stack">
+                    <h3 class="title-s">{t().installieren_safari()}</h3>
+                    <ol class="steps card">{step((IconName::AddHome, t().installieren_dock(), t().installieren_dock_wo()))}</ol>
+                </section>
+            }
+            .into_any()
+        } else {
+            steps.into_any()
+        };
+        view! {
+            {way}
+            <p class="body muted">{t().installieren_anmelden()}</p>
+        }
+    };
     view! {
-        <div class="stack steady">
-            <Show when=move || installed.get()>
+        <div class="stack steady install">
+            <Choice label=t().installieren_geraet() tonal=true options=devices value=device on_change=move |d| device.set(d) />
+            <Show when=move || device.get() == own && offered.get() && !done.get()>
+                <Button label=t().installieren_knopf() tone=Tone::Filled icon=IconName::Download on_click=move |()| installing.ask() />
+            </Show>
+            // whoever has it here can still look up the way for somebody else's device
+            <Show when=move || device.get() == own && done.get() fallback=way>
                 <Banner icon=IconName::Check text=t().installieren_laeuft() kind=BannerKind::Quiet />
             </Show>
-            <Show when=move || offered.get() && !installed.get()>
-                <Button label=t().installieren_knopf() tone=Tone::Filled icon=IconName::Download on_click=move |()| ask() />
-            </Show>
-            <Choice label=t().installieren_geraet() tonal=true options=devices value=device on_change=move |d| device.set(d) />
-            <ol class="steps card">{move || steps(device.get()).into_iter().map(step).collect_view()}</ol>
-            <Show when=move || device.get() == Device::Computer>
-                <ul class="steps card">{step((IconName::Share, t().installieren_mac(), t().installieren_mac_wie()))}</ul>
-            </Show>
-            <p class="body muted">{t().installieren_anmelden()}</p>
         </div>
     }
 }

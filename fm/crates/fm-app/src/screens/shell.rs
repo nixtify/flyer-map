@@ -94,6 +94,13 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             }
         }
     });
+    // a sheet begins at its top: the next place opens in the same one, which keeps how far it was scrolled
+    Effect::new(move |_| {
+        ui.place.track();
+        if let Some(body) = document().query_selector(".sheet.open .sheet-body").ok().flatten() {
+            body.set_scroll_top(0);
+        }
+    });
     // the first time the world is there: show all of it
     let shown = StoredValue::new(false);
     Effect::new(move |_| {

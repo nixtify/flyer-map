@@ -34,7 +34,7 @@ impl Device {
 }
 
 /// Runs in a window of its own, not in a tab.
-pub fn installed() -> bool {
+fn installed() -> bool {
     let own_window = window().match_media("(display-mode: standalone)").ok().flatten().is_some_and(|m| m.matches());
     // Safari on an iPhone says it in its own way too
     own_window || js_sys::Reflect::get(&window().navigator(), &"standalone".into()).is_ok_and(|v| v.is_truthy())
@@ -46,32 +46,39 @@ fn offer() -> Option<JsValue> {
     js_sys::Reflect::get(&window(), &KEPT.into()).ok().filter(JsValue::is_truthy)
 }
 
-/// Does the browser offer to install the app (`.0`), and is it installed (`.1`)? Both follow what happens as long as the owner that asked lives.
-pub fn signals() -> (Signal<bool>, Signal<bool>) {
-    let (offered, done) = (RwSignal::new(offer().is_some()), RwSignal::new(installed()));
-    let came = window_event_listener_untyped("beforeinstallprompt", move |_| offered.set(true));
-    let gone = window_event_listener_untyped("appinstalled", move |_| {
-        offered.set(false);
-        done.set(true);
-    });
-    on_cleanup(move || {
-        came.remove();
-        gone.remove();
-    });
-    (offered.into(), done.into())
+/// What the browser says about installing, followed as long as the owner that asked lives.
+#[derive(Clone, Copy)]
+pub struct Installing {
+    /// It would ask now.
+    pub offered: RwSignal<bool>,
+    pub done: RwSignal<bool>,
 }
 
-/// Let the browser ask. Call it from a tap, it answers to nothing else. An offer holds for one question; after a no the browser may make
-/// another one.
-pub fn ask() {
-    let Some(event) = offer() else { return };
-    let _ = js_sys::Reflect::set(&window(), &KEPT.into(), &JsValue::NULL);
-    let prompt = js_sys::Reflect::get(&event, &"prompt".into()).ok().and_then(|p| p.dyn_into::<js_sys::Function>().ok());
-    let asked = prompt.and_then(|p| p.call0(&event).ok()).and_then(|p| p.dyn_into::<js_sys::Promise>().ok());
-    if let Some(asked) = asked {
-        wasm_bindgen_futures::spawn_local(async move {
-            let _ = wasm_bindgen_futures::JsFuture::from(asked).await;
+impl Installing {
+    pub fn follow() -> Installing {
+        let (offered, done) = (RwSignal::new(offer().is_some()), RwSignal::new(installed()));
+        let came = window_event_listener_untyped("beforeinstallprompt", move |_| offered.set(true));
+        let gone = window_event_listener_untyped("appinstalled", move |_| done.set(true));
+        on_cleanup(move || {
+            came.remove();
+            gone.remove();
         });
+        Installing { offered, done }
+    }
+
+    /// Let the browser ask. Call it from a tap, it answers to nothing else. An offer holds for one question: after a no there is none until the
+    /// browser makes the next one.
+    pub fn ask(self) {
+        self.offered.set(false);
+        let Some(event) = offer() else { return };
+        let _ = js_sys::Reflect::set(&window(), &KEPT.into(), &JsValue::NULL);
+        let prompt = js_sys::Reflect::get(&event, &"prompt".into()).ok().and_then(|p| p.dyn_into::<js_sys::Function>().ok());
+        let asked = prompt.and_then(|p| p.call0(&event).ok()).and_then(|p| p.dyn_into::<js_sys::Promise>().ok());
+        if let Some(asked) = asked {
+            wasm_bindgen_futures::spawn_local(async move {
+                let _ = wasm_bindgen_futures::JsFuture::from(asked).await;
+            });
+        }
     }
 }
 
