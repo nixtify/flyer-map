@@ -333,9 +333,9 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   await s.getByRole('button', { name: 'Schließen' }).click();
   await open();
   await s.locator('.list-item').nth(39).waitFor();
+  await view(l, 'lange-liste');
   await s.getByRole('button', { name: 'Ältere laden' }).click();
   await s.locator('.list-item').nth(79).waitFor();
-  await view(l, 'lange-liste');
   const top = () => l.evaluate((q) => Math.round(document.querySelector(q).scrollTop), wide ? '.meldungen-list' : '.sheet.open .sheet-body');
   await s.locator('.list-item', { hasText: 'Wunsch Nummer 130' }).scrollIntoViewIfNeeded();
   const before = await top();
