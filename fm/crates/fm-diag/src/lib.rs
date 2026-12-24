@@ -16,6 +16,7 @@ pub mod recorder;
 pub mod redact;
 pub mod report;
 pub mod ring;
+pub mod sent;
 pub mod span;
 
 pub use breadcrumb::Breadcrumb;

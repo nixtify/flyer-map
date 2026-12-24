@@ -4,6 +4,8 @@
 mod log;
 mod parts;
 
+pub use parts::{env_name, table, value};
+
 use crate::{
     app::state::Ui,
     core::Core,

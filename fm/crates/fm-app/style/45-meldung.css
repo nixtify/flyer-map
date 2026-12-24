@@ -1,0 +1,7 @@
+/* Reporting a problem, and the list of what was reported (screens/meldung). */
+.meldung-form .field-box.area textarea { min-height: 9rem; }
+.meldung-acts { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; padding-block: 0.75rem; background: var(--sheet-bg, var(--surface-low)); }
+.meldung-text { margin: 0; padding-inline: 0.25rem; font: var(--type-body-l); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+/* on a wide screen the list and the one chosen stand side by side, and the column is wide enough for both */
+.sheet.side:has(.meldungen.wide) { width: min(51rem, 60vw); max-width: none; }
+.meldungen.wide:has(.meldungen-one) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }

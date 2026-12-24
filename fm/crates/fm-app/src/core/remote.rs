@@ -139,6 +139,7 @@ impl Remote {
         }
         let opened = std::rc::Rc::new(std::cell::Cell::new(0.0_f64));
         let opened_set = opened.clone();
+        let person = self.person.clone();
         let on_open = Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
             let at = crate::diag::now();
             opened_set.set(at);
@@ -148,7 +149,10 @@ impl Remote {
             let mut fields = vec![("attempt", u32::from(attempt).into()), ("ms", (at - opening).round().into()), ("down_ms", down_ms.into())];
             fields.extend(crate::diag::page_fields());
             fm_diag::emit(fm_diag::Level::Info, "sync", Some("sync.live.open"), "Live-Verbindung offen", &fields);
-            core.feed(|inner, _| inner.device.connected())
+            core.feed(|inner, _| inner.device.connected());
+            // the server can be reached (again): what was reported without it
+            let person = person.clone();
+            wasm_bindgen_futures::spawn_local(async move { super::meldung::send_waiting(&person).await });
         });
         let on_message = Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
             let Some(text) = e.dyn_ref::<MessageEvent>().and_then(|m| m.data().as_string()) else { return };

@@ -70,6 +70,13 @@ pub enum Place {
     Help,
     /// What the app knows about itself (FEATURES.md P1, as v5).
     Diagnose,
+    /// Report a problem or an idea, and what goes along (FEATURES.md P1).
+    Melden,
+    MeldenLog,
+    /// What was reported in this Aktion, one of it by its id, and its log.
+    Meldungen,
+    Meldung(String),
+    MeldungLog(String),
     /// Invite someone: role, place, then the code (P5; a window of its own, design manifest §3).
     Invite,
     /// Name and Gruppe of a Gebiet just drawn.

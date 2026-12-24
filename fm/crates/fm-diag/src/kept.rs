@@ -118,6 +118,21 @@ pub fn page_before(keys: &[String], page: u64) -> Vec<String> {
     earlier.into_iter().map(|(k, _)| k.clone()).collect()
 }
 
+/// The newest chunks that together hold about `bytes`, whichever page they are from.
+pub fn newest(keys: &[String], bytes: usize) -> Vec<String> {
+    let mut all: Vec<(&String, Key)> = keys.iter().filter_map(|k| Some((k, Key::read(k)?))).collect();
+    all.sort_by_key(|(_, k)| std::cmp::Reverse((k.until, k.page, k.n)));
+    let mut have = 0;
+    all.into_iter()
+        .take_while(|(_, k)| {
+            let wanted = have < bytes;
+            have += k.bytes;
+            wanted
+        })
+        .map(|(k, _)| k.clone())
+        .collect()
+}
+
 /// One write: put `text` under `key` and take away `gone`, both or neither.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Put {
@@ -198,6 +213,10 @@ impl Writer {
 
     /// What to write now, in this order; nothing when everything is on the device.
     pub fn next(&mut self, recorder: &MemoryRecorder) -> Vec<Put> {
+        // before the new lines come: what is given up was offered whole
+        while self.chunks.len() > WAITING {
+            self.chunks.pop_front();
+        }
         let (new, seen) = self.new_lines(recorder);
         self.seen = seen;
         for line in &new {
@@ -208,9 +227,6 @@ impl Writer {
             if let Some(c) = self.chunks.back_mut() {
                 c.add(line);
             }
-        }
-        while self.chunks.len() > WAITING && self.chunks.front().is_some_and(|c| !c.earlier.is_empty()) {
-            self.chunks.pop_front();
         }
         let page = self.page;
         self.chunks.iter_mut().filter(|c| c.safe < c.text.len()).map(|c| c.put(page)).collect()

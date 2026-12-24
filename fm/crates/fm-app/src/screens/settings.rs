@@ -159,6 +159,12 @@ pub fn Settings(core: Core, ui: Ui) -> impl IntoView {
             </Show>
             <ul class="list" aria-label="Mehr">
                 <Row headline="Hilfe" lead=Lead::Icon(IconName::Help) on_click=move |()| ui.show(crate::app::state::Place::Help) />
+                <Show when=move || crate::screens::meldung::can_report(core)>
+                    <Row headline=crate::text::t().meldung_melden() lead=Lead::Icon(IconName::Warning) on_click=move |()| ui.show(crate::app::state::Place::Melden) />
+                </Show>
+                <Show when=move || crate::screens::meldung::may_read(core)>
+                    <Row headline=crate::text::t().meldung_liste() lead=Lead::Icon(IconName::Mailbox) on_click=move |()| ui.show(crate::app::state::Place::Meldungen) />
+                </Show>
                 <Row headline="Diagnose" support=crate::diag::version() lead=Lead::Icon(IconName::Chart) on_click=move |()| ui.show(crate::app::state::Place::Diagnose) />
             </ul>
         </div>
