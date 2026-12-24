@@ -132,7 +132,7 @@ fn a_mark_of_the_person_is_stored_by_the_server() {
     let run = LaufIn { id: lauf.clone(), blatt: g.clone(), persons: 1, join: Join::Team, sonder: false, at: None };
     let dos = pair.device.act(Body::RunStart { run }, pair.now).1;
     pair.run(dos);
-    let dos = pair.device.join(Some(lauf));
+    let dos = pair.device.join(Some(lauf), NOW);
     pair.run(dos);
     let dos = pair.device.mark(&g, std::slice::from_ref(&key), Status::NotDeliverable, pair.now).unwrap();
     pair.run(dos);

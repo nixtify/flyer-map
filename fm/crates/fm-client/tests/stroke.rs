@@ -10,7 +10,7 @@ use rig::{Rig, PACE};
 fn many_keys_are_stored_once_and_reach_the_server_together() {
     let mut rig = Rig::live(anna());
     rig.open("a1");
-    let dos = rig.device.join(out_in("a1"));
+    let dos = rig.device.join(out_in("a1"), rig.now);
     rig.run(dos);
     let keys: Vec<Key> = (0..462).map(house).collect();
     let dos = rig.device.mark(&blatt("a1"), &keys, Status::Completed, rig.now).expect("may mark");

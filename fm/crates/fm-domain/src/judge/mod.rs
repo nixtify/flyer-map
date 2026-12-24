@@ -11,6 +11,7 @@ mod lauf;
 mod marks;
 mod notes;
 mod rahmen;
+mod sonder;
 pub mod validate;
 
 pub(crate) use lauf::ended;

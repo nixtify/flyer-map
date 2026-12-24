@@ -1,7 +1,8 @@
 //! What is distributed is marked in a Lauf; the device knows it before it asks, also without a network.
 mod rig;
 
-use fm_domain::{Body, Join, LaufId, LaufIn, LaufStatus, Reason, Status};
+use fm_domain::{Body, GruppeIn, Join, LaufId, LaufIn, LaufStatus, Reason, Status};
+use fm_rights::Capability;
 use fm_testkit::*;
 use rig::{Rig, PACE};
 
@@ -24,7 +25,7 @@ fn distributing_takes_a_lauf_of_this_gebiet_and_collecting_takes_none() {
     assert_eq!((marks_in(&rig, "a1"), try_mark(&mut rig, "a1", 1)), (false, Err(Reason::OhneLauf)));
     assert_eq!((rig.device.waiting(), rig.status("a1", 1)), (0, Status::Open), "nothing is shown that will not hold");
     assert_eq!((marks_in(&rig, "a1!e"), try_mark(&mut rig, "a1!e", 1)), (true, Ok(())));
-    let dos = rig.device.join(Some(LaufId::new("da-a1")));
+    let dos = rig.device.join(Some(LaufId::new("da-a1")), rig.now);
     rig.run(dos);
     assert_eq!((marks_in(&rig, "a1"), try_mark(&mut rig, "a1", 1)), (true, Ok(())));
     assert_eq!((marks_in(&rig, "a2"), try_mark(&mut rig, "a2", 1)), (false, Err(Reason::OhneLauf)), "out next door is not out here");
@@ -44,7 +45,7 @@ fn what_was_marked_without_a_network_arrives_with_its_lauf() {
     for (g, id, sonder, n) in [("a1", "mine", false, 1), ("a1", "right", true, 2)] {
         let (_, dos) = rig.device.act(run(id, g, sonder), rig.now);
         rig.run(dos);
-        let dos = rig.device.join(Some(LaufId::new(id)));
+        let dos = rig.device.join(Some(LaufId::new(id)), rig.now);
         rig.run(dos);
         try_mark(&mut rig, g, n).expect("in what was just begun");
         if sonder {
@@ -63,4 +64,49 @@ fn what_was_marked_without_a_network_arrives_with_its_lauf() {
     assert_eq!(it("mine"), (false, 1, LaufStatus::Active));
     assert_eq!(it("right"), (true, 1, LaufStatus::Ended));
     assert_eq!(it("hers"), (false, 0, LaufStatus::Active), "and the one of the others goes on beside it");
+}
+
+/// Whoever turns to something else is done putting right: with "Fertig", with another Lauf and with another Sonderänderung alike.
+#[test]
+fn a_sonderaenderung_ends_when_its_person_turns_to_something_else() {
+    let mut rig = Rig::live(lead());
+    let begin = |rig: &mut Rig, id: &str, sonder| {
+        let (_, dos) = rig.device.act(run(id, "a1", sonder), rig.now);
+        rig.run(dos);
+        let dos = rig.device.join(Some(LaufId::new(id)), rig.now);
+        rig.run(dos);
+    };
+    for (id, sonder) in [("s1", true), ("s2", true), ("l1", false), ("s3", true)] {
+        begin(&mut rig, id, sonder);
+    }
+    let dos = rig.device.join(None, rig.now);
+    rig.run(dos);
+    let ended = |rig: &Rig, id: &str| rig.device.world().laeufe[&LaufId::new(id)].status == LaufStatus::Ended;
+    assert_eq!(["s1", "s2", "l1", "s3"].map(|id| ended(&rig, id)), [true, true, false, true], "shown at once; a Lauf goes on without them");
+    rig.tick(PACE);
+    rig.beat();
+    let world = rig.server.world();
+    assert_eq!(["s1", "s2", "l1", "s3"].map(|id| world.laeufe[&LaufId::new(id)].status == LaufStatus::Ended), [true, true, false, true]);
+}
+
+/// The Leitung switches it off while this person is at it: the device says no before it asks.
+#[test]
+fn nothing_is_put_right_without_the_right() {
+    let mut rig = Rig::live(anna());
+    let switch = |rig: &mut Rig, on| {
+        let nord = GruppeIn::of(&rig.server.world().gruppen[&gruppe("nord")].value);
+        rig.other(&lead(), Body::Gruppe { gruppe: GruppeIn { schalter: Some([(Capability::Sonderaenderung, on)].into()), ..nord } });
+        rig.beat();
+    };
+    rig.open("a1");
+    switch(&mut rig, true);
+    let (_, dos) = rig.device.act(run("s1", "a1", true), rig.now);
+    rig.run(dos);
+    let dos = rig.device.join(Some(LaufId::new("s1")), rig.now);
+    rig.run(dos);
+    assert_eq!(try_mark(&mut rig, "a1", 1), Ok(()));
+    rig.tick(PACE);
+    rig.beat();
+    switch(&mut rig, false);
+    assert_eq!((marks_in(&rig, "a1"), try_mark(&mut rig, "a1", 2)), (false, Err(Reason::OhneLauf)));
 }

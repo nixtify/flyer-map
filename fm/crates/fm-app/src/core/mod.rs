@@ -242,7 +242,7 @@ impl Core {
 
     /// Out with this Lauf, or with none: the others see it (FEATURES.md N5).
     pub fn join_lauf(self, lauf: Option<fm_domain::LaufId>) {
-        let _ = self.change(|inner, _| ((), inner.device.join(lauf)));
+        let _ = self.change(|inner, at| ((), inner.device.join(lauf, at)));
     }
 
     /// The houses and streets of a Gebiet: put together once from its pinned pieces on the background thread, then kept. `None` until

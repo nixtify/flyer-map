@@ -2,7 +2,7 @@
 //! stands in the history with its houses and its moment, never as an outing.
 mod support;
 
-use fm_domain::{judge, Body, Caller, Ctx, Event, GruppeIn, Join, Lauf, LaufId, LaufIn, LaufStatus, Reason, Status, Why, FORGOTTEN_AFTER_MS};
+use fm_domain::{judge, Body, Caller, Ctx, Event, GruppeIn, Join, Key, Lauf, LaufId, LaufIn, LaufStatus, Reason, Status, Why, FORGOTTEN_AFTER_MS};
 use fm_rights::Capability;
 use support::*;
 
@@ -96,6 +96,7 @@ fn a_gruppe_has_it_switched_on() {
 fn it_counts_whatever_it_changed() {
     let mut b = begun();
     assert!(!it(&b).changed_nothing(), "it has only just begun");
+    b.now += 60_000;
     b.ok(&admin(), end());
     assert!(it(&b).changed_nothing());
     let mut b = begun();
@@ -104,4 +105,34 @@ fn it_counts_whatever_it_changed() {
     b.ok(&lead(), marks("a1", vec![in_lauf("s1", mark(house(1), Status::Open, stamp(b.now, "lea")))]));
     b.ok(&lead(), end());
     assert_eq!((it(&b).houses, it(&b).changed_nothing()), (1, false));
+}
+
+/// A street is a change as well, and so is a mark that comes after the end (the phone was without a network).
+#[test]
+fn a_street_and_what_comes_late_are_changes_too() {
+    let mut b = begun();
+    b.ok(&lead(), marks("a1", vec![in_lauf("s1", mark(Key::segment("w1:0"), Status::Completed, stamp(b.now, "lea")))]));
+    b.now += 60_000;
+    b.ok(&lead(), end());
+    assert_eq!((it(&b).houses, it(&b).changed_nothing()), (0, false));
+    let mut b = begun();
+    let then = b.now;
+    b.now += 60_000;
+    b.ok(&lead(), end());
+    assert!(it(&b).changed_nothing());
+    b.ok(&lead(), marks("a1", vec![in_lauf("s1", mark(house(1), Status::Completed, stamp(then + 1, "lea")))]));
+    assert_eq!((it(&b).houses, it(&b).changed_nothing()), (1, false));
+}
+
+/// The switch goes off while one is under way: nothing more is marked in it, and its person can still finish it.
+#[test]
+fn once_the_right_is_gone_it_can_only_be_ended() {
+    let mut b = Bench::furnished();
+    let mut trusted = anna();
+    trusted.access.grants[0].plus.push(Capability::Sonderaenderung);
+    b.ok(&trusted, start_in("a1"));
+    b.ok(&trusted, house_by(1, &trusted));
+    assert_eq!(b.refused(&anna(), house_by(2, &anna())), [forbidden(Why::MissingCapability)]);
+    b.ok(&anna(), end());
+    assert_eq!((it(&b).status, it(&b).houses), (LaufStatus::Ended, 1));
 }

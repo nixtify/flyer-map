@@ -3,6 +3,7 @@ use crate::{
     app::{actions, state::Ui},
     core::Core,
     model::words,
+    text::t,
     ui::*,
 };
 use fm_domain::{note::Flag, Action, BlattId, GebietId, Key, NoteId, Notiz, Status};
@@ -19,6 +20,8 @@ pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoVi
         core.read(|i| (i.device.marks_in(&BlattId::own(&g), crate::core::now()), i.device.may(Action::Annotate, &g, crate::core::now())))
             .unwrap_or((false, false))
     });
+    let g = gebiet.clone();
+    let right = Memo::new(move |_| core.read(|i| i.device.may(Action::Mark, &g, crate::core::now())).unwrap_or(false));
     let (g, k2) = (gebiet.clone(), key.clone());
     let notes = Memo::new(move |_| {
         core.read(|i| {
@@ -65,7 +68,11 @@ pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoVi
                 {big(Status::Later, "Später", IconName::Later, Tone::Later)}
                 {big(Status::NotDeliverable, "Geht nicht", IconName::Blocked, Tone::Nope)}
             </ButtonGroup>
-            <Show when=move || !may.get().0>
+            // who may mark is missing only the Lauf
+            <Show when=move || !may.get().0 && right.get()>
+                <Banner icon=IconName::Flag text=t().laeufe_keiner_hier() kind=BannerKind::Quiet />
+            </Show>
+            <Show when=move || !may.get().0 && !right.get()>
                 <Banner icon=IconName::Eye text="Nur ansehen: hier darfst du nichts markieren." kind=BannerKind::Quiet />
             </Show>
             <h3 class="title" hidden=move || !may.get().1 && notes.with(Vec::is_empty)>"Hinweise"</h3>

@@ -101,8 +101,9 @@ await lea.page.locator('.start .list-item:has-text("Frühjahr")').click();
 await lea.page.waitForSelector('.shell.desktop');
 ok(true, 'signed in and in the Aktion');
 await lea.page.locator('.panel .list-item:has-text("Nordstadt")').click();
-await lea.page.getByText('Hier verteilen').click();
+await lea.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
 // nobody is out yet, and what is distributed takes a Lauf: she starts it, and Mio joins it later
+await lea.page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
 await lea.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
 await lea.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 15000 }).catch(async (e) => {
   console.log('  state:', JSON.stringify(await lea.page.evaluate(() => ({ houses: window.__fmMap?.querySourceFeatures('fm-houses').length, dots: window.__fmMap?.querySourceFeatures('fm-dots').length, zoom: window.__fmMap?.getZoom(), sheet: document.querySelector('.sheet.open h2')?.textContent, bar: !!document.querySelector('.workbar[role=region]') }))));
@@ -440,7 +441,7 @@ await mio.page.getByRole('button', { name: /Weiter in Frühjahr/ }).click({ time
 ok(true, 'without a server the app starts from the device and offers to go on in the last Aktion');
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
-await mio.page.getByText('Hier verteilen').click();
+await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
 await mio.page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
 await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
 await mio.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 20000 });

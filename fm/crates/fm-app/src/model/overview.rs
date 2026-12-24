@@ -83,6 +83,7 @@ mod tests {
             persons: 1,
             join: Join::Privat,
             sonder,
+            touched: sonder,
             status: LaufStatus::Ended,
             started_at: 0,
             ended_at: Some(at),

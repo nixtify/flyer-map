@@ -69,8 +69,9 @@ pub fn correct(core: Core, ui: Ui, gebiet: &GebietId) {
     }
 }
 
+/// (Two phones without a network must never hit on the same.)
 pub(crate) fn new_lauf() -> LaufId {
-    LaufId::new(format!("lauf-{:x}", crate::core::now() % 0xffffff))
+    LaufId::new(format!("lauf-{:x}-{:08x}", crate::core::now(), (js_sys::Math::random() * 4_294_967_296.0) as u64))
 }
 
 /// The app was closed while its person was out with a Lauf: they are where they were, marking in it. If it has ended since, they are done.
@@ -90,11 +91,7 @@ pub fn stop_working(core: Core, ui: Ui) {
     if let Some(g) = ui.working.get_untracked() {
         core.close(&g);
     }
-    // done here: no longer out with a Lauf, and what was put right alone is finished
-    let alone = |i: &crate::core::Inner| i.device.lauf().filter(|l| i.device.world().laeufe.get(*l).is_some_and(|l| l.sonder)).cloned();
-    if let Some(id) = core.peek(alone).flatten() {
-        core.act(Body::RunEnd { id, at: None });
-    }
+    // done here: no longer out with a Lauf
     core.join_lauf(None);
     ui.working.set(None);
     ui.walk.set(Vec::new());

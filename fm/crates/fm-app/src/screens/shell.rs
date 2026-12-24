@@ -45,7 +45,7 @@ fn title(core: Core, place: &Place) -> String {
                 let w = i.device.world();
                 w.laeufe.get(id).and_then(|l| Some((l, w.gebiet(&l.blatt.gebiet)?))).map(|(l, g)| {
                     if l.sonder {
-                        t().laeufe_sonderaenderung_in(&g.name)
+                        t().laeufe_sonderaenderung()
                     } else {
                         t().navigation_lauf_in(&g.name)
                     }

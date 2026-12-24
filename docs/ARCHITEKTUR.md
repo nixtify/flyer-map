@@ -18,6 +18,7 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Gebiet | Eine Fläche mit Umriss, darin Häuser und Straßenstücke. Gilt für beide Aufgaben oder ist nur zum Einsammeln gezeichnet (Art `Abholen`). |
 | Sammelgebiet, Teilgebiet | Abholen: ein Sammelgebiet ist in Teilgebiete geschnitten, die Helfer übernehmen und abarbeiten. |
 | Lauf | Ein Einsatz in einem Gebiet für eine Aufgabe, mit Uhr, Pausen und Personenzahl. Mehrere je Gebiet sind möglich, auch zugleich. |
+| Sonderänderung | Was eine Person beim Verteilen außerhalb jedes Laufs berichtigt, mit eigenem Eintrag im Verlauf. Im Code ein `Lauf` mit `sonder`. |
 | Markierung, Status | Der Stand eines Hauses oder Straßenstücks: Offen, Erledigt, Später, Geht nicht. |
 | Hinweis, Notiz, Sonder-Marker | Schalter und Text an einem Haus oder Gebiet; ein Sonder-Marker ist eine Notiz mit Titel und eigenem Status (etwas abzuholen). |
 | Rollen | Inhaber (Organisation), Leitung der Aktion, Gruppenleitung, Mitglied, Helfer (nur Einsammeln), Zuschauen, Gast (nur ein Lauf). |
@@ -143,7 +144,7 @@ Gerät (Browser)                                       Cloudflare
   als sein eigenes Recht. Eine Einladung wird beim Einlösen noch einmal daran gemessen, was ihr Ersteller dann vergeben darf. Ein Inhaber ist ohne Ende
   und ohne Abzug, und der letzte kann nicht entfernt werden (geprüft in derselben SQL-Anweisung).
 - **Schalter je Team** (`Gruppe.schalter`, `rights_team.rs`): Die Teamleitung ändert für ihre Mitglieder den Standard der Rolle: Markieren, Notizen,
-  Läufe starten, Personenzahl, Gäste einladen (alle an) und einen beendeten Lauf berichtigen (aus). Gespeichert ist nur, was abweicht. Kein Recht wird
+  Läufe starten, Personenzahl, Gäste einladen (alle an), einen beendeten Lauf berichtigen und Sonderänderungen (beide aus). Gespeichert ist nur, was abweicht. Kein Recht wird
   dafür umgeschrieben, es folgt aus dem Zustand und gilt sofort, auch für später Beigetretene. `plus` und `minus` einer Person gehen vor. Kein Schalter ändert, was
   jemand sieht. Einschalten kann nur, wer es dort selbst darf. Das Verzeichnis kennt die Schalter nicht, also gibt ein Mitglied, das Personen verwaltet, eine
   dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende

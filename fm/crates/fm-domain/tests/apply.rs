@@ -179,6 +179,7 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
         persons: 4,
         join: Join::Team,
         sonder: false,
+        touched: false,
         status: LaufStatus::Active,
         started_at: 10,
         ended_at: None,

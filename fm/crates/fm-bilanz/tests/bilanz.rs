@@ -86,6 +86,7 @@ fn a_sonderaenderung_has_a_share_and_no_hours() {
         let Body::RunStart { run } = run_start(id, "a1") else { unreachable!() };
         b.ok(&admin(), Body::RunStart { run: fm_domain::LaufIn { sonder: true, ..run } });
     }
+    b.now += HOUR;
     end(&mut b, "empty");
     set(&mut b, "a1", "s1", 10..14, Status::Completed);
     b.now += HOUR;

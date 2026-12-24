@@ -200,7 +200,7 @@ impl Device {
         if let Some(added) = self.adding_to().filter(here) {
             return Ok((Some(added.clone()), true));
         }
-        let lauf = self.lauf().filter(here).cloned();
+        let lauf = self.lauf().filter(here).filter(|l| self.may_join(l, now)).cloned();
         if lauf.is_none() && resource.aufgabe == Some(Aufgabe::Verteilen) {
             return Err(Reason::OhneLauf);
         }

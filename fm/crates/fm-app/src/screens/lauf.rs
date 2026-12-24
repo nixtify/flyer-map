@@ -10,6 +10,7 @@ use crate::{
     core::Core,
     model::{lauf, overview, words},
     screens::gebiet::act,
+    text::t,
     ui::*,
 };
 use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
@@ -24,6 +25,8 @@ struct Seen {
     active: bool,
     /// Not an outing but a Sonderänderung: no people, no time, nobody to let in.
     sonder: bool,
+    /// A Sonderänderung of this person that is still open, here or on another device.
+    mine_open: bool,
     when: String,
     houses: u32,
     persons: u16,
@@ -83,6 +86,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             name: g.name.clone(),
             active,
             sonder: l.sonder,
+            mine_open: active && l.sonder && l.by == i.device.me().principal,
             when,
             houses: l.houses,
             persons: l.persons,
@@ -92,7 +96,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             held,
             may_count: active && !l.sonder && i.device.may_in(Action::CountPersons, &l.blatt, now),
             may_run: active && !l.sonder && i.device.may_in(Action::StartRun, &l.blatt, now),
-            may_join: active && i.device.may_join(id, now),
+            may_join: active && !l.sonder && i.device.may_join(id, now),
             may_resume: !active
                 && !l.sonder
                 && i.device.may_in(Action::StartRun, &l.blatt, now)
@@ -166,11 +170,11 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
             view! {
                 <div class="stack lauf-sheet">
                     <div class="row">
-                        {s.active.then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
+                        {(s.active && !s.sonder).then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
                         <p class="body muted grow">{format!("{} · {}", s.name, s.when)}</p>
                     </div>
                     <div class="stats" role="list">
-                        <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">"Häuser"</span></div>
+                        <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">{t().laeufe_haeuser(s.houses)}</span></div>
                         {(!s.sonder).then(|| view! {
                             <div class="stat" role="listitem"><span class="stat-n">{s.persons}</span><span class="stat-l">"Personen"</span></div>
                             <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">"gerade online"</span></div>
@@ -231,6 +235,15 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                             <Button label="Mitmachen" tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click={
                                 let (g, id) = (g1.clone(), id.clone());
                                 move |()| actions::go_out(core, ui, &g, Some(id.clone()))
+                            } />
+                        </Show>
+                        <Show when=move || s.mine_open>
+                            <Button label=t().laeufe_sonderaenderung_fertig() tone=Tone::Filled size=Size::M block=true icon=IconName::Check on_click=move |()| {
+                                if s.out_with_it {
+                                    actions::stop_working(core, ui);
+                                } else {
+                                    act(core, ui, Body::RunEnd { id: lauf_id.get_value(), at: None }, "");
+                                }
                             } />
                         </Show>
                         <ButtonGroup>

@@ -8,4 +8,11 @@ laeufe-keiner = No run
 laeufe-keiner-weg = Start a run with the button at the bottom right.
 laeufe-sonderaenderung = Correction
 laeufe-sonderaenderung-was = Put something right without a run
-laeufe-sonderaenderung-in = Correction in { $gebiet }
+laeufe-sonderaenderung-fertig = Done
+laeufe-keiner-hier = No run is out here right now. Marking takes one.
+laeufe-keiner-unterwegs = no run out
+laeufe-haeuser =
+    { $n ->
+        [one] house
+       *[other] houses
+    }

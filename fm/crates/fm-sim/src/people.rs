@@ -22,7 +22,7 @@ fn go_out(device: &mut Device, blatt: &BlattId, new: LaufId, now: u64) -> Vec<Do
             (new, dos)
         }
     };
-    dos.extend(device.join(Some(lauf)));
+    dos.extend(device.join(Some(lauf), now));
     dos
 }
 
@@ -49,7 +49,7 @@ impl Sim {
             // out with a Lauf, or home again
             let laeufe: Vec<_> = world.laeufe.keys().cloned().collect();
             let lauf = (!laeufe.is_empty() && self.rng.chance(80)).then(|| self.rng.pick(&laeufe).clone());
-            let dos = self.phones[p].device.join(lauf);
+            let dos = self.phones[p].device.join(lauf, now);
             return self.perform(p, dos);
         }
         let who = self.phones[p].who.clone();

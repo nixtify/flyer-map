@@ -219,7 +219,7 @@ impl Rig {
             let may = |id: &LaufId| self.device.may_join(id, self.now);
             let there = self.device.world().laeufe.values().filter(|l| l.blatt == blatt(g)).map(|l| &l.id);
             let lauf = std::iter::once(&own).chain(there).find(|id| may(id)).unwrap_or(&own).clone();
-            let dos = self.device.join(Some(lauf));
+            let dos = self.device.join(Some(lauf), self.now);
             self.run(dos);
         }
         let dos = self.device.mark(&blatt(g), &[house(n)], status, self.now).expect("may mark");

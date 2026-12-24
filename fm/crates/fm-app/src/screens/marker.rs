@@ -42,6 +42,10 @@ struct Spot {
 }
 
 impl Spot {
+    /// Nothing can be marked in it until somebody else starts a Lauf.
+    fn waits(&self) -> bool {
+        !self.free && self.run.is_none() && !self.has_choice()
+    }
     /// Whether there is more to choose for it than to go in.
     fn has_choice(&self) -> bool {
         self.may_correct || self.run.as_ref().is_some_and(|r| r.3) || (self.run.is_none() && (self.may_start || self.resume.is_some()))
@@ -164,6 +168,7 @@ pub fn Marker(core: Core, ui: Ui) -> impl IntoView {
                                         {
                                             let support = match &s.run {
                                                 Some((_, since, out, _)) => format!("Lauf seit {since} · {out} unterwegs"),
+                                                None if s.waits() => format!("{} % fertig · {}", s.percent, t().laeufe_keiner_unterwegs()),
                                                 None => format!("{} % fertig", s.percent),
                                             };
                                             let lead = if s.run.is_some() { Lead::Primary(IconName::Flag) } else { Lead::Icon(IconName::MapPin) };
@@ -278,6 +283,7 @@ mod tests {
         assert!(!spot(Some(false), true).has_choice(), "a Lauf one may not be in, and no second one can start in the same Gebiet");
         assert!(spot(None, true).has_choice(), "no Lauf, may start one");
         assert!(!spot(None, false).has_choice(), "nothing to choose: straight to work");
+        assert!(spot(None, false).waits() && !spot(None, true).waits() && !Spot { free: true, ..spot(None, false) }.waits());
         assert!(Spot { may_correct: true, ..spot(None, false) }.has_choice());
         let ended = Spot { resume: Some((LaufId::new("l"), "9:00".into())), ..spot(None, false) };
         assert!(ended.has_choice(), "a Lauf of today to go on with (D1)");

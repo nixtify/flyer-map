@@ -1,7 +1,10 @@
 //! Läufe: shared outings in one Gebiet for one task. Several can run in the same Gebiet, also at once: a mark says which one it was made in, so
 //! none counts the houses of another. The times come from the device that did it (it may have been offline), held between what the Lauf already
 //! knows and the server's now.
-use super::{validate, Judged};
+use super::{
+    sonder::{may_end, outing, right},
+    validate, Judged,
+};
 use crate::{
     answer::Reason,
     command::{LaufIn, MarkIn},
@@ -24,31 +27,16 @@ fn active(lauf: &Lauf) -> bool {
     lauf.status == LaufStatus::Active
 }
 
-/// What it takes to begin and to end one.
-fn right(sonder: bool) -> Action {
-    if sonder {
-        Action::Sonderaenderung
-    } else {
-        Action::StartRun
-    }
-}
-
-/// Its clock, its people and its guests are of an outing. A Sonderänderung has none: another one is begun instead.
-fn outing(lauf: &Lauf) -> Result<(), Reason> {
-    if lauf.sonder {
-        Err(Reason::BadValue)
-    } else {
-        Ok(())
-    }
-}
-
 /// May the caller be in this Lauf, as far as their rights go (`resource`: the place it is in)? They mark there, and not only as the guest of another
-/// Lauf; a private one is for whoever opened it, was let in or runs the Aktion.
+/// Lauf; a private one is for whoever opened it, was let in or runs the Aktion. In a Sonderänderung nothing is marked any more once the right to it is gone.
 fn open_to(lauf: &Lauf, resource: &Resource, cx: &Ctx) -> Result<(), Reason> {
     let laeufe = resource.laeufe.iter().filter(|own| **own == lauf.id).cloned().collect();
     cx.require(Action::Mark, &Resource { laeufe, ..resource.clone() })?;
     if lauf.join == Join::Privat && !cx.invited(lauf) {
         return Err(Reason::Forbidden { why: crate::Why::NoGrant });
+    }
+    if lauf.sonder {
+        cx.require(Action::Sonderaenderung, resource)?;
     }
     Ok(())
 }
@@ -194,6 +182,7 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
         persons,
         join,
         sonder: input.sonder,
+        touched: false,
         status: LaufStatus::Active,
         started_at: at,
         ended_at: None,
@@ -257,7 +246,7 @@ fn signed(lauf: &Lauf, at: u64) -> Option<Lauf> {
 /// Of two ends the earlier counts: a phone that was offline may bring it within a day of the later one.
 pub(super) fn end(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
-    cx.require(right(lauf.sonder), &resource)?;
+    may_end(lauf, &resource, cx)?;
     let last = lauf.changes().last().map_or(0, |c| c.at);
     // an end from before the Lauf was gone on with, or changed, is overtaken by the end it has
     let overtaken = !active(lauf) && at.is_some_and(|at| at < last);

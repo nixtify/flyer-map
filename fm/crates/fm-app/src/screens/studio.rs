@@ -281,14 +281,21 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                         None => t().laeufe_seit(overview::clock(l.started_at, offset)),
                     };
                     search::fits(&g.name, &q).then(|| {
-                        (l.started_at, active, l.id.clone(), g.name.clone(), {
-                            let houses = t().allgemein_haeuser(l.houses);
-                            if l.sonder {
-                                format!("{} · {when} · {houses}", t().laeufe_sonderaenderung())
-                            } else {
-                                format!("{when} · {houses} · {}", t().allgemein_personen(l.persons))
-                            }
-                        })
+                        (
+                            l.started_at,
+                            active && !l.sonder,
+                            l.id.clone(),
+                            g.name.clone(),
+                            {
+                                let houses = t().allgemein_haeuser(l.houses);
+                                if l.sonder {
+                                    format!("{} · {} · {houses}", t().laeufe_sonderaenderung(), overview::clock(l.started_at, offset))
+                                } else {
+                                    format!("{when} · {houses} · {}", t().allgemein_personen(l.persons))
+                                }
+                            },
+                            l.sonder,
+                        )
                     })
                 })
                 .collect();
@@ -308,7 +315,11 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                 {
                     // a Lauf opens its page (U12); the map is a button on it
                     let id = run.2.clone();
-                    let lead = if run.1 { Lead::Primary(IconName::Flag) } else { Lead::Icon(IconName::Check) };
+                    let lead = match run {
+                        _ if run.5 => Lead::Icon(IconName::Pen),
+                        _ if run.1 => Lead::Primary(IconName::Flag),
+                        _ => Lead::Icon(IconName::Check),
+                    };
                     view! { <Row headline=run.3.clone() support=run.4.clone() lead=lead on_click=move |()| ui.show(Place::Lauf(id.clone())) /> }
                 }
             </For>

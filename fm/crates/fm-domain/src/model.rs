@@ -6,7 +6,6 @@ use crate::{
     ids::{LaufId, NoteId},
     key::Key,
     note::{Flag, Pin},
-    status::Status,
 };
 use fm_rights::{Aufgabe, Capability, GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
@@ -148,6 +147,9 @@ pub struct Lauf {
     /// moment, and is never counted as an outing or as time.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sonder: bool,
+    /// Something was marked in it (said of a Sonderänderung only: [`Lauf::changed_nothing`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub touched: bool,
     pub status: LaufStatus,
     pub started_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -165,18 +167,6 @@ pub struct Lauf {
     /// Who opened it.
     pub by: String,
     pub rev: u64,
-}
-
-impl Lauf {
-    /// Does a house that got this status in it count for it? Putting something right can also mean that a house is open again.
-    pub fn counts(&self, status: Status) -> bool {
-        self.sonder || status == Status::Completed
-    }
-
-    /// A Sonderänderung that ended without a single change: it is no part of any history.
-    pub fn changed_nothing(&self) -> bool {
-        self.sonder && self.status == LaufStatus::Ended && self.regung == Some(crate::regung::Regung::new(self.started_at))
-    }
 }
 
 /// A field note on a house (`h:`), a street piece (`s:`) or a whole Gebiet (`a:<gebiet>`), written in one task. `rev` is the stamp of the latest edit (last writer wins);

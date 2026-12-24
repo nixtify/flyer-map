@@ -57,10 +57,13 @@ const inAktion = () => page.evaluate(() => !!document.querySelector('.shell') &&
 const work = async (starts = false) => {
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
   await page.locator('.page .list-item:has-text("Nordstadt")').click();
-  await page.getByText('Hier verteilen').click();
   // the first time nobody is out yet: a Lauf is started; after that the person goes on with it
   const start = page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' });
-  if (starts) await start.click();
+  if (starts) {
+    await start.click();
+    await page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
+    await start.click();
+  } else await page.getByText('Hier verteilen').click();
   await page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20);
 };
 

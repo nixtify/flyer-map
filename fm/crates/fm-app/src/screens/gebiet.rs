@@ -195,15 +195,15 @@ pub fn GebietSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                         } else {
                             // what is distributed takes a Lauf: the one there is, or a new one
                             let begins = s.may_mark && s.joins.is_none() && s.may_run && s.art == Art::Austeilen;
-                            let label = if begins || (s.may_mark && (s.joins.is_some() || s.art == Art::Abholen)) { "Hier verteilen" } else { "Häuser ansehen" };
+                            let label = if begins { "Lauf starten" } else if s.may_mark && (s.joins.is_some() || s.art == Art::Abholen) { "Hier verteilen" } else { "Häuser ansehen" };
                             view! {
-                                <Button label=label tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click=move |()| {
+                                <Button label=label tone=Tone::Filled size=Size::M block=true icon=if begins { IconName::Flag } else { IconName::Tap } on_click=move |()| {
                                     if begins { ui.show(Place::StartLauf(g1.clone())) } else { actions::go_out(core, ui, &g1, s.joins.clone()) }
                                 } />
                             }.into_any()
                         }}
                         <ButtonGroup>
-                            <Show when=move || s.may_run && s.run.is_none() && s.art == Art::Austeilen>
+                            <Show when=move || s.may_run && s.run.is_none() && s.art == Art::Austeilen && (s.working || !s.may_mark)>
                                 <Button label="Lauf starten" tone=Tone::Tonal icon=IconName::Flag on_click={ let g = g2.clone(); move |()| ui.show(Place::StartLauf(g.clone())) } />
                             </Show>
                             <Show when=move || s.may_collect && s.collected_by_me.is_none() && s.art == Art::Abholen>

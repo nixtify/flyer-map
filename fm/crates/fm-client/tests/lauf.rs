@@ -14,7 +14,7 @@ fn the_lauf_one_is_out_with_is_told_and_told_again_after_a_reconnect() {
     rig.beat();
     let l1 = fm_domain::LaufId::new("l1");
     let in_it = |rig: &Rig| rig.device.online().iter().any(|o| o.principal == "anna" && o.lauf.as_ref() == Some(&l1));
-    let dos = rig.device.join(Some(l1.clone()));
+    let dos = rig.device.join(Some(l1.clone()), rig.now);
     rig.run(dos);
     rig.beat();
     assert!(in_it(&rig) && rig.device.lauf() == Some(&l1), "the others are told (she hears it too)");
@@ -36,7 +36,7 @@ fn joining_a_lauf_just_started_on_this_device_counts_once_the_server_has_it() {
     let l1 = fm_domain::LaufId::new("l1");
     let (_, dos) = rig.device.act(run_start("l1", "a1"), rig.now);
     rig.run(dos);
-    let dos = rig.device.join(Some(l1.clone()));
+    let dos = rig.device.join(Some(l1.clone()), rig.now);
     rig.run(dos);
     rig.beat();
     rig.tick(PACE);
@@ -70,7 +70,7 @@ fn a_lauf_begun_offline_keeps_its_times_and_its_marks() {
         rig.run(dos);
     };
     act(&mut rig, run_start("l1", "a1"));
-    let dos = rig.device.join(Some(l1.clone()));
+    let dos = rig.device.join(Some(l1.clone()), rig.now);
     rig.run(dos);
     rig.now += 600_000;
     act(&mut rig, Body::RunUpdate { id: l1.clone(), persons: None, join: None, paused: Some(true), at: None });
