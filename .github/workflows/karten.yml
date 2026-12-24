@@ -29,8 +29,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: ./.github/actions/rust-bau
       - run: npm ci --no-audit --no-fund
+      # before the places are there; without the shared cache, which would be left holding this one crate only
+      - name: Build
+        run: cd fm && cargo build --release -p fm-city
       - name: Prepare
         env:
           KARTEN_ORTE: ${{ secrets.FM8_KARTEN_ORTE }}

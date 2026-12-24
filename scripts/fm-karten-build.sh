@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Prepares the map of the places in KARTEN_ORTE and lays it into a folder, for scripts/fm-karten-deploy.sh. Needs no Cloudflare token.
+# Prepares the map of the places in KARTEN_ORTE and lays it into a folder, for scripts/fm-karten-deploy.sh. Needs no Cloudflare token, and
+# fm-city built before (cargo build --release -p fm-city): code of others that runs while building does not see the places.
 #   KARTEN_ORTE=… scripts/fm-karten-build.sh <folder>
 # KARTEN_ORTE has one place a line: the address of an extract of OpenStreetMap (.osm.pbf), and after it, when only a part of it is wanted or it
 # was cut along a border, the box: <west> <south> <east> <north>. BBBike cuts cities to a box, Geofabrik cuts regions along their border.
@@ -12,7 +13,7 @@ mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 [ -z "$(ls -A "$OUT")" ] || { echo "stopped: the folder is not empty"; exit 1; }
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-MOST=$((600 * 1024 * 1024))
+MOST="${MOST:-$((600 * 1024 * 1024))}"
 get() { curl -sfL --proto '=https' --proto-redir '=https' --retry 3 --max-time 1200 --max-filesize "$2" -o "$3" "$1" 2> /dev/null; }
 
 # the MD5 the source gives for a file: next to it (Geofabrik) or in the list of its folder (BBBike)
@@ -21,10 +22,8 @@ sum_of() {
   elif get "${1%/*}/CHECKSUM.txt" 65536 "$WORK/sum"; then awk -v file="${1##*/}" '$2 == file { print $1 }' "$WORK/sum"; fi
 }
 
-if [ -z "${FM_CITY:-}" ]; then
-  (cd "$ROOT/fm" && cargo build -q --release -p fm-city)
-  FM_CITY="${CARGO_TARGET_DIR:-$ROOT/fm/target}/release/fm-city"
-fi
+FM_CITY="${FM_CITY:-${CARGO_TARGET_DIR:-$ROOT/fm/target}/release/fm-city}"
+[ -x "$FM_CITY" ] || { echo "build it first: (cd fm && cargo build --release -p fm-city)"; exit 1; }
 N=0
 while read -r URL BOX; do
   [ -n "$URL" ] || continue

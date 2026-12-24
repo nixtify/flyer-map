@@ -29,7 +29,7 @@ function place({ workers = ['flyer-map-8-unstable'], wrangler = 'exit 0' } = {})
   answer('user/tokens/verify', {});
   answer('accounts', [{ id: 'acc' }]);
   mkdirSync(join(root, 'web2'), { recursive: true });
-  put(join(root, 'web2/scripts'), JSON.stringify({ success: true, result: workers.map((id) => ({ id })) }));
+  put(join(root, 'web2/scripts'), JSON.stringify(workers ? { success: true, result: workers.map((id) => ({ id })) } : { success: false }));
   put(join(root, 'web2/subdomain'), JSON.stringify({ success: true, result: { subdomain: 'someone' } }));
   program(join(root, 'bin/curl'), `
 url="\${@: -1}"; out=/dev/stdout
@@ -56,12 +56,15 @@ ${wrangler}`);
 }
 
 // ---- the app and its binding
-function app(workers) {
-  const p = place({ workers });
+function ship(p) {
   const built = join(p.root, 'built');
   for (const d of ['app', 'worker', 'migrations']) mkdirSync(join(built, d), { recursive: true });
   put(join(built, 'commit'), `${'a'.repeat(40)}\n`);
-  const { code, said } = p.run('fm-edge-deploy.sh', [], { SECRETS: 'skip', BUILT: built });
+  return p.run('fm-edge-deploy.sh', [], { SECRETS: 'skip', BUILT: built });
+}
+function app(workers) {
+  const p = place({ workers });
+  const { code, said } = ship(p);
   assert.equal(code, 0, said);
   return p.shipped().replaceAll(p.root, '');
 }
@@ -73,6 +76,14 @@ test('the app is bound to the map of its own link when there is one, and is othe
   assert.equal(app(['flyer-map-8-unstable', 'flyer-map-8-unstable-karten']), without.trimEnd() + BINDING);
 });
 
+test('the app is not shipped without its map because Cloudflare did not answer', () => {
+  const p = place({ workers: null });
+  const { code, said } = ship(p);
+  assert.equal(code, 1);
+  assert.match(said, /the list of Workers cannot be read/);
+  assert.ok(!existsSync(join(p.root, 'shipped.toml')));
+});
+
 // ---- the map as a Worker
 const map = (root) => { put(join(root, 'karte/b/27_160.json'), '{}'); put(join(root, 'karte/s/abc'), ''); return join(root, 'karte'); };
 
@@ -82,14 +93,13 @@ test('the map gets no address of its own', () => {
   assert.equal(code, 0, said);
   assert.match(p.shipped(), /^name = "flyer-map-8-unstable-karten"$/m);
   assert.match(p.shipped(), /^workers_dev = false\npreview_urls = false$/m);
-  assert.equal(said, 'shipped: flyer-map-8-unstable-karten (2 files)\n');
+  assert.equal(said, 'shipped: flyer-map-8-unstable-karten\n');
 });
-test('what goes wrong is said without the names of the files', () => {
-  const p = place({ wrangler: 'echo "+ /b/27_160.json"; echo "ERROR upload of /b/27_160.json and 27_160.json failed [code: 10000]"; exit 1' });
+test('what goes wrong is said by its number only', () => {
+  const p = place({ wrangler: `echo "+ /b/27_160.json"; echo "ERROR upload of ${'ab'.repeat(32)} failed [code: 10000]"; exit 1` });
   const { code, said } = p.run('fm-karten-deploy.sh', [map(p.root)]);
   assert.equal(code, 1);
-  assert.match(said, /ERROR upload of … and … failed \[code: 10000\]/);
-  assert.doesNotMatch(said, /27_160/);
+  assert.equal(said, 'not shipped, wrangler says: [code: 10000] \n');
   assert.equal(p.run('fm-karten-deploy.sh', [join(p.root, 'scripts')]).code, 1, 'another folder is no map');
 });
 
@@ -106,7 +116,7 @@ function city({ report = 'map data of 2026-12-19', code = 0 } = {}) {
   put(join(p.root, 'web/d.example/ohne.osm.pbf'), 'no sum');
   program(join(p.root, 'fm-city'), `f="$2"; mkdir -p "$f/s"; echo "$(cat "$1") $#: \${*:3}" >> "${p.root}/asked"; touch "$f/s/x"; echo "${report}"; echo "265862 houses in Nirgendwo"; exit ${code}`);
   const out = join(p.root, 'out');
-  return { ...p, out, build: (places) => p.run('fm-karten-build.sh', [out], { KARTEN_ORTE: places, FM_CITY: join(p.root, 'fm-city') }) };
+  return { ...p, out, build: (places, env) => p.run('fm-karten-build.sh', [out], { KARTEN_ORTE: places, FM_CITY: join(p.root, 'fm-city'), ...env }) };
 }
 const CITY = 'https://a.example/stadt/Nirgendwo.osm.pbf';
 
@@ -126,6 +136,13 @@ test('an extract that is broken, unknown or without a checksum is not prepared',
     assert.ok(!said.includes('example') && !existsSync(join(p.root, 'asked')), said);
   }
 });
+test('an extract larger than the limit is refused', () => {
+  const p = city();
+  const { code, said } = p.build(CITY, { MOST: '3' });
+  assert.equal(code, 1);
+  assert.match(said, /^place 1: the extract is larger/);
+  assert.equal(city().build(CITY, { MOST: '4' }).code, 0);
+});
 test('a place that cannot be prepared stops the run without its name', () => {
   const p = city({ report: 'Nirgendwo is torn', code: 1 });
   const { code, said } = p.build(CITY);
@@ -134,10 +151,15 @@ test('a place that cannot be prepared stops the run without its name', () => {
   assert.ok(!said.includes('Nirgendwo'), said);
   assert.equal(city().build('').code, 1, 'no place is said, too');
 });
-test('the workflow keeps the token from preparing and the places from shipping', () => {
-  const flow = readFileSync(join(here, '../.github/workflows/karten.yml'), 'utf8');
-  const [, prepare, ship] = flow.split(/- name: (?:Prepare|Ship)\n/);
-  assert.ok(prepare.includes('FM8_KARTEN_ORTE') && !prepare.includes('TOKEN'));
-  assert.ok(ship.includes('FM8_CLOUDFLARE_API_TOKEN') && !ship.includes('ORTE'));
-  assert.ok(!/upload-artifact|pull_request|^ {2}push/m.test(flow));
+test('the workflow runs by hand from main only, keeps the token from preparing and the places from all else', () => {
+  const flow = readFileSync(join(here, '../.github/workflows/karten.yml'), 'utf8').replace(/^ *#.*\n/gm, '');
+  const [before, prepare, ship] = flow.split(/- name: (?:Prepare|Ship)\n/);
+  assert.ok(!/ORTE|TOKEN/.test(before), 'nothing secret before it is needed');
+  assert.ok(prepare.includes('secrets.FM8_KARTEN_ORTE') && !prepare.includes('TOKEN'));
+  assert.ok(ship.includes('secrets.FM8_CLOUDFLARE_API_TOKEN') && !ship.includes('ORTE'));
+  assert.match(before, /\non:\n {2}workflow_dispatch:\n {4}inputs:\n/);
+  assert.match(before, /\npermissions:\n {2}contents: read\n\n/);
+  assert.match(before, /\n {4}if: github\.ref == 'refs\/heads\/main'\n/);
+  assert.deepEqual(before.match(/^ {2}\w+:$/gm), ['  workflow_dispatch:', '  karten:'], 'one trigger, one job');
+  assert.ok(!flow.includes('upload-artifact'));
 });

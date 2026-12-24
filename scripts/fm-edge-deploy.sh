@@ -52,8 +52,8 @@ KV_ID="$(kv_id)"
 [ -n "$KV_ID" ] || { echo "no KV namespace $PIECES"; exit 1; }
 
 # prepared map, when it was shipped for this link: Cloudflare refuses a binding to a Worker that is not there
-SERVICES=""
-if karten_there; then
+SERVICES="" THERE="$(karten_there)"
+if [ "$THERE" = yes ]; then
   SERVICES="
 
 [[services]]

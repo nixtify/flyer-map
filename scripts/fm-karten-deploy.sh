@@ -19,8 +19,10 @@ preview_urls = false
 directory = "$FOLDER"
 not_found_handling = "none"
 TOML
-# wrangler names every file it uploads, and the names say which places these are: its words stay here, but for what went wrong
+# wrangler names every file it uploads, and the names say which places these are: its words stay here, but for the number of what went wrong
 "$ROOT/node_modules/.bin/wrangler" deploy -c "$WORK/wrangler.toml" > "$WORK/log" 2>&1 < /dev/null || {
-  echo "not shipped:"; grep -iE 'error|code:' "$WORK/log" | sed -E 's#[^ ]*(/|[0-9]_)[^ ]*#…#g' || true; exit 1; }
-karten_there || { echo "wrangler shipped, but Cloudflare does not list $KARTEN"; exit 1; }
-echo "shipped: $KARTEN ($(find "$FOLDER" -type f | wc -l) files)"
+  echo "not shipped, wrangler says: $(grep -oE '\[code: [0-9]{1,6}\]' "$WORK/log" | sort -u | tr '\n' ' ' || true)"; exit 1; }
+THERE="$(karten_there)"
+[ "$THERE" = yes ] || { echo "wrangler shipped, but Cloudflare does not list $KARTEN"; exit 1; }
+# not how many files: whoever prepares the same cities at home could tell the place by it
+echo "shipped: $KARTEN"
