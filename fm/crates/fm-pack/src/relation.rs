@@ -50,6 +50,17 @@ pub(crate) struct Relation {
     way: Option<f64>,
 }
 
+/// Is a relation with these tags the outline of a building? The rule of the Overpass query (`plan`), for sources that hand out every relation.
+/// `type=building` is another thing: it gathers the parts of a building that is drawn already.
+pub fn is_building<'a>(tags: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
+    let (mut multipolygon, mut building) = (false, false);
+    for (key, value) in tags {
+        multipolygon |= key == "type" && value == "multipolygon";
+        building |= key == "building" && !value.is_empty();
+    }
+    multipolygon && building
+}
+
 /// A way of a relation: its line, and whether it goes around a hole.
 pub struct Member {
     pub way: f64,

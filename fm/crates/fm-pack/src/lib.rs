@@ -10,4 +10,4 @@ mod relation;
 pub use gather::Gather;
 pub use normalize::{normalize, Address, Building, NormalizeError, PackStats, RawOsm, Way};
 pub use plan::{overpass_query, padded_bbox, Bbox, LngLat};
-pub use relation::Member;
+pub use relation::{is_building, Member};

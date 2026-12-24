@@ -1,5 +1,5 @@
 //! From the extract to the shelf, and what was found on the way.
-use crate::{Area, Extract, Failure, Shelf};
+use crate::{Area, Content, Extract, Failure, Shelf};
 use fm_domain::map::CellId;
 use fm_maps::{fetch_box, Piece};
 use std::fmt;
@@ -10,6 +10,8 @@ pub struct Report {
     pub cells: usize,
     /// Cells inside the area in which the extract has nothing at all. They are not prepared: it may just not reach there.
     pub blank: usize,
+    /// Cells not prepared because a building in them or right beside them is there only in part.
+    pub torn: usize,
     pub bytes: usize,
     pub largest: usize,
     pub streets: usize,
@@ -23,14 +25,8 @@ pub struct Report {
 
 impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(
-            f,
-            "{} cells ({} kB, the largest {} kB), {} left out because the extract has nothing there",
-            self.cells,
-            self.bytes / 1024,
-            self.largest / 1024,
-            self.blank
-        )?;
+        writeln!(f, "{} cells ({} kB, the largest {} kB)", self.cells, self.bytes / 1024, self.largest / 1024)?;
+        writeln!(f, "not prepared: {} cells with nothing in the extract, {} with a building that is there only in part", self.blank, self.torn)?;
         writeln!(
             f,
             "{} houses: {} without a number, {} without a street near them; {} further addresses",
@@ -66,22 +62,33 @@ fn whole_cells([west, south, east, north]: Area) -> impl Iterator<Item = CellId>
     })
 }
 
+fn touch([s, w, n, e]: [f64; 4], [west, south, east, north]: Area) -> bool {
+    w <= east && west <= e && s <= north && south <= n
+}
+
 /// Prepare every whole cell of the extract, or of the part of it that `area` names.
 pub fn prepare(extract: &Extract, area: Option<Area>, shelf: &mut Shelf) -> Result<Report, Failure> {
     let [west, south, east, north] = area.unwrap_or(extract.area);
     let [w, s, e, n] = extract.area;
     let area = [west.max(w), south.max(s), east.min(e), north.min(n)];
-    let (raw, stats) = extract.read()?;
+    let Content { raw, stats, torn } = extract.read()?;
     let mut pieces = fm_maps::pieces(&raw).map_err(Failure::Derive)?;
     drop(raw);
     let mut report = Report { dropped: stats.dropped, ..Report::default() };
     for cell in whole_cells(area) {
         match pieces.remove(&cell) {
+            _ if torn.iter().any(|t| touch(fetch_box(cell), *t)) => {
+                report.torn += 1;
+                shelf.clear(cell);
+            }
             Some(piece) => {
                 let bytes = shelf.put(cell, &piece, &extract.stand)?;
                 report.count(&piece, bytes);
             }
-            None => report.blank += 1,
+            None => {
+                report.blank += 1;
+                shelf.clear(cell);
+            }
         }
     }
     Ok(report)

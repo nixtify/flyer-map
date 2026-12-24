@@ -6,7 +6,7 @@ mod extract;
 mod shelf;
 
 pub use city::{prepare, Report};
-pub use extract::{Extract, Failure};
+pub use extract::{Content, Extract, Failure};
 pub use shelf::Shelf;
 
 /// `[west, south, east, north]`

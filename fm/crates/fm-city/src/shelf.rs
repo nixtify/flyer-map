@@ -26,10 +26,17 @@ fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     }
 }
 
+/// Whole or not at all: a run that is broken off leaves no half file behind under its name.
+fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let new = path.with_extension("new");
+    fs::write(&new, bytes)?;
+    fs::rename(&new, path)
+}
+
 impl Shelf {
     pub fn open(root: &Path) -> Result<Shelf, Failure> {
         let mut blocks = BTreeMap::new();
-        for path in files(&root.join("b"))? {
+        for path in files(&root.join("b"))?.into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")) {
             let block = Block::read(&fs::read(&path)?).ok_or_else(|| Failure::Shelf(path.clone()))?;
             blocks.insert(path, block);
         }
@@ -41,15 +48,22 @@ impl Shelf {
     /// Put the piece of a cell there; how many bytes it has.
     pub fn put(&mut self, cell: CellId, piece: &Piece, stand: &str) -> Result<usize, Failure> {
         let (bytes, name) = piece.seal();
-        fs::write(self.root.join(piece_path(&name)), &bytes)?;
+        write(&self.root.join(piece_path(&name)), &bytes)?;
         self.blocks.entry(self.root.join(Block::path(cell))).or_default().set(cell, Prepared { name, stand: stand.into() });
         Ok(bytes.len())
+    }
+
+    /// The cell is not prepared any more: devices ask the map source for it again.
+    pub fn clear(&mut self, cell: CellId) {
+        if let Some(block) = self.blocks.get_mut(&self.root.join(Block::path(cell))) {
+            block.clear(cell);
+        }
     }
 
     /// Write the lists, and take away the pieces no list names any more. A Gebiet that has one of those pinned has its own copy.
     pub fn close(self) -> Result<(), Failure> {
         for (path, block) in &self.blocks {
-            fs::write(path, block.bytes())?;
+            write(path, &block.bytes())?;
         }
         let named: HashSet<&str> = self.blocks.values().flat_map(Block::all).map(|p| p.name.as_str()).collect();
         for path in files(&self.root.join("s"))? {

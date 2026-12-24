@@ -2,7 +2,10 @@
 use fm_city::{prepare, Area, Extract, Failure, Shelf};
 use std::{path::Path, process::ExitCode};
 
-const USAGE: &str = "fm-city <extract.osm.pbf> <folder> [<west> <south> <east> <north>]";
+const USAGE: &str = "fm-city <extract.osm.pbf> <folder> [<west> <south> <east> <north>]
+
+Without a box, the whole box of the extract is prepared. That is right only for an extract cut to a rectangle (BBBike). One cut along a
+border (Geofabrik) has parts of its box empty and does not say so: name a box that lies inside the border.";
 
 fn run(extract: &str, folder: &str, area: Option<Area>) -> Result<(), Failure> {
     let extract = Extract::open(Path::new(extract))?;

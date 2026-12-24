@@ -54,7 +54,9 @@ fn town() -> Town {
     town.block(3, 30.0, 1.0, 2.0, HOUSE);
     town.block(4, 10.0, 1.0, 6.0, &[]);
     town.block(5, 12.0, 3.0, 2.0, &[]);
-    town.relations.push((9, vec![(4, "outer"), (5, "inner")], &[("building", "apartments")]));
+    town.relations.push((9, vec![(4, "outer"), (5, "inner")], &[("type", "multipolygon"), ("building", "apartments")]));
+    // the same building as a set of its parts, as 3D maps draw it: not a house of its own
+    town.relations.push((11, vec![(4, "outline")], &[("type", "building"), ("building", "apartments"), ("addr:housenumber", "7")]));
     town.nodes.push((7, at(11.0, 1.5), &[("addr:housenumber", "7"), ("addr:street", "Marktstraße")]));
     town
 }
@@ -132,13 +134,26 @@ fn preparing_again_replaces_the_old_and_keeps_the_neighbours() {
 }
 
 #[test]
-fn what_leaves_the_extract_is_left_out_and_counted() {
+fn an_extract_cut_through_its_ways_is_refused() {
     let mut town = town();
-    town.block(8, 20.0, 1.0, 2.0, HOUSE);
-    town.nodes.retain(|n| n.0 != 802);
-    town.relations.push((10, vec![(4, "outer"), (77, "outer")], &[("building", "yes")]));
-    let report = run(&town, "leaves-extract", &folder("leaves")).unwrap();
-    assert_eq!((report.houses, report.dropped), (3, vec![("way_leaves_the_extract", 1), ("relation_leaves_the_extract", 1)]));
+    town.nodes.retain(|n| n.0 != 101);
+    assert!(matches!(run(&town, "cut-extract", &folder("cut")), Err(Failure::Torn(1))), "the road runs on, nobody knows where");
+}
+
+#[test]
+fn a_cell_with_only_a_part_of_a_building_is_not_prepared_any_more() {
+    let shelf = folder("torn");
+    run(&town(), "torn-first", &shelf).unwrap();
+    assert!(fetch(&shelf, WEST).is_some());
+    let mut town = town();
+    town.block(8, -40.0, 1.0, 2.0, &[]);
+    town.relations.push((10, vec![(8, "outer"), (77, "outer")], &[("type", "multipolygon"), ("building", "yes")]));
+    let report = run(&town, "torn-second", &shelf).unwrap();
+    assert_eq!((report.cells, report.torn, report.dropped), (1, 1, vec![("relation_leaves_the_extract", 1)]));
+    assert_eq!((fetch(&shelf, WEST), fetch(&shelf, EAST).is_some()), (None, true));
+    // nor one that has become blank
+    run(&Town::default(), "torn-third", &shelf).unwrap();
+    assert_eq!(fetch(&shelf, EAST), None);
 }
 
 #[test]

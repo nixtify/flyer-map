@@ -43,6 +43,9 @@ impl Block {
     pub fn set(&mut self, cell: CellId, prepared: Prepared) {
         self.cells.insert(key(cell), prepared);
     }
+    pub fn clear(&mut self, cell: CellId) {
+        self.cells.remove(&key(cell));
+    }
     pub fn all(&self) -> impl Iterator<Item = &Prepared> {
         self.cells.values()
     }

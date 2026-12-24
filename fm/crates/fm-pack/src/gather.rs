@@ -104,9 +104,9 @@ impl Gather {
         }
     }
 
-    /// Only a building counts.
+    /// Only the outline of a building counts.
     pub fn relation(&mut self, id: f64, tags: Tags, members: Vec<Member>) {
-        if tag(&tags, "building").is_none() {
+        if !relation::is_building(tags.iter().map(|(k, v)| (k.as_str(), v.as_str()))) {
             return;
         }
         match Relation::of(id, cut(tags), members) {
