@@ -62,8 +62,11 @@ impl Lauf {
         (over <= now).then_some(over)
     }
 
-    /// Something was done in it at `at`. Says whether that is news.
+    /// Something was done in it at `at`. Says whether that is news. (What is added after its end says nothing about its time.)
     pub(crate) fn sign(&mut self, at: u64) -> bool {
+        if self.ended_at.is_some_and(|end| at > end) {
+            return false;
+        }
         let Some(regung) = &mut self.regung else { return false };
         let before = regung.clone();
         regung.sign(at);

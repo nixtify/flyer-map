@@ -39,7 +39,7 @@ fn a_private_lauf_is_there_for_who_was_let_in_and_who_runs_the_aktion() {
         assert_eq!(there(&b, &who).1, sees, "{}", who.principal);
     }
     // to the others it is not there, whatever they ask
-    for body in [end(), open_to(Join::Team), Body::RunEstimate { id: id(), ran: 1 }] {
+    for body in [end(), open_to(Join::Team), Body::RunEstimate { id: id(), ran: 1 }, Body::RunResume { id: id(), at: None }] {
         assert_eq!(b.no(&lead(), body), Reason::NotFound);
     }
     b.ok(&lead(), house_in(1, NOW, &lead()));
@@ -56,6 +56,9 @@ fn a_lauf_of_the_gruppe_is_everybodys_once_it_has_ended() {
     let mut b = open_for(Join::Team);
     assert_eq!((there(&b, &lead()), there(&b, &ben()), there(&b, &viewer())), ((true, true), (false, false), (true, false)));
     b.ok(&anna(), end());
+    assert_eq!(b.no(&ben(), house_in(1, NOW, &ben())), forbidden(Why::OutOfScope), "they were not in it");
+    let over = Event::LaufEnded { lauf: b.world.laeufe[&id()].clone() };
+    assert!(!with(&b, &ben(), |cx| cx.comes_or_goes(&ben(), &b.world, &over)));
     assert!(there(&b, &ben()).0);
     assert!(!there(&b, &guest("gast", &["l9"])).0, "a guest of another Lauf does not know the Aktion");
     assert!(!there(&b, &helper("hugo")).0 || with(&b, &helper("hugo"), |cx| cx.knows(b.world.gebiet(&gebiet("a1")).expect("there"))));
@@ -85,7 +88,27 @@ fn a_lauf_open_to_all_lets_the_other_gruppen_work_there() {
     looks.access.grants[0].minus.push(fm_rights::Capability::Mark);
     assert_eq!(there(&b, &looks), (false, false), "who does not work at home does not look here either");
     assert!(b.run(&anna(), end()).rights_moved);
-    assert_eq!(b.no(&ben(), house_in(2, NOW, &ben())), before);
+    // what they did until then still counts, like with every guest
+    b.ok(&ben(), house_in(2, NOW, &ben()));
+    assert_eq!(b.world.laeufe[&id()].houses, 2);
+    b.now = NOW + 60_000;
+    b.run(&ben(), house_in(3, NOW + 1, &ben()));
+    assert_eq!(b.world.laeufe[&id()].houses, 2, "nothing done later");
+    assert_eq!(b.no(&looks, house_in(3, NOW, &looks)), before);
+    b.now = NOW + fm_domain::LATE_MS + 1;
+    assert_eq!(b.no(&ben(), house_in(3, NOW, &ben())), before);
+}
+
+/// Whoever is there anyway has nothing to start over for, and nor has who gains nothing by it.
+#[test]
+fn only_who_is_let_in_from_elsewhere_comes_and_goes() {
+    let b = open_for(Join::Alle);
+    let event = Event::LaufEnded { lauf: b.world.laeufe[&id()].clone() };
+    for (who, moves) in
+        [(ben(), true), (guest("gast", &["l1"]), true), (anna(), false), (lead(), false), (admin(), false), (viewer(), false), (helper("hugo"), false)]
+    {
+        assert_eq!(with(&b, &who, |cx| cx.comes_or_goes(&who, &b.world, &event)), moves, "{}", who.principal);
+    }
 }
 
 /// Whoever only distributes, in one Gebiet, is not brought to collect in another.

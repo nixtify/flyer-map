@@ -277,6 +277,8 @@ impl Channel {
                 }
             }
         }
+        // who may know that somebody is out with a Lauf changes with who may see it
+        self.presence_due |= done.entries.iter().any(|e| matches!(e.event, fm_domain::Event::LaufSet { moved: true, .. }));
         if std::mem::take(&mut self.presence_due) {
             for (id, conn) in self.conns.iter().filter(|(_, c)| c.subscribed) {
                 let cx = aktion.ctx(&conn.caller, now);

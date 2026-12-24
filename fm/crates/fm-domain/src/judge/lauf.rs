@@ -242,7 +242,7 @@ pub(super) fn end_all(world: &World, cx: &Ctx, tasks: &[Aufgabe]) -> Vec<Event> 
 /// Go on with an ended Lauf: who may start one in its Gebiet, within a day of its end. The time in between was a pause.
 pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Result<Judged, Reason> {
     validate::id(id.as_str())?;
-    let lauf = world.laeufe.get(id).ok_or(Reason::NotFound)?;
+    let lauf = world.laeufe.get(id).filter(|l| cx.sees_lauf(world, l)).ok_or(Reason::NotFound)?;
     let (held, resource) = cx.sheet(world, &lauf.blatt)?;
     cx.require(Action::StartRun, &resource)?;
     if held.deleted {

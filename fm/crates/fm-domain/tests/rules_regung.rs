@@ -168,6 +168,7 @@ fn houses_are_added_to_an_ended_lauf_on_purpose_and_say_nothing_about_its_time()
     house_done(&mut b, 1, 30 * MIN);
     assert_eq!(b.no(&anna(), estimate(HOUR)), Reason::RunActive);
     b.ok(&anna(), end());
+    let clock = lauf(&b).clock(b.now);
     b.now = NOW + 5 * HOUR;
     let add = |n: usize, by: &str, nachtrag| {
         let mark = in_lauf("l1", mark(house(n), Status::Completed, stamp(NOW + 5 * HOUR, by)));
@@ -175,6 +176,9 @@ fn houses_are_added_to_an_ended_lauf_on_purpose_and_say_nothing_about_its_time()
     };
     b.ok(&anna(), add(2, "anna", true));
     assert_eq!((lauf(&b).houses, ran(&b), lauf(&b).status), (2, 30, LaufStatus::Ended));
+    assert_eq!(lauf(&b).clock(b.now), clock, "nothing after its end");
+    let as_shown = Body::RunCorrect { id: id(), seen: lauf(&b).changes(), uhr: clock, ended_at: lauf(&b).ended_at };
+    b.ok(&lead(), as_shown);
     b.ok(&anna(), add(3, "anna", false));
     assert_eq!(lauf(&b).houses, 2, "not on purpose: only a mark");
     b.ok(&anna(), estimate(45 * MIN));

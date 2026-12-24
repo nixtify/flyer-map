@@ -123,7 +123,7 @@ impl<J: Journal> Aktion<J> {
             }
             next = entry.seq;
             // a Lauf that let the caller in ended, or goes on: with it went, or came, all there is to see of its Gebiet
-            lost |= cx.comes_or_goes(caller, &entry.event);
+            lost |= cx.comes_or_goes(caller, &self.state.world, &entry.event);
             if cx.sees(&self.state.world, &entry.event) {
                 entries.push(entry.clone());
             } else {
