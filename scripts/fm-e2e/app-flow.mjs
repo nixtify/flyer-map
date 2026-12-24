@@ -75,6 +75,12 @@ async function device(width, height, kept = {}) {
   await page.waitForSelector('#splash', { state: 'detached' });
   return { context, page, street };
 }
+// where the map comes from, as a person sees it: every name nothing lies on, not even at its edge, with the page it leads to
+const credits = (page) => page.evaluate(() => [...document.querySelectorAll('.credit a')].filter((a) => {
+  const r = a.getBoundingClientRect();
+  return [r.left + 2, r.right - 2].every((x) => [r.top + 1, r.top + r.height / 2, r.bottom - 1].every((y) => a.contains(document.elementFromPoint(x, y))));
+}).map((a) => `${a.textContent} ${a.href}`));
+const OSM = '© OpenStreetMap https://www.openstreetmap.org/copyright';
 const houseState = (page, key) => page.evaluate((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s ?? 0, key);
 
 // 1. Lea on a desktop: sign in, choose the Aktion, work in the Nordstadt
@@ -107,6 +113,29 @@ const order = await lea.page.evaluate(() => window.__fmMap.getStyle().layers.map
 ok(order.indexOf('ground') < order.indexOf('probe-ground') && order.indexOf('probe-roads') < order.findIndex((id) => id === 'base-casing'), `the street map lies between our ground and our layers (${order.join(' ')})`);
 const counted = JSON.parse(await lea.page.evaluate(() => window.__fmDiag())).counters;
 ok(lea.street.asked === 3 && counted['map.basemap.failed'] === 2 && !counted['net.failed'], `asked again after silence and after a refusal, and not counted against our server (asked ${lea.street.asked}×, ${counted['map.basemap.failed']}, ${counted['net.failed']})`);
+const sources = await credits(lea.page);
+ok(sources.length === 3 && sources.some((n) => n.startsWith('© OpenMapTiles ')) && sources.includes(OSM), `the map names its sources while a Lauf is under way (${sources.join(', ')})`);
+await lea.page.setViewportSize({ width: 360, height: 780 });
+await lea.page.waitForSelector('.shell.phone .bench');
+await sleep(600);
+const must = async () => { const c = await credits(lea.page); return c.includes(OSM) && c.some((n) => n.startsWith('© OpenMapTiles ')); };
+ok(await must(), 'and on a small phone what the licences ask for stands free under the bar for marking');
+// the width of the line is the device's font: the narrowest phone with a font much wider than ours
+await lea.page.setViewportSize({ width: 320, height: 640 });
+// (one font named, so that every machine measures the same)
+const dress = (font, by) => lea.page.evaluate(([f, v]) => Object.assign(document.querySelector('.credit').style, { fontFamily: f, letterSpacing: v }), [font, by]);
+await dress('"Liberation Sans"', '0.125rem');
+await sleep(300);
+ok(await must(), 'also on the narrowest phone with a wide font');
+await dress('', '');
+await lea.page.setViewportSize({ width: 360, height: 780 });
+await sleep(300);
+if (process.env.SHOTS) await lea.page.screenshot({ path: `${process.env.SHOTS}/quellen-360.png` });
+await lea.page.setViewportSize({ width: 1440, height: 900 });
+await lea.page.waitForSelector('.shell.desktop');
+await sleep(600);
+ok((await credits(lea.page)).length === 3, 'back on a wide window they stand beside the list, not under it');
+if (process.env.SHOTS) await lea.page.screenshot({ path: `${process.env.SHOTS}/quellen-1440.png` });
 // another colour scheme is another style: ours and the street map are put on again; without a network nobody is asked until it is back
 const laidAgain = (d) => document.documentElement.dataset.theme === d && !!window.__fmMap.getLayer('probe-roads') && window.__fmMap.querySourceFeatures('fm-houses').length > 20;
 await lea.context.setOffline(true);
@@ -158,6 +187,8 @@ await mio.page.waitForFunction((k) => window.__fmMap?.getFeatureState({ source: 
 });
 ok(true, 'the member sees the mark of the other device');
 ok(mio.street.asked === 0, `with the street map switched off its server is not asked (asked ${mio.street.asked}×)`);
+const own = await credits(mio.page);
+ok(own.length === 1 && own[0] === OSM, `and OpenStreetMap is still named: our streets and houses come from it (${own.join(', ')})`);
 
 // 3. Mio offline: marks are kept on the phone and go out when it is back
 await mio.context.setOffline(true);
