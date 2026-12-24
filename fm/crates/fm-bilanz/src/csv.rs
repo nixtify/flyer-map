@@ -5,8 +5,8 @@ use fm_domain::{Aufgabe, Lauf, World};
 pub const SPALTEN: usize = 10;
 
 /// The words of the table, in the language of whoever saves it. The columns: Gebiet, Gruppe, begin, until when it counts, minutes it ran, minutes of these that were
-/// guessed, people (the most at once), hours of all people together, houses, and
-/// a word where the Lauf was most likely forgotten and its time says nothing.
+/// guessed, people (the most at once), hours of all people together, houses, and a
+/// word where the Lauf was most likely forgotten: its time says nothing, so those cells are empty and no sum in the spreadsheet takes it in.
 pub struct Koepfe<'a> {
     pub spalten: [&'a str; SPALTEN],
     pub ohne_gruppe: &'a str,
@@ -18,7 +18,8 @@ pub fn laeufe_csv(world: &World, aufgabe: Aufgabe, koepfe: &Koepfe, moment: impl
     let mut laeufe: Vec<(&Lauf, u64)> = ended(world, aufgabe).collect();
     laeufe.sort_by_key(|(l, _)| (l.started_at, &l.id));
     let zeile = |(lauf, end): (&Lauf, u64)| -> [String; SPALTEN] {
-        let time = lauf.time(end);
+        let (time, vergessen) = (lauf.time(end), vergessen(lauf));
+        let worked = |cell: String| if vergessen { String::new() } else { cell };
         let gebiet = world.gebiete.get(&lauf.blatt.gebiet).map_or("", |held| held.value.name.as_str());
         let gruppe = lauf.gruppe.as_ref().and_then(|id| world.gruppen.get(id)).map_or(koepfe.ohne_gruppe, |held| held.value.name.as_str());
         [
@@ -26,12 +27,12 @@ pub fn laeufe_csv(world: &World, aufgabe: Aufgabe, koepfe: &Koepfe, moment: impl
             text(gruppe),
             text(&moment(lauf.started_at)),
             text(&moment(counts_until(lauf, end))),
-            minutes(time.ran),
-            minutes(time.geschaetzt),
+            worked(minutes(time.ran)),
+            worked(minutes(time.geschaetzt)),
             most_persons(lauf, end).to_string(),
-            format!("{:.2}", time.persons as f64 / HOUR_MS).replace('.', ","),
+            worked(format!("{:.2}", time.persons as f64 / HOUR_MS).replace('.', ",")),
             lauf.houses.to_string(),
-            text(if vergessen(lauf) { koepfe.vergessen } else { "" }),
+            text(if vergessen { koepfe.vergessen } else { "" }),
         ]
     };
     let lines = std::iter::once(koepfe.spalten.map(text)).chain(laeufe.into_iter().map(zeile));

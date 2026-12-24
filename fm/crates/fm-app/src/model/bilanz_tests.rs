@@ -138,3 +138,11 @@ fn the_timeline_says_what_is_no_ordinary_lauf() {
     );
     assert!(said(at(3))[1].starts_with("Läuft seit 09:05"), "today needs no day");
 }
+
+#[test]
+fn the_comparison_names_what_was_left_out() {
+    let line = |laeufe, vergessene| vergleich("Ost".into(), &Summe { vergessene, basis: Basis { laeufe, ..Basis::default() }, ..Summe::default() }).line;
+    assert!(!line(1, 0).contains("vergessen"));
+    assert!(line(1, 1).ends_with(" · 1 vergessener Lauf ohne Zeit"));
+    assert_eq!(line(0, 2), "2 vergessene Läufe ohne Zeit", "no row of zeros");
+}

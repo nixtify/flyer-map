@@ -55,8 +55,13 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
             .map(|p| if v.meldung.is_some() { p.as_a_whole() } else { p })
             .filter(|p| p.houses > 0);
         Some(Seen {
-            percent: stand.map(|p| p.percent()),
-            line: stand.map_or_else(|| t().bilanz_stand_fehlt(), |p| bilanz::stand(&p)),
+            // (of a Gebiet without a map only the word is known)
+            percent: stand.map(|p| p.percent()).or(v.meldung.map(|_| 100)),
+            line: match stand {
+                Some(p) => bilanz::stand(&p),
+                None if v.meldung.is_some() => t().bilanz_gemeldet(),
+                None => t().bilanz_stand_fehlt(),
+            },
             teile: if held {
                 v.eintraege.iter().map(|e| e.anteil.percent).chain([v.uebrige.percent]).chain(v.meldung.map(|m| m.anteil.percent)).filter(|p| *p > 0).collect()
             } else {

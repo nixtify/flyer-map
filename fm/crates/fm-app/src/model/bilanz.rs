@@ -250,7 +250,13 @@ pub struct Vergleich {
 fn vergleich(name: String, summe: &Summe) -> Vergleich {
     let basis = &summe.basis;
     let houses = t().allgemein_haeuser(basis.houses);
-    let line = t().bilanz_basis(houses, t().bilanz_stunden(hours(basis.persons)), t().bilanz_laeufe(basis.laeufe));
+    let counted = t().bilanz_basis(houses, t().bilanz_stunden(hours(basis.persons)), t().bilanz_laeufe(basis.laeufe));
+    let forgotten = (summe.vergessene > 0).then(|| t().bilanz_vergessene(summe.vergessene));
+    let line = match forgotten {
+        Some(forgotten) if basis.laeufe == 0 => forgotten,
+        Some(forgotten) => format!("{counted} · {forgotten}"),
+        None => counted,
+    };
     let pace = summe.houses_per_hour().map(rough);
     Vergleich { name, line, pace: if basis.geschaetzte > 0 { pace.map(|p| t().bilanz_ungefaehr(p)) } else { pace } }
 }

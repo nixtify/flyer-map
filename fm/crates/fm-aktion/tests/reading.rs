@@ -1,7 +1,9 @@
 //! What is read is cut to who reads: the world, a sheet, the entries missed. And the keeping adds nothing to the rules and loses nothing: random
 //! beats against the server and against the bare rules end in the same state, through waking and through failed writes.
 use fm_aktion::{Aktion, Config, Fault, MemJournal};
-use fm_domain::{clock::ClockState, handle, judge::SERVER, Art, BlattId, Body, Caller, Event, Frame, Key, Limits, Reason, Sheet, Status, World};
+use fm_domain::{
+    clock::ClockState, handle, judge::SERVER, Art, Aufgabe, BlattId, Body, Caller, Event, FertigIn, Frame, Key, Limits, Reason, Sheet, Status, World,
+};
 use fm_protocol::{Catchup, SheetPage};
 use fm_testkit::*;
 use std::collections::BTreeMap;
@@ -66,11 +68,15 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
 fn whoever_knows_how_far_a_gebiet_is_knows_that_it_is_done() {
     let mut a = furnished(Config::default());
     beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
-    assert!(!beat(&mut a, "done", &admin(), fertig("a2", true)).answers.is_empty() && a.world().fertig.contains_key(&blatt("a2")));
-    let event = Event::FertigSet { blatt: blatt("a2"), fertig: a.world().fertig.get(&blatt("a2")).cloned() };
-    for (who, knows) in [(admin(), true), (anna(), true), (ben(), true), (helper("hugo"), true), (guest("gast", &["l1"]), false)] {
-        let snapshot = a.snapshot(&who, NOW).expect("snapshot");
-        assert_eq!((snapshot.world.fertig.contains_key(&blatt("a2")), a.ctx(&who, NOW).sees(a.world(), &event)), (knows, knows), "{who:?}");
+    // of another Gruppe; and in the very Gebiet of the guest's Lauf, but in the task that is not theirs
+    let collected = a.world().gebiet(&gebiet("a1")).and_then(|g| g.blatt(Aufgabe::Einsammeln)).expect("they are collected in too");
+    for (cid, blatt) in [("other", blatt("a2")), ("task", collected)] {
+        beat(&mut a, cid, &admin(), Body::Fertig(FertigIn { blatt: blatt.clone(), fertig: true, at: None, geschaetzt: 0 }));
+        let event = Event::FertigSet { blatt: blatt.clone(), fertig: Some(a.world().fertig[&blatt].clone()) };
+        for (who, knows) in [(admin(), true), (anna(), true), (ben(), true), (helper("hugo"), true), (guest("gast", &["l1"]), false)] {
+            let snapshot = a.snapshot(&who, NOW).expect("snapshot");
+            assert_eq!((snapshot.world.fertig.contains_key(&blatt), a.ctx(&who, NOW).sees(a.world(), &event)), (knows, knows), "{blatt} {who:?}");
+        }
     }
 }
 

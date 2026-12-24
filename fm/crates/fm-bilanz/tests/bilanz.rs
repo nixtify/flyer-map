@@ -292,7 +292,8 @@ fn a_forgotten_lauf_keeps_its_houses_and_loses_its_time() {
     assert_eq!((a.laeufe, a.vergessene, a.houses, a.time.ran, a.basis.laeufe, a.basis.houses), (2, 1, 13, 12 * HOUR - 1, 1, 8));
     let koepfe = Koepfe { spalten: [""; SPALTEN], ohne_gruppe: "-", vergessen: "vergessen" };
     let table = laeufe_csv(&b.world, Aufgabe::Einsammeln, &koepfe, |_| String::new());
-    assert_eq!(table.split("\r\n").filter(|line| line.ends_with(";vergessen")).count(), 1);
+    let forgotten: Vec<&str> = table.split("\r\n").filter(|line| line.ends_with(";vergessen")).collect();
+    assert_eq!(forgotten, ["Gebiet h1;'-;;;;;1;;5;vergessen"], "no sum in a spreadsheet takes its time in");
 
     // set right: it was over after two hours
     let id = LaufId::new("forgotten");
@@ -333,6 +334,20 @@ fn a_lauf_is_forgotten_also_when_its_people_changed_on_the_way() {
     b.now += 5 * HOUR;
     end(&mut b, "l");
     assert!(vergessen(&b.world.laeufe[&LaufId::new("l")]));
+}
+
+/// Where silence is a break, a Lauf that ran so long was worked in all along.
+#[test]
+fn a_long_day_of_distributing_was_not_forgotten() {
+    let mut b = known(&[]);
+    start(&mut b, "l", "a1", 1);
+    for n in 1..=26 {
+        b.now = NOW + n * HOUR / 2;
+        set(&mut b, "a1", "l", n as usize..n as usize + 1, Status::Completed);
+    }
+    end(&mut b, "l");
+    let e = &of(&b, "a1", 100).eintraege[0];
+    assert!(!e.vergessen && e.time.ran >= 13 * HOUR, "{e:?}");
 }
 
 /// "Gebiet fertig" marks no house, and is all the same what the group goes by.
