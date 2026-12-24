@@ -692,6 +692,7 @@ dependencies = [
  "fm-diag",
  "fm-domain",
  "fm-field",
+ "fm-identity",
  "fm-local",
  "fm-maps",
  "fm-protocol",

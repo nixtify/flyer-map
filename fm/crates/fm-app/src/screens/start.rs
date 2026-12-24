@@ -1,9 +1,10 @@
 //! The first screen. With a server: sign in, or join with an invitation, then choose the Aktion. Without one (the app opened from files),
 //! or to look first: try it out as one of four roles on a made-up Aktion on this device.
 use crate::{
+    app::{arrive, state::Ui},
     core::{
         directory::{self, AktionRow, Me},
-        Core,
+        setup, Core,
     },
     model::words,
     screens::beitreten::Join,
@@ -29,6 +30,10 @@ enum Found {
     Looking,
     /// No server answers here: only the try-out.
     Alone,
+    /// Nothing is set up yet, with the secrets still missing.
+    New(Vec<String>),
+    /// Signed out, and whether it is set up is not known: signing in is offered.
+    Unsure,
     SignedOut,
     SignedIn(Me, Vec<AktionRow>),
 }
@@ -37,30 +42,56 @@ enum Found {
 /// person went into the try-out), so nothing here may count on it: every write after an `await` is a `try_`.
 fn look(found: RwSignal<Found>) {
     spawn_local(async move {
-        found.try_set(match directory::me().await {
+        let now = match directory::me().await {
             Err(()) => Found::Alone,
-            Ok(None) => Found::SignedOut,
+            Ok(None) => match setup::ask().await {
+                Some(s) if s.open => Found::New(s.missing),
+                Some(_) => Found::SignedOut,
+                None => Found::Unsure,
+            },
             Ok(Some(me)) => {
                 let list = directory::aktionen().await;
                 Found::SignedIn(me, list)
             }
-        });
+        };
+        // set up, whoever did it and whether or not the answer reached this tab
+        if matches!(now, Found::SignedOut | Found::SignedIn(..)) {
+            setup::forget();
+        }
+        found.try_set(now);
     });
 }
 
+fn moment() -> impl IntoView {
+    view! { <div class="start-card row"><Loading size=LoadingSize::Small /><span class="body muted">"Einen Moment …"</span></div> }
+}
+
 #[component]
-pub fn Start(core: Core) -> impl IntoView {
+pub fn Start(core: Core, ui: Ui) -> impl IntoView {
     let found = RwSignal::new(Found::Looking);
-    // a link with an invitation (`…#code=…`, from "Link teilen" of a Lauf or an invitation): the code is filled in, joining comes first
-    // (until it is redeemed)
-    let linked = StoredValue::new(crate::platform::linked_code());
-    let joined = Callback::new(move |()| {
-        linked.set_value(None);
-        look(found)
-    });
+    let joined = Callback::new(move |()| look(found));
     look(found);
+    // a link with an invitation (`app/arrive.rs`): who is signed in is let in without another question. A code that was refused, and why:
+    // it stands in its field then.
+    let refused = RwSignal::new(None::<(String, String)>);
+    let refusal = move |code: &str| refused.get().filter(|(c, _)| c == code).map(|(_, why)| why);
+    Effect::new(move |_| {
+        let Some(code) = ui.invited.get().filter(|_| found.with(|f| matches!(f, Found::SignedIn(..)))) else { return };
+        if refused.with_untracked(|r| r.as_ref().is_some_and(|(c, _)| *c == code)) {
+            return;
+        }
+        spawn_local(async move {
+            match arrive::redeem(core, ui, &code, "").await {
+                Ok(true) => {}
+                Ok(false) => look(found),
+                Err(why) => {
+                    refused.try_set(Some((code, why)));
+                }
+            }
+        });
+    });
     // the app changed its version while an Aktion was open: back into it, without a tap
-    if let Some(open) = crate::app::update::resumed() {
+    if let Some(open) = crate::app::update::resumed().filter(|_| ui.invited.with_untracked(Option::is_none)) {
         Effect::new(move |_| {
             let back = found.with(|f| match f {
                 Found::SignedIn(me, list) => list.iter().find(|a| a.id == open).map(|a| (a.clone(), me.clone())),
@@ -80,14 +111,18 @@ pub fn Start(core: Core) -> impl IntoView {
                 <p class="body-l muted">"Die Karte für das Verteilen von Tür zu Tür: wer wo war, was noch fehlt, und wer gerade unterwegs ist."</p>
             </section>
             {move || match found.get() {
-                Found::Looking => view! { <div class="start-card row"><Loading size=LoadingSize::Small /><span class="body muted">"Einen Moment …"</span></div> }.into_any(),
-                Found::SignedIn(me, list) => match linked.get_value() {
-                    Some(c) => view! { <Join code=c known=true on_joined=joined /> <Aktionen core=core me=me list=list found=found /> }.into_any(),
-                    None => view! { <Aktionen core=core me=me list=list found=found /> <Join known=true on_joined=joined /> }.into_any(),
+                Found::Looking => moment().into_any(),
+                Found::SignedIn(me, list) => match ui.invited.get() {
+                    Some(c) => match refusal(&c) {
+                        None => moment().into_any(),
+                        why => view! { <Join core=core ui=ui code=c refused=why known=true on_joined=joined /> <Aktionen core=core me=me list=list found=found /> }.into_any(),
+                    },
+                    None => view! { <Aktionen core=core me=me list=list found=found /> <Join core=core ui=ui known=true on_joined=joined /> }.into_any(),
                 },
-                Found::SignedOut => match linked.get_value() {
-                    Some(c) => view! { <Join code=c on_joined=joined /> <SignIn found=found /> }.into_any(),
-                    None => view! { <SignIn found=found /> <Join on_joined=joined /> }.into_any(),
+                Found::New(missing) => view! { <super::einrichten::Einrichten missing=missing on_done=move |()| look(found) /> }.into_any(),
+                Found::SignedOut | Found::Unsure => match ui.invited.get() {
+                    Some(c) => view! { <Join core=core ui=ui code=c on_joined=joined /> <SignIn found=found /> }.into_any(),
+                    None => view! { <SignIn found=found /> <Join core=core ui=ui on_joined=joined /> }.into_any(),
                 },
                 Found::Alone => match directory::last() {
                     // no answer, but this device was in an Aktion: go on there; the edits wait on the device

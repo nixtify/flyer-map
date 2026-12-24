@@ -64,6 +64,9 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   Link eingefügt oder gescannt; ohne Kamera oder ohne Erlaubnis bleibt das Feld.
 - W7a Schalter je Team: die Teamleitung stellt ein, was Mitglieder dürfen (Markieren, Notizen, Läufe starten, Personenzahl, Gäste einladen, beendete
   Läufe berichtigen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
+- Ein Einladungslink führt ohne Umweg in seine Aktion, ein Lauf-Link gleich in den Lauf, auch bei offener App. Wer schon mitmachen darf, bleibt
+  Mitglied, alle anderen sind Gast bis zum Ende des Laufs. Wer angemeldet ist, wird nichts gefragt. Was angefangen
+  ist (Zeichnung, Strecke, Text), geht dabei nicht verloren: der Link wartet, bis es fertig ist.
 
 **Notizen und Abholen**
 - P8 Hinweise am Haus als Schalter und Notiz, Ring auf der Karte; alle Hinweise eines Gebiets als Liste mit Filter; „Nochmal“ zum Abhaken;
@@ -124,7 +127,7 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 
 - B6 Werkbank ruckelt beim Auf- und Zuklappen: im Browser nicht nachgestellt; auf dem Telefon mit Diagnose → Karte (fps) messen.
 - U8 Abstände und Eingabefelder in Formularen: teilweise; einzelne Blätter fehlen noch in `design-check.mjs`.
-- Erste Einrichtung ohne Skript: die erste Organisation entsteht heute nur mit dem Einrichtungsschlüssel über die API.
+- Erste Einrichtung in der App: gebaut (`docs/ARCHITEKTUR.md` §4.6). Offen: auf einem echten Telefon und gegen das echte Cloudflare bestätigen.
 - Fortschrittszeile „Karte wird gemacht“ (Overpass, Server nacheinander) auf einem echten Telefon bestätigen.
 - Live-Verbindung riss laut einem Bericht siebenmal ab (Code 1006) und kam erst nach gut sechs Minuten wieder; Ursache ungeklärt.
 - P5 Wie oft eine Einladung benutzt werden darf, kann der Server ändern, die App bietet es noch nicht an.

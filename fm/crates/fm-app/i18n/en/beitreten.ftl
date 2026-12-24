@@ -12,3 +12,7 @@ beitreten-kamera-gesperrt = The camera is blocked for this page.
 beitreten-kamera-fehlt = No free camera found.
 beitreten-kamera-liest-nicht = QR codes cannot be read here.
 beitreten-qr = QR code of the invitation
+beitreten-lauf-vorbei = The run is already over.
+beitreten-wartet = An invitation is waiting
+beitreten-oeffnen = Open
+beitreten-lauf-fehlt = The run could not be opened.

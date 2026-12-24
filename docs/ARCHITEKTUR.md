@@ -255,6 +255,18 @@ Gerät (Browser)                                       Cloudflare
   ihrem Dateinamen genau einmal. Wird eine nach dem Prüfen noch umbenannt oder geändert, passt die Datenbank dort nicht mehr (eine Änderung am Inhalt
   meldet niemand) und muss neu angelegt werden.
 
+### 4.6 Die erste Einrichtung
+
+- Solange es keine Organisation gibt, zeigt die App statt der Anmeldung „Einrichten“ (`screens/einrichten.rs`): Konto, Organisation und erste
+  Aktion entstehen zusammen oder gar nicht. Das geht nur mit dem **Einrichtungsschlüssel**, damit kein Fremder zuvorkommt.
+- **Der Schlüssel öffnet genau einmal.** Eingerichtet ist, sobald es eine Organisation gibt, auch eine, die ein älterer Worker angelegt hat. Von zwei
+  gleichzeitigen Versuchen lässt die eine Zeile in `einrichtung` (Migration 0008) nur einen durch. Weitere Organisationen gibt es nur, wenn der
+  Betreiber `OPEN_SIGNUP=1` setzt.
+- `GET /v6/setup` sagt jedem, ob noch einzurichten ist, und wenn ja, welche Secrets fehlen (nur ihre Namen). Fehlende (`SEAL_KEY`,
+  `SETUP_KEY_SHA256`) würfelt die App auf dem Gerät aus, der Mensch trägt sie bei Cloudflare ein. Der Server erfährt vom Schlüssel nur den Hash,
+  bis er benutzt wird. Bis dahin liegen beide im Speicher dieses einen Tabs. Sobald die App sieht, dass eingerichtet ist, löscht sie sie dort.
+- Ist der Schlüssel verloren, bevor er benutzt wurde: `SETUP_KEY_SHA256` bei Cloudflare löschen, dann macht die App einen neuen.
+
 ## 5. Karte
 
 - **Zellen**: ein festes Raster (0,03° × 0,02°, `fm_domain::map`). Ein Gebiet braucht jede Zelle, mit der sein Umriss Fläche teilt.
@@ -325,6 +337,11 @@ liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änder
   wie lange das Lesen dauert.
 - Was ein Code bringt, wertet `fm_protocol::code_in` aus: den Code selbst oder einen Link mit `#code=…`. Alles andere ist „keine Einladung“,
   einer fremden Adresse folgt die App nie.
+- Ein Link kommt in `fm-app/src/app/arrive.rs` an, beim Start oder über `hashchange` in der offenen App (`launch_handler` im Manifest holt auf
+  Android das offene Fenster). Beim Einlösen fragt das Verzeichnis zuerst den Akteur, ob die Person schon in den Lauf darf (`judge::may_join`):
+  Dann vergibt es kein Recht und zählt keinen Platz, die Antwort nennt nur Aktion und Lauf.
+- Vor jedem Schritt, der die Person woandershin bringt, fragt `arrive.rs`, ob etwas Angefangenes verloren ginge (`app/unsaved.rs`: Zeichnung,
+  Umriss, Strecke, Getipptes). Dann wartet der Link, bis das fertig ist oder die Person „Öffnen“ tippt. Dieselbe Frage stellt `update.rs`.
 
 ## 6. Crates und Ringe
 
