@@ -69,11 +69,16 @@ pub async fn log_of<D: Db>(db: &D, id: &str) -> Result<Option<String>, DbError> 
     Ok(decode_one::<L>(db.first(&stmt("SELECT log FROM meldungen WHERE id = ?", params![id])).await?)?.and_then(|l| l.log))
 }
 
-/// Newest first; `before` is the time and the id of the last one seen.
-pub async fn of_aktion<D: Db>(db: &D, aktion_id: &str, before: Option<(u64, &str)>, limit: u32, now: u64) -> Result<Vec<MeldungRow>, DbError> {
-    let (at, id) = before.unwrap_or((u64::MAX >> 1, ""));
-    let sql = format!("SELECT {COLUMNS} FROM meldungen WHERE aktion_id = ? AND at >= ? AND (at < ? OR (at = ? AND id < ?)) ORDER BY at DESC, id DESC LIMIT ?");
-    decode(db.all(&stmt(sql, params![aktion_id, now.saturating_sub(KEPT_MS), at, at, id, limit])).await?)
+/// A page of the list of an Aktion, from the place `(done, at, id)` on.
+pub const PAGE: &str =
+    "FROM meldungen WHERE aktion_id = ? AND at >= ? AND ((done_at IS NOT NULL) > ? OR ((done_at IS NOT NULL) = ? AND (at < ? OR (at = ? AND id < ?)))) \
+     ORDER BY (done_at IS NOT NULL), at DESC, id DESC LIMIT ?";
+
+/// The open ones first, each kind the newest first; `before` is whether the last one seen was done, its time and its id.
+pub async fn of_aktion<D: Db>(db: &D, aktion_id: &str, before: Option<(bool, u64, &str)>, limit: u32, now: u64) -> Result<Vec<MeldungRow>, DbError> {
+    let (done, at, id) = before.unwrap_or((false, u64::MAX >> 1, ""));
+    let p = params![aktion_id, now.saturating_sub(KEPT_MS), u32::from(done), u32::from(done), at, at, id, limit];
+    decode(db.all(&stmt(format!("SELECT {COLUMNS} {PAGE}"), p)).await?)
 }
 
 pub async fn set_done<D: Db>(db: &D, id: &str, done_at: Option<u64>) -> Result<(), DbError> {

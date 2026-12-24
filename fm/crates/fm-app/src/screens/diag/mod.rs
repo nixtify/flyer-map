@@ -4,7 +4,7 @@
 mod log;
 mod parts;
 
-pub use parts::{env_name, table, value};
+pub use parts::{env_name, probe, shown, table, value};
 
 use crate::{
     app::state::Ui,

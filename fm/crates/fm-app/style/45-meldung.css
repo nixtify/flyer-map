@@ -1,7 +1,28 @@
 /* Reporting a problem, and the list of what was reported (screens/meldung). */
 .meldung-form .field-box.area textarea { min-height: 9rem; }
-.meldung-acts { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; padding-block: 0.75rem; background: var(--sheet-bg, var(--surface-low)); }
-.meldung-text { margin: 0; padding-inline: 0.25rem; font: var(--type-body-l); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-/* on a wide screen the list and the one chosen stand side by side, and the column is wide enough for both */
-.sheet.side:has(.meldungen.wide) { width: min(51rem, 60vw); max-width: none; }
-.meldungen.wide:has(.meldungen-one) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.meldung-form .field-help:empty { display: none; }
+.meldung-eine { gap: 1.25rem; }
+.meldung-text { margin: 0; padding-inline: 0.25rem; font: var(--type-title-l); font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+/* the actions stay at the lower edge of what scrolls. The body of a sheet has a space there, which they fill: nothing is seen moving below them */
+.meldung-acts {
+  --below: calc(1rem + var(--safe-bottom)); position: sticky; bottom: calc(-1 * var(--below)); margin-bottom: calc(-1 * var(--below)); z-index: 1;
+  display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; padding-block: 0.75rem var(--below); background: var(--sheet-bg, var(--surface-low));
+}
+/* the log: headings in line with what is under them; a line that opens is big enough for a thumb */
+.meldung-log .list-heading, .meldung-eine .list-heading { padding-inline: 0.25rem; }
+.meldung-log .diag-line summary { min-height: 2.5rem; }
+.diag-plain { display: flex; gap: 0.375rem; align-items: flex-start; padding: 0.375rem; }
+.diag-plain .diag-msg { white-space: normal; overflow-wrap: anywhere; }
+.diag-line.warn .diag-plain { border-radius: var(--shape-sm); background: var(--later-container, var(--surface-high)); }
+.diag-line.error .diag-plain { border-radius: var(--shape-sm); background: var(--error-container); color: var(--on-error-container); }
+/* long names, long values: one above the other */
+.meldung-log dl { padding-inline: 0.25rem; }
+.meldung-werte dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.meldung-werte dd { padding-bottom: 0.5rem; font: var(--type-body); }
+/* on a wide screen the list and the one chosen stand side by side, the column is wide enough for both, and each scrolls by itself */
+.sheet.side:has(.meldungen.wide) { width: min(51rem, 60vw); max-width: none; overflow: hidden; }
+.sheet.side:has(.meldungen.wide) .sheet-body { overflow: hidden; padding-bottom: 0; }
+.meldungen.wide { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1.5rem; }
+.meldungen.wide:has(.meldungen-one) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.meldungen.wide > * { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 1rem; }
+.meldungen-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }

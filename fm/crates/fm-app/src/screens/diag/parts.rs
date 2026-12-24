@@ -1,7 +1,7 @@
 //! The parts of the panel: each a few tables made of the probes (what a part says about itself now), the timings (how often, median,
 //! 95 %, worst) and the counters under its name.
 use super::Snap;
-use fm_diag::{HistogramSummary, Value};
+use fm_diag::{HistogramSummary, Report, Value};
 use leptos::prelude::*;
 
 /// A table with a heading: name, value.
@@ -51,8 +51,8 @@ pub fn env_name(key: &str) -> String {
 }
 
 /// What a probe said, as rows.
-fn probe(s: &Snap, name: &str) -> Vec<(String, String)> {
-    match s.report.probes.get(name) {
+pub fn probe(report: &Report, name: &str) -> Vec<(String, String)> {
+    match report.probes.get(name) {
         Some(serde_json::Value::Object(o)) => o
             .iter()
             .map(|(k, v)| {
@@ -108,7 +108,8 @@ fn ms(x: f64) -> String {
     }
 }
 
-fn shown(name: &str, h: &HistogramSummary) -> String {
+/// How often something was measured, and how long or large it was.
+pub fn shown(name: &str, h: &HistogramSummary) -> String {
     if name.ends_with("_ms") {
         format!("{}× · Median {} · 95 % {} · max {}", h.count, ms(h.p50), ms(h.p95), ms(h.max))
     } else if name.ends_with(".bytes") {
@@ -131,9 +132,9 @@ fn metrics(s: &Snap, prefixes: &[&str]) -> (Rows, Rows) {
 
 fn part(s: &Snap, probes: &[(&str, &str)], prefixes: &[&str], empty: &str) -> impl IntoView {
     let (timings, counts) = metrics(s, prefixes);
-    let none = timings.is_empty() && counts.is_empty() && probes.iter().all(|(p, _)| probe(s, p).is_empty());
+    let none = timings.is_empty() && counts.is_empty() && probes.iter().all(|(p, _)| probe(&s.report, p).is_empty());
     view! {
-        {probes.iter().map(|(p, title)| table(title, probe(s, p))).collect_view()}
+        {probes.iter().map(|(p, title)| table(title, probe(&s.report, p))).collect_view()}
         {table("Zeiten", timings)}
         {table("Zähler", counts)}
         {none.then(|| view! { <p class="body muted">{empty.to_string()}</p> })}

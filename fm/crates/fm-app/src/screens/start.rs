@@ -208,9 +208,12 @@ fn Aktionen(core: Core, me: Me, list: Vec<AktionRow>, found: RwSignal<Found>) ->
                 open=Signal::derive(move || waiting.get() + meldungen.get() > 0)
                 title="Noch nicht gesendet"
                 text=Signal::derive(move || {
-                    let n = waiting.get();
+                    let (n, reports) = (waiting.get(), meldungen.get());
                     if n == 0 {
-                        return crate::text::t().meldung_beim_abmelden(meldungen.get());
+                        return crate::text::t().meldung_beim_abmelden(reports);
+                    }
+                    if reports > 0 {
+                        return crate::text::t().meldung_beides_beim_abmelden(n, reports);
                     }
                     let what = if n == 1 { "Eine Änderung ist".to_string() } else { format!("{n} Änderungen sind") };
                     format!("{what} noch nicht beim Server. Beim Abmelden wird alles von diesem Gerät gelöscht, auch sie. Öffne die Aktion mit Netz, dann gehen sie raus.")

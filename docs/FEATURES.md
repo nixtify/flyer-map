@@ -104,7 +104,7 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.
 - W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig: melden mit einem Satz, Logs vorher ansehen
-  oder weglassen, ohne Netz warten lassen, Liste für die Leitung mit Suche und Abhaken. Es fehlt: „Melden“ direkt an jeder Fehlermeldung.
+  oder weglassen, ohne Netz warten lassen, Liste für die Leitung (Offenes zuerst) mit Suche und Abhaken. Es fehlt: „Melden“ direkt an jeder Fehlermeldung.
 
 ## O. Offen in Version 8
 

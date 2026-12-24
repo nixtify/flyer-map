@@ -152,7 +152,7 @@ impl Remote {
             core.feed(|inner, _| inner.device.connected());
             // the server can be reached (again): what was reported without it
             let person = person.clone();
-            wasm_bindgen_futures::spawn_local(async move { super::meldung::send_waiting(&person).await });
+            wasm_bindgen_futures::spawn_local(async move { super::meldung::send_waiting(core, &person).await });
         });
         let on_message = Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
             let Some(text) = e.dyn_ref::<MessageEvent>().and_then(|m| m.data().as_string()) else { return };

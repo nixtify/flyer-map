@@ -1,7 +1,8 @@
 //! Meldungen on their way to the server: a fault or an idea somebody reported here. Each waits whole in IndexedDB, under who wrote it, until the
 //! server has it: without the network that is later. The server decides whether it takes one; the id is made here, so that sending it again after a
 //! lost answer reports nothing twice.
-use super::net;
+use super::{net, Core};
+use fm_protocol::meldung::PER_DEVICE;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{cell::RefCell, collections::HashSet};
@@ -21,9 +22,6 @@ extern "C" {
     #[wasm_bindgen(catch, js_name = removePrefix)]
     async fn remove_prefix(prefix: &str) -> Result<JsValue, JsValue>;
 }
-
-/// How many may wait: as many as the server takes from one device a day.
-const WAITING: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -50,20 +48,31 @@ pub struct Meldung {
 pub enum Became {
     /// The server has it.
     Sent,
-    /// It waits on the device for the network, or for tomorrow when there were enough today.
-    Waiting,
+    /// It waits on the device for the network.
+    Offline,
+    /// It waits for tomorrow: there were enough today, from this device, this person or in this Aktion.
+    Enough,
+    /// It waits: signed out in the meantime, or the server is in trouble.
+    Later,
     /// The server will never take it.
     Refused,
     /// Neither sent nor kept: only the person still has the text.
     Lost,
 }
 
+impl Became {
+    fn waits(self) -> bool {
+        matches!(self, Became::Offline | Became::Enough | Became::Later)
+    }
+}
+
 /// What the answer to a Meldung means (`None`: there was none).
 fn became(status: Option<u16>) -> Became {
     match status {
         Some(200..=299) => Became::Sent,
-        // signed out in the meantime, enough for today, the server in trouble: another time
-        None | Some(401 | 408 | 429 | 500..) => Became::Waiting,
+        None => Became::Offline,
+        Some(429) => Became::Enough,
+        Some(401 | 408 | 500..) => Became::Later,
         Some(_) => Became::Refused,
     }
 }
@@ -98,39 +107,54 @@ async fn post(body: String) -> Became {
 pub async fn report(person: &str, meldung: &Meldung) -> Became {
     let Ok(body) = serde_json::to_string(meldung) else { return Became::Lost };
     let key = format!("{}{}", prefix(person), meldung.id);
-    let kept = supported() && waiting(person).await.len() < WAITING && put(&key, &body).await.is_ok();
+    let kept = supported() && waiting(person).await.len() < PER_DEVICE as usize && put(&key, &body).await.is_ok();
     if kept {
-        return send(&key).await;
+        return send(&key, body).await;
     }
-    match post(body).await {
-        Became::Waiting => Became::Lost,
-        other => other,
+    let became = post(body).await;
+    if became.waits() {
+        Became::Lost
+    } else {
+        became
     }
 }
 
-/// Send one that waits.
-async fn send(key: &str) -> Became {
+/// Send one that is kept under `key`, and let go of it when nothing more can come of it.
+async fn send(key: &str, body: String) -> Became {
     if !UNDERWAY.with(|u| u.borrow_mut().insert(key.to_string())) {
-        return Became::Waiting;
+        return Became::Later;
     }
-    let became = match get(key).await.ok().and_then(|v| v.as_string()) {
-        Some(body) => post(body).await,
-        // sent by another tab
-        None => Became::Sent,
-    };
-    if became != Became::Waiting {
+    let became = post(body).await;
+    if !became.waits() {
         let _ = remove(key).await;
     }
     UNDERWAY.with(|u| u.borrow_mut().remove(key));
     became
 }
 
-/// The server can be reached: send what waits. After one it does not take now, the others wait too.
-pub async fn send_waiting(person: &str) {
+/// The server can be reached: send what waits. An Aktion that had enough today does not hold up the others. One the server will never
+/// take is gone, and the person hears of it.
+pub async fn send_waiting(core: Core, person: &str) {
+    let (mut refused, mut full) = (0usize, HashSet::new());
     for key in waiting(person).await {
-        if send(&key).await == Became::Waiting {
-            return;
+        // (none: sent by another tab)
+        let Some(body) = get(&key).await.ok().and_then(|v| v.as_string()) else { continue };
+        let aktion = serde_json::from_str::<Meldung>(&body).map(|m| m.aktion_id).unwrap_or_default();
+        if full.contains(&aktion) {
+            continue;
         }
+        match send(&key, body).await {
+            Became::Enough => {
+                full.insert(aktion);
+            }
+            Became::Offline | Became::Later => break,
+            Became::Refused => refused += 1,
+            Became::Sent | Became::Lost => {}
+        }
+    }
+    if refused > 0 {
+        fm_diag::emit(fm_diag::Level::Warn, "net", Some("meldung.refused"), "Wartende Meldung abgelehnt", &[("count", refused.into())]);
+        core.say(&crate::text::t().meldung_spaet_abgelehnt(refused));
     }
 }
 
@@ -196,13 +220,17 @@ mod tests {
 
     #[test]
     fn a_meldung_waits_while_it_can_still_arrive() {
-        for status in [None, Some(401), Some(408), Some(429), Some(500), Some(503)] {
-            assert_eq!(became(status), Became::Waiting, "{status:?}");
+        assert_eq!(became(None), Became::Offline);
+        assert_eq!(became(Some(429)), Became::Enough);
+        for status in [401, 408, 500, 503] {
+            assert_eq!(became(Some(status)), Became::Later, "{status}");
         }
+        assert!(Became::Offline.waits() && Became::Enough.waits() && Became::Later.waits());
         assert_eq!(became(Some(201)), Became::Sent);
         for status in [400, 403, 404, 409, 413] {
             assert_eq!(became(Some(status)), Became::Refused, "{status}");
         }
+        assert!(!Became::Sent.waits() && !Became::Refused.waits());
     }
 
     #[test]

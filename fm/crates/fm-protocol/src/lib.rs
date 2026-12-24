@@ -5,6 +5,7 @@
 //! each other; a change that cannot be made that way raises [`VERSION`].
 mod directory;
 mod frame;
+pub mod meldung;
 mod view;
 
 pub use directory::{display_code, is_code, normalize_code, Invite, People, PeopleAsk, Person, CODE_LEN, CODE_LETTERS};
