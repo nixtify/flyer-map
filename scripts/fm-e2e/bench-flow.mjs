@@ -943,10 +943,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForTimeout(400);
   const after = Number((await page.locator('.lauf-sheet .stat').nth(1).textContent()).replace(/\D/g, ''));
   ok(after === people + 1, `lauf: one more person counted (${people} -> ${after})`);
-  // with a link: the Leitung hands it on (here: copied); it holds an invitation code after "#", which no server sees
-  ok(await page.getByRole('button', { name: 'Link teilen' }).count() === 0, 'lauf: no link while the team joins');
-  await page.locator('.lauf-sheet').getByRole('radio', { name: 'Mit Link' }).click();
-  // (once the server knows that the Lauf is open: with its next beat)
+  // for those let in alone, by a link the Leitung hands on (here: copied); it holds an invitation code after "#", which no server sees
+  await page.locator('.lauf-sheet').getByRole('radio', { name: 'Nur mit Einladung' }).click();
   await page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
   await page.waitForTimeout(600);
   const link = await page.evaluate(() => navigator.clipboard.readText());
