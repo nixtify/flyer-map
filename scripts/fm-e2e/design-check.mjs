@@ -158,6 +158,19 @@ async function joining(width, height, dark, tag, language = 'de') {
   await context.close();
 }
 
+/** The start screen of a deployment nobody has set up yet, with the answers a server would give. */
+async function setup(width, height, dark) {
+  const touch = width < 600;
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' });
+  const page = await context.newPage();
+  const answer = { open: true, missing: ['SEAL_KEY', 'SETUP_KEY_SHA256'] };
+  await page.route('**/v6/me', (r) => r.fulfill({ status: 401, json: {} }));
+  await page.route('**/v6/setup', (r) => r.fulfill({ json: answer }));
+  await page.goto(`${base}?debug&sprache=de`);
+  await page.waitForSelector('#splash', { state: 'detached' });
+  return { context, page, answer };
+}
+
 /** One view: reached and checked, or named as not reached (the check goes on with the next). */
 async function step(page, where, go) {
   try {
@@ -253,6 +266,17 @@ for (const [width, height] of SIZES) {
     await m.page.keyboard.press('Escape');
     await step(m.page, `${tag} bench tools`, () => m.page.locator('.bench-tool').click());
     await m.context.close();
+    // the first setup of a deployment: the secrets it lacks, then the form
+    const s = await setup(width, height, dark);
+    await step(s.page, `${tag} setup secrets`, () => s.page.locator('.start-card .list-item').first().waitFor());
+    await step(s.page, `${tag} setup form`, () => { s.answer.missing = []; return press(s.page, 'Weiter'); });
+    await step(s.page, `${tag} setup form wrong`, async () => {
+      for (const [label, value] of Object.entries({ Einrichtungsschlüssel: 'x', Organisation: 'Verein', 'Erste Aktion': 'Herbst', Anmeldename: 'a!', Passwort: 'kurz', 'Passwort wiederholen': 'lang' })) await s.page.getByLabel(label).first().fill(value);
+      await press(s.page, 'Einrichten');
+      await s.page.locator('.field.bad').first().waitFor();
+    });
+    await step(s.page, `${tag} setup form end`, () => s.page.getByRole('button', { name: 'Einrichten', exact: true }).scrollIntoViewIfNeeded());
+    await s.context.close();
   }
 }
 

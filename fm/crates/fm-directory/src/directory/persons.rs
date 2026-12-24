@@ -16,13 +16,6 @@ pub struct Person {
 
 const COLUMNS: &str = "id, kind, handle, display_name, created_at, disabled_at";
 
-/// Sign-in names are compared in lower case without surrounding spaces.
-pub fn clean_handle(handle: &str) -> Option<String> {
-    let h = handle.trim().to_lowercase();
-    let ok = (3..=40).contains(&h.chars().count()) && h.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '@' | '+'));
-    ok.then_some(h)
-}
-
 /// Names shown to others: no control characters or angle brackets, at most 60 UTF-16 units.
 pub fn clean_name(name: &str, fallback: &str) -> String {
     let kept: String = name.chars().filter(|c| !c.is_control() && !matches!(c, '<' | '>')).collect();
@@ -85,10 +78,6 @@ mod tests {
 
     #[test]
     fn names_are_cleaned() {
-        assert_eq!(clean_handle("  Anna.Muster "), Some("anna.muster".into()));
-        for bad in ["ab", "a b c", "<script>", "x".repeat(41).as_str(), ""] {
-            assert_eq!(clean_handle(bad), None, "{bad}");
-        }
         assert_eq!(clean_name("  <b>Anna</b>\u{7}  ", "Gast"), "bAnna/b");
         assert_eq!(clean_name("   ", "Gast"), "Gast");
         assert_eq!(clean_name(&"😀".repeat(40), "Gast").chars().count(), 30);
