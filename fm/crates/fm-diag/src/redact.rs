@@ -89,6 +89,7 @@ pub fn redact_text(text: &str, max: usize) -> String {
 pub fn foreign_message(text: &str) -> String {
     static KNOWN: OnceLock<Vec<Regex>> = OnceLock::new();
     static PLACEHOLDER: OnceLock<Regex> = OnceLock::new();
+    static KIND: OnceLock<Regex> = OnceLock::new();
     let text = text.trim();
     if text.is_empty() {
         return String::new();
@@ -96,11 +97,14 @@ pub fn foreign_message(text: &str) -> String {
     if re(&PLACEHOLDER, r"^\[(?:text|object|array|value) removed(?:, \d+ (?:chars|keys|items))?\]$").is_match(text) {
         return text.to_string();
     }
+    // the kind of an error is always the browser's word; what follows it is judged like any other text
+    if let Some(hit) = re(&KIND, r"^(?:Uncaught )?((?:Type|Reference|Range|Syntax)Error): ").captures(text) {
+        return format!("{}: {}", &hit[1], foreign_message(&text[hit[0].len()..]));
+    }
     let known = KNOWN.get_or_init(|| {
         [
-            // the engine's own words about our code: an expression of it, never a value
-            r"^(?:Uncaught )?TypeError: [A-Za-z_$][\w$.]{0,60} is not a function\b",
-            r"^(?:Uncaught )?(?:Type|Reference|Range|Syntax)Error\b",
+            // a call of wasm-bindgen's glue that this browser does not have: its arguments are numbered, only the name of the API follows
+            r"^arg\d{1,2}(?:\.[A-Za-z]{1,40}){1,3} is not a function\b",
             r"^Failed to fetch\b",
             r"^Load failed\b",
             r"^NetworkError\b",
@@ -197,7 +201,8 @@ mod tests {
         assert_eq!(foreign_message("403 cross_origin"), "403 cross_origin");
         let safari = "TypeError: arg0.vibrate is not a function. (In 'arg0.vibrate(arg1)', 'arg0.vibrate' is undefined)";
         assert_eq!(foreign_message(safari), "TypeError: arg0.vibrate is not a function");
-        assert_eq!(foreign_message("TypeError: Max Mustermann is not a function"), "TypeError");
+        assert_eq!(foreign_message("TypeError: Mustermann is not a function"), "TypeError: [text removed, 28 chars]");
+        assert_eq!(foreign_message("TypeError: Failed to fetch https://secret.example/x"), "TypeError: Failed to fetch");
         assert_eq!(foreign_message("Max Mustermann wohnt in der Hauptstr. 5"), "[text removed, 39 chars]");
         assert_eq!(foreign_message("[text removed, 5 chars]"), "[text removed, 5 chars]");
         assert_eq!(foreign_message("   "), "");
