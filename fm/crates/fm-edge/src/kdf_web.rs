@@ -1,5 +1,5 @@
 //! PBKDF2 by the platform's WebCrypto: native speed, outside the WebAssembly (the same function in software would take seconds).
-use fm_directory::kdf::{Derived, Kdf};
+use fm_directory::kdf::{Derived, Hash, Kdf, KdfError};
 use js_sys::{Array, ArrayBuffer, Object, Reflect, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -27,7 +27,9 @@ async fn derive(password: &[u8], salt: &[u8], iterations: u32) -> Result<Vec<u8>
 
 impl Kdf for WebKdf {
     fn derive<'a>(&'a self, password: &'a [u8], salt: &'a [u8], iterations: u32) -> Derived<'a> {
-        // a failing platform call yields an empty value, which never matches a stored hash
-        Box::pin(async move { derive(password, salt, iterations).await.unwrap_or_default() })
+        Box::pin(async move {
+            let bits = derive(password, salt, iterations).await.map_err(|e| KdfError(format!("{e:?}")))?;
+            Hash::try_from(bits).map_err(|b| KdfError(format!("{} bytes", b.len())))
+        })
     }
 }

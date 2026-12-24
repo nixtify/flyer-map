@@ -63,9 +63,9 @@ pub async fn password<D: Db>(c: &Ctx<'_, D>) -> Done {
         None => None,
     };
     let verified = match &stored {
-        Some(hash) => kdf::verify_password(c.env.kdf.as_ref(), &c.env.config, &password, hash).await,
+        Some(hash) => kdf::verify_password(c.env.kdf.as_ref(), &c.env.config, &password, hash).await?,
         None => {
-            kdf::waste_time(c.env.kdf.as_ref(), &c.env.config, &password).await;
+            kdf::waste_time(c.env.kdf.as_ref(), &c.env.config, &password).await?;
             false
         }
     };

@@ -1,4 +1,5 @@
 //! Deployment settings, read once from the variables.
+use crate::kdf::MAX_ITERATIONS;
 use fm_host::platform::Vars;
 
 #[derive(Clone, Debug)]
@@ -7,7 +8,7 @@ pub struct Config {
     pub rp_id: String,
     /// Origins that may call the API with cookies and that passkeys may come from.
     pub origins: Vec<String>,
-    /// PBKDF2-HMAC-SHA256 iterations for new passwords.
+    /// PBKDF2-HMAC-SHA256 iterations for new passwords, never more than the platform does.
     pub kdf_iterations: u32,
     /// How long a session lasts without being used again.
     pub session_days: u64,
@@ -25,7 +26,7 @@ impl Config {
         Config {
             rp_id: get("RP_ID").unwrap_or_else(|| "localhost".into()),
             origins: get("ORIGINS").map(|o| o.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
-            kdf_iterations: get("KDF_ITERATIONS").and_then(|v| v.parse().ok()).unwrap_or(310_000),
+            kdf_iterations: get("KDF_ITERATIONS").and_then(|v| v.parse().ok()).filter(|i| (1..=MAX_ITERATIONS).contains(i)).unwrap_or(MAX_ITERATIONS),
             session_days: get("SESSION_DAYS").and_then(|v| v.parse().ok()).unwrap_or(30),
             open_signup: get("OPEN_SIGNUP").as_deref() == Some("1"),
             setup_key_sha256: get("SETUP_KEY_SHA256"),

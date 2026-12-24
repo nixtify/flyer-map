@@ -3,7 +3,11 @@
 pub mod akteure;
 
 use akteure::FakeAkteure;
-use fm_directory::{directory, kdf::SoftKdf, App, Env};
+use fm_directory::{
+    directory,
+    kdf::{Derived, Kdf, KdfError, SoftKdf},
+    App, Env,
+};
 use fm_host::{
     db::sqlite::SqliteDb,
     http::request::Request,
@@ -33,10 +37,24 @@ impl Reply {
     }
 }
 
+/// The real derivation, until a test lets the platform refuse it.
+struct TestKdf(Rc<Cell<bool>>);
+
+impl Kdf for TestKdf {
+    fn derive<'a>(&'a self, password: &'a [u8], salt: &'a [u8], iterations: u32) -> Derived<'a> {
+        if self.0.get() {
+            return Box::pin(async { Err(KdfError("refused".into())) });
+        }
+        SoftKdf.derive(password, salt, iterations)
+    }
+}
+
 pub struct World {
     pub app: App<SqliteDb, FakeAkteure>,
     pub clock: Rc<Cell<u64>>,
     pub logs: Rc<RefCell<Vec<String>>>,
+    /// Set: the platform derives no password any more.
+    pub kdf_refuses: Rc<Cell<bool>>,
 }
 
 impl World {
@@ -72,16 +90,17 @@ impl World {
         vars.retain(|(k, _)| !extra.iter().any(|(e, _)| e == k));
         vars.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         let (now, log) = (clock.clone(), logs.clone());
+        let kdf_refuses = Rc::new(Cell::new(false));
         let env = Env::new(
             Box::new(move || now.get()),
             Box::new(random),
             Box::new(move |line| log.borrow_mut().push(line.to_string())),
             Box::new(|| "r-test".into()),
             unlimited(),
-            Box::new(SoftKdf),
+            Box::new(TestKdf(kdf_refuses.clone())),
             &vars_from(vars),
         );
-        World { app: App::new(db, env).with_akteure(FakeAkteure::default()), clock, logs }
+        World { app: App::new(db, env).with_akteure(FakeAkteure::default()), clock, logs, kdf_refuses }
     }
 
     pub fn advance(&self, ms: u64) {

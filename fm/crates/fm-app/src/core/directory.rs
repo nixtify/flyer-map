@@ -42,7 +42,7 @@ fn words(v: &Value) -> String {
         "second_factor_required" => "Dieses Konto braucht zusätzlich den Code aus der Authenticator-App.".into(),
         "invite_invalid" => "Diesen Code gibt es nicht, oder er ist abgelaufen.".into(),
         "rate_limited" | "too_many_attempts" => "Zu viele Versuche. Bitte warte kurz.".into(),
-        "" => "Der Server antwortet gerade nicht.".into(),
+        "" | "unavailable" => "Der Server antwortet gerade nicht.".into(),
         other => format!("Das ging nicht ({other})."),
     }
 }
