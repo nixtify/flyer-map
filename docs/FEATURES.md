@@ -36,7 +36,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P4 bearbeiten: umbenennen, Gruppe, neuer Umriss, löschen mit Rückfrage.
 - Karte des Gebiets: vom Gerät bei Overpass (fünf Server nacheinander), Fortschritt je Gebiet unter der Suchleiste, „Ohne Karte“ mit
   „Kartendaten laden“, Diagnose-Befund, wenn die Quelle nicht erreichbar ist.
-- Fortschritt in Häusern (Erledigt durch alle minus Geht nicht).
+- Fortschritt in Häusern (Erledigt und Geht nicht, durch alle).
 
 **Gruppen und Aktion**
 - P2 Gruppen: Fenster aus der Überschrift, umbenennen, Farbe (auch eigene), löschen wenn leer, Gebiete zuweisen. U7: Gruppenwahl als Liste
@@ -62,7 +62,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P7 Aktivität: je Person „heute N Häuser“ und wann zuletzt, die letzten Änderungen.
 - Anmelden mit Passwort oder Passkey; Beitreten per Code oder Link (`#code=…`).
 - W7a Schalter je Team: die Teamleitung stellt ein, was Mitglieder dürfen (Markieren, Notizen, Läufe starten, Personenzahl, Gäste einladen, beendete
-  Läufe berichtigen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
+  Läufe berichtigen, Sonderänderungen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
 
 **Notizen und Abholen**
 - P8 Hinweise am Haus als Schalter und Notiz, Ring auf der Karte; alle Hinweise eines Gebiets als Liste mit Filter; „Nochmal“ zum Abhaken;
@@ -109,6 +109,9 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   auf denen er aufbaut, nicht alle offenen zusammen.
 - W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig am Server: annehmen, Liste für die Leitung, abhaken
   (`/v6/meldungen`). Fertig auf dem Gerät: das Log (P1). Es fehlen: Senden ohne Netz und die Ansichten.
+- W11 Statistik: Fortschritts-Feed, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung, CSV. Die Berechnungen stehen in `fm-bilanz`. Es fehlen
+  die Ansichten, dazu Kilometer und Fläche, „Gebiet fertig“, die Karte mit einer Farbe je Lauf und der genaue Stand eines
+  Sammelgebiets: Häuser, die in ihm und in einem Teilgebiet erledigt sind, lassen sich nicht unterscheiden, gezählt wird der höhere Stand.
 
 ## O. Offen in Version 8
 
@@ -172,7 +175,3 @@ Vor dem Bauen im Branch `referenz/v5` nachsehen, ob und wie es dort war (Skill `
 - Große Gebiete: die Teile nahe der zuletzt angesehenen Stelle zuerst laden (`src/v5/app/lastView.ts`).
 - „Mehr“-Menü im Kopf eines Blatts für seltene und zerstörende Aktionen (`src/v5/app/overflowMenu.tsx`).
 - Brainrot-Modus: Menüknopf fünf Sekunden halten öffnet ein stummes Video in einem kleinen verschiebbaren Fenster (`src/v5/app/focusVideo.tsx`).
-
-## S. Später, nach Version 8
-
-- Statistik mit Verlauf, Diagramm und Kilometern.

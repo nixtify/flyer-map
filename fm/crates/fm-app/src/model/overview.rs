@@ -1,41 +1,10 @@
 //! The numbers the screens show about a Gebiet and the Läufe, worked out from the device's state.
 use crate::text::t;
-use fm_domain::{Art, BlattId, Gebiet, GebietId, Lauf, LaufStatus, Status, Tally, World};
+pub use fm_bilanz::{houses, Progress};
+use fm_domain::{Art, BlattId, Gebiet, GebietId, Lauf, LaufStatus, World};
 use fm_rights::Role;
 
-/// How far a Gebiet is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Progress {
-    pub houses: u32,
-    pub done: u32,
-    pub later: u32,
-    pub nope: u32,
-}
-
-impl Progress {
-    pub fn of(tally: &Tally, houses: u32) -> Progress {
-        let at = |s: Status| tally.houses[s.index()];
-        Progress { houses, done: at(Status::Completed), later: at(Status::Later), nope: at(Status::NotDeliverable) }
-    }
-    /// Done or not deliverable: nothing more to do there.
-    pub fn settled(&self) -> u32 {
-        self.done + self.nope
-    }
-    pub fn percent(&self) -> u32 {
-        crate::ui::percent(self.settled(), self.houses)
-    }
-    pub fn open(&self) -> u32 {
-        self.houses.saturating_sub(self.done + self.later + self.nope)
-    }
-}
-
 /// The line under a Gebiet's name: its Gruppe (or what kind it is) and its size.
-/// How many houses a Gebiet has, as counted when its map was pinned (0 before): known without putting its ground together, so a list of
-/// many Gebiete costs nothing on the background thread.
-pub fn houses(g: &Gebiet) -> u32 {
-    g.map.as_ref().map_or(0, |m| m.houses)
-}
-
 pub fn gebiet_line(world: &World, g: &Gebiet, houses: u32) -> String {
     let owner = match (g.art, g.gruppe.as_ref().and_then(|id| world.gruppe(id)), g.parent.as_ref().and_then(|p| world.gebiet(p))) {
         (Art::Abholen, _, Some(main)) => t().gebiete_abholen_in(&main.name),
@@ -102,17 +71,6 @@ pub fn strongest(roles: impl Iterator<Item = Role>) -> Option<Role> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn progress_counts_what_is_settled() {
-        let mut t = Tally::default();
-        t.houses[Status::Completed.index()] = 6;
-        t.houses[Status::NotDeliverable.index()] = 2;
-        t.houses[Status::Later.index()] = 1;
-        let p = Progress::of(&t, 10);
-        assert_eq!((p.settled(), p.percent(), p.open()), (8, 80, 1));
-        assert_eq!(Progress::of(&t, 0).percent(), 0);
-    }
 
     /// What somebody puts right alone is no Lauf one could go with or go on with.
     #[test]

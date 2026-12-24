@@ -1,0 +1,75 @@
+//! How a Gebiet got as far as it is in one task: one entry per Lauf, with its share. Which Lauf a house counts for the mark on it says itself, so the
+//! shares are the progress taken apart, also after corrections: a house that was marked again counts for the later Lauf only.
+use crate::{counts_until, most_persons, stand::shares, Progress};
+use fm_domain::{BlattId, EntityKind, GruppeId, Lauf, LaufId, LaufStatus, LaufTime, Sheet, Status, World};
+use std::collections::BTreeMap;
+
+/// The houses that stand settled by one entry, and what part of the Gebiet that is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Anteil {
+    pub done: u32,
+    pub nope: u32,
+    /// Whole percent. Those of a [`Verlauf`] add up to its progress; a few houses in a large Gebiet may be 0.
+    pub percent: u32,
+}
+
+/// One Lauf in the history. (Whoever opened it or was in it is not said: more people see the history than know each other.)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Eintrag {
+    pub lauf: LaufId,
+    /// A Sonderänderung: put right by somebody alone, outside every Lauf. Its time and people say nothing and are not shown.
+    pub sonder: bool,
+    pub gruppe: Option<GruppeId>,
+    pub started_at: u64,
+    /// Until when it counts ([`counts_until`]): nobody's forgotten Lauf lasted until the evening.
+    pub until: u64,
+    pub under_way: bool,
+    pub time: LaufTime,
+    /// The most who were out at once.
+    pub persons: u16,
+    pub anteil: Anteil,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Verlauf {
+    pub stand: Progress,
+    /// Oldest first.
+    pub eintraege: Vec<Eintrag>,
+    /// Settled in no Lauf this device knows of here: marks from before there were Läufe, marks that came from another Gebiet, a Lauf that was deleted
+    /// or that is somebody else's private one.
+    pub uebrige: Anteil,
+}
+
+/// The history of one sheet at `now`; `houses` is how many the Gebiet has.
+pub fn verlauf(world: &World, blatt: &BlattId, sheet: &Sheet, houses: u32, now: u64) -> Verlauf {
+    let mut laeufe: Vec<&Lauf> = world.laeufe.values().filter(|l| l.blatt == *blatt).collect();
+    laeufe.sort_by_key(|l| (l.started_at, &l.id));
+    let place: BTreeMap<&LaufId, usize> = laeufe.iter().enumerate().map(|(i, l)| (&l.id, i)).collect();
+    // one more than there are Läufe: the rest
+    let mut anteile = vec![Anteil::default(); laeufe.len() + 1];
+    for (_, mark) in sheet.live_marks().filter(|(key, _)| key.kind() == Some(EntityKind::House)) {
+        let anteil = &mut anteile[mark.lauf.as_ref().and_then(|l| place.get(l)).copied().unwrap_or(laeufe.len())];
+        match mark.status {
+            Status::Completed => anteil.done += 1,
+            Status::NotDeliverable => anteil.nope += 1,
+            Status::Open | Status::Later => {}
+        }
+    }
+    let settled: Vec<u32> = anteile.iter().map(|a| a.done + a.nope).collect();
+    for (anteil, percent) in anteile.iter_mut().zip(shares(&settled, houses)) {
+        anteil.percent = percent;
+    }
+    let uebrige = anteile.pop().unwrap_or_default();
+    let eintrag = |(lauf, anteil): (&Lauf, Anteil)| Eintrag {
+        lauf: lauf.id.clone(),
+        sonder: lauf.sonder,
+        gruppe: lauf.gruppe.clone(),
+        started_at: lauf.started_at,
+        until: counts_until(lauf, now),
+        under_way: lauf.status == LaufStatus::Active,
+        time: lauf.time(now),
+        persons: most_persons(lauf, now),
+        anteil,
+    };
+    Verlauf { stand: Progress::of(&sheet.tally(), houses), eintraege: laeufe.into_iter().zip(anteile).map(eintrag).collect(), uebrige }
+}

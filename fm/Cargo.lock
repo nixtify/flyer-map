@@ -640,6 +640,7 @@ version = "0.1.0"
 dependencies = [
  "fluent-typed",
  "fm-area",
+ "fm-bilanz",
  "fm-client",
  "fm-diag",
  "fm-domain",
@@ -660,6 +661,14 @@ dependencies = [
 [[package]]
 name = "fm-area"
 version = "0.1.0"
+
+[[package]]
+name = "fm-bilanz"
+version = "0.1.0"
+dependencies = [
+ "fm-domain",
+ "fm-testkit",
+]
 
 [[package]]
 name = "fm-client"

@@ -2,7 +2,7 @@
 //! stands in the history with its houses and its moment, never as an outing.
 mod support;
 
-use fm_domain::{judge, Body, Caller, Ctx, Event, Join, Lauf, LaufId, LaufIn, LaufStatus, Reason, Status, Why, FORGOTTEN_AFTER_MS};
+use fm_domain::{judge, Body, Caller, Ctx, Event, GruppeIn, Join, Lauf, LaufId, LaufIn, LaufStatus, Reason, Status, Why, FORGOTTEN_AFTER_MS};
 use fm_rights::Capability;
 use support::*;
 
@@ -78,4 +78,15 @@ fn a_forgotten_one_is_finished_after_a_day() {
     b.now = NOW + FORGOTTEN_AFTER_MS;
     b.ok(&admin(), new_gruppe("west"));
     assert_eq!(it(&b).status, LaufStatus::Ended);
+}
+
+/// The lead lets the Members of the Gruppe do it, as with every switch.
+#[test]
+fn a_gruppe_has_it_switched_on() {
+    let mut b = Bench::furnished();
+    let schalter = Some([(Capability::Sonderaenderung, true)].into());
+    let gruppe = GruppeIn { schalter, ..GruppeIn::of(&b.world.gruppen[&gruppe("nord")].value) };
+    b.ok(&lead(), Body::Gruppe { gruppe });
+    b.ok(&anna(), start_in("a1"));
+    assert_eq!(it(&b).by, anna().principal.to_string());
 }

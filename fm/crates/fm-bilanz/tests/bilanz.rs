@@ -1,0 +1,274 @@
+//! The numbers of a small Aktion that was really worked in: every state here came from commands judged as the server does.
+#[path = "../../fm-domain/tests/support/mod.rs"]
+mod support;
+
+use fm_bilanz::{auswertung, feed, laeufe_csv, verlauf, Anteil, Basis, Feed, Koepfe, Progress, Verlauf};
+use fm_domain::{map::MapPins, Aufgabe, Body, LaufId, Status, Tally};
+use support::*;
+
+const MIN: u64 = 60_000;
+const HOUR: u64 = 60 * MIN;
+
+/// The furnished Aktion with this many houses in its Gebiete.
+fn known(houses: &[(&str, u32)]) -> Bench {
+    let mut b = Bench::furnished();
+    b.world.laeufe.clear();
+    for (id, houses) in houses {
+        b.world.gebiete.get_mut(&gebiet(id)).unwrap().value.map = Some(MapPins { pins: Vec::new(), engine: String::new(), houses: *houses });
+    }
+    b
+}
+fn start(b: &mut Bench, lauf: &str, sheet: &str, persons: u16) {
+    let Body::RunStart { run } = run_start(lauf, sheet) else { unreachable!() };
+    b.ok(&admin(), Body::RunStart { run: fm_domain::LaufIn { persons, ..run } });
+}
+fn persons(b: &mut Bench, lauf: &str, persons: u16) {
+    b.ok(&admin(), Body::RunUpdate { id: LaufId::new(lauf), persons: Some(persons), join: None, paused: None, at: None });
+}
+fn end(b: &mut Bench, lauf: &str) {
+    b.ok(&admin(), Body::RunEnd { id: LaufId::new(lauf), at: None });
+}
+/// These houses are set in a Lauf now.
+fn set(b: &mut Bench, sheet: &str, lauf: &str, houses: std::ops::Range<usize>, status: Status) {
+    b.now += 1;
+    let stamp = stamp(b.now, "admin");
+    b.ok(&admin(), marks(sheet, houses.map(|n| in_lauf(lauf, mark(house(n), status, stamp.clone()))).collect()));
+}
+fn of(b: &Bench, sheet: &str, houses: u32) -> Verlauf {
+    verlauf(&b.world, &blatt(sheet), b.sheet(sheet), houses, b.now)
+}
+fn percents(v: &Verlauf) -> Vec<u32> {
+    v.eintraege.iter().map(|e| e.anteil.percent).chain([v.uebrige.percent]).collect()
+}
+fn tally(b: &Bench) -> impl Fn(&fm_domain::BlattId) -> Option<Tally> + '_ {
+    |blatt| Some(b.sheets.get(blatt).map(|s| s.tally()).unwrap_or_default())
+}
+fn the_feed(b: &Bench) -> Feed<'_> {
+    feed(&b.world, Aufgabe::Verteilen, tally(b))
+}
+
+/// The owner's example, and that a correction moves a share instead of adding one.
+#[test]
+fn the_shares_of_the_laeufe_are_the_progress() {
+    let mut b = known(&[]);
+    start(&mut b, "l1", "a1", 3);
+    set(&mut b, "a1", "l1", 0..10, Status::Completed);
+    end(&mut b, "l1");
+    b.now += 2 * HOUR;
+    start(&mut b, "l2", "a1", 2);
+    set(&mut b, "a1", "l2", 10..21, Status::Completed);
+    set(&mut b, "a1", "l2", 21..23, Status::NotDeliverable);
+    set(&mut b, "a1", "l2", 30..34, Status::Later);
+    let v = of(&b, "a1", 100);
+    assert_eq!((v.stand.percent(), percents(&v)), (23, vec![10, 13, 0]));
+    assert_eq!(v.eintraege[1].anteil, Anteil { done: 11, nope: 2, percent: 13 });
+    assert_eq!(v.eintraege.iter().map(|e| e.under_way).collect::<Vec<_>>(), [false, true]);
+
+    // four of the first Lauf are done again in the second, one is opened again
+    set(&mut b, "a1", "l2", 0..4, Status::Completed);
+    set(&mut b, "a1", "l2", 4..5, Status::Open);
+    let v = of(&b, "a1", 100);
+    assert_eq!((v.stand.percent(), percents(&v)), (22, vec![5, 17, 0]));
+    // and in thirds the rounding does not show either
+    let v = of(&b, "a1", 37);
+    assert_eq!(percents(&v).iter().sum::<u32>(), v.stand.percent());
+}
+
+/// What was put right outside every Lauf stands in the history with its houses, but is no Lauf in any number.
+#[test]
+fn a_sonderaenderung_has_a_share_and_no_hours() {
+    let mut b = known(&[("a1", 100)]);
+    start(&mut b, "l1", "a1", 3);
+    set(&mut b, "a1", "l1", 0..10, Status::Completed);
+    end(&mut b, "l1");
+    let before = auswertung(&b.world, Aufgabe::Verteilen);
+    let Body::RunStart { run } = run_start("s1", "a1") else { unreachable!() };
+    b.ok(&admin(), Body::RunStart { run: fm_domain::LaufIn { sonder: true, ..run } });
+    set(&mut b, "a1", "s1", 8..12, Status::Completed);
+    b.now += HOUR;
+    end(&mut b, "s1");
+    let v = of(&b, "a1", 100);
+    assert_eq!(v.eintraege.iter().map(|e| (e.sonder, e.anteil.percent)).collect::<Vec<_>>(), [(false, 8), (true, 4)]);
+    assert_eq!(auswertung(&b.world, Aufgabe::Verteilen), before);
+    assert_eq!(the_feed(&b).gebiete.iter().map(|z| z.laeufe.len()).sum::<usize>(), 1);
+}
+
+#[test]
+fn what_no_lauf_here_did_is_said_as_the_rest() {
+    let mut b = known(&[]);
+    start(&mut b, "l1", "a1", 3);
+    start(&mut b, "elsewhere", "a2", 3);
+    set(&mut b, "a1", "l1", 0..2, Status::Completed);
+    set(&mut b, "a2", "elsewhere", 5..8, Status::Completed);
+    // as after a hand-over between two Gebiete, and a mark without any Lauf
+    let mut sheet = b.sheet("a1").clone();
+    sheet.merge(b.sheet("a2").clone());
+    let mut bare = sheet.marks[&house(0)].clone();
+    bare.lauf = None;
+    sheet.marks.insert(house(9), bare);
+    let v = verlauf(&b.world, &blatt("a1"), &sheet, 10, b.now);
+    assert_eq!((percents(&v), v.uebrige.done, v.stand.percent()), (vec![20, 40], 4, 60));
+}
+
+/// Two hours with three people and one with four are ten hours of work; a Lauf somebody forgot counts to its last house.
+#[test]
+fn the_time_is_that_of_the_people_who_were_out() {
+    let mut b = known(&[]);
+    start(&mut b, "l1", "a1", 3);
+    for n in 1..=4 {
+        b.now = NOW + n * 30 * MIN - 1;
+        set(&mut b, "a1", "l1", n as usize..n as usize + 1, Status::Completed);
+    }
+    persons(&mut b, "l1", 4);
+    for n in 5..=6 {
+        b.now = NOW + n * 30 * MIN - 1;
+        set(&mut b, "a1", "l1", n as usize..n as usize + 1, Status::Completed);
+    }
+    persons(&mut b, "l1", 1);
+    b.now += 5 * HOUR;
+    end(&mut b, "l1");
+    let v = of(&b, "a1", 10);
+    let e = &v.eintraege[0];
+    assert_eq!((e.time.ran, e.time.persons, e.persons), (3 * HOUR, 10 * HOUR, 4));
+    assert_eq!((e.started_at, e.until), (NOW, NOW + 3 * HOUR));
+}
+
+#[test]
+fn the_feed_counts_every_house_once() {
+    let mut b = known(&[("a1", 10), ("a2", 30), ("h", 8), ("h1", 3)]);
+    start(&mut b, "l1", "a1", 3);
+    set(&mut b, "a1", "l1", 0..10, Status::Completed);
+    start(&mut b, "l2", "a1", 3);
+    start(&mut b, "l3", "a1", 3);
+    end(&mut b, "l3");
+    b.now += MIN;
+    end(&mut b, "l1");
+    let f = the_feed(&b);
+    assert_eq!((f.gesamt.percent(), f.gesamt.houses, f.unbekannt), (25, 40, 0), "what is collected only is not in it");
+    let a1 = f.gebiete.iter().find(|z| z.gebiet.id == gebiet("a1")).unwrap();
+    assert_eq!(a1.laeufe.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), ["l1", "l3"], "what ended last first, none under way");
+
+    // collecting: the sub-area lies in the main area, h2 and the second sheets of a1 and a2 are open
+    start(&mut b, "c", "h1", 1);
+    set(&mut b, "h1", "c", 0..3, Status::Completed);
+    let f = feed(&b.world, Aufgabe::Einsammeln, tally(&b));
+    let h = f.gebiete.iter().find(|z| z.gebiet.id == gebiet("h")).unwrap();
+    assert_eq!((h.stand.unwrap(), h.teile.len()), (Progress { houses: 8, done: 3, ..Progress::default() }, 2));
+    assert_eq!((f.gebiete.len(), f.gesamt), (3, Progress { houses: 48, done: 3, ..Progress::default() }));
+
+    // the same three were marked in the main area before it was cut
+    set(&mut b, "h", "c", 0..3, Status::Completed);
+    assert_eq!(feed(&b.world, Aufgabe::Einsammeln, tally(&b)).gesamt.done, 3);
+}
+
+#[test]
+fn a_gebiet_without_a_map_is_named_and_not_counted() {
+    let mut b = known(&[("a1", 10)]);
+    start(&mut b, "l", "a2", 1);
+    set(&mut b, "a2", "l", 0..9, Status::Completed);
+    let f = the_feed(&b);
+    assert_eq!((f.gesamt, f.unbekannt), (Progress { houses: 10, ..Progress::default() }, 1));
+}
+
+/// A member may know the Läufe of another Gruppe and not how far its Gebiet is.
+#[test]
+fn what_the_person_may_not_read_is_not_said_to_be_empty() {
+    let mut b = known(&[("a1", 10), ("a2", 10)]);
+    start(&mut b, "l", "a2", 1);
+    set(&mut b, "a2", "l", 0..10, Status::Completed);
+    end(&mut b, "l");
+    let f = feed(&b.world, Aufgabe::Verteilen, |blatt| if *blatt == support::blatt("a2") { None } else { tally(&b)(blatt) });
+    let a2 = f.gebiete.iter().find(|z| z.gebiet.id == gebiet("a2")).unwrap();
+    assert_eq!((a2.stand, a2.laeufe.len(), f.gesamt.houses, f.unbekannt), (None, 1, 10, 1));
+}
+
+/// A phone that was offline brings an earlier end; and who is counted while nobody is out was never out.
+#[test]
+fn nothing_counts_after_the_end_or_in_a_silence() {
+    let mut b = known(&[]);
+    start(&mut b, "l1", "a1", 3);
+    for (n, at) in [(1, 10), (2, 90), (3, 180)] {
+        b.now = NOW + at * MIN - 1;
+        set(&mut b, "a1", "l1", n..n + 1, Status::Completed);
+    }
+    b.now = NOW + 185 * MIN;
+    end(&mut b, "l1");
+    b.ok(&admin(), Body::RunEnd { id: LaufId::new("l1"), at: Some(NOW + 60 * MIN) });
+    let e = &of(&b, "a1", 10).eintraege[0];
+    assert_eq!((e.until, e.time.ran), (NOW + 60 * MIN, 60 * MIN));
+
+    let mut b = known(&[]);
+    start(&mut b, "l1", "a1", 3);
+    b.now = NOW + 30 * MIN - 1;
+    set(&mut b, "a1", "l1", 1..2, Status::Completed);
+    b.now = NOW + 300 * MIN;
+    persons(&mut b, "l1", 40);
+    b.now += MIN;
+    end(&mut b, "l1");
+    let e = &of(&b, "a1", 10).eintraege[0];
+    assert_eq!((e.persons, e.until, e.time.ran), (3, NOW + 30 * MIN, 30 * MIN));
+    assert_eq!(auswertung(&b.world, Aufgabe::Verteilen).personen.into_iter().collect::<Vec<_>>(), [(3, 1)]);
+}
+
+/// Nord: 2 h with 3 people, 60 houses, and an hour that was guessed. Süd: 1 h with 2 people, 10 houses. One is still under way.
+fn worked() -> Bench {
+    let mut b = known(&[]);
+    start(&mut b, "l1", "a1", 3);
+    b.now = NOW + HOUR - 1;
+    set(&mut b, "a1", "l1", 0..30, Status::Completed);
+    b.now = NOW + 2 * HOUR - 1;
+    set(&mut b, "a1", "l1", 30..60, Status::Completed);
+    end(&mut b, "l1");
+    start(&mut b, "l2", "a1", 1);
+    end(&mut b, "l2");
+    b.ok(&admin(), Body::RunEstimate { id: LaufId::new("l2"), ran: HOUR });
+    start(&mut b, "l3", "a2", 2);
+    b.now += HOUR - 1;
+    set(&mut b, "a2", "l3", 0..10, Status::Completed);
+    end(&mut b, "l3");
+    start(&mut b, "running", "a2", 9);
+    b.now += HOUR;
+    b
+}
+
+#[test]
+fn the_sums_per_gruppe() {
+    let a = auswertung(&worked().world, Aufgabe::Verteilen);
+    let of = |g: &str| a.gruppen[&Some(gruppe(g))];
+    let (nord, sued) = (of("nord"), of("sued"));
+    assert_eq!((nord.laeufe, nord.geschaetzte, nord.houses, nord.time.ran, nord.time.persons), (2, 1, 60, 3 * HOUR, 7 * HOUR));
+    assert_eq!((nord.basis.laeufe, nord.basis.geschaetzte), (2, 1));
+    assert_eq!((sued.laeufe, sued.geschaetzte, sued.houses, sued.time.persons), (1, 0, 10, 2 * HOUR));
+    assert_eq!(sued.houses_per_hour(), Some(5.0));
+    assert_eq!((a.gesamt.laeufe, a.gesamt.houses, a.gesamt.time.persons), (3, 70, 9 * HOUR));
+    assert_eq!(a.personen.into_iter().collect::<Vec<_>>(), [(1, 1), (2, 1), (3, 1)]);
+    assert_eq!(a.gebiete.keys().map(|g| g.as_str()).collect::<Vec<_>>(), ["a1", "a2"]);
+}
+
+/// Whoever collects often marks nothing: their hours say nothing about houses per hour. Whoever distributes and finds nobody was slow.
+#[test]
+fn a_lauf_that_says_nothing_about_the_pace_is_left_out_of_it() {
+    let mut b = known(&[]);
+    for (lauf, sheet) in [("silent", "h1"), ("marked", "h2"), ("empty", "a1")] {
+        start(&mut b, lauf, sheet, 1);
+    }
+    set(&mut b, "h2", "marked", 0..8, Status::Completed);
+    b.now = NOW + HOUR;
+    for lauf in ["silent", "marked", "empty"] {
+        end(&mut b, lauf);
+    }
+    let collected = auswertung(&b.world, Aufgabe::Einsammeln).gesamt;
+    assert_eq!((collected.laeufe, collected.time.persons, collected.basis), (2, 2 * HOUR, Basis { laeufe: 1, geschaetzte: 0, houses: 8, persons: HOUR }));
+    assert_eq!(collected.houses_per_hour(), Some(8.0));
+    assert_eq!(auswertung(&b.world, Aufgabe::Verteilen).gesamt.houses_per_hour(), Some(0.0));
+    assert_eq!(auswertung(&known(&[]).world, Aufgabe::Verteilen).gesamt.houses_per_hour(), None);
+}
+
+#[test]
+fn the_table_of_the_laeufe() {
+    let koepfe = Koepfe { spalten: ["Gebiet", "Gruppe", "Beginn", "Bis", "Minuten", "Geschätzt", "Personen", "Stunden", "Häuser"], ohne_gruppe: "-" };
+    let table = laeufe_csv(&worked().world, Aufgabe::Verteilen, &koepfe, |at| ((at - NOW) / MIN).to_string());
+    let lines: Vec<&str> = table.split("\r\n").collect();
+    assert_eq!(lines[0], "\u{feff}Gebiet;Gruppe;Beginn;Bis;Minuten;Geschätzt;Personen;Stunden;Häuser");
+    assert_eq!(lines[1..], ["Gebiet a1;NORD;0;120;120;0;3;6,00;60", "Gebiet a1;NORD;120;120;60;60;1;1,00;0", "Gebiet a2;SUED;120;180;60;0;2;2,00;10", ""]);
+}
