@@ -228,3 +228,18 @@ fn the_question_whether_the_door_is_shut_is_asked_until_it_is_answered() {
     rig.tick(15_000);
     assert!(!rig.wants_snapshot);
 }
+
+/// The Lauf goes on at the very moment the door was shut, and a channel opened before that greets: nothing may be done that is never sent.
+#[test]
+fn a_late_greeting_opens_no_shut_door() {
+    let mut rig = with_laeufe(guest("gast", &["l1"]));
+    rig.open("a1");
+    rig.other(&anna(), end("l1"));
+    rig.beat();
+    rig.bring();
+    assert_eq!(rig.told, [Notice::Shut]);
+    rig.other(&anna(), Body::RunResume { id: LaufId::new("l1"), at: None });
+    rig.beat();
+    rig.run(vec![fm_client::Do::Connect]);
+    assert!(!rig.device.is_live() && rig.device.mark(&blatt("a1"), &house(1), Status::Completed, rig.now).is_err());
+}

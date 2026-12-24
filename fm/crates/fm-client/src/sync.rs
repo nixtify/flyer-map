@@ -175,6 +175,8 @@ impl Device {
     /// A frame from the server.
     pub fn frame(&mut self, msg: ServerMsg, now: u64) -> Vec<Do> {
         match msg {
+            // a channel that was opening while the door was shut: it is, until the app is started again
+            ServerMsg::Hello { .. } if self.door != Door::Open => Vec::new(),
             ServerMsg::Hello { head, floor, server_now, pace_ms, you, sight } => {
                 self.fresh |= you.principal != self.me.principal;
                 self.me = fm_domain::Caller::new(you.principal, you.access);

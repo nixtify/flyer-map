@@ -120,6 +120,10 @@ fn a_guest_of_another_aktion_is_no_guest_here() {
     let limits = b.frame.limits.clone();
     let cx = Ctx::new(&b.frame.org, &b.frame.aktion, &gast, &b.world, b.now, &limits);
     assert!(!cx.meets(Some(&LaufId::new("l1"))) && !cx.joined(&gast, &LaufId::new("l1")));
+    // nor when the Lauf of that id ended a moment ago
+    b.ok(&anna(), end());
+    let cx = Ctx::new(&b.frame.org, &b.frame.aktion, &gast, &b.world, b.now, &limits);
+    assert!(!cx.may_send(&gast, &b.world));
 }
 
 /// What was done before the end still counts for a while, however it gets here late; nothing that was done later does, and nothing else is allowed.

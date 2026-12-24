@@ -200,7 +200,7 @@ impl Remote {
                     }
                 }
                 // (401: this device was signed out elsewhere)
-                Ok((400..=428 | 430..=499, _)) => core.feed(|inner, at| inner.device.refused(None, &Reason::Forbidden { why: fm_domain::Why::NoGrant }, at)),
+                Ok((401 | 403 | 404, _)) => core.feed(|inner, at| inner.device.refused(None, &Reason::Forbidden { why: fm_domain::Why::NoGrant }, at)),
                 // anything else: the device asks again
                 _ => {}
             }
@@ -218,7 +218,7 @@ impl Remote {
                         core.feed(move |inner, at| inner.device.handed_in(Some(pushed.answers), at));
                     }
                 }
-                Ok((400..=428 | 430..=499, _)) => core.feed(|inner, at| inner.device.handed_in(None, at)),
+                Ok((400 | 401 | 403 | 404 | 413, _)) => core.feed(|inner, at| inner.device.handed_in(None, at)),
                 // anything else: the device hands it in again
                 _ => {}
             }
