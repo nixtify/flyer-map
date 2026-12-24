@@ -26,9 +26,10 @@ pub struct Reader {
 }
 
 impl Reader {
-    /// `holds`: does the person hold this capability somewhere in the Aktion?
-    pub fn of(holds: impl Fn(Capability) -> bool, guest: bool, remote: bool, mouse: bool) -> Reader {
-        let (marks, collects) = (holds(Capability::Mark), holds(Capability::Collect));
+    /// `holds`: does the person hold this capability somewhere in the Aktion? `collects`: is there anything for them to take over (the right alone does
+    /// not say so)?
+    pub fn of(holds: impl Fn(Capability) -> bool, collects: bool, guest: bool, remote: bool, mouse: bool) -> Reader {
+        let marks = holds(Capability::Mark);
         Reader {
             marks: marks || collects,
             empty_handed: collects && !marks,
@@ -212,7 +213,7 @@ mod tests {
 
     fn as_role(role: Role) -> Reader {
         // (a Helper is invited into the Aktion: what they may there, before anything is taken over)
-        Reader::of(|c| role.capabilities_at(1).contains(&c), role == Role::Guest, true, false)
+        Reader::of(|c| role.capabilities_at(1).contains(&c), matches!(role, Role::Owner | Role::Admin | Role::Helper), role == Role::Guest, true, false)
     }
 
     fn asked(who: Reader) -> Vec<String> {
@@ -225,8 +226,8 @@ mod tests {
         let (mark, run, take, stay) = (t().hilfe_tippen(), t().hilfe_lauf_starten(), t().hilfe_abholen(), t().hilfe_gast());
         let table = [
             (Role::Admin, vec![&draw, &invite, &mark, &run, &take], vec![&join, &stay]),
-            (Role::Lead, vec![&draw, &invite, &mark, &run, &take], vec![&join, &stay]),
-            (Role::Member, vec![&mark, &run, &take, &join], vec![&draw, &invite, &stay]),
+            (Role::Lead, vec![&draw, &invite, &mark, &run], vec![&join, &take, &stay]),
+            (Role::Member, vec![&mark, &run, &join], vec![&draw, &invite, &take, &stay]),
             (Role::Helper, vec![&mark, &take, &join], vec![&draw, &invite, &run, &stay]),
             (Role::Viewer, vec![&join], vec![&draw, &invite, &mark, &run, &take, &stay]),
             (Role::Guest, vec![&mark, &stay], vec![&draw, &invite, &run, &take]),
@@ -240,6 +241,13 @@ mod tests {
                 assert!(!asked.contains(q), "{role:?} cannot do anything with {q}");
             }
         }
+    }
+
+    /// (when a Gebiet to collect in is given to their Gruppe: `fm_domain::judge::takes_over`)
+    #[test]
+    fn a_member_with_something_to_take_over_reads_how() {
+        let who = Reader { collects: true, ..as_role(Role::Member) };
+        assert!(asked(who).contains(&t().hilfe_abholen()) && !asked(who).contains(&t().hilfe_einladen()));
     }
 
     #[test]
@@ -268,7 +276,7 @@ mod tests {
         assert_eq!(answer(&helper, &t().hilfe_anfangen()), Some(t().hilfe_anfangen_abholen()));
         assert_eq!(answer(&helper, &t().hilfe_gesperrt()), Some(t().hilfe_gesperrt_abholen()));
         // one who was invited into a single Gebiet may mark there right away
-        let settled = Reader::of(|c| Role::Helper.capabilities_at(2).contains(&c), false, true, false);
+        let settled = Reader::of(|c| Role::Helper.capabilities_at(2).contains(&c), true, false, true, false);
         assert_eq!(answer(&settled, &t().hilfe_anfangen()), Some(t().hilfe_anfangen_antwort()));
         assert_eq!(answer(&settled, &t().hilfe_gesperrt()), Some(t().hilfe_gesperrt_abholen()));
         // a mouse draws at once where a finger moves the map

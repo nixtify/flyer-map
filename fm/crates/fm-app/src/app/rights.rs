@@ -5,7 +5,7 @@ use fm_rights::{decide, Capability, Resource};
 
 /// Does the person hold this somewhere in the Aktion?
 pub fn holds(device: &Device, capability: Capability, now: u64) -> bool {
-    device.me().access.active(now).any(|g| g.has(capability))
+    device.holds(capability, now)
 }
 
 /// May the person draw a Gebiet somewhere (anywhere, or in the own Gruppe)?

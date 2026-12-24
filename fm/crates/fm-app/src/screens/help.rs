@@ -17,7 +17,7 @@ fn reader(core: Core) -> Reader {
     core.read(|i| {
         let access = &i.device.me().access;
         let guest = access.active(now()).next().is_some() && access.active(now()).all(|g| g.role == Role::Guest);
-        Reader::of(|c| holds(&i.device, c, now()), guest, core.is_remote(), crate::platform::mouse())
+        Reader::of(|c| holds(&i.device, c, now()), i.device.takes_over(now()), guest, core.is_remote(), crate::platform::mouse())
     })
     .unwrap_or_default()
 }
