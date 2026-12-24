@@ -140,7 +140,10 @@ Gerät (Browser)                                       Cloudflare
 - **Schalter je Team** (`Gruppe.schalter`, `rights_team.rs`): Die Teamleitung ändert für ihre Mitglieder den Standard der Rolle: Markieren, Notizen,
   Läufe starten, Personenzahl, Gäste einladen (alle an) und einen beendeten Lauf berichtigen (aus). Gespeichert ist nur, was abweicht. Kein Recht wird
   dafür umgeschrieben, es folgt aus dem Zustand und gilt sofort, auch für später Beigetretene. `plus` und `minus` einer Person gehen vor. Kein Schalter ändert, was
-  jemand sieht. Die Personenzahl vor dem Ende darf ein Gerät noch einen Tag nachliefern (es war ohne Netz), auch wenn Berichtigen aus ist.
+  jemand sieht. Einschalten kann nur, wer es dort selbst darf. Das Verzeichnis kennt die Schalter nicht, also gibt ein Mitglied, das Personen verwaltet, eine
+  dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende
+  eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
+  Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
 - **Gast eines Laufs**: ein Recht am Ort „Lauf“. Es gilt, solange der Lauf läuft, dort wo der Lauf ist, und nur in dessen
   Aufgabe; das folgt aus dem Zustand (`rights::effective`), niemand muss es beenden. Endet der Lauf, trennt der Akteur den Gast im selben Takt.
   Geht der Lauf weiter, gilt es wieder. Ein Recht als Gast wird nie für mehr als 24 Stunden vergeben, auch nicht auf Wunsch (`GUEST_MS`).

@@ -102,9 +102,43 @@ fn switches_reach_the_members_of_that_gruppe_and_nobody_else() {
     b.ok(&lead(), on);
     let mut short = anna();
     short.access.grants[0].minus.push(Capability::EditEnded);
-    let clock = Body::RunCorrect { id: LaufId::new("l1"), seen: Vec::new(), uhr: Vec::new(), ended_at: None };
+    b.ok(&lead(), Body::RunEnd { id: LaufId::new("l1"), at: None });
+    let clock = Body::RunCorrect { id: LaufId::new("l1"), seen: Vec::new(), uhr: Vec::new(), ended_at: Some(NOW) };
     assert_eq!(b.no(&short, clock.clone()), NOT_ALLOWED);
     assert_ne!(b.no(&anna(), clock), NOT_ALLOWED);
+}
+
+/// "Afterwards" is no way around the switches for what happens now.
+#[test]
+fn putting_an_ended_lauf_right_does_not_open_a_running_one() {
+    let mut b = Bench::furnished();
+    b.ok(&lead(), run_start("l1", "a1"));
+    let some = switch(&b, "nord", &[(Capability::EditEnded, true), (Capability::CountPersons, false), (Capability::StartRun, false)]);
+    b.ok(&lead(), some);
+    let uhr = vec![Change { at: NOW, persons: 9, paused: true }];
+    let clock = Body::RunCorrect { id: LaufId::new("l1"), seen: b.world.laeufe[&LaufId::new("l1")].changes(), uhr, ended_at: None };
+    assert_eq!(b.no(&anna(), clock.clone()), NOT_ALLOWED);
+    b.ok(&lead(), clock);
+}
+
+#[test]
+fn nobody_switches_on_what_they_may_not_do() {
+    let mut b = Bench::furnished();
+    let mut short = lead();
+    short.access.grants[0].minus.push(Capability::EditEnded);
+    let on = switch(&b, "nord", &[(Capability::EditEnded, true)]);
+    assert_eq!(b.no(&short, on.clone()), NOT_ALLOWED);
+    b.ok(&lead(), on);
+    // what is on already is not theirs to give, only to leave or to take
+    let less = switch(&b, "nord", &[(Capability::EditEnded, true), (Capability::Mark, false)]);
+    b.ok(&short, less);
+    let mut trusted = anna();
+    trusted.access.grants[0].plus.push(Capability::ManageGroup);
+    let all = switch(&b, "nord", &[]);
+    assert_eq!(b.no(&trusted, all.clone()), NOT_ALLOWED, "a Member who may change the Gruppe does not lift what the lead has switched off");
+    b.ok(&lead(), all);
+    let there = switch(&b, "sued", &[(Capability::Mark, false)]);
+    assert_eq!(b.no(&lead(), there), Reason::Forbidden { why: Why::OutOfScope }, "nor in another Gruppe");
 }
 
 /// Switched off at home means switched off in the open Lauf of another Gruppe too, but it takes nobody out of it.
@@ -124,6 +158,14 @@ fn a_switch_goes_along_into_a_lauf_for_all_and_moves_no_sight() {
     let cx = Ctx::new(&b.frame.org, &b.frame.aktion, &who, &b.world, b.now, &b.frame.limits);
     let a2 = &b.world.gebiete[&gebiet("a2")].value;
     assert!(cx.may_in(fm_domain::Action::Read, a2, &a2.blatt(Aufgabe::Verteilen).unwrap()));
+    // somebody of two Gruppen marks if one of them lets them, in whatever order they joined
+    b.ok(&admin(), new_gruppe("west"));
+    let west = Grant::new(Role::Member, Scope::Gruppe { org: org(), aktion: aktion(), gruppe: gruppe("west") });
+    for (n, first) in [(3, true), (4, false)] {
+        let mut both = anna();
+        both.access.grants.insert(usize::from(first), west.clone());
+        b.ok(&both, one("a2", n, Status::Completed, NOW, "anna"));
+    }
 }
 
 #[test]
@@ -166,4 +208,5 @@ fn a_gruppe_stored_before_there_were_switches_has_the_standard() {
 fn a_lead_has_everything_a_team_can_be_given() {
     let lead = Grant::new(Role::Lead, lead().access.grants[0].scope.clone());
     assert!(Capability::OF_A_TEAM.into_iter().all(|c| lead.has(c)));
+    assert!(fm_domain::Action::OF_A_TEAM.into_iter().map(|a| a.capability()).eq(Capability::OF_A_TEAM.into_iter().map(Some)));
 }

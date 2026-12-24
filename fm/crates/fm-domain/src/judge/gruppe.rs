@@ -12,13 +12,24 @@ use crate::{
 use fm_rights::{Action, Aufgabe, Capability, GruppeId, Role};
 use std::collections::BTreeMap;
 
-/// The switches as they are kept: only what the lead of a Gruppe switches, and only where it differs from the standard.
-fn schalter(wanted: &BTreeMap<Capability, bool>) -> Result<BTreeMap<Capability, bool>, Reason> {
+type Schalter = BTreeMap<Capability, bool>;
+
+fn is_on(schalter: &Schalter, capability: Capability) -> bool {
+    schalter.get(&capability).copied().unwrap_or_else(|| Role::Member.capabilities().contains(&capability))
+}
+
+/// The switches as they are kept: only what the lead of a Gruppe switches, and only where it differs from the standard. Nobody switches on what
+/// they may not do themselves there.
+fn schalter(cx: &Ctx, id: &GruppeId, old: &Schalter, wanted: &Schalter) -> Result<Schalter, Reason> {
     if !wanted.keys().all(|c| Capability::OF_A_TEAM.contains(c)) {
         return Err(Reason::BadValue);
     }
-    let standard = Role::Member.capabilities();
-    Ok(wanted.iter().filter(|(c, on)| standard.contains(c) != **on).map(|(c, on)| (*c, *on)).collect())
+    for action in Action::OF_A_TEAM {
+        if action.capability().is_some_and(|c| is_on(wanted, c) && !is_on(old, c)) {
+            cx.require(action, &cx.gruppe_resource(id))?;
+        }
+    }
+    Ok(wanted.iter().filter(|(c, on)| is_on(&Schalter::new(), **c) != **on).map(|(c, on)| (*c, *on)).collect())
 }
 
 pub(super) fn upsert(world: &World, cx: &Ctx, input: &GruppeIn) -> Result<Judged, Reason> {
@@ -30,8 +41,8 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GruppeIn) -> Result<Judged
     if input.size.is_some_and(|n| n > MAX_PERSONS) {
         return Err(Reason::BadValue);
     }
-    let wanted = input.schalter.as_ref().map(schalter).transpose()?;
-    let set = |schalter: BTreeMap<Capability, bool>, rev| {
+    let switch = |old: &Schalter| input.schalter.as_ref().map_or_else(|| Ok(old.clone()), |wanted| schalter(cx, &input.id, old, wanted));
+    let set = |schalter: Schalter, rev| {
         Judged::one(Event::GruppeSet { gruppe: Gruppe { id: input.id.clone(), name: name.clone(), color: input.color, size: input.size, schalter, rev } })
     };
     let stored = world.gruppen.get(&input.id);
@@ -44,7 +55,7 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GruppeIn) -> Result<Judged
         if live >= cx.limits.max_gruppen {
             return Err(Reason::LimitReached { limit: cx.limits.max_gruppen });
         }
-        return Ok(set(wanted.unwrap_or_default(), 1));
+        return Ok(set(switch(&Schalter::new())?, 1));
     }
     cx.require(Action::ManageGroup, &cx.gruppe_resource(&input.id))?;
     let held = stored.ok_or(Reason::NotFound)?;
@@ -55,7 +66,7 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GruppeIn) -> Result<Judged
     if old.rev != input.base_rev {
         return Err(Reason::RevMismatch { current: old.rev });
     }
-    let schalter = wanted.unwrap_or_else(|| old.schalter.clone());
+    let schalter = switch(&old.schalter)?;
     let switched = schalter != old.schalter;
     if old.name == name && old.color == input.color && old.size == input.size && !switched {
         return Ok(Judged::unchanged());

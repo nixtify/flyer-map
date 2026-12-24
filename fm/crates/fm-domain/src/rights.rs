@@ -52,7 +52,8 @@ fn guest_from_the_aktion(caller: &Caller, world: &World, lauf: &Lauf, org: &OrgI
     let whole = Resource::aktion(org, aktion);
     let belongs = |own: &&Grant| decide(&AccessSet::new(vec![(*own).clone()]), now, Action::Overview, &whole).is_allowed();
     let works = |own: &&Grant| own.role.works_in(aufgabe, &own.scope) && own.has(Capability::Read) && own.has(Capability::Mark);
-    let own = as_switched(caller.access.grants.iter().filter(belongs).find(works)?, world);
+    // of several the one that lets them mark, else any: in which order they were given says nothing
+    let own = caller.access.grants.iter().filter(belongs).filter(works).map(|g| as_switched(g, world)).max_by_key(|g| g.has(Capability::Mark))?;
     let mut grant = Grant::new(Role::Guest, Scope::Lauf { org: org.clone(), aktion: aktion.clone(), lauf: lauf.id.clone() });
     grant.minus = Role::Guest.capabilities().iter().copied().filter(|c| !own.has(*c)).collect();
     Some(grant)

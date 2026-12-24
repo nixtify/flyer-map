@@ -185,6 +185,10 @@ pub fn hand_out(access: &AccessSet, now: u64, grant: Grant) -> Result<Grant, Den
             rests_on(&|g| g.has(capability) && g.role.works_in(aufgabe, &g.scope))?;
         }
     }
+    // what is added for one person goes before the switches of their Gruppe: so only who has it whatever is switched gives it
+    for capability in grant.plus.iter().filter(|c| Capability::OF_A_TEAM.contains(c)) {
+        rests_on(&|g| g.has(*capability) && (g.role != Role::Member || g.plus.contains(capability)))?;
+    }
     end = end.min(grant.not_after.unwrap_or(u64::MAX));
     let given = Grant { not_after: (end != u64::MAX).then_some(end), ..grant };
     if given.is_sound() {
