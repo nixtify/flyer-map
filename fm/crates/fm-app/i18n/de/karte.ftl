@@ -27,3 +27,6 @@ karte-daten-teil = Teil { $n } von { $von }
 karte-daten-rechnen = Straßen berechnen
 karte-daten-hochladen = Hochladen
 karte-daten-zaehlen = Häuser zählen
+# $prozent (Number) - wie weit das Gebiet ist, 0 bis 100
+karte-fortschritt = { $prozent } %
+karte-fortschritt-unbekannt = ? %

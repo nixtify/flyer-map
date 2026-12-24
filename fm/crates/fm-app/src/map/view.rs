@@ -56,7 +56,7 @@ pub fn view_scale() -> f64 {
     .unwrap_or(1.0)
 }
 
-fn colors(dark: bool) -> &'static layers::Colors {
+pub(super) fn colors(dark: bool) -> &'static layers::Colors {
     if dark {
         &layers::DARK
     } else {
@@ -191,19 +191,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         }
     });
 
-    // the Gebiete: the map gets them when they changed (or the style is new), not with every mark
-    let areas = Memo::new(move |_| {
-        let working = ui.working.get();
-        core.read(|i| layers::areas(i.device.world(), working.as_ref()))
-    });
-    Effect::new(move |_| {
-        epoch.track();
-        areas.with(|data| {
-            if let Some(data) = data {
-                with(|h| measure::feed(&h.map, layers::AREAS, data));
-            }
-        });
-    });
+    super::areas::follow(core, ui, dark, epoch);
 
     // the houses and streets of the Gebiet being worked in, and their colours: every change the device knows of
     // counts the times the houses were put on the map anew (which wipes the marks on them): what marks them follows it
