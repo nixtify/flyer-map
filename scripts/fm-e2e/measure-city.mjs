@@ -78,8 +78,14 @@ for (const h of houses.slice(0, MARKS)) {
   costs.push(((await metrics()).ScriptDuration - a.ScriptDuration) * 1000);
 }
 const markFeeds = await feeds();
+const told = await page.evaluate(() => JSON.parse(window.__fmDiag()));
 const mark = { ms: +median(costs).toFixed(0), worst: +Math.max(...costs).toFixed(0), feeds: markFeeds };
 console.log(`a mark, until it is stored: scripts ${mark.ms} ms (worst ${mark.worst} ms), map fed ${sum(markFeeds)} times for ${MARKS} marks ${JSON.stringify(markFeeds)}`);
+
+// the app's own numbers, which a phone puts in its report: the same thing seen from inside
+const tap = told.histograms['map.tap_ms'];
+console.log(`the app itself: a tap until its colour is on the screen ${Math.round(tap?.p50)} ms (${tap?.count} taps), map fed ${told.counters['map.fed']} times since the start`);
+assert.equal(tap?.count, MARKS, 'every tap is timed once');
 
 await cdp.send('HeapProfiler.collectGarbage');
 const heapMb = +((await metrics()).JSHeapUsedSize / 1048576).toFixed(0);

@@ -1102,6 +1102,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const report = await page.evaluate(() => navigator.clipboard.readText());
   const parsed = JSON.parse(report);
   ok(parsed.schema === 1 && parsed.histograms['marking.apply_ms'] && parsed.probes.sync, 'diag: the report holds the timings and the parts');
+  ok(parsed.histograms['map.tap_ms']?.count >= 1, `diag: from a tap to the colour on the screen (${JSON.stringify(parsed.histograms['map.tap_ms'])})`);
   ok(!/Kim|Albrecht|51\.2013|13\.0061|example|nordstadt/i.test(report), 'diag: the report names no person, place, address or id');
   // what this page ended with is there after a reload
   await page.reload();
@@ -1124,6 +1125,16 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await p2.locator('.diag-readout').waitFor();
   await p2.waitForTimeout(1500);
   ok(/\d+ fps · sync/.test(await p2.locator('.diag-readout').textContent()), `diag: diagnose mode shows a readout (${await p2.locator('.diag-readout').textContent()})`);
+  // what a phone tells about the map: frames only while it moves, and nothing fed to it while nobody touches it
+  await p2.keyboard.press('Escape');
+  await p2.waitForFunction(() => !window.__fmMap.isMoving());
+  const told = () => p2.evaluate(() => { const r = JSON.parse(window.__fmDiag()); return { frames: r.histograms['map.moving_ms']?.count ?? 0, fed: r.counters['map.fed'] }; });
+  const before = await told();
+  await p2.waitForTimeout(1500);
+  const still = await told();
+  ok(before.fed > 0 && still.fed === before.fed && still.frames === before.frames, `diag: a map at rest is not fed and counts no frames (${JSON.stringify([before, still])})`);
+  await p2.evaluate(() => new Promise((done) => { window.__fmMap.once('moveend', done); window.__fmMap.panBy([120, 80], { duration: 600 }); }));
+  ok((await told()).frames > still.frames, `diag: the frames of a moving map (${(await told()).frames})`);
   await d.close();
 }
 

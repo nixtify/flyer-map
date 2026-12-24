@@ -112,6 +112,9 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - Rechenzeit über 10 ms auf einigen Anfragen (Aktion anlegen, `GET /v6/me`, Anmelden). Klären: Kaltstart gegen Arbeit je Anfrage;
   PBKDF2 über die Kryptografie der Plattform.
 - Auf echten Telefonen messen: Antippen bis Farbe, Ableiten einer dichten Zelle, Overpass aus dem Browser (CORS), Offline-Start auf iOS.
+  Für die Karte sagt es der Diagnose-Bericht: Link mit `?stadt&diag=1` öffnen, „Leitung der Aktion“ ausprobieren, Karte 20 Sekunden bewegen,
+  in einem Gebiet zehn Häuser antippen, Bericht kopieren. Darin: `map.moving_ms` und `map.moving.over32` (Bilder beim Bewegen), `map.tap_ms`
+  (Antippen bis Farbe), `map.fed` (Neuaufbauten).
   Danach entscheiden, ob Kopie und Sync einen eigenen Kern-Worker brauchen (`docs/ARCHITEKTUR.md` §3).
 - Ein Schreiber je Gerät: Web Lock, damit zwei Tabs nicht dieselbe Geräte-Id benutzen; zweiter Tab zeigt „hier übernehmen“.
 - `fm-host` teilen: Traits (Ring 1) und D1-/Worker-Seite (Ring 2); heute sieht die native Ringprüfung die Plattformseite nicht.
