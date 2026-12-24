@@ -2,21 +2,20 @@
 //! gives back what is one's own; the Gebiet is free when the last has left. What was marked stays.
 use super::{
     geometry::children,
-    lauf::{begin, ended, moment, set, with_changes},
+    lauf::{begin, ended, moment, set, with_changes, RESUME_WITHIN_MS},
     validate, Judged,
 };
 use crate::{
     answer::Reason,
     command::{CollectIn, LaufIn},
-    event::Event,
     limits::{MAX_MIT, MAX_PERSONS},
     mit::Mitwirkend,
     model::{Join, Lauf, LaufStatus},
     rights::Ctx,
-    uhr::said_at,
+    uhr::moved_at,
     world::World,
 };
-use fm_rights::{Action, Aufgabe, GebietId, Resource};
+use fm_rights::{Action, Aufgabe, GebietId, LaufId, Resource};
 
 /// One Gebiet at a time: anybody can scan the poster, and nobody shall hold the whole town. Whoever runs the Aktion may.
 pub(super) fn not_elsewhere(world: &World, cx: &Ctx, here: Option<&Lauf>) -> Result<(), Reason> {
@@ -27,9 +26,19 @@ pub(super) fn not_elsewhere(world: &World, cx: &Ctx, here: Option<&Lauf>) -> Res
     Ok(())
 }
 
+/// What is given to a Gruppe is collected by those who work there anyway.
+pub(super) fn free(cx: &Ctx, resource: &Resource) -> Result<(), Reason> {
+    if resource.gruppe.is_some() && cx.require(Action::StartRun, resource).is_err() {
+        return Err(Reason::NotFree);
+    }
+    Ok(())
+}
+
 /// Take the Gebiet over, or join whoever did. Two who did so without a network are together in the Lauf that was there first.
 pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged, Reason> {
-    validate::id(input.lauf.as_str())?;
+    // (what a phone kept from before a Lauf began with it has no name for one)
+    let id = if input.lauf.as_str().is_empty() { LaufId::new(format!("{}-{:x}", input.gebiet, cx.now)) } else { input.lauf.clone() };
+    validate::id(id.as_str())?;
     let held = cx.visible(world, &input.gebiet)?;
     let gebiet = &held.value;
     let blatt = gebiet.blatt(Aufgabe::Einsammeln).ok_or(Reason::NotFound)?;
@@ -40,10 +49,7 @@ pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged,
     if held.deleted {
         return Err(Reason::Deleted);
     }
-    // what is given to a Gruppe is collected by those who work there anyway
-    if gebiet.einsammeln.is_some() && cx.require(Action::StartRun, &resource).is_err() {
-        return Err(Reason::NotFree);
-    }
+    free(cx, &resource)?;
     if children(world, &gebiet.id).next().is_some() {
         return Err(Reason::NotLeaf);
     }
@@ -52,7 +58,7 @@ pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged,
     let open = running.filter(|l| l.join != Join::Privat || cx.invited(l)).min_by_key(|l| (l.started_at, &l.id));
     match open {
         Some(lauf) => join(world, cx, lauf, personen, input.at),
-        None => begin(world, cx, &LaufIn { id: input.lauf.clone(), blatt, persons: personen, join: Join::Team, at: input.at }, &resource),
+        None => begin(world, cx, &LaufIn { id, blatt, persons: personen, join: Join::Team, at: input.at }, &resource),
     }
 }
 
@@ -61,41 +67,41 @@ fn join(world: &World, cx: &Ctx, lauf: &Lauf, personen: u16, at: Option<u64>) ->
         return Ok(Judged::unchanged());
     }
     not_elsewhere(world, cx, Some(lauf))?;
-    let at = moment(at, lauf.started_at, cx);
-    let mut lauf = counted(lauf, lauf.persons.saturating_add(personen).min(MAX_PERSONS), at);
+    let before = lauf.mit.iter().find(|m| m.wer == cx.principal);
+    // whoever was there first, and is heard of late, moves the beginning
+    let at = moment(at, before.and_then(|m| m.bis).unwrap_or(cx.now.saturating_sub(RESUME_WITHIN_MS)), cx);
+    let mut lauf = counted(lauf, i32::from(personen), at);
     let full = lauf.mit.len() >= MAX_MIT;
     match lauf.mit.iter_mut().find(|m| m.wer == cx.principal) {
         Some(back) => (back.personen, back.bis) = (personen, None),
         None if full => return Err(Reason::LimitReached { limit: MAX_MIT as u32 }),
-        None => lauf.mit.push(Mitwirkend { wer: cx.principal.to_string(), personen, seit: at, bis: None }),
+        None => lauf.mit.push(Mitwirkend::new(cx.principal, personen, at)),
     }
     Ok(Judged::one(set(lauf)))
 }
 
-/// The Lauf with so many people from `at` on. When its clock is full it goes on with the number it has: nobody is kept from coming or leaving by that.
-fn counted(lauf: &Lauf, persons: u16, at: u64) -> Lauf {
-    with_changes(lauf, said_at(lauf.changes(), at, Some(persons), None)).unwrap_or_else(|_| Lauf { rev: lauf.rev + 1, ..lauf.clone() })
+/// The Lauf with so many people more or fewer from `at` on. When its clock is full it goes on with the number it has: nobody is kept from coming or
+/// leaving by that.
+pub(super) fn counted(lauf: &Lauf, by: i32, at: u64) -> Lauf {
+    with_changes(lauf, moved_at(lauf.changes(), at, by)).unwrap_or_else(|_| Lauf { rev: lauf.rev + 1, ..lauf.clone() })
 }
 
 /// Leave the Gebiet: only for oneself.
 pub(super) fn leave(world: &World, cx: &Ctx, id: &GebietId, at: Option<u64>) -> Result<Judged, Reason> {
     cx.visible(world, id)?;
-    let Some(lauf) = world.laeufe.values().find(|l| l.blatt.gebiet == *id && l.is_dabei(cx.principal)) else { return Err(Reason::NotCollected) };
-    Ok(Judged::one(left(lauf, cx.principal, at, cx)))
-}
-
-fn left(lauf: &Lauf, who: &str, at: Option<u64>, cx: &Ctx) -> Event {
-    let others = lauf.dabei().filter(|m| m.wer != who).count();
-    if others == 0 {
-        return ended(lauf, moment(at, lauf.last_known(), cx));
+    let here = |lauf: &&Lauf| lauf.blatt.gebiet == *id;
+    let mine = world.laeufe.values().filter(here).find_map(|l| Some((l, l.dabei().find(|m| m.wer == cx.principal)?)));
+    let (lauf, mine) = mine.ok_or(Reason::NotCollected)?;
+    let at = moment(at, mine.seit, cx);
+    let last = lauf.dabei().count() == 1;
+    if last && at >= lauf.last_known() {
+        return Ok(Judged::one(ended(lauf, at)));
     }
-    let mine = lauf.dabei().find(|m| m.wer == who);
-    let (seit, personen) = mine.map_or((lauf.started_at, 0), |m| (m.seit, m.personen));
-    let at = moment(at, seit, cx);
-    let stay = u16::try_from(others).unwrap_or(MAX_PERSONS);
-    let mut lauf = counted(lauf, lauf.persons.saturating_sub(personen).max(stay), at);
-    for one in lauf.mit.iter_mut().filter(|m| m.wer == who) {
+    // (the last to be heard of need not be the last who was there)
+    let mut lauf = counted(lauf, -i32::from(mine.personen), at);
+    for one in lauf.mit.iter_mut().filter(|m| m.wer == cx.principal) {
         one.bis = Some(at);
     }
-    set(lauf)
+    let known = lauf.last_known();
+    Ok(Judged::one(if last { ended(&lauf, known) } else { set(lauf) }))
 }

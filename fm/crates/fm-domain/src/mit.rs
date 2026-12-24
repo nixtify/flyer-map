@@ -17,6 +17,15 @@ pub struct Mitwirkend {
     /// Until when; absent while they are at it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bis: Option<u64>,
+    /// They did not leave, the Lauf ended: if it goes on, so do they.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blieb: bool,
+}
+
+impl Mitwirkend {
+    pub(crate) fn new(wer: &str, personen: u16, seit: u64) -> Mitwirkend {
+        Mitwirkend { wer: wer.to_string(), personen, seit, bis: None, blieb: false }
+    }
 }
 
 impl Lauf {
@@ -37,35 +46,42 @@ impl Lauf {
     /// The latest moment the Lauf knows of: the last change of its clock, or the last who came, or left before its end. It cannot have ended before.
     pub(crate) fn last_known(&self) -> u64 {
         let clock = self.changes().last().map_or(self.started_at, |c| c.at);
-        self.mit.iter().map(|m| m.bis.filter(|bis| Some(*bis) != self.ended_at).unwrap_or(m.seit)).fold(clock, u64::max)
+        self.mit.iter().map(|m| m.bis.filter(|_| !m.blieb).unwrap_or(m.seit)).fold(clock, u64::max)
     }
 
-    /// It ends at `end` (or did after all): those still at it, or at it until its end, leave with it, and nobody was at it for longer.
+    /// Did `who` stay until it ended?
+    pub(crate) fn stayed(&self, who: &str) -> bool {
+        self.mit.iter().any(|m| m.wer == who && m.blieb)
+    }
+
+    /// It ends at `end` (or did after all): those at it until its end leave with it, and nobody was at it for longer.
     pub(crate) fn ends_at(&mut self, end: u64) {
-        let was = self.ended_at;
         for one in &mut self.mit {
+            one.blieb |= one.bis.is_none();
             one.seit = one.seit.min(end);
-            one.bis = Some(one.bis.filter(|bis| Some(*bis) != was).map_or(end, |bis| bis.min(end)));
+            one.bis = Some(one.bis.filter(|_| !one.blieb).map_or(end, |bis| bis.min(end)));
         }
         self.ended_at = Some(end);
     }
 }
 
 impl World {
-    /// The Lauf in which `who` collects now, if there is one. (Whoever runs the Aktion can be in several: then the first.)
+    /// The Lauf in which `who` collects now, if there is one. (Whoever runs the Aktion can be in several: then the one they came to last.)
     pub fn sammelt(&self, who: &str) -> Option<&Lauf> {
-        self.laeufe.values().find(|l| l.is_dabei(who))
+        self.laeufe.values().filter_map(|l| Some((l, l.dabei().find(|m| m.wer == who)?.seit))).max_by_key(|(_, seit)| *seit).map(|(l, _)| l)
     }
 }
 
 /// The right to collect in the Gebiet of `lauf`, as it follows from the caller's own grants that let them take it over: as a Helper there. Whoever may
-/// mark there anyway needs nothing.
+/// mark there anyway needs nothing, and whoever may not read there (any more) gets nothing.
 fn there(grants: &[Grant], world: &World, lauf: &Lauf, org: &OrgId, aktion: &AktionId, now: u64) -> Vec<Grant> {
     let id: &GebietId = &lauf.blatt.gebiet;
     let Some(gebiet) = world.gebiet(id).filter(|g| g.aufgabe(&lauf.blatt) == Some(Aufgabe::Einsammeln)) else { return Vec::new() };
     let resource = Resource::gebiet(org, aktion, id, Aufgabe::Einsammeln, gebiet.einsammeln.as_ref());
     let scope = Scope::Gebiet { org: org.clone(), aktion: aktion.clone(), gebiet: id.clone() };
-    if decide(&AccessSet::new(grants.to_vec()), now, Action::Mark, &resource).is_allowed() {
+    let own = AccessSet::new(grants.to_vec());
+    let may = |action| decide(&own, now, action, &resource).is_allowed();
+    if may(Action::Mark) || !may(Action::Read) {
         return Vec::new();
     }
     let lets = |own: &&Grant| decide(&AccessSet::new(vec![(*own).clone()]), now, Action::Collect, &resource).is_allowed();

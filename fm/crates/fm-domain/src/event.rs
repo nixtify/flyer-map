@@ -98,8 +98,8 @@ pub enum Event {
     LaufEnded {
         lauf: Lauf,
     },
-    /// Something an older version wrote and this one has no use for (`collected`, `released`): the log must stay readable, and it means nothing.
-    #[serde(other)]
+    /// What an older version wrote when somebody took a Gebiet over or gave it back: the log must stay readable, and it means nothing any more.
+    #[serde(rename = "collected", alias = "released")]
     Past,
 }
 

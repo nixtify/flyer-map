@@ -147,3 +147,59 @@ fn who_took_a_gebiet_over_second_is_out_with_the_first() {
     assert_eq!((world.laeufe[&theirs].houses, rig.device.lauf()), (1, Some(&theirs)));
     assert!(rig.device.online().iter().any(|o| o.principal == "hugo" && o.lauf.as_ref() == Some(&theirs)), "{:?}", rig.device.online());
 }
+
+/// A long day without a network: what was done before leaving, or before it was said to be done, arrives with it, however late.
+#[test]
+fn leaving_without_a_network_loses_no_house() {
+    for (last, hours) in [(release("h1"), 3), (fertig("h1", true), 3), (release("h1"), 30), (fertig("h1", true), 30)] {
+        let mut rig = Rig::live(helper("hugo"));
+        rig.open("h1");
+        let (_, dos) = rig.device.act(collect("s1", "h1"), rig.now);
+        rig.run(dos);
+        let dos = rig.device.join(Some(fm_domain::LaufId::new("s1")));
+        rig.run(dos);
+        rig.tick(PACE);
+        rig.beat();
+        rig.drop_connection();
+        let keys: Vec<_> = (0..700).map(house).collect();
+        let dos = rig.device.mark(&blatt("h1"), &keys, Status::Completed, rig.now).expect("he is at it");
+        rig.run(dos);
+        let (_, dos) = rig.device.act(last.clone(), rig.now);
+        rig.run(dos);
+        assert!(rig.device.outbox().marks.is_empty(), "they stand in line before it, whatever happens until the network is back");
+        assert_eq!((rig.status("h1", 1), rig.device.lauf()), (Status::Completed, None), "shown while it waits, and he is out no more");
+        rig.now += hours * 60 * 60 * 1000;
+        rig.restart();
+        for _ in 0..6 {
+            rig.tick(PACE);
+            rig.bring();
+            rig.beat();
+        }
+        assert_eq!((rig.stored("h1", 1), rig.stored("h1", 699)), (Some(Status::Completed), Some(Status::Completed)), "{last:?} after {hours} hours");
+    }
+}
+
+/// In a Gebiet of the own Gruppe one may mark without being at it: whoever left is not shown as out there any more.
+#[test]
+fn whoever_left_is_not_out_there() {
+    let mut rig = Rig::live(ben());
+    rig.other(&admin(), collected_by(area("a2", fm_domain::Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    rig.beat();
+    rig.bring();
+    rig.other(&admin(), collect("s1", "a2"));
+    rig.beat();
+    let s1 = fm_domain::LaufId::new("s1");
+    let (_, dos) = rig.device.act(collect("s2", "a2"), rig.now);
+    rig.run(dos);
+    let dos = rig.device.join(Some(s1.clone()));
+    rig.run(dos);
+    rig.tick(PACE);
+    rig.beat();
+    let out = |rig: &Rig| rig.device.online().iter().any(|o| o.principal == "ben" && o.lauf.as_ref() == Some(&s1));
+    assert!(out(&rig));
+    let (_, dos) = rig.device.act(release("a2"), rig.now);
+    rig.run(dos);
+    rig.tick(PACE);
+    rig.beat();
+    assert!(!out(&rig) && rig.device.world().laeufe[&s1].status == fm_domain::LaufStatus::Active);
+}

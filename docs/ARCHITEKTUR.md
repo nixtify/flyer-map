@@ -115,13 +115,13 @@ Gerät (Browser)                                       Cloudflare
   Leitung daran berichtigt, gilt danach ganz. Einen Tag nach dem letzten Lebenszeichen ist der Lauf zu Ende. Dafür läutet kein Wecker, das stellt der nächste Befehl
   von irgendwem fest. Ist das ein Haus in diesem Lauf, geht er weiter.
 - **Gemeinsam einsammeln** (`judge/collect.rs`, `mit.rs`): `Collect` beginnt einen Lauf oder stellt den Absender in den, der dort schon läuft; ein zweiter
-  entsteht so nicht, auch wenn zwei Geräte ohne Netz übernommen haben. Wer dabei ist, steht im Lauf (`Lauf.mit`: Kennung, Personenzahl, von, bis), nie mit
+  entsteht so nicht, auch wenn zwei Geräte ohne Netz übernommen haben. Kommen und Gehen ändert die Personenzahl ab dem Zeitpunkt, den das Gerät nennt (`uhr::moved_at`). Wer dabei ist, steht im Lauf (`Lauf.mit`: Kennung, Personenzahl, von, bis), nie mit
   Namen. Daraus folgt das Recht, dort zu markieren; `Release` beendet es nur für den Absender, mit dem Letzten endet der Lauf. Von selbst wird nichts frei:
   ein vergessenes Gebiet gibt die Leitung mit `RunEnd` frei. Jeder ist in höchstens einem Gebiet dabei, außer wer die Aktion leitet. Übernehmen
-  zeigt nie etwas Neues: man muss das Gebiet vorher schon lesen dürfen.
+  zeigt nie etwas Neues: man muss das Gebiet vorher schon lesen dürfen. Was das Gerät vor dem Verlassen oder „Gebiet fertig“ gesammelt hat, schickt es davor.
 - **Gebiet fertig** (`fertig.rs`, `judge/fertig.rs`): eine Aussage über ein ganzes Blatt (`World.fertig`), sie ändert keine Markierung und beendet die Läufe
   dort. Sagen dürfen es, wer dabei ist und wer dort Läufe starten darf; zurücknehmen dieselben, dann laufen die Läufe mit denen weiter, die bis dahin dabei
-  waren und nicht schon anderswo sind. Solange es gilt, beginnt dort kein Lauf. Wie ein Gebiet für das Einsammeln steht (frei, übernommen,
+  waren (`Mitwirkend.blieb`) und nicht schon anderswo sind, außer das Gebiet gehört inzwischen einer anderen Gruppe. Solange es gilt, beginnt dort kein Lauf. Wie ein Gebiet für das Einsammeln steht (frei, übernommen,
   fertig), sagt `World::sammelstand`, niemand rechnet es selbst aus.
 - **Nachtragen**: Wer dort Läufe starten darf, kann einem beendeten Lauf Häuser hinzufügen (`MarkIn.nachtrag`) und eine geschätzte Dauer nennen
   (`RunEstimate`). Die Häuser sagen nichts über die Zeit, und die Schätzung steht getrennt (`LaufTime.geschaetzt`).
@@ -160,6 +160,7 @@ Gerät (Browser)                                       Cloudflare
   notiert hat, sonst nichts. Es zählt der Stempel der Änderung; was danach liegt, wird einzeln abgelehnt. Lesen und Verbinden bleiben zu. Das Gerät
   gibt seinen Ausgang deshalb über HTTP ab (`Do::HandIn`, `POST push`) und sagt erst danach, dass der Zugang beendet ist. Frist und
   Stempel rechnen ab dem gemeldeten Ende. Der Stempel kommt vom Gerät: geht dessen Uhr falsch und hatte es seit dem Start der App kein Netz, wird Richtiges abgelehnt oder etwas Späteres angenommen, beides nur im Gebiet des Laufs.
+  Wer beim Einsammeln dabei war, hat dafür einen Tag (`SAMMELN_LATE_MS`): sein Recht, das Gebiet zu übernehmen, gilt ja weiter.
 
 ### 4.2 Das Gerät als Kopie
 

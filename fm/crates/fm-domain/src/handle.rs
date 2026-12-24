@@ -112,12 +112,10 @@ pub fn handle(
             let old = world.laeufe.get(&lauf.id);
             old.is_some_and(lets_guests_in) != lets_guests_in(lauf) || old.is_some_and(|old| old.join != lauf.join)
         };
-        // whoever joins those who collect, or leaves them, moves their own rights and nobody else's
-        let joins = |lauf: &Lauf| world.laeufe.get(&lauf.id).is_some_and(|old| !old.dabei().map(|m| &m.wer).eq(lauf.dabei().map(|m| &m.wer)));
         match event {
             Event::LaufSet { lauf, moved } => {
                 *moved = flips(lauf);
-                judged.rights_moved |= *moved || joins(lauf);
+                judged.rights_moved |= *moved;
             }
             Event::LaufEnded { lauf } => judged.rights_moved |= flips(lauf),
             _ => {}

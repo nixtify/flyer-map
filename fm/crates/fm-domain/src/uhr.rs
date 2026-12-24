@@ -1,7 +1,7 @@
 //! The clock of a Lauf: how long it ran and how many people were out, from the moments at which either changed. Nothing ticks and nothing is added up:
 //! what a screen shows now and what is counted a year later is worked out from the same few moments, so a restart or a day without a network
 //! loses no time.
-use crate::model::Lauf;
+use crate::{limits::MAX_PERSONS, model::Lauf};
 use serde::{Deserialize, Serialize};
 
 /// From `at` on (server time, ms) this many people are out, or the Lauf pauses.
@@ -29,6 +29,26 @@ pub fn said_at(mut changes: Vec<Change>, at: u64, persons: Option<u16>, paused: 
     }
     if let Some(paused) = paused {
         changes[from..].iter_mut().take_while(|c| c.paused == before.paused).for_each(|c| c.paused = paused);
+    }
+    changes.dedup_by_key(|c| (c.persons, c.paused));
+    changes
+}
+
+/// The clock with `by` people more (or fewer) from `at` on: they came, or went. What others have said since stays, and counts them too. Whoever was
+/// there before it began moves the beginning.
+pub fn moved_at(mut changes: Vec<Change>, at: u64, by: i32) -> Vec<Change> {
+    let Some(start) = changes.first().copied() else { return changes };
+    if at < start.at {
+        changes.insert(0, Change { at, persons: 0, paused: false });
+    }
+    let next = changes.partition_point(|c| c.at <= at);
+    let before = changes[next - 1];
+    let from = if before.at == at { next - 1 } else { next };
+    if from == next {
+        changes.insert(next, Change { at, ..before });
+    }
+    for change in &mut changes[from..] {
+        change.persons = i32::from(change.persons).saturating_add(by).clamp(0, i32::from(MAX_PERSONS)) as u16;
     }
     changes.dedup_by_key(|c| (c.persons, c.paused));
     changes

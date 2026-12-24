@@ -150,26 +150,46 @@ impl Device {
     fn gather(&mut self) -> Vec<Command> {
         let take = self.out.queue.len().min(MAX_COMMANDS);
         let mut commands: Vec<Command> = self.out.queue.drain(..take).collect();
-        let cid = |next: &mut u64| {
-            *next += 1;
-            CommandId::new(format!("{}-{}", self.node, *next))
-        };
         while commands.len() < MAX_COMMANDS {
-            let Some((blatt, marks)) = self.out.marks.iter_mut().next() else { break };
-            let keys: Vec<_> = marks.keys().take(fm_domain::limits::MAX_MARKS).cloned().collect();
-            let batch = keys.iter().filter_map(|k| marks.remove(k)).collect();
-            let body = Body::Marks { blatt: blatt.clone(), marks: batch };
-            if marks.is_empty() {
-                let blatt = blatt.clone();
-                self.out.marks.remove(&blatt);
-            }
-            commands.push(Command { cid: cid(&mut self.out.next_cid), body });
+            let Some(blatt) = self.out.marks.keys().next().cloned() else { break };
+            commands.extend(self.batch(&blatt));
         }
         while commands.len() < MAX_COMMANDS {
             let Some((_, note)) = self.out.notes.pop_first() else { break };
-            commands.push(Command { cid: cid(&mut self.out.next_cid), body: Body::Note { note } });
+            commands.push(Command { cid: self.next_cid(), body: Body::Note { note } });
         }
         commands
+    }
+
+    /// The next of the marks gathered in a sheet, as many as one command takes.
+    fn batch(&mut self, blatt: &BlattId) -> Option<Command> {
+        let marks = self.out.marks.get_mut(blatt)?;
+        let keys: Vec<_> = marks.keys().take(fm_domain::limits::MAX_MARKS).cloned().collect();
+        let batch: Vec<_> = keys.iter().filter_map(|k| marks.remove(k)).collect();
+        if marks.is_empty() {
+            self.out.marks.remove(blatt);
+        }
+        Some(Command { cid: self.next_cid(), body: Body::Marks { blatt: blatt.clone(), marks: batch } })
+    }
+
+    /// What was gathered in a Gebiet goes before what comes now: whoever leaves it, or says it is done, did that first and has no right there after.
+    pub(crate) fn before_leaving(&mut self, gebiet: &GebietId) {
+        let sheets: Vec<BlattId> = self.out.marks.keys().filter(|b| b.gebiet == *gebiet).cloned().collect();
+        for blatt in sheets {
+            while let Some(command) = self.batch(&blatt) {
+                self.out.queue.push(command);
+            }
+        }
+        let notes: Vec<_> = self.out.notes.iter().filter(|(_, n)| n.blatt.gebiet == *gebiet).map(|(id, _)| id.clone()).collect();
+        for note in notes.iter().filter_map(|id| self.out.notes.remove(id)).collect::<Vec<_>>() {
+            let cid = self.next_cid();
+            self.out.queue.push(Command { cid, body: Body::Note { note } });
+        }
+    }
+
+    pub(crate) fn next_cid(&mut self) -> CommandId {
+        self.out.next_cid += 1;
+        CommandId::new(format!("{}-{}", self.node, self.out.next_cid))
     }
 
     /// A frame from the server.

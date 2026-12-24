@@ -253,12 +253,21 @@ impl Device {
     /// answer will name it.
     pub fn act(&mut self, mut body: Body, now: u64) -> (CommandId, Vec<Do>) {
         body.happens_at(self.server_time(now));
-        self.out.next_cid += 1;
-        let cid = CommandId::new(format!("{}-{}", self.node, self.out.next_cid));
+        let mut dos = Vec::new();
+        match &body {
+            Body::Release { gebiet, .. } => {
+                self.before_leaving(gebiet);
+                dos = self.out_no_more(gebiet);
+            }
+            Body::Fertig(input) => self.before_leaving(&input.blatt.gebiet),
+            _ => {}
+        }
+        let cid = self.next_cid();
         self.out.queue.push(Command { cid: cid.clone(), body });
         self.relay();
         self.look_ahead(now);
-        (cid, vec![Do::SaveOutbox])
+        dos.push(Do::SaveOutbox);
+        (cid, dos)
     }
 
     /// Would the rules take this command now, as far as this device knows? For telling the person at once (a Gebiet that overlaps another, a

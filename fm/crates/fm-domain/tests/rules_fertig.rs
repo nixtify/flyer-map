@@ -62,6 +62,7 @@ fn whoever_went_on_elsewhere_stays_there_when_it_is_taken_back() {
     b.ok(&hugo, collect("s2", "h2"));
     b.ok(&heidi, fertig("h1", false));
     assert!(lauf(&b, "s1").is_dabei("heidi") && !lauf(&b, "s1").is_dabei("hugo") && lauf(&b, "s2").is_dabei("hugo"));
+    assert_eq!(lauf(&b, "s1").persons, 1, "and his people with him");
     // the last one too has gone on: then nobody is at it, and it is free
     b.ok(&heidi, fertig("h1", true));
     b.ok(&heidi, collect("s2", "h2"));
@@ -109,4 +110,75 @@ fn a_gebiet_that_is_deleted_is_not_done_any_more() {
     b.ok(&admin(), fertig("h1", true));
     b.ok(&admin(), Body::GebietRemove { id: gebiet("h1"), base_rev: 1 });
     assert!(b.world.fertig.is_empty());
+}
+
+fn say_at(g: &str, fertig: bool, at: u64) -> Body {
+    Body::Fertig(FertigIn { blatt: blatt(g), fertig, at: Some(at), geschaetzt: 0 })
+}
+
+#[test]
+fn it_counts_from_when_it_was_said_and_taken_back_not_from_when_it_was_heard() {
+    let mut b = Bench::furnished();
+    let hugo = helper("hugo");
+    b.ok(&hugo, collect("s1", "h1"));
+    b.now = NOW + 120 * MIN;
+    b.ok(&hugo, say_at("h1", true, NOW + 10 * MIN));
+    assert_eq!((b.world.fertig[&blatt("h1")].at, lauf(&b, "s1").ended_at), (NOW + 10 * MIN, Some(NOW + 10 * MIN)));
+    b.ok(&hugo, say_at("h1", false, NOW + 11 * MIN));
+    assert_eq!(lauf(&b, "s1").time(b.now).ran, 119 * MIN);
+    // somebody without a network had said it before that: it was taken back since
+    b.ok(&helper("heidi"), collect("s1", "h1"));
+    assert_eq!(b.ok(&helper("heidi"), say_at("h1", true, NOW + 5 * MIN)), (0, 1));
+    assert_eq!(stand(&b, "h1"), Some(Sammelstand::Uebernommen));
+}
+
+#[test]
+fn whoever_had_left_does_not_come_back_with_it() {
+    let mut b = Bench::furnished();
+    let (hugo, fred) = (helper("hugo"), helper("fred"));
+    b.ok(&hugo, collect("s1", "h1"));
+    b.ok(&fred, collect("s1", "h1"));
+    b.now = NOW + 5 * MIN;
+    b.ok(&fred, release("h1"));
+    b.now = NOW + 8 * MIN;
+    // (it ends when fred left: later than hugo said, and at the very moment fred went)
+    b.ok(&hugo, say_at("h1", true, NOW + 3 * MIN));
+    b.ok(&hugo, fertig("h1", false));
+    assert!(lauf(&b, "s1").is_dabei("hugo") && !lauf(&b, "s1").is_dabei("fred"));
+    b.ok(&fred, collect("s2", "h2"));
+}
+
+#[test]
+fn whoever_runs_the_aktion_takes_it_back_while_at_it_in_two() {
+    let mut b = Bench::furnished();
+    b.ok(&admin(), collect("s1", "h1"));
+    b.ok(&admin(), collect("s2", "h2"));
+    b.ok(&admin(), fertig("h1", true));
+    b.ok(&admin(), fertig("h1", false));
+    assert_eq!((stand(&b, "h1"), stand(&b, "h2")), (Some(Sammelstand::Uebernommen), Some(Sammelstand::Uebernommen)));
+}
+
+/// Done, then given to a Gruppe: whoever collected there before does not come back into it.
+#[test]
+fn what_was_given_to_a_gruppe_since_is_theirs() {
+    let mut b = Bench::furnished();
+    let hugo = helper("hugo");
+    b.ok(&hugo, collect("s1", "a1"));
+    b.ok(&hugo, fertig("a1!e", true));
+    b.ok(&admin(), collected_by(area("a1", fm_domain::Art::Austeilen, Some("nord"), None, square(0, 0), 1), "sued"));
+    assert_eq!(b.no(&hugo, fertig("a1!e", false)), Reason::NotFree);
+    b.ok(&admin(), fertig("a1!e", false));
+    assert_eq!((stand(&b, "a1"), lauf(&b, "s1").status), (Some(Sammelstand::Frei), LaufStatus::Ended));
+    assert_eq!(b.no(&admin(), Body::RunResume { id: LaufId::new("s1"), at: None }), Reason::NotFree);
+}
+
+#[test]
+fn a_main_area_that_is_done_is_not_cut_up() {
+    let mut b = Bench::furnished();
+    b.ok(&admin(), area("n", fm_domain::Art::Abholen, None, None, square(3, 3), 0));
+    b.ok(&admin(), fertig("n", true));
+    let part = area("n1", fm_domain::Art::Abholen, None, Some("n"), inner(3, 3, 0), 0);
+    assert_eq!(b.no(&admin(), part.clone()), Reason::GebietFertig);
+    b.ok(&admin(), fertig("n", false));
+    b.ok(&admin(), part);
 }

@@ -57,6 +57,10 @@ pub fn lets_guests_in(lauf: &Lauf) -> bool {
 /// How long after the end of a Lauf its guests may still hand in what they did in it (ms): two hours. (The number is the owner's, 2026-12-24.)
 pub const LATE_MS: u64 = 2 * 60 * 60 * 1000;
 
+/// The same for whoever collected along (ms): a day. They are no guests: the right that let them take the Gebiet over still holds, and a day without
+/// a network costs nobody their houses.
+pub const SAMMELN_LATE_MS: u64 = 24 * 60 * 60 * 1000;
+
 /// The Läufe of this Aktion that ended a short while ago and had the caller as a guest until then, with the grant and the end.
 fn ended_lately<'a>(caller: &'a Caller, world: &'a World, org: &'a OrgId, aktion: &'a AktionId, now: u64) -> impl Iterator<Item = (Grant, &'a Lauf, u64)> {
     let lately = move |lauf: &Lauf| lauf.ended_at.filter(|end| now.saturating_sub(*end) <= LATE_MS);
@@ -71,7 +75,7 @@ fn ended_lately<'a>(caller: &'a Caller, world: &'a World, org: &'a OrgId, aktion
             let end = lately(l)?;
             Some((guest_from_the_aktion(caller, world, l, org, aktion, now)?, l, end))
         }))
-        .chain(mit::lately(&caller.access.grants, &caller.principal, world, (org, aktion), now, LATE_MS))
+        .chain(mit::lately(&caller.access.grants, &caller.principal, world, (org, aktion), now, SAMMELN_LATE_MS))
 }
 
 /// What one command, or one reader, is judged with.
@@ -166,10 +170,10 @@ impl<'a> Ctx<'a> {
         let here = |g: &Grant| matches!(&g.scope, Scope::Lauf { aktion, lauf: own, .. } if aktion == self.aktion && own == lauf);
         caller.access.grants.iter().any(here)
     }
-    /// Is this Lauf the caller's to be in, though it is not open to the Gruppe: did they open it, were they let in, or do they run the Aktion?
+    /// Is this Lauf the caller's to be in, though it is not open to the Gruppe: did they open it, were they let in, do they collect in it, or do they run the Aktion?
     pub(crate) fn invited(&self, lauf: &Lauf) -> bool {
         let guest = self.guest_of.iter().any(|(own, _)| *own == lauf.id);
-        guest || lauf.by == self.principal || self.decide(Action::ManageAktion, &self.aktion_resource()).is_allowed()
+        guest || lauf.by == self.principal || lauf.is_dabei(self.principal) || self.decide(Action::ManageAktion, &self.aktion_resource()).is_allowed()
     }
     /// May the caller know of the Lauf, as it is in `lauf`? While it is under way whoever reads its sheet, unless it is private; once it has ended also
     /// whoever knows the Aktion and the Gebiet.

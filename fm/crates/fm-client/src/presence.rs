@@ -29,6 +29,16 @@ impl Device {
         }
     }
 
+    /// The person left the Gebiet: they are not out with the Lauf there any more.
+    pub(crate) fn out_no_more(&mut self, gebiet: &fm_domain::GebietId) -> Vec<Do> {
+        let there = self.out.lauf.as_ref().and_then(|l| self.seen.laeufe.get(l)).is_some_and(|l| l.blatt.gebiet == *gebiet);
+        if there {
+            self.join(None)
+        } else {
+            Vec::new()
+        }
+    }
+
     /// Is this the first the server says of the Lauf the person is out with, or of them being in it?
     pub(crate) fn is_news_of_mine(&self, lauf: &fm_domain::Lauf) -> bool {
         let me = &self.me.principal;

@@ -41,7 +41,7 @@ fn taking_a_gebiet_over_starts_a_lauf_and_the_next_one_joins_it() {
     assert_eq!(b.no(&heidi, done_by("heidi", "h1", 1, NOW)), forbidden(Why::MissingCapability), "she is not at it yet");
     b.now += 10 * MIN;
     let joined = b.run(&heidi, collect("s2", "h1"));
-    assert!(matches!(&joined.events[..], [Event::LaufSet { moved: false, .. }]) && joined.rights_moved, "{joined:?}");
+    assert!(matches!(&joined.events[..], [Event::LaufSet { moved: false, .. }]) && !joined.rights_moved, "{joined:?}");
     assert_eq!((at_it(&b, "s1"), lauf(&b, "s1").persons, b.world.laeufe.len()), (vec!["hugo".into(), "heidi".into()], 3, 1), "one Lauf, not two");
     assert_eq!(b.ok(&heidi, collect("s3", "h1")), (0, 1), "she is at it already");
     // both work in it, and what they do counts for the one Lauf, also by the name heidi's device gave it without a network
@@ -83,8 +83,10 @@ fn a_mark_from_before_leaving_still_arrives() {
     b.now += 60 * MIN;
     assert_eq!(b.ok(&hugo, marks("h1", vec![in_lauf("s1", mark(house(1), Status::Completed, stamp(NOW + 50 * MIN, "hugo")))])), (1, 0));
     assert_eq!(lauf(&b, "s1").houses, 1);
-    b.now += 61 * MIN;
-    assert_eq!(b.no(&hugo, done_by("hugo", "h1", 2, NOW + 55 * MIN)), forbidden(Why::MissingCapability), "two hours, not longer");
+    b.now += 23 * 60 * MIN - 1;
+    b.ok(&hugo, done_by("hugo", "h1", 2, NOW + 55 * MIN));
+    b.now += 2;
+    assert_eq!(b.no(&hugo, done_by("hugo", "h1", 3, NOW + 55 * MIN)), forbidden(Why::MissingCapability), "a day, not longer");
 }
 
 #[test]
@@ -123,7 +125,6 @@ fn a_gebiet_that_cannot_be_taken_says_why() {
     let hugo = helper("hugo");
     assert_eq!(b.no(&hugo, collect("s1", "h")), Reason::NotLeaf);
     assert_eq!(b.no(&hugo, collect("s1", "nope")), Reason::NotFound);
-    assert_eq!(b.no(&hugo, collect("", "h1")), Reason::BadId, "what an old app sent");
     assert_eq!(b.no(&viewer(), collect("s1", "h1")), forbidden(Why::MissingCapability));
     b.ok(&hugo, collect("s1", "h1"));
     assert_eq!(b.no(&admin(), Body::GebietRemove { id: gebiet("h1"), base_rev: 1 }), Reason::InUse);
@@ -160,7 +161,10 @@ fn two_who_took_it_over_without_a_network_are_together() {
     b.ok(&heidi, collect_at("s2", "h1", 1, NOW + 10 * MIN));
     b.ok(&hugo, collect_at("s1", "h1", 2, NOW + 5 * MIN));
     assert_eq!((at_it(&b, "s2").len(), lauf(&b, "s2").persons, b.world.laeufe.len()), (2, 3, 1));
-    b.ok(&hugo, marks("h1", vec![in_lauf("s1", mark(house(1), Status::Completed, stamp(NOW + 20 * MIN, "hugo")))]));
+    let uhr: Vec<_> = lauf(&b, "s2").changes().iter().map(|c| (c.at, c.persons)).collect();
+    assert_eq!(uhr, [(NOW + 5 * MIN, 2), (NOW + 10 * MIN, 3)], "each from when they were there");
+    // also what he did before the other began
+    b.ok(&hugo, marks("h1", vec![in_lauf("s1", mark(house(1), Status::Completed, stamp(NOW + 7 * MIN, "hugo")))]));
     assert_eq!(lauf(&b, "s2").houses, 1);
 }
 
@@ -206,6 +210,84 @@ fn what_was_stored_before_is_still_read() {
     }
     assert_eq!(world, before);
     let old: Body = serde_json::from_str(r#"{"t":"collect","gebiet":"h1"}"#).expect("a command a phone kept");
-    assert_eq!(Bench::furnished().no(&helper("hugo"), old), Reason::BadId);
+    let mut b = Bench::furnished();
+    b.ok(&helper("hugo"), old);
+    b.ok(&helper("hugo"), done_by("hugo", "h1", 1, NOW));
+    assert_eq!(b.world.sammelt("hugo").map(|l| l.houses), Some(1), "he took it over, and what he did in it counts");
     assert!(matches!(serde_json::from_str(r#"{"t":"release","gebiet":"h1"}"#), Ok(Body::Release { at: None, .. })));
+}
+
+fn leave_at(g: &str, at: u64) -> Body {
+    Body::Release { gebiet: gebiet(g), at: Some(at) }
+}
+fn uhr(b: &Bench, id: &str) -> Vec<(u64, u16)> {
+    lauf(b, id).changes().iter().map(|c| ((c.at - NOW) / MIN, c.persons)).collect()
+}
+
+/// Whoever comes or goes changes the number from then on, by as many as they are, whenever the server hears of it.
+#[test]
+fn coming_and_going_heard_of_late_counts_from_when_it_was() {
+    let (hugo, heidi, fred) = (helper("hugo"), helper("heidi"), helper("fred"));
+    let mut b = Bench::furnished();
+    b.now = NOW + 90 * MIN;
+    b.ok(&hugo, collect_at("s1", "h1", 1, NOW));
+    b.ok(&fred, collect_at("s1", "h1", 2, NOW + 60 * MIN));
+    b.ok(&heidi, collect_at("s1", "h1", 1, NOW + 30 * MIN));
+    assert_eq!(uhr(&b, "s1"), [(0, 1), (30, 2), (60, 4)]);
+    b.ok(&hugo, leave_at("h1", NOW + 40 * MIN));
+    assert_eq!((uhr(&b, "s1"), lauf(&b, "s1").persons), (vec![(0, 1), (30, 2), (40, 1), (60, 3)], 3));
+    // fred goes, and heidi, who is heard of last, had gone before him
+    b.ok(&fred, leave_at("h1", NOW + 80 * MIN));
+    b.ok(&heidi, leave_at("h1", NOW + 70 * MIN));
+    let over = lauf(&b, "s1");
+    let until = |who: &str| over.mit.iter().find(|m| m.wer == who).and_then(|m| m.bis).map(|bis| (bis - NOW) / MIN);
+    assert_eq!((until("heidi"), until("fred"), over.ended_at), (Some(70), Some(80), Some(NOW + 80 * MIN)));
+    assert_eq!(uhr(&b, "s1")[3..], [(60, 3), (70, 2), (80, 0)]);
+}
+
+/// The Leitung says it was over earlier than somebody left, whom only the list of those at it knows of.
+#[test]
+fn it_ends_no_earlier_than_the_last_who_left() {
+    let mut b = Bench::furnished();
+    b.now = NOW + 60 * MIN;
+    b.ok(&admin(), Body::RunStart { run: fm_domain::LaufIn { id: LaufId::new("s1"), blatt: blatt("h1"), persons: 0, join: Join::Team, at: Some(NOW) } });
+    b.ok(&helper("hugo"), collect_at("s1", "h1", 1, NOW + 10 * MIN));
+    b.ok(&admin(), Body::RunUpdate { id: LaufId::new("s1"), persons: Some(0), join: None, paused: None, at: Some(NOW + 10 * MIN) });
+    b.ok(&helper("hugo"), leave_at("h1", NOW + 40 * MIN));
+    b.ok(&admin(), Body::RunEnd { id: LaufId::new("s1"), at: Some(NOW + 20 * MIN) });
+    assert_eq!(lauf(&b, "s1").ended_at, Some(NOW + 40 * MIN));
+}
+
+/// Being at it lets nobody do more than their right does: whoever only looks from now on neither changes the Lauf nor ends it for the others.
+#[test]
+fn whoever_lost_the_right_is_at_it_in_name_only() {
+    let mut b = Bench::furnished();
+    let mut hugo = helper("hugo");
+    b.ok(&hugo, collect("s1", "h1"));
+    b.ok(&helper("heidi"), collect("s1", "h1"));
+    hugo.access = viewer().access;
+    let pause = Body::RunUpdate { id: LaufId::new("s1"), persons: None, join: None, paused: Some(true), at: None };
+    assert_eq!(b.no(&hugo, pause), forbidden(Why::MissingCapability));
+    assert_eq!(b.no(&hugo, fertig("h1", true)), forbidden(Why::MissingCapability));
+    b.ok(&helper("heidi"), fertig("h1", true));
+    assert_eq!(b.no(&hugo, fertig("h1", false)), forbidden(Why::MissingCapability), "nor what he was at until then");
+}
+
+/// A Lauf shut to others keeps those who are in it.
+#[test]
+fn whoever_is_at_it_stays_when_it_is_made_private() {
+    let mut b = Bench::furnished();
+    b.ok(&admin(), collected_by(area("a2", Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    let mut udo = ben();
+    udo.principal = "udo".into();
+    b.ok(&ben(), collect("s1", "a2"));
+    b.ok(&udo, collect("s2", "a2"));
+    b.ok(&ben(), Body::RunUpdate { id: LaufId::new("s1"), persons: None, join: Some(Join::Privat), paused: None, at: None });
+    let sees = |who: &fm_domain::Caller, b: &Bench| {
+        let (org, aktion, limits) = (org(), aktion(), fm_domain::Limits::default());
+        fm_domain::Ctx::new(&org, &aktion, who, &b.world, b.now, &limits).sees_lauf(&b.world, &lauf(b, "s1"))
+    };
+    assert!(sees(&udo, &b) && !sees(&lead(), &b));
+    b.ok(&udo, release("a2"));
+    assert!(!sees(&udo, &b));
 }

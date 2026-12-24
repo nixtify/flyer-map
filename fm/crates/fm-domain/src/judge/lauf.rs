@@ -1,7 +1,10 @@
 //! Läufe: shared outings in one Gebiet for one task. Several can run in the same Gebiet, also at once: a mark says which one it was made in, so
 //! none counts the houses of another. The times come from the device that did it (it may have been offline), held between what the Lauf already
 //! knows and the server's now.
-use super::{collect::not_elsewhere, validate, Judged};
+use super::{
+    collect::{counted, not_elsewhere},
+    validate, Judged,
+};
 use crate::{
     answer::Reason,
     command::{LaufIn, MarkIn},
@@ -181,7 +184,7 @@ pub(super) fn begin(world: &World, cx: &Ctx, input: &LaufIn, resource: &Resource
     if sammelt {
         not_elsewhere(world, cx, None)?;
     }
-    let first = Mitwirkend { wer: cx.principal.to_string(), personen: input.persons, seit: at, bis: None };
+    let first = Mitwirkend::new(cx.principal, input.persons, at);
     let lauf = Lauf {
         id: input.id.clone(),
         blatt: input.blatt.clone(),
@@ -225,9 +228,8 @@ pub(super) struct Update {
 /// many they are; who may join is not theirs to say.
 pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
-    if new.join.is_some() || !lauf.is_dabei(cx.principal) {
-        cx.require(Action::StartRun, &resource)?;
-    }
+    let along = new.join.is_none() && lauf.is_dabei(cx.principal);
+    cx.require(if along { Action::Mark } else { Action::StartRun }, &resource)?;
     let at = moment(new.at, lauf.started_at, cx);
     if too_late(lauf, at, cx) {
         return Err(Reason::RunEnded);
@@ -290,7 +292,8 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     Ok(Judged::one(go_on(world, cx, lauf, &resource, at)?))
 }
 
-/// The ended Lauf under way again, by somebody who may. Those who collected until its end are at it again, but for who has gone on elsewhere.
+/// The ended Lauf under way again, by somebody who may. Those who collected until its end are at it again, but for who has gone on elsewhere. Not when
+/// the Gebiet was given to somebody else since.
 pub(super) fn go_on(world: &World, cx: &Ctx, lauf: &Lauf, resource: &Resource, at: Option<u64>) -> Result<Event, Reason> {
     let Some(ended_at) = lauf.ended_at else { return Err(Reason::RunActive) };
     // the device cannot say "long ago": then a Lauf of last year could be gone on with
@@ -299,14 +302,24 @@ pub(super) fn go_on(world: &World, cx: &Ctx, lauf: &Lauf, resource: &Resource, a
         return Err(Reason::RunEnded);
     }
     room_for_one_more(world, cx)?;
+    if !lauf.mit.is_empty() && lauf.gruppe != resource.gruppe {
+        return Err(Reason::NotFree);
+    }
     let paused = said_at(lauf.changes(), ended_at, None, Some(true));
     let changes = said_at(paused, at, None, Some(false));
     let mut going = Lauf { ended_at: None, ..with_changes(lauf, changes)? };
-    for one in going.mit.iter_mut().filter(|m| m.bis == Some(ended_at) && world.sammelt(&m.wer).is_none()) {
-        one.bis = None;
+    // (whoever runs the Aktion may be at it in several, but who does is only known of the caller)
+    let stays_away = |m: &Mitwirkend| world.sammelt(&m.wer).is_some() && (m.wer != cx.principal || not_elsewhere(world, cx, None).is_err());
+    let away: Vec<bool> = going.mit.iter().map(|m| m.blieb && stays_away(m)).collect();
+    for (one, away) in going.mit.iter_mut().zip(&away).filter(|(m, _)| m.blieb) {
+        (one.blieb, one.bis) = (false, one.bis.filter(|_| *away));
     }
     if !going.mit.is_empty() && going.mit.iter().all(|m| m.bis.is_some()) {
         return Err(Reason::Elsewhere);
+    }
+    let missing: i32 = going.mit.iter().zip(&away).filter(|(_, away)| **away).map(|(m, _)| i32::from(m.personen)).sum();
+    if missing > 0 {
+        going = counted(&going, -missing, at);
     }
     let going = signed(&going, at).unwrap_or(going);
     Ok(set(under_way(world, resource, at, going)?))

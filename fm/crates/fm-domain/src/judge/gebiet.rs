@@ -42,6 +42,9 @@ fn main_area<'w>(world: &'w World, cx: &Ctx, art: Art, parent: Option<&GebietId>
             if world.is_under_way(&BlattId::own(id)) {
                 return Err(Reason::InUse);
             }
+            if world.fertig.contains_key(&BlattId::own(id)) {
+                return Err(Reason::GebietFertig);
+            }
             Ok(Some(main))
         }
         _ => Err(Reason::BadParent),
