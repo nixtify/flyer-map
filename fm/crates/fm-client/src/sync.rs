@@ -277,8 +277,9 @@ impl Device {
             // starts over. The server says so too, but that word is lost with a connection; this is not.
             // A sheet can also be ahead of the entries: fetched while the Gebiet was the person's, which came and went before the device heard.
             let can_read = self.readable(now);
-            // (whoever hears of a Gebiet only now, which has been there for a while, was never told of the Läufe it had)
-            let come = self.known(now).difference(&knew).any(|id| self.base.world.gebiet(id).is_some_and(|g| g.rev > 1));
+            // (whoever hears of a Gebiet only now, which has been there for a while, was never told of the Läufe it had;
+            // also when it was deleted right after)
+            let come = self.known(now).difference(&knew).any(|id| self.base.world.gebiete.get(id).is_some_and(|h| h.value.rev > 1));
             if come || can_read != could_read || self.any_unreadable(self.base.sheets.keys(), &can_read) {
                 out.extend(self.ask_snapshot(now));
             }

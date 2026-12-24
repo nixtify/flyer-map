@@ -20,24 +20,36 @@ use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Capability, Decisi
 /// of a Lauf are in while it lets them ([`lets_guests_in`]). Whoever collects along in a Gebiet works in it as a Helper for as long as they are at it and
 /// still have the right that let them take it over ([`mit::grants`]). Nothing is stored for this.
 pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId, now: u64) -> AccessSet {
+    let (mut access, there) = parts(caller, world, org, aktion, now);
+    access.grants.extend(there);
+    access
+}
+
+/// The two parts of [`effective`]: what lets the caller see, and what follows from collecting along. That lets them work in the one Gebiet, and shows
+/// nothing new: least of all the outlines a Helper knows all over the Aktion.
+fn parts(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId, now: u64) -> (AccessSet, Vec<Grant>) {
     let counts = |g: &&Grant| match &g.scope {
         // (the id of a Lauf says nothing without its Aktion)
         Scope::Lauf { aktion: own, lauf, .. } => own == aktion && world.laeufe.get(lauf).is_some_and(lets_guests_in),
         _ => true,
     };
     let own: Vec<Grant> = caller.access.grants.iter().filter(counts).map(|g| as_switched(g, world)).collect();
-    let mut grants = own.clone();
-    grants.extend(mit::grants(&own, &caller.principal, world, org, aktion, now));
+    let there = mit::grants(&own, &caller.principal, world, org, aktion, now);
+    let mut grants = own;
     let open = world.laeufe.values().filter(|l| l.join == Join::Alle && lets_guests_in(l));
     grants.extend(open.filter_map(|l| guest_from_the_aktion(caller, world, l, org, aktion, now)));
-    AccessSet::new(grants)
+    (AccessSet::new(grants), there)
 }
 
 /// A Lauf open to all Gruppen: whoever works in its task elsewhere in the Aktion is in it like a guest, with no capability they lack where they come from.
 /// Whoever may mark there anyway needs nothing. What their Gruppe has switched off is missing there too, but does not decide whether they are in: no
 /// switch changes what somebody sees.
 fn guest_from_the_aktion(caller: &Caller, world: &World, lauf: &Lauf, org: &OrgId, aktion: &AktionId, now: u64) -> Option<Grant> {
-    let gebiet = world.gebiet(&lauf.blatt.gebiet)?;
+    guest_there(caller, world, world.gebiet(&lauf.blatt.gebiet)?, lauf, org, aktion, now)
+}
+
+/// The same for the Gebiet as it is or was: also of one that was deleted.
+fn guest_there(caller: &Caller, world: &World, gebiet: &Gebiet, lauf: &Lauf, org: &OrgId, aktion: &AktionId, now: u64) -> Option<Grant> {
     let aufgabe = gebiet.aufgabe(&lauf.blatt)?;
     let there = Resource::gebiet(org, aktion, &gebiet.id, aufgabe, gebiet.zuteilung(aufgabe));
     if decide(&caller.access, now, Action::Mark, &there).is_allowed() {
@@ -89,6 +101,8 @@ pub struct Ctx<'a> {
     pub principal: &'a str,
     /// The effective access (see [`effective`]).
     pub access: AccessSet,
+    /// The part of it that says whose outlines they know ([`parts`]).
+    outlines: AccessSet,
     /// The Läufe the caller is a guest of, and where they are.
     guest_of: Vec<(LaufId, BlattId)>,
     /// The caller hands in what they did in a Lauf that ended then ([`Ctx::handing_in`]).
@@ -110,12 +124,14 @@ pub(crate) fn why(denial: Denial) -> Why {
 
 impl<'a> Ctx<'a> {
     pub fn new(org: &'a OrgId, aktion: &'a AktionId, caller: &'a Caller, world: &World, now: u64, limits: &'a Limits) -> Ctx<'a> {
-        let access = effective(caller, world, org, aktion, now);
+        let (outlines, there) = parts(caller, world, org, aktion, now);
+        let mut access = outlines.clone();
+        access.grants.extend(there);
         let guest_of = access.active(now).filter_map(|g| match &g.scope {
             Scope::Lauf { lauf, .. } => world.laeufe.get(lauf).map(|l| (l.id.clone(), l.blatt.clone())),
             _ => None,
         });
-        Ctx { org, aktion, principal: &caller.principal, guest_of: guest_of.collect(), until: None, access, now, limits }
+        Ctx { org, aktion, principal: &caller.principal, guest_of: guest_of.collect(), until: None, access, outlines, now, limits }
     }
     /// The same caller handing something in for `blatt`: who could not do `action` there now, but was a guest of a Lauf there that ended a short while
     /// ago, has the rights of then, for what was done until then ([`Ctx::in_time`]). They read nothing with it: only a command is judged so.
@@ -124,6 +140,7 @@ impl<'a> Ctx<'a> {
             return self;
         }
         for (grant, lauf, end) in ended_lately(caller, world, self.org, self.aktion, self.now).filter(|(_, lauf, _)| lauf.blatt == *blatt) {
+            self.outlines.grants.push(grant.clone());
             self.access.grants.push(grant);
             self.guest_of.push((lauf.id.clone(), lauf.blatt.clone()));
             self.until = self.until.max(Some(end));
@@ -155,7 +172,7 @@ impl<'a> Ctx<'a> {
         self.resource(g, g.own())
     }
     pub fn decide(&self, action: Action, resource: &Resource) -> Decision {
-        decide(&self.access, self.now, action, resource)
+        decide(if action == Action::Outline { &self.outlines } else { &self.access }, self.now, action, resource)
     }
     /// The question everything starts with: may the caller come into this Aktion at all?
     pub fn enter(&self) -> Result<(), Reason> {
@@ -207,7 +224,9 @@ impl<'a> Ctx<'a> {
     pub fn comes_or_goes(&self, caller: &Caller, world: &World, event: &Event) -> bool {
         match event {
             Event::LaufSet { lauf, moved: true } | Event::LaufEnded { lauf } => {
-                let from_elsewhere = || guest_from_the_aktion(caller, world, lauf, self.org, self.aktion, self.now).is_some();
+                // (a Gebiet that is deleted takes its Läufe along)
+                let gebiet = world.gebiete.get(&lauf.blatt.gebiet).map(|held| &held.value);
+                let from_elsewhere = || gebiet.is_some_and(|g| guest_there(caller, world, g, lauf, self.org, self.aktion, self.now).is_some());
                 self.joined(caller, &lauf.id) || (lauf.join == Join::Alle && from_elsewhere())
             }
             _ => false,

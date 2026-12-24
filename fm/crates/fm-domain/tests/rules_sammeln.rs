@@ -1,7 +1,7 @@
 //! Collecting in a Gebiet together: anybody takes it over or joins, nobody has to let them in, and it is free when the last has left.
 mod support;
 
-use fm_domain::{effective, Art, Body, CollectIn, Counts, Event, Join, Lauf, LaufId, LaufStatus, Reason, Sammelstand, Status, Verdict, Why, World};
+use fm_domain::{effective, Art, Body, CollectIn, Counts, Ctx, Event, Join, Lauf, LaufId, LaufStatus, Reason, Sammelstand, Status, Verdict, Why, World};
 use fm_rights::Capability;
 use support::*;
 
@@ -150,6 +150,23 @@ fn a_gruppe_collects_where_nobody_else_was_given_it() {
     assert_eq!(b.ok(&ben(), collect("s2", "a2")), (1, 0));
     assert!(matches!(b.no(&anna, collect("s3", "a2")), Reason::Forbidden { .. } | Reason::NotFree));
     assert_eq!(b.no(&helper("hugo"), collect("s3", "a2")), Reason::NotFree);
+}
+
+/// Anna may only look where her Gruppe collects. She is out along with them, and knows of no Gebiet she did not know of before.
+#[test]
+fn collecting_along_shows_no_other_gebiet() {
+    let mut b = Bench::furnished();
+    let mut anna = anna();
+    anna.access.grants[0].minus.push(Capability::Mark);
+    b.ok(&admin(), collected_by(area("a1", Art::Austeilen, Some("nord"), None, square(0, 0), 1), "nord"));
+    let known = |b: &Bench| {
+        let cx = Ctx::new(&b.frame.org, &b.frame.aktion, &anna, &b.world, b.now, &b.frame.limits);
+        b.world.gebiete.keys().filter(|id| cx.visible(&b.world, id).is_ok()).cloned().collect::<Vec<_>>()
+    };
+    let before = known(&b);
+    assert!(before.contains(&gebiet("a1")) && !before.contains(&gebiet("h1")));
+    assert_eq!(b.ok(&anna, collect("s1", "a1")), (1, 0));
+    assert_eq!(known(&b), before);
 }
 
 /// Two phones took the same Gebiet over without a network. Both were out: they end up in one Lauf, with their own times.
