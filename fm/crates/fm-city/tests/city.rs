@@ -121,6 +121,8 @@ fn preparing_again_replaces_the_old_and_keeps_the_neighbours() {
     other.put(far, &Piece::empty(far), "2025-01-01").unwrap();
     other.close().unwrap();
     fs::write(shelf.join("s/readme.txt"), "").unwrap();
+    // a run that was broken off while it wrote a piece
+    fs::write(shelf.join("s").join(format!("{}.new", old.name)), "half").unwrap();
     let mut changed = town();
     changed.block(6, 18.0, 1.0, 1.0, HOUSE);
     run(&changed, "again-second", &shelf).unwrap();

@@ -68,7 +68,9 @@ impl Shelf {
         let named: HashSet<&str> = self.blocks.values().flat_map(Block::all).map(|p| p.name.as_str()).collect();
         for path in files(&self.root.join("s"))? {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            if is_name(name) && !named.contains(name) {
+            // also what a run that was broken off had begun to write
+            let begun = name.strip_suffix(".new").is_some_and(is_name);
+            if begun || is_name(name) && !named.contains(name) {
                 fs::remove_file(&path)?;
             }
         }

@@ -261,7 +261,8 @@ Gerät (Browser)                                       Cloudflare
   Code wie das Gerät (`fm_maps::pieces`), und legt die Stücke als einfache Dateien ab: `s/<Name>` das Stück, `b/<x>_<y>.json` für je 16 × 16
   Zellen, welche Zelle welches Stück hat und von welchem Tag die Daten sind (`fm_maps::prepared`). Vorbereitet wird nur, was der Auszug ganz
   enthält; bei einem Auszug entlang einer Grenze (Geofabrik) muss dazu ein Kasten innerhalb der Grenze genannt werden. Die Bytes sind nicht
-  dieselben wie vom Gerät: am Rand einer Zelle sieht die ganze Stadt mehr, einzelne Häuser liegen dort an einem anderen Straßenstück. Noch benutzt das kein Gerät: die Quelle ist weiter Overpass.
+  dieselben wie vom Gerät, weil die ganze Stadt auf einmal gerechnet wird: der Platz eines Hauses kann in der letzten Stelle abweichen, und
+  einzelne Häuser liegen an einem anderen Straßenstück. Noch benutzt das kein Gerät: die Quelle ist weiter Overpass.
 - **Die Karte nennt ihre Quellen** (`fm-app/src/screens/credit.rs`): Die Lizenz von OpenStreetMap verlangt Namen und Link auf der Karte, auch wenn
   nur unsere eigenen Häuser und Straßen zu sehen sind. Jede weitere Kartenquelle kommt in dieselbe Zeile.
 
