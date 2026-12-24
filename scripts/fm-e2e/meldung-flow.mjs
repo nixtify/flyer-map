@@ -94,13 +94,14 @@ const said = (page, text) => page.getByText(text, { exact: false }).first().wait
 // 2. somebody joins with the code, works, searches, is located, and things go wrong with all those words in them
 const phone = await device(360, 740, { geolocation: PLACE, permissions: ['geolocation'] });
 const p = phone.page;
-await p.evaluate((c) => { location.hash = `code=${c}`; }, code);
+// (twice, with a page in between: the log is to tell of more than one page)
+const follow = () => p.evaluate((c) => { location.hash = `code=${c}`; }, code);
+await follow();
 await p.reload();
 await p.waitForSelector('#splash', { state: 'detached' });
-const joining = p.locator('.start-card', { hasText: 'Code' }).first();
-await joining.getByLabel('Name').first().fill(SECRET.person);
-await joining.locator('.btn.filled').click();
-await p.locator('.start .list-item', { hasText: SECRET.aktion }).click();
+await follow();
+await p.getByLabel('Dein Name').fill(SECRET.person);
+await p.locator('.start-card .btn.filled', { hasText: 'Beitreten' }).click();
 await p.getByRole('searchbox', { name: 'Suchen oder Befehl' }).waitFor();
 if (await sheet(p).count()) await sheet(p).getByRole('button', { name: 'Schließen' }).click();
 await p.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
