@@ -97,10 +97,8 @@ fn bytes_that_are_not_what_their_name_says_are_refused() {
     let mut bad = bytes.clone();
     bad[10] ^= 1;
     assert_eq!(Piece::read(&bad, &name), Err(MapError::NotItsName));
-    let mut other = derive(&answer(), WEST).unwrap();
-    other.v = 9;
-    let (b, n) = other.seal();
-    assert_eq!(Piece::read(&b, &n), Err(MapError::Format(9)));
+    let newer = b"FMK\x09whatever comes";
+    assert_eq!(Piece::read(newer, &name_of(newer)), Err(MapError::Format(9)));
     assert_eq!(Piece::read(b"[]", &name_of(b"[]")), Err(MapError::Unreadable));
 }
 
@@ -136,17 +134,18 @@ fn the_made_up_source_names_a_place_the_same_from_every_box() {
     }
 }
 
-/// The edge takes a piece by its head alone (`{"v":1,`): every piece the engine makes must begin so, and what does not is not taken.
+/// The edge takes a piece by its head alone: every piece the engine makes must begin so, and what does not is not taken.
 #[test]
 fn every_piece_begins_with_its_head() {
-    assert_eq!(HEAD, format!("{{\"v\":{FORMAT},").as_bytes(), "the head says the format");
+    assert_eq!(HEAD, [b'F', b'M', b'K', FORMAT], "the head says the format");
+    assert!(looks_like_piece(b"{\"v\":1,"), "the old format, from a device that has not taken its update");
     let south = CellId { x: 433, y: 2560 };
     for piece in [derive(&answer(), WEST).unwrap(), derive(&answer(), EAST).unwrap(), derive(&made_up::for_cell(south), south).unwrap()] {
         assert!(looks_like_piece(&piece.bytes()));
     }
-    let empty = Piece { v: FORMAT, cell: WEST, engine: "e2e".into(), streets: Vec::new(), houses: Vec::new() };
+    let empty = Piece { cell: WEST, engine: "e2e".into(), streets: Vec::new(), houses: Vec::new() };
     assert!(looks_like_piece(&empty.bytes()));
-    for not in [&b""[..], b"{", b"{\"v\":2,", b"{\"v\":10,", b"{\"cell\":{},\"v\":1}", b" {\"v\":1,", b"[{\"v\":1,"] {
+    for not in [&b""[..], b"{", b"FMK", b"FMK\x01", b"FMK\x03", b"{\"v\":2,", b"{\"v\":10,", b"{\"cell\":{},\"v\":1}", b" {\"v\":1,", b"[{\"v\":1,"] {
         assert!(!looks_like_piece(not), "{}", String::from_utf8_lossy(not));
     }
 }

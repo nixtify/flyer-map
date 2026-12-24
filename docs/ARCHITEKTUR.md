@@ -164,7 +164,8 @@ Gerät (Browser)                                       Cloudflare
 - **Wer einen Lauf sieht** (`Join`, `Ctx::sees_lauf`): solange er läuft bei „privat“ nur wer ihn begonnen hat, wer hereingelassen wurde und wer die Aktion
   leitet, dazu wer darin einsammelt oder eingesammelt hat (sonst erführe sein Gerät nicht, dass es gegangen ist), bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in
   dem Gebiet, ohne gespeichertes Recht: es folgt aus dem Zustand und endet mit dem Lauf. Ein beendeter Lauf gehört zum Fortschritt, ihn sieht jeder, der die
-  Aktion und das Gebiet kennt. Von einem privaten Lauf erfahren andere höchstens die Kennung an seinen Markierungen, nicht wer darin unterwegs ist.
+  Aktion und das Gebiet kennt. Ebenso, wie weit ein Gebiet in jeder Aufgabe ist (`Ctx::sees_progress`, nur Zahlen je Status), auch das einer anderen Gruppe.
+  Gäste eines Laufs erfahren davon nichts. Beendete Läufe bleiben für immer im Schnappschuss und in der Kopie, mit Gebiet und Gruppe, auch wenn diese gelöscht sind. Von einem privaten Lauf erfahren andere höchstens die Kennung an seinen Markierungen, nicht wer darin unterwegs ist.
 - **Nachreichen**: War das Gerät eines Gastes beim Ende ohne Netz, nimmt der Akteur noch 2 Stunden lang (`LATE_MS`) an, was es davor markiert oder
   notiert hat, sonst nichts. Es zählt der Stempel der Änderung; was danach liegt, wird einzeln abgelehnt. Lesen und Verbinden bleiben zu. Das Gerät
   gibt seinen Ausgang deshalb über HTTP ab (`Do::HandIn`, `POST push`) und sagt erst danach, dass der Zugang beendet ist. Frist und
@@ -242,13 +243,15 @@ Gerät (Browser)                                       Cloudflare
 
 - **Unstable baut nicht selbst.** Es bekommt genau die App, mit der die Prüfungen gelaufen sind, und lädt sie unverändert hoch. So trifft der
   Cloudflare-Token auf dem Runner nur auf die Skripte von `main`. Installiert heißt sie „FM Unstable“. Von Hand lässt sich jeder Lauf von „Prüfen“ der letzten
-  sieben Tage dorthin bringen.
+  sieben Tage dorthin bringen. Entwürfe prüft GitHub nicht, sie kommen also auch nicht nach Unstable.
 - **Nach jedem Ausliefern** fragt `fm-edge-live.sh` den Link: Ist die neue App da, und ergibt ein falsches Passwort 401?
 - **Zurück**: GitHub Actions, „Zurück zu einer früheren Version“, Link wählen, Commit oder Tag angeben (leer: die Version davor). Es wird nichts
   gebaut, Cloudflare hält die letzten 100 Versionen vor. Der nächste Merge liefert wieder die neueste aus: den Fehler vorher in `main`
   zurücknehmen.
 - **Daten gehen nicht mit zurück.** Migrationen ergänzen deshalb nur, damit ein älterer Worker weiterläuft. Über eine Änderung an den Secrets oder
   den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
+- **Ein neues Format der Kartenstücke geht auch nicht mit zurück.** Eine App von vor Format 2 (§5) öffnet kein Gebiet, das inzwischen damit
+  angeheftet wurde; das gilt nach einem Zurück und für Geräte, die das Update noch nicht übernommen haben. Neuere Apps lesen beide Formate.
 - Beide Links teilen sich die Tagesgrenzen des Kontos (§5a). Auf Unstable sammeln sich die Migrationen aller Pull Requests an, und jede läuft nach
   ihrem Dateinamen genau einmal. Wird eine nach dem Prüfen noch umbenannt oder geändert, passt die Datenbank dort nicht mehr (eine Änderung am Inhalt
   meldet niemand) und muss neu angelegt werden.
@@ -260,8 +263,11 @@ Gerät (Browser)                                       Cloudflare
   nacheinander, `fm-app/src/core/source.rs`), leitet im Hintergrund-Thread Straßennetz und Häuser ab (`fm-maps` mit `fm-engine`) und lädt
   das Stück einmal hoch. Alle anderen laden nur Fertiges. Dieselben Rohdaten ergeben dieselben Bytes.
 - **Workers KV, nach Inhalt benannt** (R2 bräuchte eine Zahlungskarte). Ein Stück ist unter seinem SHA-256 unveränderlich und für immer
-  cachebar. Der Rand prüft beim Hochladen Recht, Größe, Namen und den Kopf `{"v":1,` (`fm_maps::looks_like_piece`), nicht den ganzen Inhalt;
+  cachebar. Der Rand prüft beim Hochladen Recht, Größe, Namen und den Kopf (`fm_maps::looks_like_piece`), nicht den ganzen Inhalt;
   jedes Gerät liest ein Stück beim Laden ganz.
+- **Ein Stück ist binär** (Format 2, `fm-maps/src/binary/`): ganze Zahlen im Raster von OpenStreetMap (1e-7 Grad), als Differenzen, jeder Name
+  einmal. Die Reihenfolge legt das Format fest, nicht die Eingabe. Format 1 (JSON) wird nicht mehr geschrieben, aber immer gelesen: Gebiete
+  haben solche Stücke für immer angeheftet. Der Stand der Kartendaten steht nicht im Stück, sonst bekäme jeder Stand neue Namen.
 - **Im Protokoll angeheftet**: welche Stücke ein Gebiet benutzt, ist ein Ereignis (`MapPin`). Anheften darf, wer das Gebiet zeichnen darf,
   und nur, was in dieser Aktion hochgeladen wurde. Ein neuer Umriss löst die Anheftung.
 - Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.

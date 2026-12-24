@@ -24,3 +24,14 @@ pub fn may_run_aktion(device: &Device, now: u64) -> bool {
 pub fn may_manage_people(device: &Device, now: u64) -> bool {
     device.me().access.active(now).any(|g| g.has(Capability::ManagePeople) && !g.role.may_hand_out().is_empty())
 }
+
+/// May the person see how far everybody is? A guest of a Lauf knows only that Lauf.
+pub fn may_see_progress(device: &Device, now: u64) -> bool {
+    let frame = device.aktion();
+    decide(&device.me().access, now, Action::Overview, &Resource::aktion(&frame.org, &frame.aktion)).is_allowed()
+}
+
+/// May the person compare the Gruppen (Auswertung)? Whoever plans with it: who leads a Gruppe or runs the Aktion.
+pub fn may_compare(device: &Device, now: u64) -> bool {
+    device.me().access.active(now).any(|g| g.has(Capability::ManageGroup))
+}

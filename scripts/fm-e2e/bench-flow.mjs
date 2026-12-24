@@ -960,7 +960,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok(ended && await page.getByRole('button', { name: 'Lauf beenden' }).count() === 0, 'lauf: ended, it says until when');
   // gone on with (D1): within a day it runs again, what was marked since counts with it
   await page.getByRole('button', { name: 'Fortsetzen' }).click();
-  const again = await page.waitForFunction(() => / seit /.test(document.querySelector('.lauf-sheet .body')?.textContent ?? ''), null, { timeout: 5000 }).then(() => true, () => false);
+  const again = await page.waitForFunction(() => /^seit /.test(document.querySelector('.lauf-sheet .body')?.textContent ?? ''), null, { timeout: 5000 }).then(() => true, () => false);
   ok(again && await page.getByRole('button', { name: 'Lauf beenden' }).count() === 1, 'lauf: an ended Lauf is gone on with');
   await page.getByRole('button', { name: 'Lauf beenden' }).click();
   await page.locator('.dialog.open').getByRole('button', { name: 'Beenden' }).click();
@@ -2098,6 +2098,68 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     ok(errors.length === 0, `join: no errors: ${errors.join(' | ')}`);
     await own.close();
   }
+}
+
+// 26. how far everybody is (FEATURES.md W11): the feed with every Gebiet, the timeline of one whose shares add up to its number, and for the
+//     Leitung the comparison with a table to keep; a member is offered no comparison
+for (const persona of ['Leitung der Aktion', 'Mitglied']) {
+  const { context, page, errors } = await open(360, 780, persona);
+  const lead = persona !== 'Mitglied';
+  const feed = async () => {
+    const search = page.locator('.top .searchbar input');
+    await search.click();
+    await search.fill('Fortschritt');
+    await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click();
+    await page.locator('.bilanz-stand').waitFor();
+  };
+  await feed();
+  const rows = await page.locator('.bilanz .list-item').allTextContents();
+  ok(rows.length === 4 && rows.some((r) => /Südviertel.*2 Läufe, zuletzt/.test(r)) && rows.some((r) => /Nordstadt.*Läuft/.test(r)), `bilanz ${persona}: every Gebiet with its ended Läufe (${rows.join(' | ')})`);
+  ok(await page.locator('.bilanz').getByRole('button', { name: 'Auswertung' }).count() === (lead ? 1 : 0), `bilanz ${persona}: the comparison is ${lead ? 'offered' : 'not offered'}`);
+  await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).click();
+  await page.locator('.zeit-plus').first().waitFor();
+  // read at one moment: the others go on working
+  const line = await page.evaluate(() => ({ stand: document.querySelector('.bilanz-zahl').textContent, plus: [...document.querySelectorAll('.zeit-plus')].map((e) => e.textContent) }));
+  const sum = line.plus.reduce((a, p) => a + (p.startsWith('+') ? parseInt(p.slice(1), 10) : 0), 0);
+  ok(line.plus.length === 5 && sum === parseInt(line.stand, 10) && sum > 0, `bilanz ${persona}: the shares add up to the number on top (${line.plus.join(' ')} = ${line.stand})`);
+  await page.locator('.zeit').nth(1).click();
+  ok(await page.locator('.lauf-sheet').waitFor({ timeout: 4000 }).then(() => true, () => false), `bilanz ${persona}: a point opens its Lauf`);
+  if (lead) {
+    // the arrow goes back the way one came
+    const back = page.locator('.sheet.open').getByRole('button', { name: 'Zurück' });
+    await back.click();
+    ok(await page.locator('.zeitleiste').waitFor({ timeout: 4000 }).then(() => true, () => false), 'bilanz: back from the Lauf is its timeline');
+    await back.click();
+    ok(await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).waitFor({ timeout: 4000 }).then(() => true, () => false), 'bilanz: back from the timeline is the feed');
+    await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).click();
+    await page.locator('.zeit').nth(1).click();
+    await page.locator('.lauf-sheet').waitFor();
+  }
+  const when = await page.locator('.lauf-sheet .body').first().textContent();
+  ok(/\d+\.\d+\., \d\d:\d\d bis /.test(when), `bilanz ${persona}: a Lauf of another day says its day (${when})`);
+  if (!lead) {
+    // another Gruppe's: how far it is and its Läufe, not who did what, and nothing that keeps loading
+    await page.keyboard.press('Escape');
+    await feed();
+    await page.locator('.bilanz .list-item', { hasText: 'Südviertel' }).click();
+    await page.locator('.zeit').first().waitFor();
+    ok(await page.evaluate(() => { const bar = document.querySelector('.bilanz-leiste'); return Math.abs(bar.firstElementChild.offsetWidth / bar.offsetWidth * 100 - parseInt(document.querySelector('.bilanz-zahl').textContent, 10)) < 2; }), "bilanz: another Gruppe's bar is as long as its number says");
+    ok(/^\d+ %$/.test(await page.locator('.bilanz-zahl').textContent()) && await page.locator('.zeit').count() === 2 && await page.locator('.zeit-plus').count() === 0, "bilanz: another Gruppe's Gebiet says how far it is and when its Läufe were, and no shares");
+    await page.locator('.zeit').first().click();
+    await page.locator('.lauf-sheet').waitFor();
+    ok(!/Wer hat wie viel|Wird geladen/.test(await page.locator('.lauf-sheet').textContent()), "bilanz: the page of another Gruppe's Lauf does not wait for marks that never come");
+  }
+  if (lead) {
+    await page.keyboard.press('Escape');
+    await feed();
+    await page.locator('.bilanz').getByRole('button', { name: 'Auswertung' }).click();
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV speichern' }).click()]);
+    const table = await readFile(await file.path(), 'utf8');
+    const lines = table.trim().split('\r\n');
+    ok(file.suggestedFilename() === 'laeufe-verteilen.csv' && lines.length === 7 && lines.every((l) => l.split(';').length === 9), `bilanz: the table has a line for each of the six Läufe (${file.suggestedFilename()}, ${lines.length} lines)`);
+  }
+  ok(errors.length === 0, `bilanz ${persona}: no errors: ${errors.join(' | ')}`);
+  await context.close();
 }
 
 await browser.close();

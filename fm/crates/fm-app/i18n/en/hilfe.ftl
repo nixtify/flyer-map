@@ -43,7 +43,7 @@ hilfe-doppelt-antwort = Then the newer mark counts.
 hilfe-doppelt-auch = conflict overwritten same time
 hilfe-gesperrt = Why can I not mark?
 hilfe-gesperrt-antwort = The area belongs to another group, or you may only look. The lead can send you a fitting invitation.
-hilfe-gesperrt-abholen = You can only mark in a part you have taken over. Open it and tap “Take over”.
+hilfe-gesperrt-abholen = You can only mark in areas that belong to your group, are assigned to you or that you have taken over. A free part becomes yours with “Take over”.
 hilfe-gesperrt-auch = rights locked not allowed
 
 hilfe-lauf = What is a run?

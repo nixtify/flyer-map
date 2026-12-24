@@ -15,6 +15,8 @@ pub struct Reader {
     draws: bool,
     manages: bool,
     invites: bool,
+    /// Opens a Lauf for people from outside: by a link, which is for who invites people.
+    lets_in: bool,
     /// Came by the link of a Lauf: here until it ends.
     guest: bool,
     /// In a real Aktion with a server, not in the try-out.
@@ -35,6 +37,7 @@ impl Reader {
             draws: holds(Capability::DrawArea),
             manages: holds(Capability::ManageAktion),
             invites: holds(Capability::ManagePeople),
+            lets_in: [Capability::StartRun, Capability::LetIn, Capability::ManagePeople].into_iter().all(&holds),
             guest,
             remote,
             mouse,
@@ -55,8 +58,7 @@ enum For {
     /// Marks with a mouse, and has keys.
     Mouse,
     Runs,
-    /// Opens a Lauf for people from outside.
-    InvitesToRuns,
+    LetsIn,
     Guest,
     Collects,
     Draws,
@@ -66,7 +68,7 @@ enum For {
     Led,
     /// The same, and marks only in what somebody assigned.
     Assigned,
-    /// The same, and marks in what they took over themselves.
+    /// The same, and can take something over themselves.
     TakesOver,
     Remote,
 }
@@ -81,7 +83,7 @@ impl For {
             For::Fingers => who.marks && !who.mouse,
             For::Mouse => who.marks && who.mouse,
             For::Runs => who.runs,
-            For::InvitesToRuns => who.runs && who.invites,
+            For::LetsIn => who.lets_in,
             For::Guest => who.guest,
             For::Collects => who.collects,
             For::Draws => who.draws,
@@ -154,7 +156,7 @@ fn all() -> Vec<Topic> {
         topic!(Marking, TakesOver, hilfe_gesperrt, hilfe_gesperrt_abholen, hilfe_gesperrt_auch),
         topic!(Runs, Anyone, hilfe_lauf, hilfe_lauf_antwort, hilfe_lauf_auch),
         topic!(Runs, Runs, hilfe_lauf_starten, hilfe_lauf_starten_antwort, hilfe_lauf_starten_auch),
-        topic!(Runs, InvitesToRuns, hilfe_lauf_gaeste, hilfe_lauf_gaeste_antwort, hilfe_lauf_gaeste_auch),
+        topic!(Runs, LetsIn, hilfe_lauf_gaeste, hilfe_lauf_gaeste_antwort, hilfe_lauf_gaeste_auch),
         topic!(Runs, Runs, hilfe_lauf_beenden, hilfe_lauf_beenden_antwort, hilfe_lauf_beenden_auch),
         topic!(Runs, Guest, hilfe_gast, hilfe_gast_antwort, hilfe_gast_auch),
         topic!(Collecting, Collects, hilfe_abholen, hilfe_abholen_antwort, hilfe_abholen_auch),
@@ -223,8 +225,8 @@ mod tests {
         let (mark, run, take, stay) = (t().hilfe_tippen(), t().hilfe_lauf_starten(), t().hilfe_abholen(), t().hilfe_gast());
         let table = [
             (Role::Admin, vec![&draw, &invite, &mark, &run, &take], vec![&join, &stay]),
-            (Role::Lead, vec![&draw, &invite, &mark, &run], vec![&join, &take, &stay]),
-            (Role::Member, vec![&mark, &run, &join], vec![&draw, &invite, &take, &stay]),
+            (Role::Lead, vec![&draw, &invite, &mark, &run, &take], vec![&join, &stay]),
+            (Role::Member, vec![&mark, &run, &take, &join], vec![&draw, &invite, &stay]),
             (Role::Helper, vec![&mark, &take, &join], vec![&draw, &invite, &run, &stay]),
             (Role::Viewer, vec![&join], vec![&draw, &invite, &mark, &run, &take, &stay]),
             (Role::Guest, vec![&mark, &stay], vec![&draw, &invite, &run, &take]),

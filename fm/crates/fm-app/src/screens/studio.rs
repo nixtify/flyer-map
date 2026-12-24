@@ -8,14 +8,15 @@ use crate::{
     core::Core,
     map::layers::gruppe_color,
     model::{
+        bilanz::lauf_began,
         overview::{self, Progress},
         search, words,
     },
-    screens::{nav::tab_name, people::People},
+    screens::{bilanz::moment, nav::tab_name, people::People},
     text::t,
     ui::*,
 };
-use fm_domain::{BlattId, Body, GebietId, GruppeId, GruppeIn, LaufStatus};
+use fm_domain::{BlattId, Body, GebietId, GruppeId, GruppeIn, Lauf, LaufStatus};
 use leptos::prelude::*;
 
 /// The list of the chosen section under its title: beside the map on a desktop, a page of its own on a phone or tablet (where the team page
@@ -264,52 +265,42 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
 
 #[component]
 fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
+    let shown = RwSignal::new(ROWS);
+    // how many there are, and what is said of those that are drawn (of a whole season only those are put into words)
     let runs = Memo::new(move |_| {
         let q = ui.filter.get();
         core.read(|i| {
             let world = i.device.world();
-            let offset = -(js_sys::Date::new_0().get_timezone_offset() as i64);
-            let mut v: Vec<_> = world
-                .laeufe
-                .values()
-                .filter_map(|l| {
-                    let g = world.gebiet(&l.blatt.gebiet)?;
-                    let active = l.status == LaufStatus::Active;
-                    let when = match l.ended_at {
-                        Some(end) => t().laeufe_von_bis(overview::clock(l.started_at, offset), overview::clock(end, offset)),
-                        None => t().laeufe_seit(overview::clock(l.started_at, offset)),
-                    };
-                    search::fits(&g.name, &q).then(|| {
-                        (
-                            l.started_at,
-                            active,
-                            l.id.clone(),
-                            g.name.clone(),
-                            format!("{when} · {} · {}", t().allgemein_haeuser(l.houses), t().allgemein_personen(l.persons)),
-                        )
-                    })
-                })
-                .collect();
-            v.sort_by(|a, b| b.1.cmp(&a.1).then(b.0.cmp(&a.0)));
-            v
+            let today = moment(crate::core::now());
+            let of = |l: &Lauf| world.gebiet(&l.blatt.gebiet).map(|g| g.name.clone());
+            let mut v: Vec<_> = world.laeufe.values().filter_map(|l| of(l).filter(|name| search::fits(name, &q)).map(|name| (l, name))).collect();
+            v.sort_by_key(|(l, _)| std::cmp::Reverse((l.status == LaufStatus::Active, l.started_at)));
+            let said = |(l, name): (&Lauf, String)| {
+                let active = l.status == LaufStatus::Active;
+                let began = lauf_began(l.started_at, today, moment);
+                let when = if active { t().laeufe_seit(began) } else { began };
+                (active, l.id.clone(), name, format!("{when} · {}", t().allgemein_personen(l.persons)), t().allgemein_haeuser(l.houses))
+            };
+            (v.len(), v.into_iter().take(shown.get()).map(said).collect::<Vec<_>>())
         })
         .unwrap_or_default()
     });
     view! {
-        <Show when=move || runs.with(Vec::is_empty)>
+        <Show when=move || runs.with(|r| r.0 == 0)>
             <Show when=move || ui.filter.with(String::is_empty) fallback=NoneFits>
                 <Empty icon=IconName::Flag title=t().laeufe_keiner() text=t().laeufe_keiner_weg() />
             </Show>
         </Show>
         <ul class="list">
-            <For each=move || runs.get() key=|r| r.clone() let:run>
+            <For each=move || runs.with(|r| r.1.clone()) key=|r| r.clone() let:run>
                 {
                     // a Lauf opens its page (U12); the map is a button on it
-                    let id = run.2.clone();
-                    let lead = if run.1 { Lead::Primary(IconName::Flag) } else { Lead::Icon(IconName::Check) };
-                    view! { <Row headline=run.3.clone() support=run.4.clone() lead=lead on_click=move |()| ui.show(Place::Lauf(id.clone())) /> }
+                    let id = run.1.clone();
+                    let lead = if run.0 { Lead::Primary(IconName::Flag) } else { Lead::Icon(IconName::Check) };
+                    view! { <Row headline=run.2.clone() support=run.3.clone() lead=lead on_click=move |()| ui.show(Place::Lauf(id.clone()))>{run.4.clone()}</Row> }
                 }
             </For>
         </ul>
+        <More total=Signal::derive(move || runs.with(|r| r.0)) shown=shown />
     }
 }

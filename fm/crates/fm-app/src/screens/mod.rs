@@ -3,6 +3,7 @@ pub mod abholen;
 pub mod access;
 pub mod beitreten;
 pub mod bench;
+pub mod bilanz;
 pub mod controls;
 pub mod credit;
 pub mod diag;

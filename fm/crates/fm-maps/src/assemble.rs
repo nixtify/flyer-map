@@ -65,11 +65,11 @@ pub fn pins(ring: &[[f64; 2]], named: &[(String, Piece)]) -> Option<MapPins> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::piece::{PieceHouse, PieceStreet, FORMAT};
+    use crate::piece::{PieceHouse, PieceStreet};
     use fm_domain::map::CellId;
 
     fn piece(x: i32, streets: Vec<PieceStreet>, houses: Vec<PieceHouse>) -> Piece {
-        Piece { v: FORMAT, cell: CellId { x, y: 2560 }, engine: "t".into(), streets, houses }
+        Piece { cell: CellId { x, y: 2560 }, engine: "t".into(), streets, houses }
     }
     fn street(key: &str, name: &str, from: [f64; 2], to: [f64; 2]) -> PieceStreet {
         PieceStreet { key: Key::segment(key), name: name.into(), line: vec![from, to], path: false }

@@ -44,7 +44,7 @@ hilfe-doppelt-antwort = Dann gilt die neuere Markierung.
 hilfe-doppelt-auch = konflikt überschrieben gleichzeitig
 hilfe-gesperrt = Warum geht Markieren nicht?
 hilfe-gesperrt-antwort = Das Gebiet gehört einer anderen Gruppe, oder du darfst nur zuschauen. Die Leitung kann dich passend einladen.
-hilfe-gesperrt-abholen = Markieren kannst du nur in einem Teilgebiet, das du übernommen hast. Öffne es und tippe auf „Übernehmen“.
+hilfe-gesperrt-abholen = Markieren geht nur in Gebieten, die deiner Gruppe gehören, dir zugeteilt sind oder die du übernommen hast. Ein freies Teilgebiet bekommst du mit „Übernehmen“.
 hilfe-gesperrt-auch = rechte darf nicht gesperrt fremd
 
 hilfe-lauf = Was ist ein Lauf?
