@@ -16,7 +16,10 @@ struct Pair {
 
 impl Pair {
     fn new(persona: Persona) -> Pair {
-        let local = Local::new(persona, NOW);
+        Pair::of(Local::new(persona, NOW))
+    }
+
+    fn of(local: Local) -> Pair {
         let device = Device::new(frame(), local.me().clone(), "dev1", Config::default(), None, None, NOW);
         let mut pair = Pair { local, device, now: NOW };
         pair.settle();
@@ -53,6 +56,12 @@ impl Pair {
             }
             todo = next;
         }
+    }
+
+    /// What the server says to a device that does nothing, in so many beats.
+    fn messages_in(&mut self, beats: u32) -> usize {
+        let pace = u64::from(fm_local::PACE_MS);
+        (1..=u64::from(beats)).map(|n| self.local.beat(self.now + n * pace).len()).sum()
     }
 
     /// Time passes by one beat: the device sends, the server stores and tells.
@@ -211,4 +220,18 @@ fn an_invitation_is_named_and_changed_by_who_manages_it() {
     let kept = lead.people(PeopleAsk::Change { id: id.clone(), label: "Hof".into(), valid_days: None }, NOW + 9).unwrap();
     assert_eq!(kept.invites[0].not_after, NOW + 5 + 28 * day, "without days it holds as before");
     assert_eq!(lead.people(PeopleAsk::Change { id: "nope".into(), label: "x".into(), valid_days: None }, NOW).err(), Some(fm_domain::Reason::NotFound));
+}
+
+/// The city the app is measured on is as large as the plan assumes, and nothing happens in it on its own.
+#[test]
+fn the_city_is_large_and_still() {
+    let mut pair = Pair::of(Local::city(Persona::Admin, NOW));
+    let world = pair.device.world();
+    let maps: Vec<_> = world.gebiete.values().filter_map(|h| h.value.map.as_ref()).collect();
+    assert_eq!((world.gebiete.len(), maps.len()), (100, 100));
+    let houses: u32 = maps.iter().map(|m| m.houses).sum();
+    assert!((38_000..45_000).contains(&houses), "{houses} houses");
+    assert!(!pair.device.online().is_empty(), "the device follows the feed");
+    assert_eq!(pair.messages_in(20), 0, "nobody works in the city");
+    assert!(Pair::new(Persona::Admin).messages_in(20) > 0, "in the town people do");
 }

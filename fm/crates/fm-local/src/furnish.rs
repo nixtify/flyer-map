@@ -69,7 +69,7 @@ pub(crate) fn stamp(node: &str, wall: u64, counter: u32) -> fm_domain::OpId {
     encode_clock(&ClockState { wall, counter, node: node.to_string() })
 }
 
-fn put(local: &mut Local, principal: &str, body: Body, now: u64) {
+pub(crate) fn put(local: &mut Local, principal: &str, body: Body, now: u64) {
     let caller = caller_of(&local.people, principal);
     let cid = local.next_cid(principal);
     local.server.submit(0, &caller, Command { cid, body }, now);

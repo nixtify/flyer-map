@@ -213,6 +213,7 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 | Niemand sieht oder ändert, was er nicht darf | Tests je Rolle und Angriff, auf dem Server und in der Simulation |
 | Tests prüfen wirklich | je Regel ein absichtlich eingebauter Fehler, der einen Test rot macht |
 | Gesten bleiben flüssig | `measure.mjs` (CPU vierfach gedrosselt); Ziel: Antippen bis Farbe unter einem Bild auf einem Mittelklasse-Telefon |
+| Im Stillstand ruht die App | `measure-city.mjs` (`?stadt`: 100 Gebiete, rund 40 000 Häuser): die Karte bekommt keine neuen Daten, solange nichts geschieht |
 | Größe spielt keine Rolle | Übersicht ohne Markierungen; Gebiete laden nach Bedarf |
 | Der Gratis-Tarif hält | Tests halten geschriebene und gelesene Zeilen je Takt und je Aufwachen fest |
 

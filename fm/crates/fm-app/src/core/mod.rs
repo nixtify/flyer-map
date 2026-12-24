@@ -47,6 +47,8 @@ pub struct Inner {
     grounding: std::collections::HashSet<GebietId>,
     unusable: HashMap<GebietId, Vec<String>>,
     next_beat: u64,
+    /// The minute (since the epoch) the views last saw.
+    minute: u64,
 }
 
 impl Inner {
@@ -64,7 +66,8 @@ thread_local! {
 /// The handle the interface holds. It is `Copy`: every closure can have one.
 #[derive(Clone, Copy)]
 pub struct Core {
-    /// Moves whenever anything the person can see may have changed.
+    /// Moves whenever anything the person can see may have changed, and with every new minute (what is shown can depend on the time: how long
+    /// a Lauf has been going, a right that ends). While nothing happens it stands still, and with it every view.
     pub rev: RwSignal<u64>,
     /// The last thing heard (for the snackbar and the banner).
     pub heard: RwSignal<Option<(u64, Heard)>>,
@@ -75,6 +78,8 @@ pub struct Core {
     /// The maps being made on this device, and those that failed (shown until tried again or left).
     pub making: RwSignal<std::collections::BTreeMap<GebietId, crate::model::making::Making>>,
 }
+
+pub(super) const MINUTE_MS: u64 = 60_000;
 
 pub fn now() -> u64 {
     js_sys::Date::now() as u64
@@ -94,7 +99,9 @@ impl Core {
     /// Start (or start over) as `persona`: a fresh try-out Aktion and a fresh device.
     pub fn start(self, persona: Persona) {
         let at = now();
-        let local = Local::new(persona, at);
+        // `?stadt`: a whole city instead of the small town, for measuring (scripts/fm-e2e/measure-city.mjs)
+        let city = web_sys::window().and_then(|w| w.location().search().ok()).is_some_and(|s| s.split(['?', '&']).any(|p| p == "stadt"));
+        let local = if city { Local::city(persona, at) } else { Local::new(persona, at) };
         let node = format!("w{}", at % 1_000_000);
         let device = Device::new(fm_local::frame(), local.me().clone(), &node, fm_client::Config::default(), None, None, at);
         INNER.with(|i| {
@@ -105,6 +112,7 @@ impl Core {
                 grounding: Default::default(),
                 unusable: HashMap::new(),
                 next_beat: at,
+                minute: at / MINUTE_MS,
             })
         });
         self.persona.set(Some(persona));
@@ -136,6 +144,13 @@ impl Core {
     }
 
     fn change<T>(self, f: impl FnOnce(&mut Inner, u64) -> (T, Vec<Do>)) -> Option<T> {
+        let value = self.step(f)?;
+        self.rev.update(|r| *r += 1);
+        Some(value)
+    }
+
+    /// Let something happen to the device and do what it says, without a word to the views.
+    fn step<T>(self, f: impl FnOnce(&mut Inner, u64) -> (T, Vec<Do>)) -> Option<T> {
         let at = now();
         let out = INNER.with(|i| {
             let mut guard = i.borrow_mut();
@@ -146,7 +161,6 @@ impl Core {
         });
         let (value, heard) = out?;
         self.tell(heard);
-        self.rev.update(|r| *r += 1);
         Some(value)
     }
 
@@ -156,22 +170,30 @@ impl Core {
         }
     }
 
-    /// The clock moved: the device sends on its beat, the server stores on its own.
+    /// The clock moved: the device sends on its beat, the server stores on its own. Called several times a second, so the views hear of it
+    /// only when something came of it: the device has something to do, or the try-out server said something (who is online, how far a Gebiet
+    /// is: the device takes that in without anything to do).
     pub fn pulse(self) {
-        let moved = self.change(|inner, at| {
+        let moved = self.step(|inner, at| {
             let mut dos = inner.device.tick(at);
+            let mut told = false;
             // the try-out server keeps its own beat; the real one keeps it on Cloudflare
             if let Server::Local(local) = &mut inner.server {
                 if at >= inner.next_beat {
                     inner.next_beat = at + u64::from(fm_local::PACE_MS);
                     for msg in local.beat(at) {
+                        told = true;
                         dos.extend(inner.device.frame(msg, at));
                     }
                 }
             }
-            ((), dos)
+            let minute = at / MINUTE_MS;
+            let turned = std::mem::replace(&mut inner.minute, minute) != minute;
+            (turned || told || !dos.is_empty(), dos)
         });
-        let _ = moved;
+        if moved == Some(true) {
+            self.rev.update(|r| *r += 1);
+        }
     }
 
     pub fn mark(self, gebiet: &GebietId, keys: &[Key], status: Status) -> Result<(), Reason> {

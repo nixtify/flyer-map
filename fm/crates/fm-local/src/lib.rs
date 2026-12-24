@@ -1,6 +1,7 @@
 //! An Aktion on the device itself (the try-out mode). Nothing here is a copy of the server: it *is* the server of an Aktion (`fm_aktion`)
 //! with its live channel, kept in memory, furnished with a made-up town, a few people and their work. The person tries the app as one of
 //! four roles; the others go on working while they watch, so that what is live looks live.
+mod city;
 mod furnish;
 mod map;
 mod others;
@@ -44,10 +45,23 @@ pub struct Local {
 impl Local {
     /// A furnished Aktion at time `now` (ms), tried as `persona`.
     pub fn new(persona: Persona, now: u64) -> Local {
+        let mut local = Local::empty(persona, now);
+        furnish::furnish(&mut local, now);
+        local
+    }
+
+    /// A whole city (100 Gebiete, about 40 000 houses) in which nobody else works, for measuring.
+    pub fn city(persona: Persona, now: u64) -> Local {
+        let mut local = Local::empty(persona, now);
+        city::build(&mut local, now);
+        local
+    }
+
+    fn empty(persona: Persona, now: u64) -> Local {
         let server = Aktion::open(MemJournal::default(), frame(), Config::default()).expect("an empty journal opens");
         let people = people::cast();
         let me = people::caller_of(&people, persona.principal());
-        let mut local = Local {
+        Local {
             server,
             channel: Channel::new(PACE_MS),
             me,
@@ -58,9 +72,7 @@ impl Local {
             dice: now | 1,
             cids: 0,
             pieces: Default::default(),
-        };
-        furnish::furnish(&mut local, now);
-        local
+        }
     }
 
     pub fn me(&self) -> &Caller {

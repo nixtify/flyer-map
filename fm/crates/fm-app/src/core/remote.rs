@@ -39,6 +39,9 @@ pub struct Remote {
     pub stored_settling: Vec<(u64, fm_domain::Command)>,
 }
 
+/// How long after a piece of map did not come it is asked for again.
+const PIECE_AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
+
 type Handler = Closure<dyn FnMut(web_sys::Event)>;
 
 /// The live channel as the log tells it: when it last went down, and how many tries since it was last open.
@@ -226,13 +229,21 @@ impl Remote {
         }
         let name = name.to_string();
         wasm_bindgen_futures::spawn_local(async move {
-            let got = net::call("GET", &format!("/v7/pieces/{name}"), None, false).await;
-            core.with_remote(move |r| {
-                r.loading.remove(&name);
-                if let Ok((200, bytes)) = got {
+            match net::call("GET", &format!("/v7/pieces/{name}"), None, false).await {
+                Ok((200, bytes)) => core.with_remote(move |r| {
+                    r.loading.remove(&name);
                     r.pieces.insert(name, Rc::new(bytes));
-                }
-            });
+                }),
+                // the views ask again as soon as they hear that it is no longer being loaded: not before a while has passed
+                _ => leptos::prelude::set_timeout(
+                    move || {
+                        core.with_remote(|r| {
+                            r.loading.remove(&name);
+                        })
+                    },
+                    PIECE_AGAIN,
+                ),
+            }
         });
     }
 }

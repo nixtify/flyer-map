@@ -43,6 +43,7 @@ impl Core {
                     grounding: Default::default(),
                     unusable: HashMap::new(),
                     next_beat: at,
+                    minute: at / super::MINUTE_MS,
                 })
             });
             self.persona.set(None);
