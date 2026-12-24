@@ -41,7 +41,10 @@ fn taking_a_gebiet_over_starts_a_lauf_and_the_next_one_joins_it() {
     assert_eq!(b.no(&heidi, done_by("heidi", "h1", 1, NOW)), forbidden(Why::MissingCapability), "she is not at it yet");
     b.now += 10 * MIN;
     let joined = b.run(&heidi, collect("s2", "h1"));
-    assert!(matches!(&joined.events[..], [Event::LaufSet { moved: false, .. }]) && !joined.rights_moved, "{joined:?}");
+    assert!(
+        matches!(&joined.events[..], [Event::LaufSet { moved: false, .. }]) && joined.rights_moved,
+        "nobody else comes in, but she reads the notes now: {joined:?}"
+    );
     assert_eq!((at_it(&b, "s1"), lauf(&b, "s1").persons, b.world.laeufe.len()), (vec!["hugo".into(), "heidi".into()], 3, 1), "one Lauf, not two");
     assert_eq!(b.ok(&heidi, collect("s3", "h1")), (0, 1), "she is at it already");
     // both work in it, and what they do counts for the one Lauf, also by the name heidi's device gave it without a network

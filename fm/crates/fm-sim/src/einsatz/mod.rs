@@ -204,6 +204,10 @@ impl Einsatz {
                 let right = match notice {
                     Notice::Rejected { body: Body::Collect(..), reason, .. } if elsewhere(reason) => true,
                     Notice::Rejected { reason: Reason::NotCollected, .. } => turned_away,
+                    // (the rule knows only who was in the Lauf that was said to be done first: whoever says so later of theirs is told no, though it is)
+                    Notice::Rejected { body: Body::Fertig(input), reason: Reason::Forbidden { .. }, .. } if helper => {
+                        self.ended_before(&input.blatt, input.at.unwrap_or(u64::MAX))
+                    }
                     Notice::Rejected { reason, .. } if forbidden(reason) => turned_away || lost_a_gebiet.contains(&p),
                     Notice::Rejected { body: Body::Note { note }, reason: Reason::RunEnded, .. } => {
                         (guest || helper) && self.after_the_end(&note.blatt, &note.rev)
@@ -227,7 +231,10 @@ impl Einsatz {
 
     /// Was it done after a Lauf of this Gebiet had ended?
     fn after_the_end(&self, g: &BlattId, op: &OpId) -> bool {
-        let mut ends = self.sim.server.world().laeufe.values().filter(|l| l.blatt == *g).filter_map(|l| l.ended_at);
-        op.decode().is_some_and(|c| ends.any(|end| c.wall > end))
+        op.decode().is_some_and(|c| self.ended_before(g, c.wall))
+    }
+
+    fn ended_before(&self, g: &BlattId, at: u64) -> bool {
+        self.sim.server.world().laeufe.values().filter(|l| l.blatt == *g).filter_map(|l| l.ended_at).any(|end| end < at)
     }
 }

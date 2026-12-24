@@ -37,7 +37,8 @@ fn a_helper_who_gives_a_gebiet_back_loses_nothing_they_did_in_it() {
     beat(&mut rig);
     assert!(rig.told.is_empty(), "nothing was refused: {:?}", rig.told);
     assert_eq!((rig.stored("h1", 1), rig.stored("h1", 2), rig.device.waiting()), (Some(Status::Completed), Some(Status::Later), 0));
-    let page = rig.page(&blatt("h1")).expect("a Helper reads it");
+    // (whoever left does not read the notes any more)
+    let page = rig.server.sheet(&admin(), &blatt("h1"), rig.now).ok().and_then(|bytes| bytes.page()).expect("a readable page");
     let mut sheet = fm_domain::Sheet::default();
     assert!(page.lay_over(&mut sheet) && sheet.notes.len() == 1, "and the note is there");
 }

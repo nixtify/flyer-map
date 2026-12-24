@@ -146,6 +146,18 @@ fn who_may_be_in_a_lauf_is_the_akteurs_to_say() {
     assert_ne!(serve(&mut a, &mut ch, &anna(), l1(), b"", NOW + 20).status, 200, "nobody after its end");
 }
 
+/// The answer rests on the world in memory: what is open there is stored before, or a lost beat would have let somebody in.
+#[test]
+fn whether_somebody_may_be_in_a_lauf_is_answered_from_what_is_stored() {
+    let (mut a, mut ch) = open();
+    serve(&mut a, &mut ch, &admin(), Part::Push, &body(furniture()), NOW);
+    let _ = ch.connect(&a, 1, anna(), NOW);
+    let _ = ch.frame(&mut a, 1, ClientFrame::new(ClientMsg::Commands { commands: vec![command("l", run_start("l1", "a1"))] }), NOW);
+    assert!(a.has_open(), "the Lauf waits for the beat");
+    assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Join(fm_domain::LaufId::new("l1")), b"", NOW).status, 200);
+    assert!(!a.has_open());
+}
+
 /// A guest whose Lauf ended has no channel any more and reads nothing, but what they did in it is still taken for a while.
 #[test]
 fn after_the_end_of_the_lauf_its_guest_pushes_and_reads_nothing() {

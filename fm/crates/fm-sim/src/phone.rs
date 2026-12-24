@@ -124,7 +124,17 @@ impl Phone {
             ClientMsg::Commands { commands } => Some(commands),
             _ => None,
         });
-        self.asked_anew.extend(self.device.outbox().inflight.iter().chain(sent.flatten()).map(|c| c.cid.clone()));
+        let handed_in = self.fetches.iter().filter_map(|fetch| if let Fetch::HandIn(commands) = fetch { Some(commands) } else { None });
+        self.asked_anew.extend(self.device.outbox().inflight.iter().chain(sent.chain(handed_in).flatten()).map(|c| c.cid.clone()));
+    }
+
+    /// As the app does it: what is answered leaves the stored outbox only once the stored copy holds it.
+    pub(crate) fn save_outbox(&mut self) {
+        self.disk_out = self.to_keep();
+    }
+
+    pub(crate) fn to_keep(&self) -> StoredOutbox {
+        self.device.outbox().keeping(&self.disk_out.settling, self.disk_base.as_ref().map_or(0, |base| base.cursor))
     }
 
     /// Is this very edit still on the phone, not answered?

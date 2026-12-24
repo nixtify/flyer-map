@@ -168,3 +168,12 @@ fn nobody_works_in_the_wrong_task() {
         }
     }
 }
+
+/// Taking a Gebiet over shows no other: whoever collects in one sees the outlines their own grants show, and no more when it is over.
+#[test]
+fn collecting_in_one_gebiet_shows_no_outline_of_another() {
+    let own = Grant::new(Role::Member, at_gruppe("a1", "sued"));
+    let me = set(vec![own.clone(), own.taken_over(at_gebiet("a1", "h1"))]);
+    assert!(decide(&me, NOW, Action::Outline, &abhol("a1", "h1")).is_allowed());
+    assert!(!decide(&me, NOW, Action::Outline, &abhol("a1", "h2")).is_allowed());
+}

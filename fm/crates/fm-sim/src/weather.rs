@@ -6,7 +6,7 @@ use fm_client::Device;
 impl Sim {
     /// The app is killed and started again: what is on the disk is all it has.
     pub(crate) fn crash(&mut self, p: usize) {
-        assert_eq!(&self.phones[p].disk_out, self.phones[p].device.outbox(), "every change of the outbox was said, so it is on the disk");
+        assert_eq!(self.phones[p].disk_out, self.phones[p].to_keep(), "every change of the outbox was said, so it is on the disk");
         self.hang_up(p, true);
         // and the person may have set the phone's clock meanwhile
         if self.rng.chance(40) {

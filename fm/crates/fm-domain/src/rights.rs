@@ -20,25 +20,17 @@ use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Capability, Decisi
 /// of a Lauf are in while it lets them ([`lets_guests_in`]). Whoever collects along in a Gebiet works in it as a Helper for as long as they are at it and
 /// still have the right that let them take it over ([`mit::grants`]). Nothing is stored for this.
 pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId, now: u64) -> AccessSet {
-    let (mut access, there) = parts(caller, world, org, aktion, now);
-    access.grants.extend(there);
-    access
-}
-
-/// The two parts of [`effective`]: what lets the caller see, and what follows from collecting along. That lets them work in the one Gebiet, and shows
-/// nothing new: least of all the outlines a Helper knows all over the Aktion.
-fn parts(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId, now: u64) -> (AccessSet, Vec<Grant>) {
     let counts = |g: &&Grant| match &g.scope {
         // (the id of a Lauf says nothing without its Aktion)
         Scope::Lauf { aktion: own, lauf, .. } => own == aktion && world.laeufe.get(lauf).is_some_and(lets_guests_in),
         _ => true,
     };
     let own: Vec<Grant> = caller.access.grants.iter().filter(counts).map(|g| as_switched(g, world)).collect();
-    let there = mit::grants(&own, &caller.principal, world, org, aktion, now);
-    let mut grants = own;
+    let mut grants = own.clone();
+    grants.extend(mit::grants(&own, &caller.principal, world, org, aktion, now));
     let open = world.laeufe.values().filter(|l| l.join == Join::Alle && lets_guests_in(l));
     grants.extend(open.filter_map(|l| guest_from_the_aktion(caller, world, l, org, aktion, now)));
-    (AccessSet::new(grants), there)
+    AccessSet::new(grants)
 }
 
 /// A Lauf open to all Gruppen: whoever works in its task elsewhere in the Aktion is in it like a guest, with no capability they lack where they come from.
@@ -101,8 +93,6 @@ pub struct Ctx<'a> {
     pub principal: &'a str,
     /// The effective access (see [`effective`]).
     pub access: AccessSet,
-    /// The part of it that says whose outlines they know ([`parts`]).
-    outlines: AccessSet,
     /// The Läufe the caller is a guest of, and where they are.
     guest_of: Vec<(LaufId, BlattId)>,
     /// The caller hands in what they did in a Lauf that ended then ([`Ctx::handing_in`]).
@@ -124,14 +114,12 @@ pub(crate) fn why(denial: Denial) -> Why {
 
 impl<'a> Ctx<'a> {
     pub fn new(org: &'a OrgId, aktion: &'a AktionId, caller: &'a Caller, world: &World, now: u64, limits: &'a Limits) -> Ctx<'a> {
-        let (outlines, there) = parts(caller, world, org, aktion, now);
-        let mut access = outlines.clone();
-        access.grants.extend(there);
+        let access = effective(caller, world, org, aktion, now);
         let guest_of = access.active(now).filter_map(|g| match &g.scope {
             Scope::Lauf { lauf, .. } => world.laeufe.get(lauf).map(|l| (l.id.clone(), l.blatt.clone())),
             _ => None,
         });
-        Ctx { org, aktion, principal: &caller.principal, guest_of: guest_of.collect(), until: None, access, outlines, now, limits }
+        Ctx { org, aktion, principal: &caller.principal, guest_of: guest_of.collect(), until: None, access, now, limits }
     }
     /// The same caller handing something in for `blatt`: who could not do `action` there now, but was a guest of a Lauf there that ended a short while
     /// ago, has the rights of then, for what was done until then ([`Ctx::in_time`]). They read nothing with it: only a command is judged so.
@@ -140,7 +128,6 @@ impl<'a> Ctx<'a> {
             return self;
         }
         for (grant, lauf, end) in ended_lately(caller, world, self.org, self.aktion, self.now).filter(|(_, lauf, _)| lauf.blatt == *blatt) {
-            self.outlines.grants.push(grant.clone());
             self.access.grants.push(grant);
             self.guest_of.push((lauf.id.clone(), lauf.blatt.clone()));
             self.until = self.until.max(Some(end));
@@ -172,7 +159,7 @@ impl<'a> Ctx<'a> {
         self.resource(g, g.own())
     }
     pub fn decide(&self, action: Action, resource: &Resource) -> Decision {
-        decide(if action == Action::Outline { &self.outlines } else { &self.access }, self.now, action, resource)
+        decide(&self.access, self.now, action, resource)
     }
     /// The question everything starts with: may the caller come into this Aktion at all?
     pub fn enter(&self) -> Result<(), Reason> {
@@ -244,12 +231,25 @@ impl<'a> Ctx<'a> {
             Decision::Deny(denial) => Err(Reason::Forbidden { why: why(denial) }),
         }
     }
+    /// Would whoever may take over what is free mark there? What lets them take it over must lead to that, not another of their grants.
+    pub(crate) fn would_mark(&self, resource: &Resource) -> bool {
+        let lets = |g: &&Grant| decide(&AccessSet::new(vec![(*g).clone()]), self.now, Action::Collect, resource).is_allowed();
+        self.access.active(self.now).filter(lets).any(|g| g.leads_to(Capability::Mark))
+    }
+    /// Does the caller work there: mark, or start Läufe? The lead of a Gruppe can have switched off either.
+    pub(crate) fn works(&self, resource: &Resource) -> Result<(), Reason> {
+        self.require(Action::Mark, resource).or_else(|no| self.require(Action::StartRun, resource).map_err(|_| no))
+    }
     pub fn may(&self, action: Action, g: &Gebiet) -> bool {
         self.decide(action, &self.gebiet_resource(g)).is_allowed()
     }
     /// The same question about one sheet of the Gebiet. (No to a sheet it does not have.)
     pub fn may_in(&self, action: Action, g: &Gebiet, blatt: &BlattId) -> bool {
         g.aufgabe(blatt).is_some_and(|aufgabe| self.decide(action, &self.resource(g, aufgabe)).is_allowed())
+    }
+    /// May the caller read what is written in this sheet?
+    pub fn reads_notes(&self, g: &Gebiet, blatt: &BlattId) -> bool {
+        self.may_in(Action::Read, g, blatt) && self.may_in(Action::ReadNotes, g, blatt)
     }
     /// May the caller know of the Gebiet (see its outline)? Yes, if they work in any of its tasks.
     pub fn knows(&self, g: &Gebiet) -> bool {
@@ -270,8 +270,9 @@ impl<'a> Ctx<'a> {
         Ok((held, self.resource(&held.value, aufgabe)))
     }
 
-    /// May the caller be told of this event? Marks, notes and Läufe need the right to read their sheet, the outline of a Gebiet and who took
-    /// it over need the right to see its outline, Gruppen the right to know the Aktion as a whole. Asked after the event is applied.
+    /// May the caller be told of this event? Marks and Läufe need the right to read their sheet, notes also the right to read notes there, the outline
+    /// of a Gebiet and who took it over need the right to see its outline, Gruppen the right to know the Aktion as a whole. Asked after the event is
+    /// applied.
     pub fn sees(&self, world: &World, event: &Event) -> bool {
         let Some(id) = event.gebiet() else {
             return if matches!(event, Event::RahmenSet { .. }) { self.enter().is_ok() } else { self.overview() };
@@ -285,7 +286,11 @@ impl<'a> Ctx<'a> {
             return self.sees_lauf(world, lauf);
         }
         if let Event::FertigSet { blatt, .. } = event {
-            return self.may_in(Action::Read, &held.value, blatt);
+            // (it is part of how far the Gebiet is)
+            return self.sees_progress(world, blatt);
+        }
+        if let Event::NoteSet { note } = event {
+            return self.reads_notes(&held.value, &note.blatt);
         }
         event.sheet().map_or_else(|| self.knows(&held.value), |blatt| self.may_in(Action::Read, &held.value, blatt))
     }

@@ -86,11 +86,12 @@ impl Sim {
                 Do::HandIn(commands) => self.phones[p].fetches.push_back(Fetch::HandIn(commands)),
                 Do::FetchSnapshot => self.phones[p].fetches.push_back(Fetch::Snapshot),
                 Do::FetchSheet(g) => self.phones[p].fetches.push_back(Fetch::Sheet(g)),
-                Do::SaveOutbox => self.phones[p].disk_out = self.phones[p].device.outbox().clone(),
+                Do::SaveOutbox => self.phones[p].save_outbox(),
                 Do::SaveBase => {
                     // "soon": sometimes the app dies before
                     if !self.rough || self.rng.chance(60) {
                         self.phones[p].disk_base = Some(self.phones[p].device.base().clone());
+                        self.phones[p].save_outbox();
                     }
                 }
                 Do::Tell(notice) => {

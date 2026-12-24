@@ -13,6 +13,8 @@ mod journal;
 #[cfg(target_arch = "wasm32")]
 mod kdf_web;
 #[cfg(target_arch = "wasm32")]
+mod maps;
+#[cfg(target_arch = "wasm32")]
 mod object;
 #[cfg(target_arch = "wasm32")]
 mod pieces;
