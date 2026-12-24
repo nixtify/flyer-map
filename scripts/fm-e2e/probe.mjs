@@ -1,4 +1,5 @@
-// Chromium as a slowed-down phone, with the built app (dist-fm) served to it: what measure.mjs and measure-city.mjs share.
+// Chromium as a slowed-down phone, with the built app (dist-fm, or another build: DIST=/path) served to it: what measure.mjs,
+// measure-city.mjs and measure-map.mjs share.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
@@ -6,12 +7,13 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const DIST = fileURLToPath(new URL('../../dist-fm/', import.meta.url));
+const DIST = process.env.DIST ?? fileURLToPath(new URL('../../dist-fm/', import.meta.url));
 /** How many times slower than this machine (4: Lighthouse's "mid-tier mobile"). */
 export const SLOW = Number(process.env.SLOW ?? 4);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png' };
 /** Serves the app and starts the browser. `open` starts the try-out Aktion as a persona on a phone's screen. */
-export async function launch() {
+export async function launch({ size, scale = 1 } = {}) {
+  const [width, height] = (size ?? '390x844').split('x').map(Number);
   const server = createServer(async (req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
     const file = join(DIST, path.endsWith('/') ? `${path}index.html` : path);
@@ -23,8 +25,8 @@ export async function launch() {
   const base = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch();
 
-  async function open(persona, query = '?debug') {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  async function open(persona, query = '?debug', before = null) {
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, isMobile: true });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -33,6 +35,7 @@ export async function launch() {
       window.__long = [];
       new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push({ at: e.startTime, ms: e.duration }); }).observe({ type: 'longtask', buffered: true });
     });
+    if (before) await page.addInitScript(before);
     await page.goto(base + query);
     await page.waitForSelector('#splash', { state: 'detached' });
     const clicked = performance.now();

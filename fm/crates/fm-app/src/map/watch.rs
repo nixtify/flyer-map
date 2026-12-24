@@ -60,7 +60,9 @@ pub fn notes(core: crate::core::Core, ui: crate::app::state::Ui, drawn: leptos::
                 k
             })
             .unwrap_or_default();
-        with(|h| h.note.set(&h.map, "note", keys));
+        with(|h| {
+            h.note.set(&h.map, "note", keys);
+        });
         (epoch, pins)
     });
 }

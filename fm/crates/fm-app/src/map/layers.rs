@@ -10,6 +10,9 @@ pub const BASE: &str = "fm-base";
 pub const STREETS: &str = "fm-streets";
 pub const HOUSES: &str = "fm-houses";
 pub const DOTS: &str = "fm-dots";
+/// The street pieces of a Strecke being put together, or under a stroke of Wischen: only these, so that showing them costs nothing while
+/// there are none. (As a flag on every piece they were all drawn a second time, unseen.)
+pub const HINT: &str = "fm-hint";
 /// The Sonder-Marker of the Gebiet worked in (P8).
 pub const PINS: &str = "fm-pins";
 pub const INK: &str = "fm-ink";
@@ -120,9 +123,33 @@ pub fn style(c: &Colors) -> String {
     json!({"version": 8, "sources": {}, "layers": [{"id": "ground", "type": "background", "paint": {"background-color": c.ground}}]}).to_string()
 }
 
-pub fn sources() -> Vec<(&'static str, Value)> {
-    vec![(BASE, empty()), (AREAS, empty()), (STREETS, empty()), (HOUSES, empty()), (DOTS, empty()), (PINS, empty()), (INK, empty()), (ME, empty())]
+/// A source that holds much. MapLibre cuts it into tiles and by default draws a quarter of a tile more on every side (more than twice the
+/// area); `px` of it are enough for what stands out over the edge: half a line's width, for points nothing.
+fn heavy(px: u32) -> Value {
+    let mut source = empty();
+    source["buffer"] = px.into();
+    source
 }
+
+pub fn sources() -> Vec<(&'static str, Value)> {
+    vec![
+        (BASE, empty()),
+        (AREAS, empty()),
+        (STREETS, heavy(STREET_EDGE)),
+        (HOUSES, heavy(HOUSE_EDGE)),
+        (DOTS, heavy(0)),
+        (HINT, empty()),
+        (PINS, empty()),
+        (INK, empty()),
+        (ME, empty()),
+    ]
+}
+
+const STREET_EDGE: u32 = 8;
+const HOUSE_EDGE: u32 = 8;
+/// From here on a street piece is wide enough for its round ends to be seen. Further out they are left away: they are two thirds of what the
+/// graphics chip has to draw for a piece of ten metres.
+const ROUND_FROM: f64 = 17.0;
 
 pub fn layers(c: &Colors) -> Vec<Value> {
     let width = |a: f64, b: f64| json!(["interpolate", ["exponential", 1.6], ["zoom"], 13, a, 19, b]);
@@ -136,18 +163,20 @@ pub fn layers(c: &Colors) -> Vec<Value> {
         json!({"id": "areas-line", "type": "line", "source": AREAS, "layout": {"line-join": "round"},
             "paint": {"line-color": ["get", "color"], "line-width": ["case", ["==", ["get", "on"], 1], 3.5, 2],
                 "line-dasharray": ["case", ["==", ["get", "art"], "abholen"], ["literal", [2, 1.5]], ["literal", [1, 0]]]}}),
-        json!({"id": "streets-line", "type": "line", "source": STREETS, "minzoom": 14, "layout": {"line-cap": "round", "line-join": "round"},
+        json!({"id": "streets-line", "type": "line", "source": STREETS, "minzoom": 14,
+            "layout": {"line-cap": ["step", ["zoom"], "butt", ROUND_FROM, "round"], "line-join": ["step", ["zoom"], "miter", ROUND_FROM, "round"]},
             "paint": {"line-color": by_status(c), "line-opacity": ["case", ["==", ["coalesce", ["feature-state", "s"], 0], 0], 0.35, 0.8],
                 "line-width": width(1.0, 8.0)}}),
         // the pieces of a Strecke being put together, wide in ink under nothing else
-        json!({"id": "streets-hint", "type": "line", "source": STREETS, "minzoom": 13, "layout": {"line-cap": "round", "line-join": "round"},
-            "paint": {"line-color": c.ink, "line-opacity": ["case", flag("hint"), 0.5, 0], "line-width": width(3.0, 16.0)}}),
+        json!({"id": "streets-hint", "type": "line", "source": HINT, "minzoom": 13, "layout": {"line-cap": "round", "line-join": "round"},
+            "paint": {"line-color": c.ink, "line-opacity": 0.5, "line-width": width(3.0, 16.0)}}),
         json!({"id": "dots", "type": "circle", "source": DOTS, "maxzoom": 16,
             "paint": {"circle-color": by_status(c), "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 1.5, 16, 5],
                 "circle-stroke-width": ["case", flag("sel"), 2.5, flag("hint"), 1.5, flag("note"), 1.5, 0],
                 "circle-stroke-color": ["case", ["all", flag("note"), ["!", flag("sel")], ["!", flag("hint")]], NOTE, c.ink]}}),
         json!({"id": "houses-fill", "type": "fill", "source": HOUSES, "minzoom": 16,
-            "paint": {"fill-color": by_status(c), "fill-opacity": ["case", ["==", ["coalesce", ["feature-state", "s"], 0], 0], 0.45, 0.92]}}),
+            // its own edge would be drawn a second time under the line of `houses-line`
+            "paint": {"fill-antialias": false, "fill-color": by_status(c), "fill-opacity": ["case", ["==", ["coalesce", ["feature-state", "s"], 0], 0], 0.45, 0.92]}}),
         json!({"id": "houses-line", "type": "line", "source": HOUSES, "minzoom": 16,
             "paint": {"line-color": ["case", ["any", flag("sel"), flag("hint")], c.ink, flag("note"), NOTE, c.halo], "line-width": ["case", flag("sel"), 3.5, ["case", flag("hint"), 2.5, flag("note"), 2.5, 1]]}}),
         json!({"id": "pins", "type": "circle", "source": PINS,
@@ -302,6 +331,17 @@ mod tests {
         let text = serde_json::to_string(&layers(&DARK)).unwrap();
         for c in [DARK.done, DARK.later, DARK.nope, DARK.open] {
             assert!(text.contains(c));
+        }
+    }
+
+    #[test]
+    fn what_there_is_much_of_is_drawn_once_and_hardly_beyond_its_tile() {
+        let by_source = |id: &str| layers(&LIGHT).iter().filter(|l| l["source"] == id).count();
+        assert_eq!((by_source(STREETS), by_source(DOTS)), (1, 1), "a second layer draws every one of them again, seen or not");
+        for (id, source) in sources() {
+            if PAINTED.contains(&id) {
+                assert!(source["buffer"].as_u64().is_some_and(|px| px <= 8), "{id}");
+            }
         }
     }
 

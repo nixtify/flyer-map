@@ -223,6 +223,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             bridge::clear_state(&h.map, layers::STREETS);
             let bare = |i: usize| hide_bare && ground.as_ref().is_some_and(|g| g.index.bare(i as u32));
             measure::feed(&h.map, layers::STREETS, &layers::streets(field, bare));
+            measure::feed(&h.map, layers::HINT, &layers::lines(&[]));
             measure::feed(&h.map, layers::HOUSES, &layers::houses(field));
             measure::feed(&h.map, layers::DOTS, &layers::dots(field));
             h.forget_marked();
@@ -256,7 +257,13 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         };
         with(|h| {
             h.sel.set(&h.map, "sel", sel);
-            h.hint.set(&h.map, "hint", hint);
+            // the houses light up by their flag, the street pieces are drawn over the others
+            if h.hint.set(&h.map, "hint", hint.clone()) {
+                let lit: std::collections::HashSet<_> = hint.iter().collect();
+                let ground = ui.working.get_untracked().and_then(|g| core.ground(&g));
+                let shown = ground.map(|g| layers::streets(&g.field, |i| !lit.contains(&g.field.streets[i].key)));
+                measure::feed(&h.map, layers::HINT, &shown.unwrap_or_else(|| layers::lines(&[])));
+            }
         });
     });
 
