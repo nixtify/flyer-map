@@ -131,7 +131,6 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
     `fm_protocol::normalize_code` gelesen, heute zusätzlich von einem Muster in `share.js`.
 - **Zu lange Dateien teilen** (über 300 Zeilen): `fm-app/src/core/mod.rs`, `fm-app/src/map/layers.rs`, `fm-app/src/screens/start.rs`,
   `fm-app/src/map/view.rs`, `fm-client/src/device.rs`, `fm-client/tests/device.rs`.
-- **Prüfung auf jedem Pull Request**: `scripts/rs-check.sh` läuft in GitHub Actions; Bau, Bench-Flow und Design-Check fehlen dort noch.
 - Die Engine aus der Byte-Gleichheit mit v5 lösen (camelCase, JS-Zahlenformat); die Testvektoren in `fm-pack` bleiben als Verhaltensprüfung.
 - Kommentare und Namen bereinigen, die noch „aus 6“ oder „v5 request“ sagen.
 
