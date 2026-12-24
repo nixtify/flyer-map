@@ -97,6 +97,16 @@ fn parts_keep_what_lies_beneath_in_whatever_order_they_come() {
     }
 }
 
+/// A layer whose Lauf the part does not name is no layer without one: that would cut off what lies beneath.
+#[test]
+fn a_part_that_points_at_no_lauf_is_refused() {
+    let part = |lauf: u32| {
+        format!(r#"{{"v":1,"by":["anna"],"m":[["h:w1",1,"000000000200-0000-a",0,0]],"n":[],"d":[[0,2,"000000000100-0000-a",0,0,{lauf}]],"r":["l1"]}}"#)
+    };
+    let read = |lauf| serde_json::from_str::<Part>(&part(lauf)).expect("a part").lay_over(&mut Sheet::default());
+    assert_eq!((read(0), read(1)), (true, false));
+}
+
 #[test]
 fn a_part_and_a_sheet_of_before_are_still_read() {
     let part = r#"{"v":1,"by":["anna"],"m":[["h:w1",1,"000000000100-0000-a",0,0]],"n":[],"l":{"l1":[0]}}"#;

@@ -74,7 +74,7 @@ impl Sheet {
         self.marks.values().map(Mark::layers).sum()
     }
 
-    /// Would the sheet hold more than `limit` layers with so many more? (Counted only when it comes near: this is asked with every mark.)
+    /// Would the sheet hold more than `limit` layers with so many more? (Counted only when it comes near: this is asked with every command that marks.)
     pub(crate) fn outgrows(&self, limit: u32, more: usize) -> bool {
         more > 0 && self.marks.len() * MAX_LAYERS + more > limit as usize && self.layers() + more > limit as usize
     }
