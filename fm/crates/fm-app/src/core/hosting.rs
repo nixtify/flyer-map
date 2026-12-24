@@ -33,8 +33,15 @@ impl Core {
                 aktion: fm_domain::AktionId::new(aktion.id),
                 limits: fm_domain::Limits::default(),
             };
-            let node = format!("w{}", at % 1_000_000_000);
-            let device = Device::new(frame, fm_domain::Caller::new(&me.id, me.access), &node, fm_client::Config::default(), base, out, at);
+            // a name of its own at every start: two tabs, or two starts, never give the same stamp
+            let node = format!("w{}x{}", at % 1_000_000_000, (js_sys::Math::random() * 1e6) as u32);
+            let stored = out.clone().unwrap_or_default();
+            let mut device = Device::new(frame, fm_domain::Caller::new(&me.id, me.access), &node, fm_client::Config::default(), base, out, at);
+            // it follows until the browser says that no other tab leads, which it does at once if there is none
+            if remote.sit_down(self, &node) {
+                device.step_back(stored, at);
+                remote.notes().iter().for_each(|(_, note)| device.heed(note));
+            }
             INNER.with(|i| {
                 *i.borrow_mut() = Some(Inner {
                     server: Server::Remote(Box::new(remote)),

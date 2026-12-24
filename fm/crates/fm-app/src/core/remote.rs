@@ -37,6 +37,8 @@ pub struct Remote {
     /// ([`StoredOutbox::keeping`]).
     pub stored_cursor: u64,
     pub stored_settling: Vec<(u64, fm_domain::Command)>,
+    /// This tab among the others of this browser; `None` where they cannot be told apart.
+    pub(super) seat: Option<super::tabs::Seat>,
 }
 
 /// How long after a piece of map did not come it is asked for again.
@@ -78,6 +80,7 @@ impl Remote {
             codes: HashMap::new(),
             stored_cursor: 0,
             stored_settling: Vec::new(),
+            seat: None,
         }
     }
 
@@ -272,6 +275,12 @@ thread_local! {
     static TOLD_FULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// The device has no room for an edit: said once.
+fn no_room() -> Option<Heard> {
+    let text = "Auf dem Gerät ist kein Platz mehr: neue Änderungen sind erst sicher, wenn sie beim Server sind.";
+    (!TOLD_FULL.replace(true)).then(|| Heard::Said(text.into()))
+}
+
 /// Do one thing the device said, on the network. Answers what the person must hear about it.
 pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::Device) -> Option<Heard> {
     match what {
@@ -280,14 +289,17 @@ pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::
         Do::HandIn(commands) => remote.hand_in(core, &commands),
         Do::FetchSnapshot => remote.fetch_snapshot(core),
         Do::FetchSheet(g) => remote.fetch_sheet(core, g),
+        // another tab leads: it stores the outbox and the copy
+        Do::SaveOutbox if !device.leads() => return remote.hand_over(core, device).err().and_then(|()| no_room()),
+        Do::SaveBase if !device.leads() => {}
         Do::SaveOutbox => {
             // nothing leaves the stored outbox before the stored copy holds it
             let out = device.outbox().keeping(&remote.stored_settling, remote.stored_cursor);
             let json = serde_json::to_string(&out).unwrap_or_default();
             if store::keep_outbox(&remote.key("out"), &json).is_ok() {
                 remote.stored_settling = out.settling;
-            } else if !TOLD_FULL.replace(true) {
-                return Some(Heard::Said("Auf dem Gerät ist kein Platz mehr: neue Änderungen sind erst sicher, wenn sie beim Server sind.".into()));
+            } else {
+                return no_room();
             }
         }
         Do::SaveBase => store::keep_base_soon(&remote.key("stale"), device.base().stale),

@@ -58,6 +58,11 @@ pub struct StoredBase {
 pub const HOLD_MAX: usize = 1000;
 
 impl StoredOutbox {
+    /// How many edits the server has not answered.
+    pub fn waiting(&self) -> usize {
+        self.marks.values().map(BTreeMap::len).sum::<usize>() + self.notes.len() + self.queue.len() + self.inflight.len()
+    }
+
     /// What to store of the outbox while the stored copy reaches only `stored_cursor`. The device drops an edit answered with yes once its
     /// copy in memory holds it; the host may write the copy later than the outbox (a large copy is gathered, a small outbox is written at
     /// once). An edit that `stored_before` (the outbox as last stored) still held stays in it until the stored copy has reached it, so that

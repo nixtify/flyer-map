@@ -24,6 +24,13 @@ pub struct Untold {
     lauf: bool,
 }
 
+/// What another tab kept while it led.
+impl From<StoredOutbox> for Untold {
+    fn from(edits: StoredOutbox) -> Untold {
+        Untold { edits, lauf: false }
+    }
+}
+
 /// Every edit in the outbox, whatever became of it: the stamps of marks and notes, and the ids of commands.
 fn ids(out: &StoredOutbox) -> (BTreeSet<OpId>, BTreeSet<CommandId>) {
     let commands = || out.settling.iter().map(|(_, c)| c).chain(&out.inflight).chain(&out.queue);
@@ -93,6 +100,17 @@ impl StoredOutbox {
             self.clock = other.clock.clone();
         }
         self.next_cid = self.next_cid.max(other.next_cid);
+    }
+}
+
+impl Untold {
+    /// How many edits are in it.
+    pub fn len(&self) -> usize {
+        self.edits.waiting()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0 && !self.lauf
     }
 }
 

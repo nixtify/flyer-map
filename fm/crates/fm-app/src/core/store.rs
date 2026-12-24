@@ -38,6 +38,28 @@ fn local() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
 }
 
+/// Something small beside the outbox, for the other tabs. `false`: it could not be written.
+pub(super) fn put_small(key: &str, text: &str) -> bool {
+    local().is_some_and(|s| s.set_item(key, text).is_ok())
+}
+
+pub(super) fn read_small(key: &str) -> Option<String> {
+    local()?.get_item(key).ok().flatten()
+}
+
+pub(super) fn drop_small(key: &str) {
+    if let Some(s) = local() {
+        let _ = s.remove_item(key);
+    }
+}
+
+/// Everything kept under keys that begin so.
+pub(super) fn with_prefix(prefix: &str) -> Vec<(String, String)> {
+    let Some(store) = local() else { return Vec::new() };
+    let keys = (0..store.length().unwrap_or(0)).filter_map(|i| store.key(i).ok().flatten());
+    keys.filter(|k| k.starts_with(prefix)).filter_map(|k| Some((k.clone(), store.get_item(&k).ok().flatten()?))).collect()
+}
+
 /// Would a new start of the app lose no edit?
 pub fn outbox_safe() -> bool {
     SAFE.get()
@@ -90,7 +112,8 @@ fn write_base() {
     let what = INNER.with(|i| {
         let guard = i.try_borrow().ok()?;
         match guard.as_ref()? {
-            Inner { server: Server::Remote(r), device, .. } => {
+            // (a tab that no longer leads writes nothing)
+            Inner { server: Server::Remote(r), device, .. } if device.leads() => {
                 Some((r.key("base"), r.key("stale"), serde_json::to_string(device.base()).ok()?, device.base().stale, device.base().cursor))
             }
             _ => None,
@@ -130,7 +153,7 @@ fn write_base() {
         INNER.with(|i| {
             if let Ok(mut guard) = i.try_borrow_mut() {
                 if let Some(Inner { server: Server::Remote(r), device, .. }) = guard.as_mut() {
-                    if r.key("base") == key {
+                    if r.key("base") == key && device.leads() {
                         r.stored_cursor = cursor;
                         if r.stored_settling.iter().any(|(at, _)| *at <= cursor) {
                             let out = device.outbox().keeping(&r.stored_settling, r.stored_cursor);
@@ -159,20 +182,19 @@ pub async fn base(key: &str, stale_key: &str) -> Option<StoredBase> {
 /// The keys of what `person` kept in `localStorage`.
 fn keys_of(store: &web_sys::Storage, person: &str) -> Vec<String> {
     let n = store.length().unwrap_or(0);
-    let mine = |k: &String| ["out", "base", "stale"].iter().any(|what| k.starts_with(&format!("fm7/{what}/{person}/")));
+    let mine = |k: &String| ["out", "base", "stale", "note", "who", "no"].iter().any(|what| k.starts_with(&format!("fm7/{what}/{person}/")));
     (0..n).filter_map(|i| store.key(i).ok().flatten()).filter(mine).collect()
 }
 
 /// How many edits of `person` on this device the server has not confirmed yet (in any Aktion).
 pub fn unsent(person: &str) -> usize {
     let Some(store) = local() else { return 0 };
-    keys_of(&store, person)
-        .iter()
-        .filter(|k| k.starts_with("fm7/out/"))
-        .filter_map(|k| store.get_item(k).ok().flatten())
-        .filter_map(|t| serde_json::from_str::<fm_client::StoredOutbox>(&t).ok())
-        .map(|o| o.marks.values().map(|m| m.len()).sum::<usize>() + o.notes.len() + o.queue.len() + o.inflight.len())
-        .sum()
+    let keys = keys_of(&store, person);
+    let texts = |what: &'static str| keys.iter().filter(move |k| k.starts_with(what)).filter_map(|k| store.get_item(k).ok().flatten());
+    let kept: usize = texts("fm7/out/").filter_map(|t| serde_json::from_str::<fm_client::StoredOutbox>(&t).ok()).map(|o| o.waiting()).sum();
+    // what another tab left and nobody took yet (each note of a tab holds what was in the one before)
+    let left = texts("fm7/note/").filter_map(|t| serde_json::from_str::<fm_client::Untold>(&t).ok()).map(|n| n.len()).max();
+    kept + left.unwrap_or(0)
 }
 
 /// Take everything `person` kept on this device off it (signing out on a shared device), and the log with it. The pieces of map stay: they are no
