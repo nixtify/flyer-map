@@ -29,7 +29,3 @@ export function play(kind) {
   }
   if (location.search.includes('debug')) window.__fmSounds = (window.__fmSounds ?? 0) + 1;
 }
-
-export function canVibrate() {
-  return typeof navigator.vibrate === 'function';
-}

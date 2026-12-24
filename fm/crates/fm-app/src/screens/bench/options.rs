@@ -13,7 +13,7 @@ use leptos::prelude::*;
 fn change(ui: Ui, f: impl FnOnce(&mut Marking)) {
     ui.marking.update(f);
     ui.marking.get_untracked().keep();
-    crate::platform::tick();
+    crate::platform::vibration::tick();
 }
 
 #[component]

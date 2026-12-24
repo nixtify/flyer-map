@@ -9,7 +9,7 @@ pub fn DrawBench(core: crate::core::Core, ui: Ui) -> impl IntoView {
         // a closing edge that would cut through the outline: one more corner is needed first
         if ui.drawing.with_untracked(|d| d.as_deref().is_some_and(fm_area::closing_crosses)) {
             ui.flash("Kreuzt sich", None);
-            crate::platform::tick();
+            crate::platform::vibration::tick();
             return;
         }
         // a new outline of a Gebiet is saved at once; a new Gebiet asks for its name first

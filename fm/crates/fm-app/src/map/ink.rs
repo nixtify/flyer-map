@@ -178,11 +178,7 @@ pub fn arm(map: &MlMap, x: f64, y: f64) {
     let _ = classes.remove_1("on");
     let _ = ring.offset_width(); // start the animation again
     let _ = classes.add_1("on");
-    if crate::platform::vibrate_on() {
-        if let Some(w) = web_sys::window() {
-            let _ = w.navigator().vibrate_with_duration(12);
-        }
-    }
+    crate::platform::vibration::buzz(&[12]);
 }
 
 /// The colour of a status, as the CSS variable the ink reads.
