@@ -1,7 +1,7 @@
 //! Being out with a Lauf on a device: the others are told, and what is marked is made in it, with a network or without.
 mod rig;
 
-use fm_domain::{Body, Status};
+use fm_domain::{Body, LaufId, Status};
 use fm_testkit::*;
 use rig::{Rig, PACE};
 
@@ -88,4 +88,36 @@ fn a_lauf_begun_offline_keeps_its_times_and_its_marks() {
     assert_eq!(times, [(began, false), (began + 600_000, true)]);
     assert_eq!((lauf.houses, lauf.time(marked).ran), (1, 600_000), "marked after the restart, in the same Lauf");
     assert_eq!(rig.device.sheet(&blatt("a1")).expect("held").marks[&house(1)].lauf, Some(l1));
+}
+
+/// Added afterwards: only in the Gebiet of that Lauf, only while it has ended, and only by who may.
+#[test]
+fn what_is_added_to_an_ended_lauf_counts_for_it() {
+    let mut rig = Rig::live(anna());
+    let l1 = LaufId::new("l1");
+    rig.other(&anna(), run_start("l1", "a1"));
+    rig.beat();
+    assert_eq!(rig.device.add_to(Some(l1.clone()), rig.now), Err(fm_domain::Reason::RunActive));
+    rig.other(&anna(), Body::RunEnd { id: l1.clone(), at: None });
+    rig.now += 60_000;
+    rig.beat();
+    rig.open("a1");
+    rig.device.add_to(Some(l1.clone()), rig.now).expect("anna may start one there");
+    rig.mark("a1", 1, Status::Completed);
+    rig.device.add_to(None, rig.now).expect("no more");
+    rig.mark("a1", 2, Status::Completed);
+    rig.tick(PACE);
+    rig.beat();
+    assert_eq!(rig.device.world().laeufe[&l1].houses, 1);
+    // gone on with by somebody else: from then on it is not added to, and a mark is one of nobody's Lauf
+    rig.device.add_to(Some(l1.clone()), rig.now).expect("ended still");
+    rig.other(&anna(), Body::RunResume { id: l1.clone(), at: None });
+    rig.beat();
+    assert_eq!(rig.device.adding_to(), None);
+    // ben works elsewhere
+    let mut rig = Rig::live(ben());
+    rig.other(&anna(), run_start("l1", "a1"));
+    rig.other(&anna(), Body::RunEnd { id: l1.clone(), at: None });
+    rig.beat();
+    assert!(rig.device.add_to(Some(l1.clone()), rig.now).is_err() && !rig.device.may_add(&l1, rig.now));
 }
