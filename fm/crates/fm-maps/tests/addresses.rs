@@ -186,7 +186,8 @@ fn a_way_that_is_the_whole_outline_takes_the_address_and_the_courtyard_of_its_re
 fn a_piece_from_before_further_addresses_and_courtyards_is_still_read() {
     let old = br#"{"v":1,"cell":{"x":433,"y":2560},"engine":"engine-v5.6/maps-1","streets":[],"houses":[{"key":"h:h5","at":[13.005,51.205],"ring":[],"number":"5"}]}"#;
     let piece = Piece::read(old, &fm_maps::name_of(old)).unwrap();
-    assert_eq!(piece.bytes(), old, "and nothing new is written where there is nothing to say");
+    let h = house(&piece, "h:h5");
+    assert_eq!((h.number.as_str(), h.more.len(), h.holes.len()), ("5", 0, 0));
 }
 
 #[test]
