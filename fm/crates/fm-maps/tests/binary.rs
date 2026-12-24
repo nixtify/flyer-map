@@ -159,3 +159,64 @@ fn the_smallest_piece_is_these_bytes() {
     let piece = Piece { cell: CELL, engine: "e2e".into(), streets: vec![], houses: vec![] };
     assert_eq!(piece.bytes(), [&b"FMK\x02\x03e2e"[..], &[0xe2, 0x06, 0x80, 0x28, 0, 0, 0]].concat());
 }
+
+fn varint(mut n: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    while n >= 128 {
+        out.push(n as u8 | 128);
+        n >>= 7;
+    }
+    out.push(n as u8);
+    out
+}
+/// Head, no engine, cell 0/0, one name of `name` letters, then `rest`.
+fn forged(name: usize, rest: &[&[u8]]) -> Vec<u8> {
+    [&[HEAD, &[0, 0, 0, 1], &varint(name as u64), &vec![b'n'; name]].concat()[..], &rest.concat()].concat()
+}
+
+#[test]
+fn a_few_bytes_cannot_ask_for_a_lot_of_memory() {
+    let many = |n: usize| varint(n as u64);
+    // one street of `n` empty parts, each with a copy of the name
+    let parts = |n: usize| forged(1024, &[&[1, 4, 0, 0, 0], &many(n), &vec![0; 2 * n], &[0]]);
+    assert!(read(&parts(1000)).is_ok());
+    assert_eq!(read(&parts(100_000)), Err(MapError::Unreadable));
+    // one house with `n` further addresses on that street, or `n` courtyards of one byte
+    let more = |n: usize| forged(1024, &[&[0, 1, 32, 0, 0], &many(n), &[1, 0].repeat(n), &[0, 0, 0]]);
+    assert!(read(&more(1000)).is_ok());
+    assert_eq!(read(&more(100_000)), Err(MapError::Unreadable));
+    let holes = |n: usize| forged(1, &[&[0, 1, 64, 0, 0, 0, 0, 0], &many(n), &vec![1; n]]);
+    assert!(read(&holes(1000)).is_ok());
+    assert_eq!(read(&holes(1_000_000)), Err(MapError::Unreadable));
+}
+
+#[test]
+fn what_is_not_on_the_earth_or_joins_to_nothing_is_no_piece() {
+    // one house with its place, and the small square around it
+    let house_at = |x: u64| forged(1, &[&[0, 1, 0, 0, 0], &varint(x), &[0, 1]]);
+    assert!(read(&house_at(2 * 1_800_000_000)).is_ok());
+    assert_eq!(read(&house_at(2 * 1_800_000_001)), Err(MapError::Unreadable));
+    assert_eq!(read(&house_at(u64::MAX - 1)), Err(MapError::Unreadable));
+    // a street whose first part goes on where the one before it ended
+    assert_eq!(read(&forged(1, &[&[1, 0, 0, 0, 0, 1, 1, 0]])), Err(MapError::Unreadable));
+    assert!(read(&forged(1, &[&[1, 0, 0, 0, 0, 1, 0, 0]])).is_ok());
+}
+
+#[test]
+fn a_key_stands_for_one_thing_whatever_the_order() {
+    let mut piece = odd();
+    let mut twin = piece.streets[0].clone();
+    twin.name = "Zweite".into();
+    piece.streets.push(twin);
+    let mut twin = piece.houses[0].clone();
+    twin.street = None;
+    piece.houses.push(twin);
+    let bytes = piece.bytes();
+    let back = read(&bytes).unwrap();
+    assert_eq!((back.streets.len(), back.houses.len()), (odd().streets.len(), odd().houses.len()));
+    let street = |key: &str| back.houses.iter().find(|h| h.key.as_str() == key).unwrap().street.clone();
+    assert_eq!(street("h:w1"), odd().houses[7].street, "nobody moved to another street");
+    piece.streets.reverse();
+    piece.houses.reverse();
+    assert_eq!(piece.bytes(), bytes);
+}

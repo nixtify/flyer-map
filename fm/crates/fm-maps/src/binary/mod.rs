@@ -6,7 +6,8 @@
 //! ```
 //!
 //! The order is a rule of the format and does not come from the input: the same content gives the same bytes. What does not fit the short
-//! form (a key that is not the numbers of OpenStreetMap, an outline that is not closed) has a long one; no content is turned away.
+//! form (a key that is not the numbers of OpenStreetMap, an outline that is not closed) has a long one. Every key stands for one thing: of
+//! two with the same key the first in the order of their content is kept.
 //! The two halves mirror each other: [`write`] and [`read`].
 mod key;
 mod read;
@@ -17,6 +18,9 @@ pub use write::write;
 
 /// Steps per degree.
 const SCALE: f64 = 1e7;
+/// The ends of the earth, in steps.
+const EAST_MOST: i64 = 1_800_000_000;
+const NORTH_MOST: i64 = 900_000_000;
 /// No text of map data is longer (the clean-up cuts tags at 200 characters): a reader takes no more, whatever the bytes claim.
 const MAX_TEXT: usize = 1024;
 /// Half the side of the small square that stands for a house of which only the address point is known, in steps.
