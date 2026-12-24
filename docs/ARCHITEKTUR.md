@@ -297,9 +297,14 @@ Gerät (Browser)                                       Cloudflare
   (aus dem Adresspunkt `h:a…` wird das Gebäude `h:r…`); Markierungen am alten Schlüssel passen dann nicht mehr.
 - **Die Straßenkarte im Hintergrund ist Gast** (OpenFreeMap, `fm-app/src/map/basemap.rs`): die eigene Karte steht zuerst und kommt ohne sie
   aus. Antwortet der fremde Server, wird sie daruntergelegt, sonst wird weiter gefragt.
+- **Eine Stadt vorab** (`fm-city`, von Hand auf einem Rechner): aus einem Auszug von OpenStreetMap leitet es alles auf einmal ab, mit demselben
+  Code wie das Gerät (`fm_maps::pieces`), und legt die Stücke als einfache Dateien ab: `s/<Name>` das Stück, `b/<x>_<y>.json` für je 16 × 16
+  Zellen, welche Zelle welches Stück hat und von welchem Tag die Daten sind (`fm_maps::prepared`). Vorbereitet wird nur, was der Auszug ganz
+  enthält; bei einem Auszug entlang einer Grenze (Geofabrik) muss dazu ein Kasten innerhalb der Grenze genannt werden. Die Bytes sind nicht
+  dieselben wie vom Gerät, weil die ganze Stadt auf einmal gerechnet wird: der Platz eines Hauses kann in der letzten Stelle abweichen, und
+  einzelne Häuser liegen an einem anderen Straßenstück. Noch benutzt das kein Gerät: die Quelle ist weiter Overpass.
 - **Die Karte nennt ihre Quellen** (`fm-app/src/screens/credit.rs`): Die Lizenz von OpenStreetMap verlangt Namen und Link auf der Karte, auch wenn
   nur unsere eigenen Häuser und Straßen zu sehen sind. Jede weitere Kartenquelle kommt in dieselbe Zeile.
-- **Quelle austauschbar**: heute Overpass vom Gerät; später ein vorab verarbeiteter Länderauszug, ohne dass sich am Rest etwas ändert.
 
 ## 5a. Die Grenzen des kostenlosen Cloudflare-Tarifs
 
@@ -332,6 +337,11 @@ liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änder
   wie lange das Lesen dauert.
 - Was ein Code bringt, wertet `fm_protocol::code_in` aus: den Code selbst oder einen Link mit `#code=…`. Alles andere ist „keine Einladung“,
   einer fremden Adresse folgt die App nie.
+- Ein Link kommt in `fm-app/src/app/arrive.rs` an, beim Start oder über `hashchange` in der offenen App (`launch_handler` im Manifest holt auf
+  Android das offene Fenster). Beim Einlösen fragt das Verzeichnis zuerst den Akteur, ob die Person schon in den Lauf darf (`judge::may_join`):
+  Dann vergibt es kein Recht und zählt keinen Platz, die Antwort nennt nur Aktion und Lauf.
+- Vor jedem Schritt, der die Person woandershin bringt, fragt `arrive.rs`, ob etwas Angefangenes verloren ginge (`app/unsaved.rs`: Zeichnung,
+  Umriss, Strecke, Getipptes). Dann wartet der Link, bis das fertig ist oder die Person „Öffnen“ tippt. Dieselbe Frage stellt `update.rs`.
 
 ## 6. Crates und Ringe
 
@@ -359,6 +369,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 2 | `fm-edge` | Cloudflare: Rand-Worker, Akteur als Durable Object, D1, KV |
 | 2 | `fm-app` | Leptos-Oberfläche, MapLibre-Brücke, Gerätewirt (`core`) |
 | 2 | `fm-derive` | Hintergrund-Thread: Ableiten und Zusammensetzen, QR-Codes lesen |
+| 2 | `fm-city` | Werkzeug: eine ganze Stadt aus einem Auszug vorbereiten; weder App noch Server sind daraus gebaut |
 
 ## 7. Feste Entscheidungen
 
