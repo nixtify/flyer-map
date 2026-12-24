@@ -33,6 +33,9 @@ pub struct MeldungRow {
 
 const COLUMNS: &str = "id, aktion_id, at, written_at, art, text, version, geraet, done_at";
 
+/// By `rowid`, not `id`: this order is the one of the index, so it reads as many rows as keep a log and not the whole table.
+pub const BARE_OF_ALL: &str = "UPDATE meldungen SET log = NULL WHERE id = (SELECT id FROM meldungen ORDER BY at DESC, rowid DESC LIMIT 1 OFFSET ?)";
+
 /// Nothing changes when a Meldung with this id is there already.
 pub async fn insert<D: Db>(db: &D, row: &MeldungRow, log: Option<&str>) -> Result<(), DbError> {
     let sql =
@@ -48,9 +51,8 @@ pub async fn insert<D: Db>(db: &D, row: &MeldungRow, log: Option<&str>) -> Resul
         row.geraet.as_str(),
         log
     ];
-    let bare = "UPDATE meldungen SET log = NULL WHERE id = (SELECT id FROM meldungen WHERE aktion_id = ? ORDER BY at DESC, id DESC LIMIT 1 OFFSET ?)";
-    let bare_of_all = "UPDATE meldungen SET log = NULL WHERE id = (SELECT id FROM meldungen ORDER BY at DESC, id DESC LIMIT 1 OFFSET ?)";
-    db.batch(&[stmt(sql, p), stmt(bare, params![row.aktion_id.as_str(), LOGS]), stmt(bare_of_all, params![LOGS_OF_ALL])]).await.map(|_| ())
+    let bare = "UPDATE meldungen SET log = NULL WHERE id = (SELECT id FROM meldungen WHERE aktion_id = ? ORDER BY at DESC, rowid DESC LIMIT 1 OFFSET ?)";
+    db.batch(&[stmt(sql, p), stmt(bare, params![row.aktion_id.as_str(), LOGS]), stmt(BARE_OF_ALL, params![LOGS_OF_ALL])]).await.map(|_| ())
 }
 
 /// `None` also for one whose time is over.

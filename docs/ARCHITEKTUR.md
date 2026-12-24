@@ -20,7 +20,7 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Lauf | Ein Einsatz in einem Gebiet für eine Aufgabe, mit Uhr, Pausen und Personenzahl. Mehrere je Gebiet sind möglich, auch zugleich. |
 | Markierung, Status | Der Stand eines Hauses oder Straßenstücks: Offen, Erledigt, Später, Geht nicht. |
 | Hinweis, Notiz, Sonder-Marker | Schalter und Text an einem Haus oder Gebiet; ein Sonder-Marker ist eine Notiz mit Titel und eigenem Status (etwas abzuholen). |
-| Rollen | Inhaber (Organisation), Leitung der Aktion, Gruppenleitung, Mitglied, Helfer (nur Einsammeln), Zuschauen. |
+| Rollen | Inhaber (Organisation), Leitung der Aktion, Gruppenleitung, Mitglied, Helfer (nur Einsammeln), Zuschauen, Gast (nur ein Lauf). |
 | Welt | Gruppen, Gebiete, Läufe, Kartenverweise einer Aktion: klein, ganz im Speicher. |
 | Blatt | Die Markierungen und Notizen eines Gebiets in einer Aufgabe: der große Teil, geladen nach Bedarf. |
 | Takt | Der Schlag, zu dem Geräte senden und der Server eine Schreibgruppe speichert (Anfangswert 4 s). |
@@ -128,6 +128,12 @@ Gerät (Browser)                                       Cloudflare
   eine Person. Weitergeben entscheidet `hand_out`: keine Fähigkeit, die der Gebende dort nicht hat (auch keine, die erst aus dem Übernehmen folgt), keine Aufgabe, in der er nicht arbeitet, nicht länger
   als sein eigenes Recht. Eine Einladung wird beim Einlösen noch einmal daran gemessen, was ihr Ersteller dann vergeben darf. Ein Inhaber ist ohne Ende
   und ohne Abzug, und der letzte kann nicht entfernt werden (geprüft in derselben SQL-Anweisung).
+- **Gast eines Laufs**: ein Recht am Ort „Lauf“. Es gilt, solange der Lauf läuft und nicht geschlossen ist, dort wo der Lauf ist, und nur in dessen
+  Aufgabe; das folgt aus dem Zustand (`rights::effective`), niemand muss es beenden. Endet der Lauf, trennt der Akteur den Gast im selben Takt.
+  Geht der Lauf weiter, gilt es wieder. Ein Recht als Gast wird nie für mehr als 24 Stunden vergeben, auch nicht auf Wunsch (`GUEST_MS`).
+  In einen anderen Lauf im selben Gebiet kommt ein Gast nicht. Ein Gast sieht das Gebiet des Laufs und die Personen darin, sonst nichts der Aktion.
+  Hereinlassen darf, wer dort Läufe starten darf, wenn der Lauf „Mit Link“ offen ist. Den Lauf kennt nur der Akteur, also fragt das Verzeichnis ihn beim
+  Erstellen und beim Einlösen (`judge::guest`); der Gast bekommt nichts, was dem Einladenden dort fehlt.
 
 ### 4.2 Das Gerät als Kopie
 
@@ -162,6 +168,9 @@ Gerät (Browser)                                       Cloudflare
   verbindet sich neu und hört dabei, was jetzt gilt. Jeder Schnappschuss nennt die Rechte, nach denen er zugeschnitten ist, und die Kopie
   behält sie: passt das nicht zu den Rechten von jetzt (geändert, abgelaufen, aus einer überholten Antwort), holt das Gerät einen neuen. Nennt der
   Schnappschuss andere Rechte als der Kanal, verbindet es sich neu. Erst wenn auch der Schnappschuss verweigert wird (auch: abgemeldet), ist der Zugang zu.
+  Kommt gar kein Kanal zustande, sagt der Browser nicht, warum; darum fragt das Gerät bei den nächsten Versuchen auch nach dem Schnappschuss.
+  Dabei zählt nur, ob er verweigert wird; was das Gerät hält, bleibt.
+- **Verbinden** wird nach jedem Versuch seltener (1 s bis 60 s), bis der Strom wieder läuft, auch wenn der Kanal aufgeht und dann nichts passt.
 - **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.
 - **Format**: JSON über serde, Protokollversion in jedem Rahmen; neue Felder sind verträglich, weil ein gespeicherter Ausgang auch die nächste
   App-Version überstehen muss.
@@ -179,7 +188,7 @@ Gerät (Browser)                                       Cloudflare
   Schreibvorgänge des ganzen Kontos verbraucht (§5a).
 - **Meldungen aus der App** (`fm-directory/src/api/meldungen.rs`): Melden darf, wer die Aktion betreten darf, lesen und abhaken nur, wer sie verwaltet.
   Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB.
-  Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie,
+  Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie,
   sobald sich jemand anmeldet oder etwas meldet: nach der Uhr läuft hier nichts. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
   steht in ihnen, welche Person und welche Sitzung an dem Tag gemeldet hat, lesbar nur mit Zugriff auf die Datenbank. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.
 

@@ -186,8 +186,8 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
         by: "lead".into(),
         rev,
     };
-    world.apply(&Event::LaufSet { lauf: lauf(2, 30) });
-    world.apply(&Event::LaufSet { lauf: lauf(1, 10) });
+    world.apply(&Event::LaufSet { lauf: lauf(2, 30), moved: false });
+    world.apply(&Event::LaufSet { lauf: lauf(1, 10), moved: false });
     assert_eq!(world.laeufe[&LaufId::new("l1")].houses, 30);
 }
 

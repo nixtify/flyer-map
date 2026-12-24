@@ -55,6 +55,17 @@ impl Device {
         self.asked.len()
     }
 
+    /// Whether guests can be let into this Lauf by a link of the person's.
+    pub fn may_let_in(&self, lauf: &fm_domain::LaufId, now: u64) -> bool {
+        fm_domain::judge::guest(&self.seen, &self.ctx(now), lauf).is_ok()
+    }
+    /// The same as the server knows it: a Lauf that was opened to guests here a moment ago is not open there yet, and a link would be refused.
+    pub fn lets_in_already(&self, lauf: &fm_domain::LaufId, now: u64) -> bool {
+        let world = &self.base.world;
+        let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, world, self.server_time(now), &self.frame.limits);
+        fm_domain::judge::guest(world, &cx, lauf).is_ok()
+    }
+
     /// May the person be in this Lauf (the rule the server asks before it tells the others)?
     pub fn may_join(&self, lauf: &fm_domain::LaufId, now: u64) -> bool {
         fm_domain::judge::may_join(&self.seen, &self.ctx(now), lauf).is_ok()

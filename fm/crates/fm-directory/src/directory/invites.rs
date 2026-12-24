@@ -27,13 +27,21 @@ pub struct InviteRow {
     pub revoked_at: Option<u64>,
     pub plus: String,
     pub minus: String,
+    pub lauf_id: Option<String>,
 }
 
-const COLUMNS: &str = "id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, revoked_at, plus, minus";
+const COLUMNS: &str = "id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, revoked_at, plus, minus, lauf_id";
 
 impl InviteRow {
     pub fn invite(&self) -> Option<Invite> {
-        let scope = Scope::from_columns(&self.scope_kind, &self.org_id, self.aktion_id.as_deref(), self.gruppe_id.as_deref(), self.gebiet_id.as_deref())?;
+        let scope = Scope::from_columns(
+            &self.scope_kind,
+            &self.org_id,
+            self.aktion_id.as_deref(),
+            self.gruppe_id.as_deref(),
+            self.gebiet_id.as_deref(),
+            self.lauf_id.as_deref(),
+        )?;
         Some(Invite {
             role: Role::parse(&self.role)?,
             scope,
@@ -49,7 +57,7 @@ impl InviteRow {
 }
 
 pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
-    let sql = "INSERT INTO invites (id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, plus, minus) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)";
+    let sql = "INSERT INTO invites (id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, plus, minus, lauf_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)";
     let p = params![
         row.id.as_str(),
         row.code_hash.as_str(),
@@ -66,7 +74,8 @@ pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
         row.created_by.as_str(),
         row.created_at,
         row.plus.as_str(),
-        row.minus.as_str()
+        row.minus.as_str(),
+        row.lauf_id.clone()
     ];
     db.batch(&[stmt(sql, p)]).await.map(|_| ())
 }

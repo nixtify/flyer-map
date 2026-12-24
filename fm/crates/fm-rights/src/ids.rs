@@ -26,3 +26,4 @@ id!(OrgId);
 id!(AktionId);
 id!(GruppeId);
 id!(GebietId);
+id!(LaufId);

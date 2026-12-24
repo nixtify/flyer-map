@@ -5,6 +5,7 @@ use fm_directory::akteur::{
     Akteure, Kick,
 };
 use fm_host::http::{request::Request, response::Response};
+use fm_identity::Grant;
 use serde_json::json;
 use std::{
     cell::{Cell, RefCell},
@@ -19,12 +20,25 @@ pub struct FakeAkteure {
     open: RefCell<BTreeMap<String, (String, Link)>>,
     next: Cell<u64>,
     down: Cell<bool>,
+    /// Whom a Lauf lets in, and with what: `None` is a no (the rule is `fm_domain::judge::guest`, tested there).
+    guest: RefCell<Option<Grant>>,
+    /// Who asked for it.
+    asked: RefCell<Vec<String>>,
 }
 
 impl FakeAkteure {
     /// The Aktionen stop answering (and being kicked).
     pub fn set_down(&self, down: bool) {
         self.down.set(down);
+    }
+
+    pub fn lets_in(&self, grant: Option<Grant>) {
+        *self.guest.borrow_mut() = grant;
+    }
+
+    /// Whose link was asked about, since the last time.
+    pub fn asked(&self) -> Vec<String> {
+        self.asked.take()
     }
 
     /// How many Aktionen were ever asked: a stranger's request must not wake one.
@@ -52,6 +66,10 @@ impl Akteure for FakeAkteure {
         }
         self.woken.borrow_mut().insert(aktion.to_string());
         let link = request.header(HEADER).and_then(|h| Link::decode(h, aktion)).ok_or("no link")?;
+        if request.path() == "/guest" {
+            self.asked.borrow_mut().push(link.principal);
+            return Ok(self.guest.borrow().as_ref().map_or(Response::json(403, &json!({})), |grant| Response::json(200, grant)));
+        }
         Ok(Response::json(200, &json!({ "principal": link.principal, "session": link.session, "path": request.url })))
     }
 

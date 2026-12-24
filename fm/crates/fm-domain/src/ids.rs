@@ -1,5 +1,7 @@
 //! Ids chosen by the device (it works offline). Opaque strings; the newtypes only keep a Lauf id from being used where a note id is meant.
-//! `GruppeId` and `GebietId` are the ones of `fm-rights`, because rights are decided on them.
+//! `GruppeId`, `GebietId` and `LaufId` are the ones of `fm-rights`, because rights are decided on them.
+pub use fm_rights::LaufId;
+
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
@@ -24,10 +26,6 @@ macro_rules! id {
     };
 }
 
-id!(
-    /// A Lauf (a shared outing).
-    LaufId
-);
 id!(
     /// A note. It is the stamp of its creation, so two devices never make the same one.
     NoteId

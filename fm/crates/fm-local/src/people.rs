@@ -80,7 +80,10 @@ impl Local {
     fn list(&self, now: u64) -> People {
         let people =
             self.people.iter().map(|p| Person { grants: p.grants.iter().filter(|g| self.manages(&g.scope, now)).cloned().collect(), ..p.clone() }).collect();
-        People { people, invites: self.invites.iter().filter(|i| i.not_after > now && self.manages(&i.scope, now)).cloned().collect() }
+        People {
+            people,
+            invites: self.invites.iter().filter(|i| i.not_after > now && (i.by == self.me().principal || self.manages(&i.scope, now))).cloned().collect(),
+        }
     }
 
     /// What the device asks about the people of the Aktion. The answer is the list as it is afterwards, cut to what the caller may know.
@@ -89,7 +92,9 @@ impl Local {
         match ask {
             PeopleAsk::List => {}
             PeopleAsk::Invite { role, scope, label } => {
-                if !may_grant(&self.me().access, now, role, &scope).is_allowed() {
+                if let Scope::Lauf { lauf, .. } = &scope {
+                    fm_domain::judge::guest(self.server.world(), &self.server.ctx(self.me(), now), lauf)?;
+                } else if !may_grant(&self.me().access, now, role, &scope).is_allowed() {
                     return Err(no());
                 }
                 let letters = fm_protocol::CODE_LETTERS.as_bytes();
@@ -110,7 +115,7 @@ impl Local {
             }
             PeopleAsk::Withdraw { id } => {
                 let Some(at) = self.invites.iter().position(|i| i.id == id) else { return Err(Reason::NotFound) };
-                if !self.manages(&self.invites[at].scope, now) {
+                if self.invites[at].by != self.me().principal && !self.manages(&self.invites[at].scope, now) {
                     return Err(no());
                 }
                 self.invites.remove(at);

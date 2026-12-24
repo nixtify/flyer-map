@@ -1,4 +1,4 @@
-use crate::{AktionId, GebietId, GruppeId, OrgId, Scope};
+use crate::{AktionId, GebietId, GruppeId, LaufId, OrgId, Scope};
 use serde::{Deserialize, Serialize};
 
 /// The two tasks of an Aktion. Each has its own marks, its own Läufe and its own Zuteilung: the same Gebiet can be distributed by one Gruppe and
@@ -24,6 +24,8 @@ pub struct Resource {
     pub gebiet: Option<GebietId>,
     /// For Gebiete and what hangs on them (marks, notes, Läufe): in which task.
     pub aufgabe: Option<Aufgabe>,
+    /// The Läufe that let their guests in there now.
+    pub laeufe: Vec<LaufId>,
 }
 
 impl Resource {
@@ -34,11 +36,12 @@ impl Resource {
             Scope::Aktion { org, aktion } => Resource::aktion(org, aktion),
             Scope::Gruppe { org, aktion, gruppe } => Resource::gruppe(org, aktion, gruppe),
             Scope::Gebiet { org, aktion, gebiet } => Resource { gebiet: Some(gebiet.clone()), ..Resource::aktion(org, aktion) },
+            Scope::Lauf { org, aktion, lauf } => Resource { laeufe: vec![lauf.clone()], ..Resource::aktion(org, aktion) },
         }
     }
 
     pub fn organisation(org: &OrgId) -> Resource {
-        Resource { org: org.clone(), aktion: None, gruppe: None, gebiet: None, aufgabe: None }
+        Resource { org: org.clone(), aktion: None, gruppe: None, gebiet: None, aufgabe: None, laeufe: Vec::new() }
     }
 
     pub fn aktion(org: &OrgId, aktion: &AktionId) -> Resource {

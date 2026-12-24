@@ -235,6 +235,9 @@ fn all_aktionen_together_keep_only_so_many_logs() {
         let row = row(format!("m{n:04}"), &format!("a{}", n % 10), n as u64);
         block_on(table::insert(&w.app.db, &row, Some("{}"))).unwrap();
     }
+    let plan = block_on(w.app.db.all(&stmt(format!("EXPLAIN QUERY PLAN {}", table::BARE_OF_ALL), params![table::LOGS_OF_ALL]))).unwrap();
+    let plan = serde_json::to_string(&plan).unwrap();
+    assert!(plan.contains("meldungen_at") && !plan.contains("TEMP B-TREE"), "a report must not read the whole table: {plan}");
     assert_eq!(count(&w, "meldungen WHERE log IS NOT NULL"), all as u64);
     assert_eq!(count(&w, "meldungen WHERE log IS NULL AND id < 'm0005'"), 5, "the oldest gave theirs up");
 }

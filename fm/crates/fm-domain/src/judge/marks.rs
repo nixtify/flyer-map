@@ -71,7 +71,7 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
         status: m.status,
         op: m.op.clone(),
         by: None,
-        lauf: lauf::of_mark(world, cx, blatt, m),
+        lauf: lauf::of_mark(world, cx, blatt, &resource, m),
     };
     done.events = winners.iter().map(set).collect();
     done.applied = winners.len() as u32;
