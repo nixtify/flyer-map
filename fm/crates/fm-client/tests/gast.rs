@@ -49,7 +49,7 @@ fn the_door_is_shut_when_the_lauf_ends() {
     assert!(rig.conn.is_none(), "disconnected with the beat the Lauf ended in");
     rig.bring();
     assert_eq!(rig.told, [Notice::Shut]);
-    assert!(rig.device.mark(&blatt("a1"), &house(1), Status::Completed, rig.now).is_err(), "it would never be sent");
+    assert!(rig.device.mark(&blatt("a1"), &[house(1)], Status::Completed, rig.now).is_err(), "it would never be sent");
 }
 
 #[test]
@@ -241,5 +241,5 @@ fn a_late_greeting_opens_no_shut_door() {
     rig.other(&anna(), Body::RunResume { id: LaufId::new("l1"), at: None });
     rig.beat();
     rig.run(vec![fm_client::Do::Connect]);
-    assert!(!rig.device.is_live() && rig.device.mark(&blatt("a1"), &house(1), Status::Completed, rig.now).is_err());
+    assert!(!rig.device.is_live() && rig.device.mark(&blatt("a1"), &[house(1)], Status::Completed, rig.now).is_err());
 }
