@@ -13,6 +13,10 @@ struct Frames {
     /// (when, gap to the frame before) of the last few seconds
     recent: VecDeque<(f64, f64)>,
     watchers: u32,
+    /// the map is being moved, or still glides
+    map_moves: bool,
+    /// the page was in the background: the next gap is that pause, no slow frame
+    paused: bool,
     hook: Option<Closure<dyn Fn(f64)>>,
 }
 
@@ -44,7 +48,10 @@ pub fn watch() {
                 hidden_at.set(at);
                 ("page.hidden", "Seite im Hintergrund")
             }
-            "visible" => ("page.visible", "Seite wieder sichtbar"),
+            "visible" => {
+                FRAMES.with(|f| f.borrow_mut().paused = true);
+                ("page.visible", "Seite wieder sichtbar")
+            }
             "online" => ("page.online", "Netz wieder da"),
             "offline" => ("page.offline", "Netz weg"),
             "network" => ("page.network", "Netzart gewechselt"),
@@ -92,7 +99,15 @@ pub fn look(on: bool) {
     });
 }
 
+/// The map began or ended to move.
+pub fn map_moves(on: bool) {
+    FRAMES.with(|f| f.borrow_mut().map_moves = on);
+}
+
 fn frame(gap: f64) {
+    if FRAMES.with(|f| std::mem::take(&mut f.borrow_mut().paused)) {
+        return;
+    }
     let t = now();
     if gap > 32.0 {
         fm_diag::count("map.frame.over32", 1);
@@ -102,6 +117,12 @@ fn frame(gap: f64) {
     }
     FRAMES.with(|f| {
         let mut f = f.borrow_mut();
+        if f.map_moves {
+            fm_diag::observe("map.moving_ms", gap);
+            if gap > 32.0 {
+                fm_diag::count("map.moving.over32", 1);
+            }
+        }
         f.recent.push_back((t, gap));
         while f.recent.front().is_some_and(|(at, _)| t - at > WINDOW_MS) {
             f.recent.pop_front();

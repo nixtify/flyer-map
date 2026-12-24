@@ -2,7 +2,7 @@
 //! tap (a point) or a stroke (a line of points).
 use super::{
     bridge::{self, MlMap},
-    layers,
+    layers, measure,
     paint::{Marked, Painted},
 };
 use crate::{
@@ -155,6 +155,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
                 }
             });
             let tap = Closure::<dyn FnMut(f64, f64)>::new(move |x: f64, y: f64| {
+                measure::tapped();
                 let point = with(|h| {
                     let p = bridge::unproject(&h.map, x, y).to_vec();
                     let v = bridge::view(&h.map).to_vec();
@@ -164,6 +165,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
                     later(move || on_tap.run(point));
                 }
             });
+            measure::follow(&map);
             bridge::on(&map, "click", tap.as_ref().unchecked_ref());
             tap.forget();
             super::strokes::wire(&map, ui, stroke, on_stroke);
@@ -190,7 +192,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         epoch.track();
         areas.with(|data| {
             if let Some(data) = data {
-                with(|h| bridge::set_data(&h.map, layers::AREAS, data));
+                with(|h| measure::feed(&h.map, layers::AREAS, data));
             }
         });
     });
@@ -220,9 +222,9 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             bridge::clear_state(&h.map, layers::DOTS);
             bridge::clear_state(&h.map, layers::STREETS);
             let bare = |i: usize| hide_bare && ground.as_ref().is_some_and(|g| g.index.bare(i as u32));
-            bridge::set_data(&h.map, layers::STREETS, &layers::streets(field, bare));
-            bridge::set_data(&h.map, layers::HOUSES, &layers::houses(field));
-            bridge::set_data(&h.map, layers::DOTS, &layers::dots(field));
+            measure::feed(&h.map, layers::STREETS, &layers::streets(field, bare));
+            measure::feed(&h.map, layers::HOUSES, &layers::houses(field));
+            measure::feed(&h.map, layers::DOTS, &layers::dots(field));
             h.forget_marked();
         });
         drawn.update(|d| *d += 1);
@@ -237,7 +239,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         let keys = ground.field.houses.iter().map(|h| h.key.clone()).chain(ground.field.streets.iter().map(|s| s.key.clone()));
         let blatt = BlattId::own(&g);
         let wanted: Vec<_> = core.read(|i| keys.map(|k| (k.clone(), i.device.status(&blatt, &k))).collect()).unwrap_or_default();
-        with(|h| h.painted.paint(&h.map, wanted.into_iter()));
+        with(|h| h.painted.paint(&h.map, wanted.into_iter())).inspect(|keys| measure::painted(*keys));
     });
 
     // the house of the open sheet, and what a Strecke or a stroke of Wischen would set (again after the houses were put on anew)
@@ -269,7 +271,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
     Effect::new(move |_| {
         epoch.track();
         let fix = ui.me.get();
-        with(|h| bridge::set_data(&h.map, layers::ME, &layers::me(fix)));
+        with(|h| measure::feed(&h.map, layers::ME, &layers::me(fix)));
     });
 
     // one finger draws with Wischen and Lasso; otherwise it moves the map
