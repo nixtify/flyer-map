@@ -8,6 +8,7 @@ mod gebiet;
 mod geometry;
 mod gruppe;
 mod lauf;
+mod lauf_pflege;
 mod marks;
 mod notes;
 mod rahmen;
@@ -127,6 +128,9 @@ pub fn judge(world: &World, sheets: &impl Sheets, cx: &Ctx, clock: &mut ClockSta
         Body::RunResume { id, at } => Ok(lauf::resume(world, cx, id, *at)?),
         Body::RunEstimate { id, ran } => Ok(lauf::estimate(world, cx, id, *ran)?),
         Body::RunCorrect { id, seen, uhr, ended_at } => Ok(lauf::correct(world, cx, id, seen, uhr, *ended_at)?),
+        Body::RunRename { id, name } => Ok(lauf_pflege::rename(world, cx, id, name.as_deref())?),
+        Body::RunWithdraw { id, gilt } => lauf_pflege::withdraw(world, sheets, cx, id, *gilt),
+        Body::RunRemove { id, base_rev } => lauf_pflege::remove(world, sheets, cx, id, *base_rev),
         Body::Cleanup { gebiet, keys, expect } => cleanup::clean(world, sheets, cx, clock, gebiet, keys.as_deref(), *expect),
         Body::Move { from, to, keys } => cleanup::hand_over(world, sheets, cx, clock, from, to, keys),
         Body::MapPin { gebiet, base_rev, map } => Ok(gebiet::pin(world, cx, gebiet, *base_rev, map)?),

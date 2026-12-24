@@ -3,7 +3,7 @@
 //! sockets, the clock and the disk are played. Every choice comes from one seed.
 use fm_aktion::{Aktion, Channel, Config, ConnState, Fault, MemJournal, Out};
 use fm_client::{Device, Do, Notice, StoredBase, StoredOutbox};
-use fm_domain::{BlattId, Body, Caller, Frame, Key, Limits, OpId, Reason, Sheet, Status};
+use fm_domain::{BlattId, Body, Caller, Frame, Key, LaufId, Limits, OpId, Reason, Sheet, Status};
 use fm_protocol::{ClientMsg, ServerMsg, SheetPage, Snapshot};
 use fm_rights::AccessSet;
 use fm_testkit::{admin, aktion, command, furniture, org, Rng, NOW};
@@ -47,7 +47,7 @@ pub struct Phone {
     disk_out: StoredOutbox,
     disk_base: Option<StoredBase>,
     /// The last thing the person set each mark to here (unless they were told it is refused), and the stamp it got.
-    pub made: BTreeMap<(BlattId, Key), (OpId, Status)>,
+    pub made: BTreeMap<(BlattId, Key), (OpId, Status, Option<LaufId>)>,
     /// The newest stamp the phone ever gave: its stamps only go up, whatever happens to its clock or to the app.
     newest: Option<OpId>,
     pub notices: Vec<Notice>,
@@ -219,7 +219,7 @@ impl Sim {
                         Notice::Rejected { body: Body::Marks { blatt, marks }, .. } => {
                             for m in marks {
                                 let key = (blatt.clone(), m.key.clone());
-                                if phone.made.get(&key).is_some_and(|(op, _)| *op == m.op) {
+                                if phone.made.get(&key).is_some_and(|(op, ..)| *op == m.op) {
                                     phone.made.remove(&key);
                                 }
                             }
@@ -234,7 +234,7 @@ impl Sim {
                                 out.inflight.iter().any(|c| matches!(&c.body, Body::Marks { blatt, marks } if blatt == g && marks.iter().any(|m| m.op == *op)))
                             };
                             let waiting = |g: &BlattId, key: &Key| out.marks.get(g).is_some_and(|marks| marks.contains_key(key));
-                            phone.made.retain(|(g, key), (op, _)| !sent(g, op) && !waiting(g, key));
+                            phone.made.retain(|(g, key), (op, ..)| !sent(g, op) && !waiting(g, key));
                         }
                         _ => {}
                     }

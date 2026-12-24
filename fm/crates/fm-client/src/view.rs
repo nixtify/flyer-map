@@ -109,7 +109,10 @@ impl Device {
         let mut sheet = self.base.sheets.get(blatt)?.clone();
         let by = &self.me.principal;
         for mark in self.overlay.marks.get(blatt).into_iter().flat_map(|m| m.values()) {
-            sheet.put_mark(&mark.key, Mark { status: mark.status, op: mark.op.clone(), by: by.clone(), lauf: mark.lauf.clone(), removed: false });
+            sheet.put_mark(
+                &mark.key,
+                Mark { status: mark.status, op: mark.op.clone(), by: by.clone(), lauf: mark.lauf.clone(), removed: false, darunter: Vec::new() },
+            );
         }
         for n in self.overlay.notes.values().filter(|n| &n.blatt == blatt) {
             let (flag, text, pin) = if n.deleted { (None, String::new(), None) } else { (n.flag, n.text.clone(), n.pin.clone()) };

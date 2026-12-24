@@ -31,7 +31,7 @@ mod tests {
     fn who_set_how_many_houses_in_the_lauf() {
         let mut s = Sheet::default();
         let mut mark = |key: Key, status: Status, by: &str, lauf: Option<&str>, removed: bool| {
-            s.marks.insert(key, Mark { status, op: OpId::new("x"), by: by.into(), lauf: lauf.map(LaufId::new), removed });
+            s.marks.insert(key, Mark { status, op: OpId::new("x"), by: by.into(), lauf: lauf.map(LaufId::new), removed, darunter: Vec::new() });
         };
         mark(Key::house("1"), Status::Completed, "anna", Some("l"), false);
         mark(Key::house("2"), Status::Later, "anna", Some("l"), false);

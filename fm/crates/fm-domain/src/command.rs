@@ -216,6 +216,22 @@ pub enum Body {
         id: LaufId,
         ran: u64,
     },
+    /// Give a Lauf a name, or none.
+    RunRename {
+        id: LaufId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// Take an ended Lauf back as a whole (`gilt` false): each house goes back to what was said about it otherwise. Or let it count again.
+    RunWithdraw {
+        id: LaufId,
+        gilt: bool,
+    },
+    /// Delete an ended Lauf. What was marked in it stays as it is; that of one that is taken back is gone for good.
+    RunRemove {
+        id: LaufId,
+        base_rev: u64,
+    },
     /// Remove marks and notes of a Gebiet for good, in all its tasks (tombstones remain). Without `keys`: every orphan of a deleted Gebiet; with `keys`: those of a
     /// live or deleted Gebiet. `expect` must equal what would be removed: the person has seen the numbers and agreed to them.
     Cleanup {
@@ -268,6 +284,9 @@ impl Body {
             Body::RunResume { .. } => "run-resume",
             Body::RunCorrect { .. } => "run-correct",
             Body::RunEstimate { .. } => "run-estimate",
+            Body::RunRename { .. } => "run-rename",
+            Body::RunWithdraw { .. } => "run-withdraw",
+            Body::RunRemove { .. } => "run-remove",
             Body::Cleanup { .. } => "cleanup",
             Body::Move { .. } => "move",
             Body::MapPin { .. } => "map-pin",

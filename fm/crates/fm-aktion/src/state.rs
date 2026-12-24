@@ -160,6 +160,11 @@ impl State {
             Event::NoteSet { note } => (&[], std::slice::from_ref(&note.id)),
             Event::NotesRemoved { ids, .. } => (&[], ids),
             Event::HandedOver { keys, notes, .. } => (keys, notes),
+            // (rare, and nearly every part of a small Gebiet has a house of the Lauf)
+            Event::LaufGilt { .. } | Event::LaufVerworfen { .. } => {
+                loaded.dirty.extend(0..parts);
+                return;
+            }
             _ => (&[], &[]),
         };
         loaded.dirty.extend(keys.iter().map(|k| part_of_key(k, parts)));
@@ -210,7 +215,7 @@ impl State {
         let mut puts = Vec::new();
         for (blatt, loaded) in self.sheets.0.iter_mut().filter(|(_, l)| !l.dirty.is_empty()) {
             let have = self.parts.get(blatt).copied().unwrap_or(1);
-            let size = loaded.sheet.marks.len() * config.mark_bytes + loaded.sheet.notes.len() * config.note_bytes;
+            let size = loaded.sheet.layers() * config.mark_bytes + loaded.sheet.notes.len() * config.note_bytes;
             let want = (size.div_ceil(config.part_bytes.max(1)).max(1) as u32).next_power_of_two().max(have);
             let all = want != have || !self.parts.contains_key(blatt);
             self.parts.insert(blatt.clone(), want);

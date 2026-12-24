@@ -125,6 +125,14 @@ Gerät (Browser)                                       Cloudflare
 - **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. Passt die Angabe nicht (anderes Gebiet, geschlossen, nach dem Ende), gilt
   die Markierung trotzdem, nur ohne Lauf. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
   berichtigen. Die Häuser eines Laufs zählt `handle` beim Anwenden der Ereignisse mit, über alle Blätter.
+- **Schichten einer Markierung** (`schicht.rs`): Was ein Lauf überschreibt, bleibt darunter liegen, je Lauf eine Schicht, höchstens fünf je Haus. Es gilt die
+  neueste, deren Lauf nicht zurückgenommen ist. Was in keinem Lauf gesagt wurde (auch jedes Entfernen), lässt sich nicht zurücknehmen, also liegt darunter nichts
+  mehr. Eine Markierung, die gegen die eines anderen Laufs verliert, kommt deshalb trotzdem ins Protokoll.
+- **Einen Lauf zurücknehmen, wieder zählen lassen, löschen** (`judge/lauf_pflege.rs`, nur beendet, nur die Leitung): Ein einziges Ereignis (`LaufGilt`) sagt
+  dem Blatt, ob der Lauf zählt, egal wie viele Häuser er hat. Auch das ist ein Register, das spätere Wort gilt, also bleibt verspätet Eintreffendes eines
+  zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Löschen lässt die Häuser stehen; war er zurückgenommen, sind seine Markierungen
+  danach endgültig weg (`LaufVerworfen`). Grenzen: Häuser, die seit dem Lauf in ein anderes Gebiet umgezogen sind, nimmt das Zurücknehmen nicht mit. Markiert ein
+  Gerät dasselbe Haus ohne Netz in zwei Läufen, kommt nur die letzte Markierung an.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
@@ -269,7 +277,8 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |
 | Größe des Workers | 3 MB gepackt | wird beim Bau gemessen |
 
-Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei Personen ist eine Zeile; ein Aufwachen mitten in der Arbeit
+Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei Personen ist eine Zeile, ebenso das Zurücknehmen eines Laufs mit 1 000 Häusern
+(das nächste Sichern schreibt dann alle Teile des Blatts); ein Aufwachen mitten in der Arbeit
 liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschriebenem Block; `scripts/fm-edge-local.sh` bricht ab, wenn es mehr
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).

@@ -27,6 +27,7 @@ mod rahmen;
 mod regung;
 mod rights;
 mod rights_team;
+mod schicht;
 mod sheet;
 mod state;
 pub mod status;
@@ -48,6 +49,7 @@ pub use model::{Art, Collected, Counts, Gebiet, Gruppe, Join, Lauf, LaufStatus, 
 pub use rahmen::{Aufgabenstand, Rahmen, Stand};
 pub use regung::{Regung, FORGOTTEN_AFTER_MS, RESTS_AFTER_MS};
 pub use rights::{effective, lets_guests_in, Ctx, LATE_MS};
+pub use schicht::{Geltung, Geltungen, Schicht, MAX_LAYERS};
 pub use sheet::{Mark, Sheet, Tally};
 pub use state::{apply, apply_event, Sheets};
 pub use status::Status;

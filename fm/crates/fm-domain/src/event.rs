@@ -99,6 +99,26 @@ pub enum Event {
     LaufEnded {
         lauf: Lauf,
     },
+    /// A Lauf is gone, as it was at the end. Its id is never used again.
+    LaufRemoved {
+        lauf: Lauf,
+    },
+    /// What was marked in this Lauf does not count any more, or counts again. One event however many houses that is; `rev` is that of the Lauf.
+    LaufGilt {
+        #[serde(rename = "gebiet")]
+        blatt: BlattId,
+        lauf: LaufId,
+        gilt: bool,
+        rev: u64,
+    },
+    /// What was marked in this Lauf (by this person, if one is named) is dropped for good, and what lay beneath counts again.
+    LaufVerworfen {
+        #[serde(rename = "gebiet")]
+        blatt: BlattId,
+        lauf: LaufId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
 }
 
 /// A numbered event. `seq` has no gaps: it is the position in the log and the cursor of every device.
@@ -130,6 +150,9 @@ impl Event {
             Event::Released { .. } => "released",
             Event::LaufSet { .. } => "lauf-set",
             Event::LaufEnded { .. } => "lauf-ended",
+            Event::LaufRemoved { .. } => "lauf-removed",
+            Event::LaufGilt { .. } => "lauf-gilt",
+            Event::LaufVerworfen { .. } => "lauf-verworfen",
         }
     }
 
@@ -139,7 +162,7 @@ impl Event {
             Event::Collected { gebiet, .. } | Event::Released { gebiet } => Some(gebiet),
             Event::GebietSet { gebiet, .. } => Some(&gebiet.id),
             Event::GebietRemoved { id, .. } => Some(id),
-            Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => Some(&lauf.blatt.gebiet),
+            Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } | Event::LaufRemoved { lauf } => Some(&lauf.blatt.gebiet),
             Event::RahmenSet { .. } | Event::GruppeSet { .. } | Event::GruppeRemoved { .. } => None,
             _ => self.sheet().map(|blatt| &blatt.gebiet),
         }
@@ -151,6 +174,7 @@ impl Event {
             Event::MarkSet { blatt, .. } | Event::MarksRemoved { blatt, .. } | Event::NotesRemoved { blatt, .. } | Event::HandedOver { from: blatt, .. } => {
                 Some(blatt)
             }
+            Event::LaufGilt { blatt, .. } | Event::LaufVerworfen { blatt, .. } => Some(blatt),
             Event::NoteSet { note } => Some(&note.blatt),
             _ => None,
         }

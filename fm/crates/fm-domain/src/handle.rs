@@ -9,6 +9,7 @@ use crate::{
     event::Event,
     ids::LaufId,
     judge::{self, judge, No},
+    key::Key,
     limits::Limits,
     model::Lauf,
     rights::{lets_guests_in, Ctx},
@@ -32,7 +33,7 @@ pub struct Handled {
     pub verdict: Verdict,
     /// What happened, in order. Empty when the command was refused or changed nothing.
     pub events: Vec<Event>,
-    /// The command changed who may read a Gebiet: whoever held it may have to start over from a snapshot.
+    /// The command changed what people may do or see here: whoever held a Gebiet may have to start over from a snapshot.
     pub rights_moved: bool,
 }
 
@@ -42,22 +43,20 @@ impl Handled {
     }
 }
 
-/// What the marks of a command did to the Läufe: how many houses more (or fewer) each has done, and when somebody showed a sign in it. Every event is looked at once, before and after it is applied: an edit that arrives twice or
-/// loses its race changes nothing, and a mark handed to another Gebiet still counts for the Lauf it was made in.
+/// What the marks of a command did to the Läufe: how many houses more (or fewer) each has done, and when somebody showed a sign in
+/// it. Every event is looked at once, before and after it is applied: an edit that arrives twice or loses its race changes nothing, and a mark handed to another Gebiet still counts for the Lauf it was made in.
 #[derive(Default)]
 struct Done(BTreeMap<LaufId, (i64, Vec<u64>)>);
 
 impl Done {
-    fn add(&mut self, sheets: &impl Sheets, event: &Event, by: i64) {
+    fn count(&mut self, sheets: &impl Sheets, event: &Event, keys: &[Key], by: i64) {
         let Some(sheet) = event.sheet().and_then(|blatt| sheets.get(blatt)) else { return };
-        let keys = match event {
-            Event::MarkSet { key, .. } => std::slice::from_ref(key),
-            Event::MarksRemoved { keys, .. } | Event::HandedOver { keys, .. } => keys,
-            _ => return,
-        };
         for lauf in keys.iter().filter_map(|key| sheet.counts_for(key)) {
             self.0.entry(lauf.clone()).or_default().0 += by;
         }
+    }
+
+    fn sign(&mut self, event: &Event) {
         if let Event::MarkSet { lauf: Some(lauf), op, .. } = event {
             self.0.entry(lauf.clone()).or_default().1.extend(op.decode().map(|c| c.wall));
         }
@@ -72,6 +71,16 @@ impl Done {
             (houses != 0 || woken).then_some(Event::LaufSet { lauf, moved: false })
         };
         self.0.into_iter().filter_map(changed).collect()
+    }
+}
+
+/// The keys whose mark an event may change, as the sheet is before it.
+fn keys_of(sheets: &impl Sheets, event: &Event) -> Vec<Key> {
+    match event {
+        Event::MarkSet { key, .. } => vec![key.clone()],
+        Event::MarksRemoved { keys, .. } | Event::HandedOver { keys, .. } => keys.clone(),
+        Event::LaufGilt { blatt, lauf, .. } | Event::LaufVerworfen { blatt, lauf, .. } => sheets.get(blatt).map(|s| s.keys_of(lauf)).unwrap_or_default(),
+        _ => Vec::new(),
     }
 }
 
@@ -120,9 +129,11 @@ pub fn handle(
             Event::LaufEnded { lauf } => judged.rights_moved |= flips(lauf),
             _ => {}
         }
-        done.add(sheets, event, -1);
+        let keys = keys_of(sheets, event);
+        done.count(sheets, event, &keys, -1);
         apply_event(world, sheets, &caller.principal, event);
-        done.add(sheets, event, 1);
+        done.count(sheets, event, &keys, 1);
+        done.sign(event);
     }
     for event in done.events(world, now) {
         apply_event(world, sheets, &caller.principal, &event);

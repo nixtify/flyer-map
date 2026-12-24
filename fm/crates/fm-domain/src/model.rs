@@ -137,6 +137,9 @@ pub struct Lauf {
     pub id: LaufId,
     #[serde(rename = "gebiet")]
     pub blatt: BlattId,
+    /// What the lead calls it; without one it goes by its day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// The Gruppe that had the Gebiet for this task when it began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gruppe: Option<GruppeId>,
@@ -156,6 +159,9 @@ pub struct Lauf {
     /// Time added afterwards by somebody's guess (ms, "nachgetragen").
     #[serde(default, skip_serializing_if = "crate::is_zero")]
     pub geschaetzt: u64,
+    /// Since when it is taken back: what was marked in it does not count, until somebody takes that back too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zurueck: Option<u64>,
     pub houses: u32,
     /// Who opened it.
     pub by: String,

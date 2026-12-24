@@ -1,14 +1,18 @@
 //! Marks: edits of the status of houses and streets. The right to mark is asked once for the sheet; each edit is judged on its own (key, stamp).
-//! The newest stamp per key wins, whatever the order or the number of deliveries: an edit that is not newer is `stale`, and says so.
+//! The newest stamp per key wins, whatever the order or the number of deliveries: an edit that is not newer is `stale`, and says so. One that lost to a mark
+//! of another Lauf is kept beneath it all the same ([`crate::Schicht`]): it counts if that Lauf is taken back.
 use super::{lauf, sheet, validate, Judged, J};
 use crate::{
     answer::{Reason, Refused},
     blatt::BlattId,
     command::MarkIn,
     event::Event,
+    ids::LaufId,
     key::Key,
     limits::MAX_MARKS,
     rights::Ctx,
+    schicht::Geltung,
+    sheet::Mark,
     state::Sheets,
     world::World,
 };
@@ -42,6 +46,9 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
             done.refused.push(refuse(Reason::RunEnded));
         } else if !mark.op.decode().is_some_and(|c| world.rahmen.takes(aufgabe, c.wall)) {
             done.refused.push(refuse(Reason::AufgabeRuht));
+        } else if mark.lauf.as_ref().is_some_and(|lauf| stored.geltung.get(lauf) == Some(&Geltung::Weg)) {
+            // made in a Lauf that was thrown away before the phone was heard of again
+            done.refused.push(refuse(Reason::Deleted));
         } else if newest.get(&mark.key).is_some_and(|(_, prior)| prior.op >= mark.op) {
             done.stale += 1;
         } else {
@@ -49,34 +56,27 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
         }
     }
     // against what is held (a tombstone is held too: an edit older than the removal stays removed)
-    let mut winners: Vec<&MarkIn> = Vec::new();
+    let mut winners: Vec<(&MarkIn, Option<LaufId>)> = Vec::new();
     let mut new_rows = 0u32;
     for (_, mark) in newest.values() {
-        match stored.marks.get(&mark.key) {
-            Some(current) if current.op >= mark.op => {
-                done.stale += 1;
-                continue;
-            }
-            Some(_) => {}
-            None => new_rows += 1,
+        let lauf = lauf::of_mark(world, cx, blatt, &resource, mark);
+        let new = Mark { status: mark.status, op: mark.op.clone(), by: cx.principal.to_string(), lauf: lauf.clone(), removed: false, darunter: Vec::new() };
+        if stored.with_mark(&mark.key, new).is_none() {
+            done.stale += 1;
+            continue;
         }
-        winners.push(mark);
+        new_rows += u32::from(!stored.marks.contains_key(&mark.key));
+        winners.push((mark, lauf));
     }
     if new_rows > 0 && (stored.marks.len() as u32).saturating_add(new_rows) > cx.limits.max_marks_per_gebiet {
         return Err(Reason::LimitReached { limit: cx.limits.max_marks_per_gebiet }.into());
     }
     // oldest stamp first: the order in the log is the order of the race
-    winners.sort_by(|a, b| a.op.cmp(&b.op));
-    let set = |m: &&MarkIn| Event::MarkSet {
-        blatt: blatt.clone(),
-        key: m.key.clone(),
-        status: m.status,
-        op: m.op.clone(),
-        by: None,
-        lauf: lauf::of_mark(world, cx, blatt, &resource, m),
-    };
-    done.events = winners.iter().map(set).collect();
+    winners.sort_by(|(a, _), (b, _)| a.op.cmp(&b.op));
     done.applied = winners.len() as u32;
+    let set =
+        |(m, lauf): (&MarkIn, Option<LaufId>)| Event::MarkSet { blatt: blatt.clone(), key: m.key.clone(), status: m.status, op: m.op.clone(), by: None, lauf };
+    done.events = winners.into_iter().map(set).collect();
     done.refused.sort_by_key(|r| r.index);
     Ok(done)
 }

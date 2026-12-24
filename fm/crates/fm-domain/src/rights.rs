@@ -247,7 +247,7 @@ impl<'a> Ctx<'a> {
             return if matches!(event, Event::RahmenSet { .. }) { self.enter().is_ok() } else { self.overview() };
         };
         let Some(held) = world.gebiete.get(id) else { return false };
-        if let Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } = event {
+        if let Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } | Event::LaufRemoved { lauf } = event {
             return self.sees_lauf(world, lauf);
         }
         event.sheet().map_or_else(|| self.knows(&held.value), |blatt| self.may_in(Action::Read, &held.value, blatt))

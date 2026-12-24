@@ -1,6 +1,6 @@
 //! The random source, and what the people of the small Aktion might send next.
 use crate::*;
-use fm_domain::{note::Flag, Counts, NoteId, NoteIn, RahmenIn, Sheet, Stand, World};
+use fm_domain::{note::Flag, Counts, Lauf, NoteId, NoteIn, RahmenIn, Sheet, Stand, World};
 use fm_rights::Capability;
 
 /// xorshift64*: small, fixed, good enough to shuffle and to choose.
@@ -57,7 +57,7 @@ fn any_blatt(rng: &mut Rng, world: &World) -> String {
 }
 /// A Lauf that is there (mostly), or the id the next one gets.
 fn any_lauf(rng: &mut Rng, world: &World, fresh: bool) -> LaufId {
-    let n = world.laeufe.len();
+    let n = world.laeufe.len() + world.laeufe_weg.len();
     LaufId::new(format!("l{}", if fresh || n == 0 { n } else { rng.below(n) }))
 }
 
@@ -77,6 +77,21 @@ fn run_change(rng: &mut Rng, world: &World, wall: u64) -> Body {
             uhr.iter_mut().take(1).for_each(|c| c.at -= rng.below(5_000) as u64);
             Body::RunCorrect { id, seen, uhr, ended_at: lauf.and_then(|l| l.ended_at) }
         }
+    }
+}
+
+/// What a lead does with a Lauf as a whole, mostly with one that is over, and rather deletes one that is taken back.
+fn run_care(rng: &mut Rng, world: &World) -> Body {
+    let mut over: Vec<&Lauf> = world.laeufe.values().filter(|l| l.ended_at.is_some()).collect();
+    if over.is_empty() || rng.chance(10) {
+        over = world.laeufe.values().collect();
+    }
+    let Some(lauf) = (!over.is_empty()).then(|| *rng.pick(&over)) else { return Body::RunEnd { id: any_lauf(rng, world, false), at: None } };
+    let id = lauf.id.clone();
+    match rng.below(10) {
+        0 => Body::RunRename { id, name: rng.chance(80).then(|| format!("Lauf {}", rng.below(3))) },
+        1..=5 if lauf.zurueck.is_some() || rng.chance(15) => Body::RunRemove { id, base_rev: base_rev(rng, Some(lauf.rev)) },
+        _ => Body::RunWithdraw { id, gilt: lauf.zurueck.is_some() },
     }
 }
 
@@ -126,12 +141,13 @@ fn gebiet_body(rng: &mut Rng, world: &World) -> Body {
 pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts: &dyn Fn(&str, Option<&[Key]>) -> Counts) -> Body {
     let wall = |rng: &mut Rng| now + rng.below(6_000) as u64 - 3_000;
     match rng.below(100) {
-        0..=39 => {
+        0..=33 => {
             let lauf = rng.chance(60).then(|| any_lauf(rng, world, false));
             let one = |rng: &mut Rng| MarkIn { lauf: lauf.clone(), ..mark(house(rng.below(9)), *rng.pick(&Status::ALL), stamp(wall(rng), &who.principal)) };
             let batch = (0..1 + rng.below(4)).map(|_| one(rng)).collect();
             marks(&any_blatt(rng, world), batch)
         }
+        34..=39 => run_care(rng, world),
         40..=47 => {
             let g = any_blatt(rng, world);
             let n = rng.below(5);

@@ -7,6 +7,7 @@ use crate::{
     ids::{LaufId, NoteId},
     key::{EntityKind, Key},
     model::{Counts, Notiz},
+    schicht::{Geltung, Geltungen, Schicht},
     status::Status,
 };
 use serde::{Deserialize, Serialize};
@@ -16,7 +17,7 @@ fn is_false(flag: &bool) -> bool {
     !*flag
 }
 
-/// The state of one house or street piece: the winner of the race on its key.
+/// The state of one house or street piece: the winner of the race on its key, and what it won over ([`crate::schicht`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mark {
     pub status: Status,
@@ -28,6 +29,9 @@ pub struct Mark {
     /// Cleaned away or handed over: `op` is then the stamp of that.
     #[serde(default, skip_serializing_if = "is_false")]
     pub removed: bool,
+    /// What other Läufe said, newest first (above it only those taken back).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub darunter: Vec<Schicht>,
 }
 
 /// Live marks by status ([`Status::index`]), houses and street pieces apart.
@@ -41,22 +45,57 @@ pub struct Tally {
 pub struct Sheet {
     pub marks: BTreeMap<Key, Mark>,
     pub notes: BTreeMap<NoteId, Notiz>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub geltung: Geltungen,
 }
 
 impl Sheet {
-    /// Take the mark if its stamp is newer than what is held. `false`: it lost the race (or is the same edit again).
+    /// Lay the mark over what is held: the newest that counts wins. `false`: that changed nothing (it is the same edit again).
     pub fn put_mark(&mut self, key: &Key, mark: Mark) -> bool {
-        match self.marks.get_mut(key) {
-            Some(held) if held.op >= mark.op => false,
-            Some(held) => {
-                *held = mark;
-                true
-            }
-            None => {
-                self.marks.insert(key.clone(), mark);
-                true
-            }
+        let Some(new) = self.with_mark(key, mark) else { return false };
+        self.marks.insert(key.clone(), new);
+        true
+    }
+
+    /// The mark on `key` as it would be with this one laid over it, if that changes anything.
+    pub fn with_mark(&self, key: &Key, mark: Mark) -> Option<Mark> {
+        let held = self.marks.get(key);
+        let new = held.cloned().unwrap_or_default().merged(mark, &self.geltung);
+        (held != Some(&new) && !new.is_blank()).then_some(new)
+    }
+
+    /// The keys a Lauf has said something about, whether or not it counts.
+    pub fn keys_of(&self, lauf: &LaufId) -> Vec<Key> {
+        self.marks.iter().filter(|(_, m)| m.has_layer_of(lauf)).map(|(key, _)| key.clone()).collect()
+    }
+
+    /// How many layers the marks have in all.
+    pub fn layers(&self) -> usize {
+        self.marks.values().map(|m| 1 + m.darunter.len()).sum()
+    }
+
+    /// Hear whether what was marked in a Lauf counts. The later word stands.
+    pub fn hear(&mut self, lauf: &LaufId, word: Geltung) {
+        if self.geltung.get(lauf).is_some_and(|held| *held >= word) {
+            return;
         }
+        self.geltung.insert(lauf.clone(), word);
+        self.lay_anew(lauf, |mark, geltung| mark.settled(geltung));
+    }
+
+    /// Drop for good what was marked in a Lauf (`by`: only what this person marked in it until now): what lay beneath counts again.
+    pub fn verwerfen(&mut self, lauf: &LaufId, by: Option<&str>) {
+        match by {
+            None => self.hear(lauf, Geltung::Weg),
+            Some(by) => self.lay_anew(lauf, |mark, geltung| mark.without(lauf, by, geltung)),
+        }
+    }
+
+    fn lay_anew(&mut self, lauf: &LaufId, how: impl Fn(Mark, &Geltungen) -> Mark) {
+        for mark in self.marks.values_mut().filter(|m| m.has_layer_of(lauf)) {
+            *mark = how(std::mem::take(mark), &self.geltung);
+        }
+        self.marks.retain(|_, m| !m.is_blank());
     }
 
     /// Take the note if its stamp is newer than what is held.
@@ -76,7 +115,7 @@ impl Sheet {
 
     fn remove_marks(&mut self, keys: &[Key], rev: &OpId, by: &str) {
         for key in keys {
-            self.put_mark(key, Mark { status: Status::Open, op: rev.clone(), by: by.to_string(), lauf: None, removed: true });
+            self.put_mark(key, Mark { status: Status::Open, op: rev.clone(), by: by.to_string(), lauf: None, removed: true, darunter: Vec::new() });
         }
     }
 
@@ -97,9 +136,11 @@ impl Sheet {
         match event {
             Event::MarkSet { key, status, op, by: author, lauf, .. } => {
                 let by = author.as_deref().unwrap_or(by).to_string();
-                self.put_mark(key, Mark { status: *status, op: op.clone(), by, lauf: lauf.clone(), removed: false });
+                self.put_mark(key, Mark { status: *status, op: op.clone(), by, lauf: lauf.clone(), removed: false, darunter: Vec::new() });
             }
             Event::MarksRemoved { keys, rev, .. } => self.remove_marks(keys, rev, by),
+            Event::LaufGilt { lauf, gilt, rev, .. } => self.hear(lauf, Geltung::Stand { rev: *rev, gilt: *gilt }),
+            Event::LaufVerworfen { lauf, by, .. } => self.verwerfen(lauf, by.as_deref()),
             Event::NoteSet { note } => {
                 self.put_note(note.clone());
             }
@@ -114,6 +155,9 @@ impl Sheet {
 
     /// Lay another copy of the same sheet over this one: per key and per note the newer stamp stays.
     pub fn merge(&mut self, other: Sheet) {
+        for (lauf, word) in other.geltung {
+            self.hear(&lauf, word);
+        }
         for (key, mark) in other.marks {
             self.put_mark(&key, mark);
         }

@@ -97,7 +97,7 @@ fn an_older_edit_never_brings_a_removed_mark_back_and_a_newer_one_does() {
     sheet.apply("b", &set("g", house(2), Status::Later, stamp(150, "b")));
     assert_eq!(sheet.live_marks().count(), 0, "the tombstone of a key that was never marked holds too");
     sheet.apply("b", &set("g", house(1), Status::Later, stamp(250, "b")));
-    assert_eq!(sheet.marks[&house(1)], Mark { status: Status::Later, op: stamp(250, "b"), by: "b".into(), lauf: None, removed: false });
+    assert_eq!(sheet.marks[&house(1)], Mark { status: Status::Later, op: stamp(250, "b"), by: "b".into(), lauf: None, removed: false, darunter: Vec::new() });
 }
 
 fn note(id: &str, text: &str, rev: OpId) -> Notiz {
@@ -132,7 +132,10 @@ fn a_hand_over_leaves_tombstones_in_the_old_gebiet_and_the_marks_keep_their_auth
     apply(&mut world, &mut sheets, &entry(3, "admin", arrives));
     let left = Event::HandedOver { from: blatt("old"), to: blatt("new"), keys: vec![house(1)], notes: vec![NoteId::new("n1")], rev: stamp(500, "srv") };
     apply(&mut world, &mut sheets, &entry(4, "admin", left));
-    assert_eq!(sheets[&blatt("new")].marks[&house(1)], Mark { status: Status::Completed, op: made, by: "anna".into(), lauf: None, removed: false });
+    assert_eq!(
+        sheets[&blatt("new")].marks[&house(1)],
+        Mark { status: Status::Completed, op: made, by: "anna".into(), lauf: None, removed: false, darunter: Vec::new() }
+    );
     assert_eq!(sheets[&blatt("old")].counts(), fm_domain::Counts::default());
     assert!(sheets[&blatt("old")].marks[&house(1)].removed && sheets[&blatt("old")].notes[&NoteId::new("n1")].deleted);
 }
@@ -175,6 +178,7 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
     let lauf = |rev, houses| Lauf {
         id: LaufId::new("l1"),
         blatt: blatt("g"),
+        name: None,
         gruppe: None,
         persons: 4,
         join: Join::Team,
@@ -184,6 +188,7 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
         uhr: vec![],
         regung: None,
         geschaetzt: 0,
+        zurueck: None,
         houses,
         by: "lead".into(),
         rev,
@@ -191,6 +196,9 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
     world.apply(&Event::LaufSet { lauf: lauf(2, 30), moved: false });
     world.apply(&Event::LaufSet { lauf: lauf(1, 10), moved: false });
     assert_eq!(world.laeufe[&LaufId::new("l1")].houses, 30);
+    world.apply(&Event::LaufRemoved { lauf: lauf(2, 30) });
+    world.apply(&Event::LaufSet { lauf: lauf(3, 30), moved: false });
+    assert!(world.laeufe.is_empty() && world.laeufe_weg.contains(&LaufId::new("l1")), "a deleted Lauf does not come back");
 }
 
 #[test]

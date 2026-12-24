@@ -1,7 +1,7 @@
 //! The keeping: a beat is one stored row, answers come only once it is stored, a waking server has exactly what was stored, a failed write means
 //! nothing happened, and the same command twice happens once. And the numbers the free plan of the host counts stay where they are.
 use fm_aktion::{Aktion, Committed, Config, Fault, MemJournal};
-use fm_domain::{BlattId, Body, Caller, Frame, Limits, Reason, Sheet, Status, Verdict};
+use fm_domain::{BlattId, Body, Caller, Frame, LaufId, Limits, Reason, Sheet, Status, Verdict};
 use fm_protocol::Snapshot;
 use fm_testkit::*;
 use std::collections::BTreeMap;
@@ -244,4 +244,39 @@ fn what_the_free_plan_counts_stays_small() {
     assert_eq!(big.journal().rows_written - before, 3, "the beat, the world, one part of 32");
     let sizes: Vec<usize> = big.journal().blocks.iter().filter(|(k, _)| k.starts_with("s/a1/")).map(|(_, v)| v.len()).collect();
     assert!(sizes.iter().all(|n| *n < 20_000), "no part is larger than asked for: {:?}", sizes.iter().max());
+}
+
+#[test]
+fn taking_a_whole_lauf_back_is_one_row_and_survives_a_restart() {
+    let mut s = Server::furnished(Config::default());
+    let (id, end) = (LaufId::new("l1"), Body::RunEnd { id: LaufId::new("l1"), at: None });
+    s.beat(vec![(admin(), run_start("l1", "a1"))]);
+    // (two houses are marked in no Lauf before, and a thousand in it)
+    s.beat(vec![(admin(), marks("a1", (0..2).map(|n| mark(house(n), Status::Later, stamp(NOW - 9, "adm"))).collect()))]);
+    for chunk in 0..2 {
+        let in_it = |n: usize| in_lauf("l1", mark(house(chunk * 500 + n), Status::Completed, stamp(NOW, "adm")));
+        s.beat(vec![(admin(), marks("a1", (0..500).map(in_it).collect()))]);
+    }
+    s.beat(vec![(admin(), end)]);
+    s.aktion.rest().expect("rest");
+    let parts = s.journal().blocks.keys().filter(|k| k.starts_with("s/a1/")).count() as u64;
+    let rows = |s: &mut Server| s.journal().rows_written;
+    let before = rows(&mut s);
+    let back = s.beat(vec![(admin(), Body::RunWithdraw { id: id.clone(), gilt: false })]);
+    assert_eq!(rows(&mut s) - before, 1, "the beat, however many houses");
+    assert!(back.entries.len() <= 3, "the Lauf, the word about its marks, its count: {}", back.entries.len());
+    let shown = all_of(&mut s.aktion);
+    assert_eq!(shown.1[&blatt("a1")].tally().houses.iter().sum::<u32>(), 2);
+    assert_eq!(all_of(&mut s.woken()), shown, "before it is saved");
+    s.aktion.rest().expect("rest");
+    assert_eq!(rows(&mut s) - before, 1 + 1 + parts, "then the world and every part of the sheet, once");
+    assert_eq!(all_of(&mut s.woken()), shown, "and after");
+    assert!(parts <= 8, "a thousand houses are few parts: {parts}");
+    // thrown away for good: the parts that held it are written too
+    let base_rev = s.aktion.world().laeufe[&id].rev;
+    s.beat(vec![(admin(), Body::RunRemove { id, base_rev })]);
+    let shown = all_of(&mut s.aktion);
+    assert_eq!(shown.1[&blatt("a1")].marks.len(), 2);
+    s.aktion.rest().expect("rest");
+    assert_eq!(all_of(&mut s.woken()), shown);
 }

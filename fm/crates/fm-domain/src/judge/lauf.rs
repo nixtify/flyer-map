@@ -20,7 +20,7 @@ use fm_rights::{let_in, Action, Aufgabe, Grant, Resource, Scope};
 /// How long after its end a Lauf can be gone on with, and how far back a device may say it started one (ms): a day.
 pub const RESUME_WITHIN_MS: u64 = 24 * 60 * 60 * 1000;
 
-fn active(lauf: &Lauf) -> bool {
+pub(super) fn active(lauf: &Lauf) -> bool {
     lauf.status == LaufStatus::Active
 }
 
@@ -37,7 +37,7 @@ fn open_to(lauf: &Lauf, resource: &Resource, cx: &Ctx) -> Result<(), Reason> {
 
 /// The Lauf and the place it is in, as the thing the right is asked about. A Lauf the caller may not know of is not there, nor is one in a Gebiet they may
 /// not know of.
-fn find<'w>(world: &'w World, cx: &Ctx, id: &LaufId) -> Result<(&'w Lauf, Resource), Reason> {
+pub(super) fn find<'w>(world: &'w World, cx: &Ctx, id: &LaufId) -> Result<(&'w Lauf, Resource), Reason> {
     validate::id(id.as_str())?;
     let lauf = world.laeufe.get(id).ok_or(Reason::NotFound)?;
     let (_, resource) = cx.sheet(world, &lauf.blatt)?;
@@ -71,11 +71,15 @@ pub fn guest(world: &World, cx: &Ctx, id: &LaufId) -> Result<Grant, Reason> {
     let_in(&cx.access, cx.now, place, &resource).map_err(|denial| Reason::Forbidden { why: why(denial) })
 }
 
-/// May the caller add houses to an ended Lauf, and say how long that took? Whoever may start one there; while its task runs, as for any mark.
+/// May the caller add houses to an ended Lauf, and say how long that took? Whoever may start one there; while its task runs, as for any mark. Not to one
+/// that is taken back.
 pub fn may_add(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     if active(lauf) {
         return Err(Reason::RunActive);
+    }
+    if lauf.zurueck.is_some() {
+        return Err(Reason::RunEnded);
     }
     open_to(lauf, &resource, cx)?;
     cx.require(Action::StartRun, &resource)
@@ -137,7 +141,7 @@ fn with_changes(lauf: &Lauf, changes: Vec<Change>) -> Result<Lauf, Reason> {
 }
 
 /// (Whether its guests come or go with it, [`crate::handle`] sees.)
-fn set(lauf: Lauf) -> Event {
+pub(super) fn set(lauf: Lauf) -> Event {
     Event::LaufSet { lauf, moved: false }
 }
 
@@ -148,13 +152,14 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
     if held.deleted {
         return Err(Reason::Deleted);
     }
-    if world.laeufe.contains_key(&input.id) {
+    if world.laeufe.contains_key(&input.id) || world.laeufe_weg.contains(&input.id) {
         return Err(Reason::Exists);
     }
     room_for_one_more(world, cx)?;
     let at = moment(input.at, cx.now.saturating_sub(RESUME_WITHIN_MS), cx);
     let lauf = Lauf {
         id: input.id.clone(),
+        name: None,
         blatt: input.blatt.clone(),
         gruppe: resource.gruppe.clone(),
         persons: input.persons,
@@ -166,6 +171,7 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
         // whoever collects drives and carries for longer than an hour without a word
         regung: (resource.aufgabe == Some(Aufgabe::Verteilen)).then(|| Regung::new(at)),
         geschaetzt: 0,
+        zurueck: None,
         houses: 0,
         by: cx.principal.to_string(),
         rev: 0,
@@ -256,7 +262,7 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     let Some(ended_at) = lauf.ended_at else { return Err(Reason::RunActive) };
     // the device cannot say "long ago": then a Lauf of last year could be gone on with
     let at = moment(at, ended_at.max(cx.now.saturating_sub(RESUME_WITHIN_MS)), cx);
-    if at - ended_at > RESUME_WITHIN_MS {
+    if at - ended_at > RESUME_WITHIN_MS || lauf.zurueck.is_some() {
         return Err(Reason::RunEnded);
     }
     room_for_one_more(world, cx)?;
@@ -267,9 +273,9 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     Ok(Judged::one(set(under_way(world, &resource, at, going)?)))
 }
 
-/// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead (and once it has ended, Members where that is switched on)
-/// gives the whole clock anew,
-/// and the one they saw: what somebody has said since is not lost unseen. It cannot begin more than a day before it was started. Which marks count stays as it was: they say themselves which Lauf they were made in.
+/// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead (and once it has ended,
+/// Members where that is switched on) gives the whole clock anew, and the one they saw: what somebody has said since is not lost unseen. It cannot begin
+/// more than a day before it was started. Which marks count stays as it was: they say themselves which Lauf they were made in.
 pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], changes: &[Change], ended_at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     cx.require(if active(lauf) { Action::ManageGroup } else { Action::EditEnded }, &resource)?;

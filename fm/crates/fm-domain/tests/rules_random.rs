@@ -27,6 +27,7 @@ fn check(b: &Bench) {
     for lauf in b.world.laeufe.values() {
         let counted = b.sheets.values().map(|s| s.marks.keys().filter(|key| s.counts_for(key) == Some(&lauf.id)).count()).sum::<usize>();
         assert_eq!(lauf.houses as usize, counted, "{} says what the marks say, wherever they are now", lauf.id);
+        assert!(lauf.zurueck.is_none() || lauf.houses == 0 && lauf.ended_at.is_some(), "{} is taken back and counts nothing", lauf.id);
         let uhr = lauf.changes();
         assert!(uhr.windows(2).all(|w| w[0].at < w[1].at), "{uhr:?}");
         assert!((uhr[0].at, uhr[uhr.len() - 1].persons) == (lauf.started_at, lauf.persons) && uhr[uhr.len() - 1].at <= lauf.ended_at.unwrap_or(b.now));
@@ -104,6 +105,9 @@ fn whatever_people_send_the_state_makes_sense_and_the_log_is_the_state() {
         "released",
         "lauf-set",
         "lauf-ended",
+        "lauf-gilt",
+        "lauf-verworfen",
+        "lauf-removed",
     ];
     assert_eq!(kinds, all.into_iter().collect(), "every kind of event happened");
 }
