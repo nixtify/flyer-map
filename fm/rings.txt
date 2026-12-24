@@ -12,6 +12,7 @@ fm-maps 1
 fm-edge 2
 fm-app 2
 fm-derive 2
+fm-city 2
 fm-directory 1
 fm-area 0
 fm-bilanz 0

@@ -1,10 +1,10 @@
 //! A building drawn as a relation: its outline from the outer ways, each a stretch of the wall in either direction, joined end to end, and
 //! its courtyards from the inner ones.
 use crate::{
-    normalize::{number, point_of, tag, valid, Building, JsNum},
+    gather::{tag, valid},
+    normalize::{Building, JsNum},
     plan::LngLat,
 };
-use serde_json::Value;
 use std::collections::HashMap;
 
 /// Twice the signed area of a closed ring, in square degrees: only to tell the larger ring from the smaller.
@@ -13,7 +13,8 @@ fn area(ring: &[LngLat]) -> f64 {
     ring.windows(2).map(|w| (w[0][0] - x) * (w[1][1] - y) - (w[1][0] - x) * (w[0][1] - y)).sum::<f64>().abs()
 }
 
-/// The closed rings the lines make, each with the line it is made of when that is only one. Lines meet where they share a node, so their ends are equal to the last digit.
+/// The closed rings the lines make, each with the line it is made of when that is only one. Lines meet where they share
+/// a node, so their ends are equal to the last digit.
 fn rings(lines: &[Vec<LngLat>]) -> Vec<(Vec<LngLat>, Option<usize>)> {
     let mut open: Vec<(usize, &[LngLat])> = lines.iter().map(Vec::as_slice).enumerate().filter(|(_, l)| l.len() >= 2).collect();
     let mut rings = Vec::new();
@@ -49,27 +50,33 @@ pub(crate) struct Relation {
     way: Option<f64>,
 }
 
+/// Is a relation with these tags the outline of a building? The rule of the Overpass query (`plan`), for sources that hand out every relation.
+/// `type=building` is another thing: it gathers the parts of a building that is drawn already.
+pub fn is_building<'a>(tags: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
+    let (mut multipolygon, mut building) = (false, false);
+    for (key, value) in tags {
+        multipolygon |= key == "type" && value == "multipolygon";
+        building |= key == "building" && !value.is_empty();
+    }
+    multipolygon && building
+}
+
+/// A way of a relation: its line, and whether it goes around a hole.
+pub struct Member {
+    pub way: f64,
+    pub inner: bool,
+    pub line: Vec<LngLat>,
+}
+
 impl Relation {
     /// `None` when its outer ways enclose nothing.
-    pub fn read(element: &Value, id: f64, tags: Vec<(String, String)>) -> Option<Relation> {
-        let (mut walls, mut courts, mut outer) = (Vec::new(), Vec::new(), Vec::new());
-        for m in element.get("members")?.as_array()? {
-            let text = |key: &str| m.get(key).and_then(Value::as_str);
-            let Some(line) = m.get("geometry").and_then(Value::as_array).filter(|_| text("type") == Some("way")) else { continue };
-            let line: Vec<LngLat> = line.iter().map(point_of).collect();
-            if !line.iter().all(|p| valid(*p)) {
-                continue;
-            }
-            if text("role") == Some("inner") {
-                courts.push(line);
-            } else {
-                walls.push(line);
-                outer.push(number(m.get("ref")));
-            }
-        }
-        let (ring, only) = outline(&walls)?;
-        let holes = rings(&courts).into_iter().map(|(ring, _)| ring).collect();
-        Some(Relation { building: Building { id: JsNum(id), tags, ring, holes, relation: true }, way: only.map(|i| outer[i]) })
+    pub fn of(id: f64, tags: Vec<(String, String)>, members: Vec<Member>) -> Option<Relation> {
+        let (courts, outer): (Vec<Member>, Vec<Member>) = members.into_iter().filter(|m| m.line.iter().all(|p| valid(*p))).partition(|m| m.inner);
+        let lines = |of: Vec<Member>| of.into_iter().map(|m| m.line).collect::<Vec<_>>();
+        let ids: Vec<f64> = outer.iter().map(|m| m.way).collect();
+        let (ring, only) = outline(&lines(outer))?;
+        let holes = rings(&lines(courts)).into_iter().map(|(ring, _)| ring).collect();
+        Some(Relation { building: Building { id: JsNum(id), tags, ring, holes, relation: true }, way: only.map(|i| ids[i]) })
     }
 }
 
