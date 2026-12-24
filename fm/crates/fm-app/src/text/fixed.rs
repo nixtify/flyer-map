@@ -3,7 +3,7 @@
 use std::path::Path;
 
 /// Files whose words still stand in the code. A new file never joins this list.
-const NOT_YET: [&str; 43] = [
+const NOT_YET: [&str; 41] = [
     "app/actions.rs",
     "app/marking.rs",
     "app/reshape.rs",
@@ -45,8 +45,6 @@ const NOT_YET: [&str; 43] = [
     "screens/pins.rs",
     "screens/settings.rs",
     "screens/start.rs",
-    "screens/vorlage.rs",
-    "ui/theme.rs",
 ];
 
 /// Capitalised, but not for people: names of keys and of things of the browser.

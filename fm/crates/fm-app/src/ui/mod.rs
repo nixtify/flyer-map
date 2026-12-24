@@ -18,5 +18,5 @@ pub use icon::{Icon, IconName};
 pub use loading::{Loading, LoadingSize};
 pub use page::{Act, Acts, Page};
 pub use sheet::{Dialog, Menu, MenuItem, Note, Scrim, Sheet, Snack, Snackbar};
-pub use surface::{Avatar, Chip, Lead, List, Row};
+pub use surface::{Avatar, Block, Chip, Lead, List, Row};
 pub use theme::Theme;

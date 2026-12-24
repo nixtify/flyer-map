@@ -1,10 +1,12 @@
 //! The places of the app.
 pub mod abholen;
 pub mod access;
+pub mod aktion;
 pub mod bench;
 pub mod controls;
 pub mod credit;
 pub mod diag;
+pub mod einstellungen;
 pub mod forms;
 pub mod gallery;
 pub mod gallery_overlays;
@@ -26,4 +28,3 @@ pub mod start;
 pub mod startfeld;
 pub mod studio;
 pub mod topbar;
-pub mod vorlage;

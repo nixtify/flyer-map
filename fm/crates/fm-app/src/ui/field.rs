@@ -78,10 +78,11 @@ pub fn TextField(
     }
 }
 
-/// On or off, with words in front of it. The whole line is the control.
+/// On or off, with words in front of it. The whole line is the control. In a place with several, each has its symbol, as the rows have.
 #[component]
 pub fn Switch(
     #[prop(into)] label: Signal<String>,
+    #[prop(optional, into)] icon: Option<IconName>,
     #[prop(optional, into)] support: Option<Signal<String>>,
     #[prop(into)] on: Signal<bool>,
     #[prop(into)] on_change: Callback<bool>,
@@ -89,6 +90,7 @@ pub fn Switch(
     view! {
         <li>
             <button type="button" class="list-item state" class:two=support.is_some() role="switch" aria-checked=move || on.get().to_string() on:click=move |_| on_change.run(!on.get_untracked())>
+                {icon.map(|name| view! { <span class="list-lead"><Icon name=name /></span> })}
                 <span class="list-text">
                     <span class="list-headline">{move || label.get()}</span>
                     {support.map(|s| view! { <span class="list-support">{move || s.get()}</span> })}

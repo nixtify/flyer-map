@@ -169,6 +169,22 @@ for (const [width, height] of SIZES) {
       await close(page);
     }
     await step(page, `${tag} settings`, () => page.getByRole('button', { name: phone ? 'Konto und Einstellungen' : 'Einstellungen' }).first().click());
+    await step(page, `${tag} settings low`, () => page.getByRole('region', { name: 'Konto' }).locator('li').last().scrollIntoViewIfNeeded());
+    if (dark) {
+      await step(page, `${tag} settings black contrast`, async () => {
+        await page.getByRole('switch', { name: 'OLED-Schwarz' }).click();
+        await page.getByRole('switch', { name: 'Mehr Kontrast' }).click();
+      });
+      await page.getByRole('switch', { name: 'OLED-Schwarz' }).click();
+      await page.getByRole('switch', { name: 'Mehr Kontrast' }).click();
+    }
+    await step(page, `${tag} aktion`, () => page.getByRole('button', { name: 'Aktion', exact: true }).click());
+    await step(page, `${tag} aktion changed`, async () => {
+      await page.getByRole('radiogroup', { name: 'Verteilen' }).getByRole('radio', { name: 'Beendet' }).click();
+      await page.getByLabel('Anfang').fill('2026-12-29');
+      await page.getByLabel('Ende', { exact: true }).fill('2026-12-10');
+    });
+    await page.getByRole('button', { name: 'Zurück' }).click();
     await step(page, `${tag} diag Status`, () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: /^Diagnose/ }).first().click());
     for (const tab of ['Engine', 'Sync', 'Netz', 'Karte', 'Markieren', 'Log']) await step(page, `${tag} diag ${tab}`, () => page.locator('.diag-tabs').getByRole('tab', { name: tab }).click());
     await close(page);
@@ -206,6 +222,15 @@ if (!process.env.ONLY || process.env.ONLY === '360') {
     await page.locator('.page-back').first().click();
     await page.waitForTimeout(300);
   }
+  await step(page, '360-en settings', async () => {
+    await page.getByRole('button', { name: 'Account and settings' }).click();
+    await said('360-en settings', '.page-title', 'Settings');
+  });
+  await step(page, '360-en settings low', () => page.getByRole('region', { name: 'Account' }).locator('li').last().scrollIntoViewIfNeeded());
+  await step(page, '360-en aktion', async () => {
+    await page.getByRole('button', { name: 'Campaign', exact: true }).click();
+    await said('360-en aktion', '.page-title', 'Campaign');
+  });
   await context.close();
 }
 

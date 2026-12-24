@@ -38,10 +38,14 @@ fn App() -> impl IntoView {
             let _ = store.set_item(ui::theme::KEY, t.as_str());
         }
     });
-    view! {
-        <Show when=move || core.running.get() fallback=move || view! { <screens::start::Start core=core /> }>
-            <screens::shell::Shell core=core ui=ui />
-        </Show>
+    // another language: every screen anew, the data and where the person is stay
+    move || {
+        text::language();
+        view! {
+            <Show when=move || core.running.get() fallback=move || view! { <screens::start::Start core=core /> }>
+                <screens::shell::Shell core=core ui=ui />
+            </Show>
+        }
     }
 }
 
@@ -95,6 +99,7 @@ pub fn start() {
     let gallery = window().location().search().is_ok_and(|s| s.contains("baukasten"));
     ui::theme::apply(ui::theme::stored());
     ui::theme::apply_accent(ui::theme::stored_accent());
+    ui::theme::Extra::ALL.into_iter().for_each(|x| x.apply(x.stored()));
     if gallery {
         mount_to_body(|| view! { <screens::gallery::Gallery /> });
     } else {

@@ -1183,7 +1183,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const blue = await page.evaluate(() => { const d = document.createElement('div'); d.style.color = 'var(--primary)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
   ok(await primary() !== green && /rgb\(\d+, \d+, (\d+)\)/.exec(blue) && Number(/rgb\((\d+), (\d+), (\d+)\)/.exec(blue)[3]) > Number(/rgb\((\d+), (\d+), (\d+)\)/.exec(blue)[1]), `settings: an accent colour (${blue})`);
   ok(await page.getByRole('radio', { name: 'Blau' }).getAttribute('aria-checked') === 'true', 'settings: the chosen colour is marked');
-  ok(await page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Vorlage"]').count() === 0, 'settings: templates only for who manages the Aktion');
+  ok(await page.getByRole('region', { name: 'Konto' }).isVisible() && await page.getByRole('button', { name: 'Aktion', exact: true }).count() === 0, 'settings: the way to the Aktion only for who runs it');
   await page.locator('.accent-swatch.own input').evaluate((el) => { el.value = '#ff0000'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.waitForTimeout(200);
   ok(await page.evaluate(() => document.documentElement.style.getPropertyValue('--ah')) === '0' && await page.locator('.accent-swatch.own').getAttribute('aria-checked') === 'true', 'settings: a colour of one\'s own');
@@ -1518,16 +1518,17 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
   await page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
-  const rows = page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Vorlage"]');
+  await page.getByRole('button', { name: 'Aktion', exact: true }).click();
+  const rows = page.getByRole('region', { name: 'Vorlage' });
   await rows.waitFor();
-  const [download] = await Promise.all([page.waitForEvent('download'), rows.getByRole('button', { name: 'Als Vorlage speichern' }).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), rows.getByRole('button', { name: 'Als Datei speichern' }).click()]);
   const text = await readFile(await download.path(), 'utf8');
   const t = JSON.parse(text);
   ok(t.format === 'verteil-flyer-action-template' && t.version === 1 && t.areas.length >= 3 && t.teams.length >= 1 && /\.aktion\.json$/.test(download.suggestedFilename()),
     `vorlage: saved as a file (${t.areas.length} Gebiete, ${t.teams.length} Gruppen, ${download.suggestedFilename()})`);
   ok(!/"(marks|notes|houses|by)"/.test(text), 'vorlage: no progress and no people in it');
   const load = async (body) => {
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), rows.getByRole('button', { name: 'Vorlage laden' }).click()]);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), rows.getByRole('button', { name: 'Aus Datei laden' }).click()]);
     await chooser.setFiles({ name: 'v.aktion.json', mimeType: 'application/json', buffer: Buffer.from(body) });
     await page.waitForTimeout(500);
   };
@@ -1851,6 +1852,88 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('link', { name: 'Neu laden' }).click();
   await page.waitForSelector('#splash', { state: 'detached' });
   ok(await page.locator('#crash').count() === 0 && await page.getByText('Leitung der Aktion', { exact: true }).first().isVisible(), 'fault: the reload starts the app again');
+  await context.close();
+}
+
+// 27. the settings and the page of the Aktion: black and contrast change the colours and stay, black only while it is dark; the width of the
+//     stroke is the one of the bench; another language makes every screen anew without losing the place or the marks; on the page of the Aktion a
+//     change waits for "Speichern", says which Läufe end with it, and a window that ends before it begins cannot be saved.
+{
+  const { context, page, errors } = await open(360, 740, 'Leitung der Aktion', true);
+  const token = (name) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+  const settings = () => page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
+  const toggle = (name) => page.getByRole('switch', { name });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await settings();
+  const before = { ground: await token('--surface'), line: await token('--outline-variant') };
+  await toggle('OLED-Schwarz').click();
+  await toggle('Mehr Kontrast').click();
+  ok(before.ground !== '#000000' && await token('--surface') === '#000000', `einstellungen: black (${before.ground} → ${await token('--surface')})`);
+  ok(await token('--outline-variant') !== before.line, `einstellungen: stronger lines (${before.line} → ${await token('--outline-variant')})`);
+  ok(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content) === '#000000', 'einstellungen: the bar of the browser is black too');
+  await page.getByRole('radio', { name: 'Hell' }).click();
+  await toggle('OLED-Schwarz').waitFor({ state: 'detached' });
+  ok(await token('--surface') !== '#000000' && await toggle('Mehr Kontrast').getAttribute('aria-checked') === 'true', 'einstellungen: light is light, contrast stays');
+  await page.getByRole('radio', { name: 'Dunkel' }).click();
+  await page.getByRole('radio', { name: 'Breit' }).click();
+  ok(await page.evaluate(() => localStorage.getItem('fm-marking')) === 'w,1,0', 'einstellungen: the width of the stroke, as the bench keeps it');
+  // the language: the page stays open where it was, a second map does not stay behind
+  const gone = await page.evaluate(() => { window.__oldMap = window.__fmMap; return !!window.__oldMap; });
+  await page.getByRole('radio', { name: 'English' }).click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  await page.waitForFunction(() => window.__fmMap !== window.__oldMap && document.querySelectorAll('.map canvas').length === 1);
+  await page.waitForTimeout(300);
+  const [at, focused] = await page.evaluate(() => [Math.round(document.querySelector('#sprache')?.getBoundingClientRect().bottom), document.activeElement?.textContent]);
+  ok(gone && at > 0 && at < 740 - 80 && focused === 'English' && await page.evaluate(() => document.documentElement.lang) === 'en', `language: English at once, the person still at the choice, clear of the buttons (${at}, ${focused})`);
+  ok(await page.evaluate(() => window.__oldMap._removed === true), 'language: the map before gave its graphics back');
+  await page.reload();
+  await page.waitForSelector('#splash', { state: 'detached' });
+  ok(await token('--surface') === '#000000' && await token('--outline-variant') !== before.line, 'einstellungen: black and contrast after a reload');
+  await page.getByText('Leitung der Aktion', { exact: true }).first().click();
+  await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
+  await page.getByRole('button', { name: 'Account and settings' }).click();
+  ok(await page.getByRole('heading', { name: 'Settings' }).isVisible(), 'language: kept on the device');
+  await page.getByRole('radio', { name: 'Deutsch' }).click();
+  await page.getByRole('heading', { name: 'Einstellungen' }).waitFor();
+  await shot(page, 'einstellungen');
+
+  // the page of the Aktion
+  await button('Aktion').click();
+  const deliver = page.getByRole('radiogroup', { name: 'Verteilen' });
+  const from = page.getByLabel('Anfang');
+  const to = page.getByLabel('Ende', { exact: true });
+  ok(await deliver.getByRole('radio', { name: 'Läuft' }).getAttribute('aria-checked') === 'true' && await button('Speichern').count() === 0, 'aktion: both tasks run, nothing to save');
+  await deliver.getByRole('radio', { name: 'Beendet' }).click();
+  const said = await page.locator('.page .banner').textContent();
+  ok(/^\d+ (Lauf endet|Läufe enden) beim Speichern$/.test(said), `aktion: says which Läufe end with it (${said})`);
+  await deliver.getByRole('radio', { name: 'Läuft' }).click();
+  ok(await page.locator('.page .banner').count() === 0 && await button('Speichern').count() === 0, 'aktion: back as it was, nothing to save');
+  await from.fill('2026-12-29');
+  await to.fill('2026-12-10');
+  ok(await page.getByText('Das Ende liegt vor dem Anfang').isVisible() && await button('Speichern').isDisabled(), 'aktion: an end before the start cannot be saved');
+  // one single day is a window
+  await to.fill('2026-12-29');
+  await page.getByRole('radiogroup', { name: 'Einsammeln' }).getByRole('radio', { name: 'Geplant' }).click();
+  await shot(page, 'aktion');
+  await button('Speichern').click();
+  await button('Speichern').waitFor({ state: 'detached' });
+  await button('Zurück').click();
+  await button('Aktion').click();
+  const kept = [await from.inputValue(), await to.inputValue(), await page.getByRole('radiogroup', { name: 'Einsammeln' }).getByRole('radio', { name: 'Geplant' }).getAttribute('aria-checked')];
+  ok(kept.join() === '2026-12-29,2026-12-29,true', `aktion: saved (${kept.join()})`);
+  await to.fill('');
+  await button('Speichern').click();
+  await button('Speichern').waitFor({ state: 'detached' });
+  ok(await to.inputValue() === '' && await from.inputValue() === '2026-12-29', 'aktion: a day taken out again');
+  // closed: nobody is out any more
+  await deliver.getByRole('radio', { name: 'Beendet' }).click();
+  await button('Speichern').click();
+  await button('Speichern').waitFor({ state: 'detached' });
+  await button('Zurück').click();
+  await button('Zurück').click();
+  const quiet = await page.waitForFunction(() => !document.querySelector('.top .live-pill'), null, { timeout: 5000 }).then(() => true, () => false);
+  ok(quiet, 'aktion: with the task its Läufe have ended');
+  ok(errors.length === 0, `einstellungen, aktion: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

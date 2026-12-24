@@ -280,21 +280,34 @@ ok(/net\.(GET|POST|PUT) \/v\d+\/[a-z]+\/:id/.test(netText) && !netText.includes(
 await mio.page.keyboard.press('Escape');
 await mio.page.waitForTimeout(300);
 
-// renaming the Aktion, from the settings (FEATURES.md P3), and back
+// renaming the Aktion, on its page (FEATURES.md P3), and back
 const renameTo = async (name) => {
   await lea.page.getByRole('button', { name: 'Einstellungen' }).first().click();
-  await lea.page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Aktion"]').getByRole('button').click();
-  await lea.page.locator('.dialog.open input').fill(name);
-  await lea.page.locator('.dialog.open').getByRole('button', { name: 'Speichern' }).click();
-  await sleep(800);
-  const shown = await lea.page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Aktion"] .list-support').textContent();
+  await lea.page.getByRole('button', { name: 'Aktion', exact: true }).click();
+  await lea.page.locator('.sheet.open').getByLabel('Name').fill(name);
+  await lea.page.locator('.sheet.open').getByRole('button', { name: 'Speichern', exact: true }).click();
+  // saved: nothing is left to save
+  await lea.page.locator('.sheet.open').getByRole('button', { name: 'Speichern', exact: true }).waitFor({ state: 'detached', timeout: 8000 });
+  await lea.page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).click();
+  const shown = await lea.page.getByRole('region', { name: 'Konto' }).locator('.list-support').textContent();
   await lea.page.keyboard.press('Escape');
-  return shown;
+  return shown.split(' · ')[1];
 };
-ok(await renameTo('Frühling') === 'Frühling', 'the Aktion is renamed in the settings');
+ok(await renameTo('Frühling') === 'Frühling', 'the Aktion is renamed, and the settings say so');
 const listed = (await call('GET', '/v6/aktionen', { cookie: owner })).json.aktionen.find((a) => a.id === aktion)?.name;
 ok(listed === 'Frühling', `and the directory has the new name (${listed})`);
 await renameTo('Frühjahr');
+// a task planned on that page reaches the server, and the other task goes on
+await lea.page.getByRole('button', { name: 'Einstellungen' }).first().click();
+ok(await lea.page.getByRole('switch', { name: 'Straßenkarte' }).count() === 1, 'the street map can be switched in a real Aktion');
+await lea.page.getByRole('button', { name: 'Aktion', exact: true }).click();
+await lea.page.getByRole('radiogroup', { name: 'Einsammeln' }).getByRole('radio', { name: 'Geplant' }).click();
+await lea.page.locator('.sheet.open').getByRole('button', { name: 'Speichern', exact: true }).click();
+const frame = async () => (await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: owner })).json.world.rahmen;
+await until('the task at the server', async () => (await frame())?.einsammeln.stand === 'geplant');
+ok((await frame()).verteilen.stand === 'laeuft', 'a task is planned, the other goes on');
+await lea.page.keyboard.press('Escape');
+await lea.page.keyboard.press('Escape');
 
 // an invitation renamed from the team list (FEATURES.md P5): the directory keeps the new name
 const named = await call('POST', '/v6/invites', { body: { role: 'viewer', scope: { kind: 'gruppe', org, aktion, gruppe: 'nord' }, label: 'Flur' }, cookie: owner });
@@ -367,7 +380,7 @@ const cdp = await lea.context.newCDPSession(lea.page);
 await cdp.send('WebAuthn.enable');
 await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
 await lea.page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
-await lea.page.getByText('Passkey für dieses Gerät anlegen').click();
+await lea.page.getByRole('button', { name: 'Passkey anlegen' }).click();
 await lea.page.waitForFunction(() => document.querySelector('.note.open, .bench-flash.quiet')?.textContent.includes('Passkey angelegt'), null, { timeout: 15000 });
 ok(true, 'a passkey is added');
 await lea.page.getByText('Andere Aktion wählen').click();

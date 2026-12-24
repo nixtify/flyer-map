@@ -111,6 +111,11 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
     let dark = Memo::new(move |_| ui.dark.get());
     // a real Aktion has the real map under it; the try-out its made-up streets (decided once: the map lives as long as the Aktion is open)
     let real = core.is_remote();
+    on_cleanup(|| {
+        if let Some(held) = MAP.with(|m| m.try_borrow_mut().ok().and_then(|mut m| m.take())) {
+            bridge::remove(&held.map);
+        }
+    });
 
     Effect::new(move |_| {
         let Some(el) = host.get() else { return };
@@ -118,6 +123,10 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         spawn_local(async move {
             if bridge::load().await.is_err() {
                 ui.say("Die Karte konnte nicht geladen werden.");
+                return;
+            }
+            // the screen was left while the map was on its way
+            if !el.is_connected() {
                 return;
             }
             let d = dark.get_untracked();

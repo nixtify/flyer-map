@@ -19,6 +19,9 @@ export function create(container, style, lng, lat, zoom) {
   return map;
 }
 
+/** Gives back what the map holds (its graphics, its workers): a browser has only a few of them. */
+export function remove(map) { map.remove(); }
+
 /** `style.load`, `idle`, `moveend`, `movestart`: cb(); `click`: cb(x, y). */
 export function on(map, name, cb) {
   if (name === 'click') map.on('click', (e) => cb(e.point.x, e.point.y));
@@ -41,7 +44,8 @@ export function stats(map) {
 /** Map faults and lost graphics, for the diagnostics: cb(kind) with no details (they can hold addresses). */
 export function watchFaults(map, cb) {
   map.on('error', () => cb('error'));
-  map.getCanvas().addEventListener('webglcontextlost', () => cb('context-lost'));
+  // a map that was taken away gives its graphics back: no fault
+  map.getCanvas().addEventListener('webglcontextlost', () => { if (map.getCanvas().isConnected) cb('context-lost'); });
   map.getCanvas().addEventListener('webglcontextrestored', () => cb('context-restored'));
 }
 

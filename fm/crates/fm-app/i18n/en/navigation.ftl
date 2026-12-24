@@ -18,3 +18,4 @@ navigation-lauf = Run
 navigation-lauf-in = Run in { $gebiet }
 navigation-gruppe = Group
 navigation-gruppe-name = Group { $name }
+navigation-aktion = Campaign

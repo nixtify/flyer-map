@@ -20,3 +20,4 @@ navigation-lauf-in = Lauf in { $gebiet }
 navigation-gruppe = Gruppe
 # $name (String) - Name der Gruppe
 navigation-gruppe-name = Gruppe { $name }
+navigation-aktion = Aktion

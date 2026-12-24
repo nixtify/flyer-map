@@ -62,6 +62,17 @@ pub fn List(#[prop(optional, into)] heading: Option<Signal<String>>, children: C
     }
 }
 
+/// A part of a page under its heading, one after another in the `stack` of the page. The heading also names it for assistive technology.
+#[component]
+pub fn Block(#[prop(into)] heading: Signal<String>, children: Children) -> impl IntoView {
+    view! {
+        <section class="block" aria-label=move || heading.get()>
+            <h3>{move || heading.get()}</h3>
+            {children()}
+        </section>
+    }
+}
+
 /// A small fact, or with `on_click` a filter that can be on or off.
 #[component]
 pub fn Chip(

@@ -67,6 +67,8 @@ pub enum Place {
     Lauf(fm_domain::LaufId),
     House(GebietId, Key),
     Settings,
+    /// The Aktion itself: name, tasks, time window, template (only for who runs it).
+    Aktion,
     Help,
     /// What the app knows about itself (FEATURES.md P1, as v5).
     Diagnose,

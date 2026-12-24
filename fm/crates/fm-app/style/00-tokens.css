@@ -100,3 +100,21 @@
   --inverse-primary: hsl(var(--ah) 80% 30%);
   --secondary-container: hsl(var(--ah) 25% 26%); --on-secondary-container: hsl(var(--ah) 35% 88%);
 }
+
+/* black instead of dark grey (settings, "OLED-Schwarz"): the page itself is off, what lies on it keeps its steps */
+:root[data-theme="dark"][data-black] {
+  --surface: #000000; --surface-dim: #000000; --surface-bright: #2a302e;
+  --surface-lowest: #000000; --surface-low: #0a0e0d; --surface-container: #101514; --surface-high: #181d1b; --surface-highest: #212725;
+}
+
+/* more contrast (settings, or what the device asks for): words, symbols and lines step away from their ground, the grounds stay */
+:root[data-contrast]:not([data-theme="dark"]) {
+  --primary: #003a2d; --on-primary-container: #002018; --on-secondary-container: #0b1f19; --on-tertiary-container: #261900;
+  --error: #8c0009; --on-error-container: #410002; --on-surface: #000000; --on-surface-variant: #1f2825; --outline: #3f4945; --outline-variant: #6f7975;
+}
+:root[data-theme="dark"][data-contrast] {
+  --primary: #b6ffe8; --on-primary-container: #dcfff3; --on-secondary-container: #f0fff9; --on-tertiary-container: #fff4e2;
+  --error: #ffdad6; --on-error-container: #fff5f4; --on-surface: #ffffff; --on-surface-variant: #e6efeb; --outline: #bfc9c4; --outline-variant: #89938f;
+}
+:root[data-contrast][data-accent]:not([data-theme="dark"]) { --primary: hsl(var(--ah) 90% 19%); --on-primary-container: hsl(var(--ah) 90% 9%); --on-secondary-container: hsl(var(--ah) 50% 9%); }
+:root[data-theme="dark"][data-contrast][data-accent] { --primary: hsl(var(--ah) 90% 86%); --on-primary-container: hsl(var(--ah) 90% 95%); --on-secondary-container: hsl(var(--ah) 60% 96%); }

@@ -5,6 +5,8 @@
 .page-scroll {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 1rem;
   padding: calc(var(--safe-top) + 1.5rem) calc(1rem + var(--safe-right)) calc(var(--safe-bottom) + 6.5rem) calc(1rem + var(--safe-left));
+  /* what gets the focus stands clear of the buttons */
+  scroll-padding-block-end: calc(var(--safe-bottom) + 6rem);
 }
 .page-scroll > * { flex: none; }
 .page-title { padding-inline: 0.25rem; font: var(--type-headline-l); letter-spacing: -0.01em; overflow-wrap: anywhere; }

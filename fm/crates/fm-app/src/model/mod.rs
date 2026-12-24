@@ -3,6 +3,7 @@ pub mod activity;
 pub mod lauf;
 pub mod making;
 pub mod overview;
+pub mod rahmen;
 pub mod search;
 pub mod template;
 pub mod update;
