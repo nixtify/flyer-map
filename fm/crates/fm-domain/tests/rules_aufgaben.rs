@@ -75,13 +75,13 @@ fn a_lead_draws_parts_only_in_a_main_area_of_the_own_gruppe() {
 fn a_helper_collects_where_no_gruppe_does() {
     let mut b = Bench::furnished();
     let hugo = helper("hugo");
-    b.ok(&hugo, Body::Collect { gebiet: gebiet("a1") });
+    b.ok(&hugo, collect("s1", "a1"));
     assert_eq!(b.ok(&hugo, one("a1!e", 1, Status::Completed, NOW, "hugo")), (1, 0));
     assert_eq!(b.no(&hugo, one("a1", 1, Status::Completed, NOW, "hugo")), forbidden(Why::WrongArt), "taken over to collect, not to distribute");
     assert_eq!(b.no(&admin(), collect_a1_by(Some("sued"), 1)), Reason::InUse, "not given away under the hands of who holds it");
-    b.ok(&hugo, Body::Release { gebiet: gebiet("a1") });
+    b.ok(&hugo, release("a1"));
     b.ok(&admin(), collect_a1_by(Some("sued"), 1));
-    assert_eq!(b.no(&hugo, Body::Collect { gebiet: gebiet("a1") }), Reason::NotFree);
+    assert_eq!(b.no(&hugo, collect("s1", "a1")), Reason::NotFree);
 }
 
 /// Taking a Gebiet over gives what a Helper needs there, but not what was taken from this person, and not beyond the end of their right.
@@ -90,7 +90,7 @@ fn what_was_taken_from_a_helper_does_not_come_back_with_a_gebiet() {
     let mut b = Bench::furnished();
     let mut hugo = helper("hugo");
     hugo.access.grants[0].minus.push(Capability::Annotate);
-    b.ok(&hugo, Body::Collect { gebiet: gebiet("a1") });
+    b.ok(&hugo, collect("s1", "a1"));
     assert_eq!(b.ok(&hugo, one("a1!e", 1, Status::Completed, NOW, "hugo")), (1, 0));
     let derived = |b: &Bench, hugo: &Caller| -> Grant { effective(hugo, &b.world, &org(), &aktion(), NOW).grants.pop().expect("the one of the Gebiet") };
     assert!(derived(&b, &hugo).has(Capability::Mark) && !derived(&b, &hugo).has(Capability::Annotate));

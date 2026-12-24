@@ -3,6 +3,7 @@
 //! four roles; the others go on working while they watch, so that what is live looks live.
 mod city;
 mod furnish;
+mod history;
 mod map;
 mod others;
 mod people;

@@ -40,7 +40,7 @@ function socket(aktion, cookie) {
     ws.on('unexpected-response', (_q, res) => reject(new Error(`handshake answered ${res.statusCode}`)));
     ws.on('error', reject);
   });
-  const send = (msg) => ws.send(JSON.stringify({ v: 10, msg }));
+  const send = (msg) => ws.send(JSON.stringify({ v: 11, msg }));
   return { ws, inbox, closed, opened, send };
 }
 async function until(what, test, ms = 12000) {

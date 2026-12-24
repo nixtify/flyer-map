@@ -238,11 +238,19 @@ impl Core {
     }
 
     pub fn open(self, gebiet: &GebietId) {
-        let _ = self.change(|inner, at| ((), inner.device.open(&BlattId::own(gebiet), at)));
+        self.open_blatt(&BlattId::own(gebiet));
     }
 
     pub fn close(self, gebiet: &GebietId) {
-        let _ = self.change(|inner, _| ((), inner.device.close(&BlattId::own(gebiet))));
+        self.close_blatt(&BlattId::own(gebiet));
+    }
+
+    pub fn open_blatt(self, blatt: &BlattId) {
+        let _ = self.change(|inner, at| ((), inner.device.open(blatt, at)));
+    }
+
+    pub fn close_blatt(self, blatt: &BlattId) {
+        let _ = self.change(|inner, _| ((), inner.device.close(blatt)));
     }
 
     /// Out with this Lauf, or with none: the others see it (FEATURES.md N5).

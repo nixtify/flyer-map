@@ -180,6 +180,7 @@ async function check(page, where) {
 const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click();
 async function startfeld(page) { await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.locator('.startfeld').waitFor(); }
 async function place(page, label) { await startfeld(page); await page.locator('.start-place', { hasText: label }).click(); }
+async function fortschritt(page) { const search = page.locator('.top .searchbar input'); await search.click(); await search.fill('Fortschritt'); await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click(); await page.locator('.bilanz-stand').waitFor(); }
 async function close(page) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); await page.keyboard.press('Escape'); await page.waitForTimeout(250); }
 
 // ONLY=360 checks one width, light only (for Gegenproben)
@@ -214,6 +215,18 @@ for (const [width, height] of SIZES) {
       await step(page, `${tag} invite`, () => page.locator('.section-head').getByRole('button', { name: 'Einladen' }).click());
       await close(page);
     }
+    await step(page, `${tag} fortschritt`, () => fortschritt(page));
+    await step(page, `${tag} verlauf`, async () => {
+      await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).first().click();
+      await page.locator('.zeit-plus').first().waitFor();
+    });
+    await step(page, `${tag} auswertung`, async () => {
+      await close(page);
+      await fortschritt(page);
+      await page.locator('.bilanz').getByRole('button', { name: 'Auswertung' }).click();
+    });
+    await step(page, `${tag} auswertung gebiete`, () => page.locator('.bilanz').getByRole('radio', { name: 'Gebiete' }).click());
+    await close(page);
     await step(page, `${tag} settings`, () => page.getByRole('button', { name: phone ? 'Konto und Einstellungen' : 'Einstellungen' }).first().click());
     await step(page, `${tag} diag Status`, () => page.locator('.sheet.open').getByRole('button', { name: /^Diagnose/ }).first().click());
     for (const tab of ['Engine', 'Sync', 'Netz', 'Karte', 'Markieren', 'Log']) await step(page, `${tag} diag ${tab}`, () => page.locator('.diag-tabs').getByRole('tab', { name: tab }).click());
