@@ -199,7 +199,8 @@ impl Remote {
                         core.feed(move |inner, at| inner.device.got_snapshot(s, at));
                     }
                 }
-                Ok((403 | 404, _)) => core.feed(|inner, at| inner.device.refused(None, &Reason::Forbidden { why: fm_domain::Why::NoGrant }, at)),
+                // (401: this device was signed out elsewhere)
+                Ok((401 | 403 | 404, _)) => core.feed(|inner, at| inner.device.refused(None, &Reason::Forbidden { why: fm_domain::Why::NoGrant }, at)),
                 // anything else: the device asks again
                 _ => {}
             }

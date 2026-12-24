@@ -168,10 +168,20 @@ impl Sim {
         self.perform(p, dos);
     }
 
+    /// A phone opens its channel anew while the old one is still there: that one is gone, with everything on the way, and nobody tells the device.
+    fn replace(&mut self, p: usize) {
+        let Some(old) = self.phones[p].conn.take() else { return };
+        self.channel.disconnect(old);
+        self.kept.remove(&old);
+        self.phones[p].up.clear();
+        self.phones[p].down.clear();
+    }
+
     fn perform(&mut self, p: usize, dos: Vec<Do>) {
         for what in dos {
             match what {
                 Do::Connect => {
+                    self.replace(p);
                     if self.rough && self.rng.chance(25) {
                         let now = self.clock(p);
                         let dos = self.phones[p].device.disconnected(now);

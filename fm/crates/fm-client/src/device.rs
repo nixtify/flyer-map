@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// What the host is to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Do {
-    /// Open the channel; say [`Device::connected`] when it is open and [`Device::disconnected`] when it fails or closes.
+    /// Open the channel, in place of one that is still open; say [`Device::connected`] when it is open and [`Device::disconnected`] when it fails or closes.
     Connect,
     Send(ClientMsg),
     /// Fetch the snapshot; hand it to [`Device::got_snapshot`]. What is not brought is asked for again after a while.

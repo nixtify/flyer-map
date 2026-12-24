@@ -1,7 +1,7 @@
 //! Handing out, changing and taking away: nobody gives more than they have, and not for longer.
 mod support;
 
-use fm_rights::{decide, hand_out, may_take, Capability, Denial, Grant, Role};
+use fm_rights::{decide, hand_out, may_take, Action, Capability, Denial, Grant, Role, Scope};
 use support::*;
 
 fn member() -> Grant {
@@ -47,13 +47,28 @@ fn nothing_handed_out_lasts_longer_than_the_right_to_hand_it_out() {
     assert_eq!(hand_out(&me, 5_000, member()), Err(Denial::Expired));
 }
 
+/// Taking a Gebiet over gives a Helper more than the invitation says: that counts too.
+#[test]
+fn a_helper_is_measured_by_what_follows_from_taking_a_gebiet_over() {
+    let me = set(vec![Grant { minus: vec![Capability::Mark], ..Grant::new(Role::Admin, at_aktion("a1")) }]);
+    let helper = Grant::new(Role::Helper, at_aktion("a1"));
+    assert_eq!(hand_out(&me, NOW, helper.clone()), Err(Denial::CannotHandOut));
+    let without = Grant { minus: vec![Capability::Mark], ..helper };
+    assert_eq!(hand_out(&me, NOW, without.clone()), Ok(without));
+    let collects = Grant { plus: vec![Capability::Collect], ..Grant::new(Role::Viewer, at_aktion("a1")) };
+    assert_eq!(hand_out(&me, NOW, collects), Err(Denial::CannotHandOut), "whatever the role is called");
+}
+
 #[test]
 fn an_owner_is_one_without_limits() {
     let owner = set(vec![Grant::new(Role::Owner, at_org())]);
     let another = Grant::new(Role::Owner, at_org());
     assert_eq!(hand_out(&owner, NOW, another.clone()), Ok(another.clone()));
     assert_eq!(hand_out(&owner, NOW, another.clone().until(9_000)), Err(Denial::RoleScopeMismatch));
-    assert_eq!(hand_out(&owner, NOW, Grant { minus: vec![Capability::ManagePeople], ..another }), Err(Denial::RoleScopeMismatch));
+    assert_eq!(hand_out(&owner, NOW, Grant { minus: vec![Capability::ManagePeople], ..another.clone() }), Err(Denial::RoleScopeMismatch));
+    // an owner with an end, from before that was refused, makes none
+    let ending = set(vec![another.clone().until(9_000)]);
+    assert_eq!(hand_out(&ending, NOW, another), Err(Denial::CannotHandOut));
 }
 
 #[test]
@@ -86,7 +101,16 @@ fn whatever_is_handed_out_the_giver_could_do_as_long_as_it_holds() {
             if action.capability().is_none() {
                 continue;
             }
-            if decide(&set(vec![given.clone()]), now, action, &res).is_allowed() {
+            // also what follows once they take the Gebiet over (which the giver could do as well)
+            let mut holds = vec![given.clone()];
+            let mut giver = giver.clone();
+            if let (Some(aktion), Some(gebiet)) = (&res.aktion, &res.gebiet) {
+                let there = Scope::Gebiet { org: org(), aktion: aktion.clone(), gebiet: gebiet.clone() };
+                let collects = |g: &Grant| decide(&set(vec![g.clone()]), now, Action::Collect, &res).is_allowed();
+                holds.extend(holds.clone().iter().filter(|g| collects(g)).map(|g| g.taken_over(there.clone())));
+                giver.grants.extend(giver.grants.clone().iter().filter(|g| collects(g)).map(|g| g.taken_over(there.clone())));
+            }
+            if decide(&set(holds), now, action, &res).is_allowed() {
                 assert!(decide(&giver, now, action, &res).is_allowed(), "{giver:?} handed out {given:?}: {action:?} on {res:?} at {now}");
             }
         }

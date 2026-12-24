@@ -36,7 +36,8 @@ pub async fn list<D: Db>(c: &Ctx<'_, D>, aktion_id: &str) -> Done {
 
 /// The grant with this id, if it has not ended.
 async fn held<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done<(GrantRow, Grant)> {
-    let row = grants::get(c.db, id).await?.filter(|r| r.revoked_at.is_none()).ok_or_else(|| fail(Code::NotFound, "not found"))?;
+    let row = grants::get(c.db, id).await?.filter(|r| r.revoked_at.is_none() && r.not_after.is_none_or(|end| c.now() < end));
+    let row = row.ok_or_else(|| fail(Code::NotFound, "not found"))?;
     let grant = row.grant().ok_or_else(|| fail(Code::Internal, "grant unreadable"))?;
     Ok((row, grant))
 }

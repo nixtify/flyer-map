@@ -369,6 +369,16 @@ ok(true, 'signed in again with the passkey, no password');
 
 ok(errors.length === 0, `no errors in the pages: ${errors.slice(0, 3).join(' | ')}`);
 
+// signed out elsewhere (a lost phone): the open app hears it at once, though the server no longer answers it
+await lea.page.locator('.start .list-item:has-text("Frühjahr")').click();
+await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).waitFor();
+await sleep(2000);
+// (the page itself asks, past the app: the browser hands its cookie to nobody else)
+const ended = () => lea.page.evaluate(async () => [(await fetch('/v6/session/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, (await fetch('/v6/me')).status]);
+ok(String(await ended()) === '200,401', 'her session ends');
+await lea.page.getByText('Du hast keinen Zugang mehr zu dieser Aktion.').waitFor({ timeout: 10000 });
+ok(true, 'and the open app says so');
+
 // 6. a real start without network: the server is gone (not an emulation), the phone reloads, the service worker brings the app, the
 // device goes on in its Aktion from its copy, shows what it saw and keeps a new edit
 process.kill(-Number(process.env.SERVER_PGID), 'SIGTERM');

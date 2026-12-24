@@ -116,7 +116,19 @@ fn a_right_gets_an_end_and_loses_it_again() {
     assert_eq!(s.change(&s.owner, &id, json!({ "not_after": s.w.clock.get() + HOUR })).status, 200);
     s.w.advance(HOUR);
     assert_eq!(s.grant(&ben), Value::Null);
+    assert_eq!(s.change(&s.owner, &id, json!({ "not_after": null })).code(), "not_found", "what has ended is given anew, not woken up");
     assert_eq!(s.w.get(&format!("/v6/aktionen/{}/snapshot", s.aktion), &ben).code(), "not_found");
+}
+
+/// A second invitation gives more rights: the devices that are connected come back with them.
+#[test]
+fn rights_gained_reach_the_devices_that_are_connected() {
+    let s = Setup::new();
+    let ben = s.joined(&s.owner, "member", json!({}));
+    let link = s.w.connect(&ben, &s.aktion).expect("connected");
+    let more = s.invite(&s.owner, "lead", json!({}));
+    assert_eq!(s.w.post("/v6/invites/redeem", json!({ "code": more.json["code"] }), Some(&ben)).status, 200);
+    assert!(!s.w.app.akteure.is_open(&link));
 }
 
 /// Somebody who is removed must not come back, or bring others in, through a link they made while they could.

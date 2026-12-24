@@ -53,6 +53,11 @@ impl Device {
             out.extend(self.ask_snapshot(now));
         }
         if let Link::Down { retry_at, .. } = self.link {
+            // the question whether anything is left to them here is asked until it is answered, also while no channel opens
+            if let Some(at) = self.asked.get_mut(&None).filter(|at| now.saturating_sub(**at) >= ASK_AGAIN_MS) {
+                *at = now;
+                out.push(Do::FetchSnapshot);
+            }
             if now >= retry_at {
                 self.link = Link::Connecting;
                 out.push(Do::Connect);
@@ -268,10 +273,10 @@ impl Device {
     /// see can have changed); those of Gebiete that are gone or may no longer be read are dropped.
     pub fn got_snapshot(&mut self, snapshot: Snapshot, now: u64) -> Vec<Do> {
         let holds = |access: &AccessSet| AccessSet::new(access.active(snapshot.server_now).cloned().collect());
-        // cut by other rights than the person has here: from before they changed, or the word that they did is still on its way. It is asked for
-        // again on a later tick.
+        // cut by other rights than the channel was opened with: from before they changed, or they did and nobody said so. The next greeting names
+        // the ones that hold; until then neither is known to be right.
         if snapshot.access.as_ref().is_some_and(|access| holds(access) != holds(&self.me.access)) {
-            return Vec::new();
+            return if matches!(self.link, Link::Greeted | Link::Live) { self.disconnected(now) } else { Vec::new() };
         }
         self.base.access = holds(&self.me.access);
         self.asked.remove(&None);

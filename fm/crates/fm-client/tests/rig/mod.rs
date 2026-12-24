@@ -79,6 +79,9 @@ impl Rig {
         for what in dos {
             match what {
                 Do::Connect => {
+                    if let Some(old) = self.conn.take() {
+                        self.channel.disconnect(old);
+                    }
                     self.conns += 1;
                     self.conn = Some(self.conns);
                     let dos = self.device.connected();
@@ -145,20 +148,24 @@ impl Rig {
     /// The host brings everything the device asked it to fetch.
     pub fn bring(&mut self) {
         while self.wants_snapshot || !self.wants_sheets.is_empty() {
-            if std::mem::take(&mut self.wants_snapshot) {
-                let dos = match self.snapshot() {
-                    Ok(snapshot) => self.device.got_snapshot(snapshot, self.now),
-                    Err(reason) => self.device.refused(None, &reason, self.now),
-                };
-                self.run(dos);
-            }
-            for g in std::mem::take(&mut self.wants_sheets) {
-                let dos = match self.page(&g) {
-                    Ok(page) => self.device.got_sheet(page, self.now),
-                    Err(reason) => self.device.refused(Some(&g), &reason, self.now),
-                };
-                self.run(dos);
-            }
+            self.bring_once();
+        }
+    }
+
+    pub fn bring_once(&mut self) {
+        if std::mem::take(&mut self.wants_snapshot) {
+            let dos = match self.snapshot() {
+                Ok(snapshot) => self.device.got_snapshot(snapshot, self.now),
+                Err(reason) => self.device.refused(None, &reason, self.now),
+            };
+            self.run(dos);
+        }
+        for g in std::mem::take(&mut self.wants_sheets) {
+            let dos = match self.page(&g) {
+                Ok(page) => self.device.got_sheet(page, self.now),
+                Err(reason) => self.device.refused(Some(&g), &reason, self.now),
+            };
+            self.run(dos);
         }
     }
 

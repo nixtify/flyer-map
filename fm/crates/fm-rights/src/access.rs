@@ -138,7 +138,8 @@ pub fn may_enter(access: &AccessSet, now: u64, org: &OrgId, aktion: &AktionId) -
 }
 
 /// The grant as the caller may hand it out, or why not. It needs the right to manage people there and a role the giver may hand out. Nobody hands
-/// out more than they have: not a capability they lack there, not in a task they do not work in, and nothing that lasts longer than their own (it is cut to that).
+/// out more than they have: not a capability they lack there (nor one that
+/// follows from taking a Gebiet over), not in a task they do not work in, and nothing that lasts longer than their own (it is cut to that).
 pub fn hand_out(access: &AccessSet, now: u64, grant: Grant) -> Result<Grant, Denial> {
     if !grant.is_sound() {
         return Err(Denial::RoleScopeMismatch);
@@ -162,12 +163,17 @@ pub fn hand_out(access: &AccessSet, now: u64, grant: Grant) -> Result<Grant, Den
     };
     rests_on(&|g| g.has(Capability::ManagePeople) && g.role.may_hand_out().contains(&grant.role))?;
     for aufgabe in Aufgabe::ALL.into_iter().filter(|a| grant.role.works_in(*a, &grant.scope)) {
-        for capability in grant.capabilities() {
+        for capability in Capability::ALL.into_iter().filter(|c| grant.leads_to(*c)) {
             rests_on(&|g| g.has(capability) && g.role.works_in(aufgabe, &g.scope))?;
         }
     }
     end = end.min(grant.not_after.unwrap_or(u64::MAX));
-    Ok(Grant { not_after: (end != u64::MAX).then_some(end), ..grant })
+    let given = Grant { not_after: (end != u64::MAX).then_some(end), ..grant };
+    if given.is_sound() {
+        Ok(given)
+    } else {
+        Err(Denial::CannotHandOut)
+    }
 }
 
 /// May the caller hand out `role` at `scope`, as it comes?

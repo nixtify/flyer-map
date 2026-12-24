@@ -235,6 +235,10 @@ pub async fn redeem<D: Db>(c: &Ctx<'_, D>) -> Done {
     ])
     .await?;
     brake::succeeded(c.db, c.env, &keys).await?;
+    // a person who was here already: their open connections still have the rights of before
+    if set_cookie.is_none() {
+        super::akteur::kick_grant(c, &row.org_id, row.aktion_id.as_deref(), &person.id).await?;
+    }
     let aktion = match row.aktion_id.as_deref() {
         Some(id) => aktionen::get(c.db, id).await?.map(|a| json!({ "id": a.id, "name": a.name })),
         None => None,

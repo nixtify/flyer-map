@@ -34,8 +34,16 @@ impl Grant {
         !self.minus.contains(&capability) && (self.plus.contains(&capability) || self.role.capabilities_at(self.scope.depth()).contains(&capability))
     }
 
-    pub fn capabilities(&self) -> impl Iterator<Item = Capability> + '_ {
-        Capability::ALL.into_iter().filter(|c| self.has(*c))
+    /// Whoever takes a Gebiet over collects in it as a Helper: the right in that Gebiet which follows from this one. What was taken from the person stays
+    /// taken, and it ends with this one.
+    pub fn taken_over(&self, gebiet: Scope) -> Grant {
+        Grant { not_after: self.not_after, minus: self.minus.clone(), ..Grant::new(Role::Helper, gebiet) }
+    }
+
+    /// Everything it can lead to: its own capabilities and, where it lets somebody take a Gebiet over, what follows from that.
+    pub fn leads_to(&self, capability: Capability) -> bool {
+        let follows = self.has(Capability::Collect) && Role::Helper.capabilities().contains(&capability) && !self.minus.contains(&capability);
+        self.has(capability) || follows
     }
 
     /// Whether it is one that can be given at all: the role fits the place, and an Owner is one without limits. (An Organisation whose only owner

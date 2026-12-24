@@ -10,7 +10,7 @@ use crate::{
     model::Gebiet,
     world::{Held, World},
 };
-use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Role, Scope};
+use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Scope};
 
 /// The grants of a caller plus those that follow from the state of the Aktion: whoever has taken a Gebiet over collects in it as a Helper
 /// for as long as they hold it and still have the right that let them take it. Nothing is stored for this; giving the Gebiet back ends it.
@@ -20,13 +20,8 @@ pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId,
         if g.collected.as_ref().is_some_and(|c| c.by == caller.principal) {
             let resource = Resource::gebiet(org, aktion, &g.id, Aufgabe::Einsammeln, g.einsammeln.as_ref());
             let scope = Scope::Gebiet { org: org.clone(), aktion: aktion.clone(), gebiet: g.id.clone() };
-            // what was taken from the person stays taken, and the end of their right is the end of this one
             let lets = |own: &&Grant| decide(&AccessSet::new(vec![(*own).clone()]), now, Action::Collect, &resource).is_allowed();
-            grants.extend(caller.access.grants.iter().filter(lets).map(|own| Grant {
-                not_after: own.not_after,
-                minus: own.minus.clone(),
-                ..Grant::new(Role::Helper, scope.clone())
-            }));
+            grants.extend(caller.access.grants.iter().filter(lets).map(|own| own.taken_over(scope.clone())));
         }
     }
     AccessSet::new(grants)
