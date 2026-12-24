@@ -55,7 +55,7 @@ impl In<'_> {
     fn point(&mut self) -> Option<Point> {
         self.take::<[f64; 2]>(0)?;
         let next = [self.at[0].checked_add(self.signed()?)?, self.at[1].checked_add(self.signed()?)?];
-        self.at = Some(next).filter(|p| p[0].abs() <= EAST_MOST && p[1].abs() <= NORTH_MOST)?;
+        self.at = Some(next).filter(|p| (-EAST_MOST..=EAST_MOST).contains(&p[0]) && (-NORTH_MOST..=NORTH_MOST).contains(&p[1]))?;
         Some(self.at)
     }
     fn ring(&mut self) -> Option<Vec<[f64; 2]>> {
