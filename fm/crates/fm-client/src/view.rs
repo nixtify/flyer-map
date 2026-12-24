@@ -1,6 +1,6 @@
 //! What the person sees: the confirmed copy with the pending edits laid over it.
 use crate::{
-    device::{Device, Link},
+    device::{Device, Door, Link},
     stored::{StoredBase, StoredOutbox},
 };
 use fm_domain::{BlattId, GebietId, Key, Mark, Notiz, Sheet, Status, Tally, World};
@@ -31,6 +31,10 @@ impl Device {
     /// Is the feed running?
     pub fn is_live(&self) -> bool {
         self.link == Link::Live
+    }
+    /// Is nothing left to the person here, and what they did handed in as far as it was taken?
+    pub fn is_shut(&self) -> bool {
+        self.door == Door::Shut
     }
     /// Who is there.
     pub fn online(&self) -> &[Online] {

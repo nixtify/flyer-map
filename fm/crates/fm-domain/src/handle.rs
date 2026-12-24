@@ -15,7 +15,7 @@ use crate::{
     state::{apply_event, Sheets},
     world::World,
 };
-use fm_rights::{AktionId, OrgId};
+use fm_rights::{Action, AktionId, OrgId};
 use std::collections::BTreeMap;
 
 /// The Aktion a command is for, and the bounds the host has set for it.
@@ -84,6 +84,11 @@ pub fn handle(
         return Ok(Handled::refused(Reason::Forbidden { why: Why::NoGrant }));
     }
     let cx = Ctx::new(&frame.org, &frame.aktion, caller, world, now, &frame.limits);
+    let cx = match body {
+        Body::Marks { blatt, .. } => cx.handing_in(caller, world, blatt, Action::Mark),
+        Body::Note { note } => cx.handing_in(caller, world, &note.blatt, Action::Annotate),
+        _ => cx,
+    };
     if let Err(reason) = cx.enter() {
         return Ok(Handled::refused(reason));
     }
@@ -94,8 +99,8 @@ pub fn handle(
     };
     let mut done = Done::default();
     for event in &mut judged.events {
-        // the guests of a Lauf come and go with it
-        let flips = |lauf: &Lauf| world.laeufe.get(&lauf.id).is_some_and(|old| lets_guests_in(old) != lets_guests_in(lauf));
+        // the guests of a Lauf come and go with it (a new one too: whoever holds its access already has not been told of its Gebiet)
+        let flips = |lauf: &Lauf| world.laeufe.get(&lauf.id).is_some_and(lets_guests_in) != lets_guests_in(lauf);
         match event {
             Event::LaufSet { lauf, moved } => {
                 *moved = flips(lauf);

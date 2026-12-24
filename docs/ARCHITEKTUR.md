@@ -92,6 +92,8 @@ Gerät (Browser)                                       Cloudflare
   Datei am SHA-256 geprüft und wartet dann. Gewechselt wird von selbst, wenn niemand markiert, zeichnet oder schreibt, sonst auf „Jetzt
   aktualisieren“. Fehlt eine Datei, bleibt der alte Build. Solange etwas verloren ginge (Text in einem Feld, Änderungen, für die auf dem
   Gerät kein Platz war), wechselt auch ein Tipp nicht. Kann ein Build nicht starten, übernimmt der nächste sofort.
+- **Texte**: `fm-app/build.rs` macht mit `fluent-typed` aus jedem Text in `fm-app/i18n/<sprache>/` eine Funktion, die Ansichten rufen `t().…` auf
+  (`fm-app/src/text`). Fehlt ein Text in einer Sprache, baut die App nicht.
 - **Was die Seite darf**, steht in `fm-app/web/index.html` (Content-Security-Policy: nur eigene Skripte, Verbindungen nur zu den dort
   genannten Orten) und in `fm-app/web/_headers` (keine fremden Rahmen, keine Kamera, kein Mikrofon). Ein neuer fremder Dienst muss dort
   eingetragen werden, sonst sperrt ihn der Browser.
@@ -134,6 +136,11 @@ Gerät (Browser)                                       Cloudflare
   In einen anderen Lauf im selben Gebiet kommt ein Gast nicht. Ein Gast sieht das Gebiet des Laufs und die Personen darin, sonst nichts der Aktion.
   Hereinlassen darf, wer dort Läufe starten darf, wenn der Lauf „Mit Link“ offen ist. Den Lauf kennt nur der Akteur, also fragt das Verzeichnis ihn beim
   Erstellen und beim Einlösen (`judge::guest`); der Gast bekommt nichts, was dem Einladenden dort fehlt.
+- **Nachreichen**: War das Gerät eines Gastes beim Ende ohne Netz, nimmt der Akteur noch 2 Stunden lang (`LATE_MS`) an, was es davor markiert oder
+  notiert hat, sonst nichts. Es zählt der Stempel der Änderung; was danach liegt, wird einzeln abgelehnt. Lesen und Verbinden bleiben zu. Das Gerät
+  gibt seinen Ausgang deshalb über HTTP ab (`Do::HandIn`, `POST push`) und sagt erst danach, dass der Zugang beendet ist. Ein geschlossener Lauf nimmt
+  nichts mehr an. Frist und Stempel rechnen ab dem gemeldeten Ende. Der Stempel kommt vom Gerät: geht dessen Uhr falsch und hatte es seit dem Start der
+  App kein Netz, wird Richtiges abgelehnt oder etwas Späteres angenommen, beides nur im Gebiet des Laufs.
 
 ### 4.2 Das Gerät als Kopie
 

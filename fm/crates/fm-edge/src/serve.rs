@@ -2,9 +2,8 @@
 //! pushed by a device that has no socket (their answers come back in the same request, once they are stored). The paths are those the edge
 //! of 6 forwards to (`fm_directory::api::route::Part`).
 use fm_aktion::{Aktion, Channel, Journal, Out};
-use fm_domain::{BlattId, Caller, Command, LaufId, Reason};
-use fm_protocol::{MAX_COMMANDS, MAX_PAGE_ENTRIES};
-use serde::Deserialize;
+use fm_domain::{BlattId, Caller, LaufId, Reason};
+use fm_protocol::{Push, Pushed, MAX_COMMANDS, MAX_PAGE_ENTRIES};
 use serde_json::json;
 
 /// The sender name of a push over HTTP; sockets are numbered from 1.
@@ -62,11 +61,6 @@ fn refused(reason: &Reason) -> Served {
     json_of(status, json!({ "error": reason }))
 }
 
-#[derive(Deserialize)]
-struct Push {
-    commands: Vec<Command>,
-}
-
 pub fn serve<J: Journal>(aktion: &mut Aktion<J>, channel: &mut Channel, caller: &Caller, part: Part, body: &[u8], now: u64) -> Served {
     // A read sees only what is stored. While a beat is open (up to a beat after any edit, so nearly always in a busy Aktion) it is stored
     // now, early, instead of turning the reader away: the sockets hear it as with any beat, and the next beat simply has less to do.
@@ -103,15 +97,15 @@ fn answer<J: Journal>(aktion: &mut Aktion<J>, channel: &mut Channel, caller: &Ca
             if push.commands.len() > MAX_COMMANDS {
                 return json_of(413, json!({ "error": "too_many_commands", "limit": MAX_COMMANDS }));
             }
-            if let Err(r) = aktion.ctx(caller, now).enter() {
-                return refused(&r);
+            if !aktion.ctx(caller, now).may_send(caller, aktion.world()) {
+                return refused(&Reason::Forbidden { why: fm_domain::Why::NoGrant });
             }
             for command in push.commands {
                 aktion.submit(HTTP, caller, command, now);
             }
             // stored at once: whoever pushes over HTTP waits for the answer, and the sockets hear it with the same beat
             let (outs, answers) = channel.commit_answering(aktion, now, Some(HTTP));
-            Served { status: 200, body: json!({ "answers": answers, "head": aktion.head() }).to_string().into_bytes(), outs }
+            Served { outs, ..json_of(200, serde_json::to_value(Pushed { answers, head: aktion.head() }).unwrap_or_default()) }
         }
     }
 }

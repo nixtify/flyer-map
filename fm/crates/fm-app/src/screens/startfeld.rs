@@ -9,13 +9,14 @@ use crate::{
     core::Core,
     model::{
         overview::{self, Progress},
-        search, words,
+        search,
     },
     screens::{
         live::Run,
         nav::{tab_icon, tab_name},
         topbar::open_studio,
     },
+    text::t,
     ui::*,
 };
 use fm_domain::{Action, BlattId, GebietId};
@@ -50,7 +51,7 @@ pub fn Startfeld(core: Core, ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
                     .map(|h| {
                         let (g, houses) = (&h.value, overview::houses(&h.value));
                         let p = Progress::of(&i.device.tally(&BlattId::own(&g.id)), houses).percent();
-                        (g.id.clone(), g.name.clone(), format!("{} · {p} % fertig", words::houses(houses)), p)
+                        (g.id.clone(), g.name.clone(), t().gebiete_fertig(t().allgemein_haeuser(houses), p), p)
                     })
                     .collect()
             })
@@ -59,7 +60,7 @@ pub fn Startfeld(core: Core, ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
         v.truncate(GEBIETE);
         v
     });
-    let place = move |tab: StudioTab, icon: IconName, label: &'static str| {
+    let place = move |tab: StudioTab, icon: IconName, label: String| {
         view! {
             <button
                 type="button"
@@ -76,8 +77,8 @@ pub fn Startfeld(core: Core, ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
         }
     };
     view! {
-        <div class="search-results startfeld" role="region" aria-label="Start">
-            <nav class="start-places" aria-label="Orte">
+        <div class="search-results startfeld" role="region" aria-label=t().navigation_start()>
+            <nav class="start-places" aria-label=t().navigation_bereiche()>
                 {place(StudioTab::Gebiete, tab_icon(StudioTab::Gebiete), tab_name(StudioTab::Gebiete))}
                 {place(StudioTab::Laeufe, tab_icon(StudioTab::Laeufe), tab_name(StudioTab::Laeufe))}
                 {place(StudioTab::Personen, tab_icon(StudioTab::Personen), tab_name(StudioTab::Personen))}
@@ -93,13 +94,13 @@ pub fn Startfeld(core: Core, ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
                         }
                     >
                         <span class="start-icon"><Icon name=IconName::Link /></span>
-                        <span class="start-label">"Einladen"</span>
+                        <span class="start-label">{t().allgemein_einladen()}</span>
                     </button>
                 </Show>
             </nav>
             <Show when=move || !runs.with(Vec::is_empty)>
-                <h3 class="list-heading">"Gerade unterwegs"</h3>
-                <ul class="list" aria-label="Gerade unterwegs">
+                <h3 class="list-heading">{t().laeufe_gerade()}</h3>
+                <ul class="list" aria-label=t().laeufe_gerade()>
                     <For each=move || runs.get() key=|r| r.gebiet.clone() let:run>
                         {
                             // the page of the Lauf (U12): numbers, who did how much, join; the map is a button on it
@@ -107,7 +108,7 @@ pub fn Startfeld(core: Core, ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
                             view! {
                                 <Row
                                     headline=run.name.clone()
-                                    support=format!("{} unterwegs · {}", run.out, words::houses(run.houses))
+                                    support=format!("{} · {}", t().laeufe_unterwegs(run.out as u32), t().allgemein_haeuser(run.houses))
                                     lead=Lead::Primary(IconName::Flag)
                                     on_click=move |()| {
                                         leave(ui);
@@ -120,8 +121,8 @@ pub fn Startfeld(core: Core, ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
                 </ul>
             </Show>
             <Show when=move || !mine.with(Vec::is_empty)>
-                <h3 class="list-heading">"Gebiete"</h3>
-                <ul class="list" aria-label="Gebiete">
+                <h3 class="list-heading">{t().navigation_gebiete()}</h3>
+                <ul class="list" aria-label=t().navigation_gebiete()>
                     <For each=move || mine.get() key=|m| m.clone() let:line>
                         {
                             let g = line.0.clone();

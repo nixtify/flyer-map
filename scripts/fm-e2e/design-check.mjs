@@ -100,11 +100,11 @@ function audit() {
   return out;
 }
 
-async function open(width, height, persona, dark) {
+async function open(width, height, persona, dark, language = 'de') {
   const touch = width < 600;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' });
   const page = await context.newPage();
-  await page.goto(base + '?debug');
+  await page.goto(`${base}?debug&sprache=${language}`);
   await page.waitForSelector('#splash', { state: 'detached' });
   await page.getByText(persona, { exact: true }).first().click();
   await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
@@ -186,6 +186,27 @@ for (const [width, height] of SIZES) {
     await step(m.page, `${tag} bench tools`, () => m.page.locator('.bench-tool').click());
     await m.context.close();
   }
+}
+
+// English has to fit into the same places (manifest §4.6); it grows with the screens whose words are in i18n/
+if (!process.env.ONLY || process.env.ONLY === '360') {
+  const { context, page } = await open(360, 780, 'Leitung der Aktion', false, 'en');
+  const said = async (where, sel, words) => {
+    const text = await page.locator(sel).first().evaluate((el) => el.getAttribute('aria-label') ?? el.textContent);
+    if (text.trim() !== words) found.push(`${where}: says "${text.trim()}", not "${words}"`);
+  };
+  await step(page, '360-en map', () => said('360-en map', '.searchbar input', 'Search or command'));
+  await step(page, '360-en start', () => page.locator('.searchbar input').click());
+  for (const [i, words] of ['Areas', 'Runs', 'Team'].entries()) {
+    await step(page, `360-en page ${words}`, async () => {
+      if (i) await page.locator('.searchbar input').click();
+      await page.locator('.start-place').nth(i).click();
+      await said(`360-en page ${words}`, '.page-title', words);
+    });
+    await page.locator('.page-bar button').first().click();
+    await page.waitForTimeout(300);
+  }
+  await context.close();
 }
 
 await browser.close();

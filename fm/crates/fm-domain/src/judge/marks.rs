@@ -38,6 +38,8 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
             done.refused.push(refuse(Reason::BadKey));
         } else if let Err(reason) = validate::stamp(&mark.op, cx.now, cx.limits) {
             done.refused.push(refuse(reason));
+        } else if !cx.in_time(&mark.op) {
+            done.refused.push(refuse(Reason::RunEnded));
         } else if !mark.op.decode().is_some_and(|c| world.rahmen.takes(aufgabe, c.wall)) {
             done.refused.push(refuse(Reason::AufgabeRuht));
         } else if newest.get(&mark.key).is_some_and(|(_, prior)| prior.op >= mark.op) {

@@ -12,6 +12,7 @@ use crate::{
         search, words,
     },
     screens::{nav::tab_name, people::People},
+    text::t,
     ui::*,
 };
 use fm_domain::{BlattId, Body, GebietId, GruppeId, GruppeIn, LaufStatus};
@@ -29,7 +30,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
     let plus = move || {
         view! {
             <Show when=move || ui.studio_tab.get() == StudioTab::Personen && may_invite.get()>
-                <IconButton icon=IconName::Plus label="Einladen" tone=Tone::Tonal on_click=move |()| crate::screens::access::open(ui) />
+                <IconButton icon=IconName::Plus label=t().allgemein_einladen() tone=Tone::Tonal on_click=move |()| crate::screens::access::open(ui) />
             </Show>
         }
     };
@@ -41,8 +42,8 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
         view! {
             <input
                 type="search"
-                placeholder=move || format!("{} durchsuchen", title.get())
-                aria-label=move || format!("{} durchsuchen", title.get())
+                placeholder=move || t().gebiete_durchsuchen(title.get())
+                aria-label=move || t().gebiete_durchsuchen(title.get())
                 prop:value=move || ui.filter.get()
                 on:input=move |e| ui.filter.set(event_target_value(&e))
                 on:keydown=move |e: leptos::ev::KeyboardEvent| {
@@ -57,7 +58,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
                 }
             />
             <Show when=move || !ui.filter.with(String::is_empty)>
-                <IconButton icon=IconName::Close label="Filter leeren" on_click=move |()| ui.filter.set(String::new()) />
+                <IconButton icon=IconName::Close label=t().gebiete_filter_leeren() on_click=move |()| ui.filter.set(String::new()) />
             </Show>
         }
     };
@@ -69,7 +70,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
                     <header class="section-head">
                         <h2 class="headline grow">{move || title.get()}</h2>
                         {plus()}
-                        <IconButton icon=IconName::Close label="Liste schließen" on_click=move |()| back() />
+                        <IconButton icon=IconName::Close label=t().gebiete_liste_schliessen() on_click=move |()| back() />
                     </header>
                     <div class="section-filter">
                         <div class="searchbar small">
@@ -81,7 +82,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
             }
         >
             <div class="page-bar searchbar">
-                <IconButton icon=IconName::Back label="Zur Karte" on_click=move |()| back() />
+                <IconButton icon=IconName::Back label=t().gebiete_zur_karte() on_click=move |()| back() />
                 {field()}
             </div>
             <div class="page-head">
@@ -102,7 +103,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
 /// Nothing in the list fits the words in its field.
 #[component]
 pub fn NoneFits() -> impl IntoView {
-    view! { <p class="body muted search-none">"Nichts gefunden."</p> }
+    view! { <p class="body muted search-none">{t().allgemein_nichts_gefunden()}</p> }
 }
 
 fn pick_gebiet(core: Core, ui: Ui, g: &GebietId) {
@@ -127,10 +128,14 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
     let groups = Memo::new(move |_| {
         let q = ui.filter.get();
         let world = core.read(|i| i.device.world().clone()).unwrap_or_default();
-        let mut heads: Vec<(Option<GruppeId>, String, u8)> =
-            world.gruppen.values().filter(|h| !h.deleted).map(|h| (Some(h.value.id.clone()), format!("Gruppe {}", h.value.name), h.value.color)).collect();
+        let mut heads: Vec<(Option<GruppeId>, String, u8)> = world
+            .gruppen
+            .values()
+            .filter(|h| !h.deleted)
+            .map(|h| (Some(h.value.id.clone()), t().navigation_gruppe_name(&h.value.name), h.value.color))
+            .collect();
         heads.sort_by(|a, b| a.1.cmp(&b.1));
-        heads.push((None, "Ohne Gruppe und Abholen".into(), 255));
+        heads.push((None, t().gebiete_ohne_gruppe(), 255));
         heads
             .into_iter()
             .map(|(gid, title, color)| {
@@ -174,24 +179,24 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
             Ok(()) => {
                 core.act(body);
                 naming.set(false);
-                ui.note("Gruppe angelegt");
+                ui.note(t().gebiete_gruppe_angelegt());
             }
-            Err(r) => ui.say(format!("Geht nicht: {}", words::reason(&r))),
+            Err(r) => ui.say(t().allgemein_geht_nicht(words::reason(&r))),
         }
     };
     let make = StoredValue::new(make);
     view! {
         <div class="row studio-actions">
             <Show when=move || may.get().0>
-                <Button label="Gebiet zeichnen" tone=Tone::Filled icon=IconName::Pen on_click=move |()| crate::screens::topbar::run_cmd(core, ui, crate::model::search::Cmd::NewGebiet) />
+                <Button label=t().gebiete_zeichnen() tone=Tone::Filled icon=IconName::Pen on_click=move |()| crate::screens::topbar::run_cmd(core, ui, crate::model::search::Cmd::NewGebiet) />
             </Show>
             <Show when=move || may.get().1>
-                <Button label="Neue Gruppe" tone=Tone::Tonal icon=IconName::Plus on_click=move |()| { name.set(String::new()); naming.set(true); } />
+                <Button label=t().gebiete_neue_gruppe() tone=Tone::Tonal icon=IconName::Plus on_click=move |()| { name.set(String::new()); naming.set(true); } />
             </Show>
         </div>
         <Show when=move || groups.with(Vec::is_empty)>
             <Show when=move || ui.filter.with(String::is_empty) fallback=NoneFits>
-                <Empty icon=IconName::MapPin title="Noch kein Gebiet" text="Gebiete werden auf der Karte gezeichnet. Danach kommen Häuser und Straßen von selbst dazu." />
+                <Empty icon=IconName::MapPin title=t().gebiete_keins() text=t().gebiete_keins_weg() />
             </Show>
         </Show>
         // keyed by all it shows: a Gebiet whose houses arrive later (its ground is put together on the background thread) is drawn again
@@ -219,7 +224,7 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
                     let empty = group.2.is_empty();
                     move || empty
                 }>
-                    <p class="body muted studio-empty">"Noch kein Gebiet"</p>
+                    <p class="body muted studio-empty">{t().gebiete_keins()}</p>
                 </Show>
                 <ul class="list">
                     {group
@@ -232,7 +237,7 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
                                 move || ui.working.get().as_ref() == Some(&id)
                             });
                             view! {
-                                <Row headline=line.name.clone() support=format!("{} · {} % fertig", words::houses(line.houses), line.progress.percent()) selected=on on_click=move |()| pick_gebiet(core, ui, &id)>
+                                <Row headline=line.name.clone() support=t().gebiete_fertig(t().allgemein_haeuser(line.houses), line.progress.percent()) selected=on on_click=move |()| pick_gebiet(core, ui, &id)>
                                     <Ring value=line.progress.percent() meter=Meter::Done />
                                 </Row>
                             }
@@ -243,15 +248,15 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
         </For>
         <Dialog
             open=naming
-            title="Neue Gruppe"
+            title=t().gebiete_neue_gruppe()
             on_close=move |()| naming.set(false)
             body=move || view! {
-                <TextField label="Name" value=name on_input=move |v| name.set(v) max=80u32 on_enter=move |()| make.with_value(|f| f()) />
+                <TextField label=t().allgemein_name() value=name on_input=move |v| name.set(v) max=80u32 on_enter=move |()| make.with_value(|f| f()) />
                 <crate::screens::gruppe::ColorChoice color=color />
             }
         >
-            <Button label="Abbrechen" tone=Tone::Text on_click=move |()| naming.set(false) />
-            <Button label="Anlegen" tone=Tone::Filled disabled=Signal::derive(move || name.with(|n| n.trim().is_empty())) on_click=move |()| make.with_value(|f| f()) />
+            <Button label=t().allgemein_abbrechen() tone=Tone::Text on_click=move |()| naming.set(false) />
+            <Button label=t().allgemein_anlegen() tone=Tone::Filled disabled=Signal::derive(move || name.with(|n| n.trim().is_empty())) on_click=move |()| make.with_value(|f| f()) />
         </Dialog>
     }
 }
@@ -270,11 +275,18 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                     let g = world.gebiet(&l.blatt.gebiet)?;
                     let active = l.status == LaufStatus::Active;
                     let when = match l.ended_at {
-                        Some(end) => format!("{} bis {}", overview::clock(l.started_at, offset), overview::clock(end, offset)),
-                        None => format!("seit {}", overview::clock(l.started_at, offset)),
+                        Some(end) => t().laeufe_von_bis(overview::clock(l.started_at, offset), overview::clock(end, offset)),
+                        None => t().laeufe_seit(overview::clock(l.started_at, offset)),
                     };
-                    search::fits(&g.name, &q)
-                        .then(|| (l.started_at, active, l.id.clone(), g.name.clone(), format!("{when} · {} · {} Personen", words::houses(l.houses), l.persons)))
+                    search::fits(&g.name, &q).then(|| {
+                        (
+                            l.started_at,
+                            active,
+                            l.id.clone(),
+                            g.name.clone(),
+                            format!("{when} · {} · {}", t().allgemein_haeuser(l.houses), t().allgemein_personen(l.persons)),
+                        )
+                    })
                 })
                 .collect();
             v.sort_by(|a, b| b.1.cmp(&a.1).then(b.0.cmp(&a.0)));
@@ -285,7 +297,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
     view! {
         <Show when=move || runs.with(Vec::is_empty)>
             <Show when=move || ui.filter.with(String::is_empty) fallback=NoneFits>
-                <Empty icon=IconName::Flag title="Kein Lauf" text="Einen Lauf startest du mit dem Knopf unten rechts." />
+                <Empty icon=IconName::Flag title=t().laeufe_keiner() text=t().laeufe_keiner_weg() />
             </Show>
         </Show>
         <ul class="list">

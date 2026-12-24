@@ -1,5 +1,5 @@
 //! The numbers the screens show about a Gebiet and the Läufe, worked out from the device's state.
-use crate::model::words;
+use crate::text::t;
 use fm_domain::{Art, BlattId, Gebiet, GebietId, Lauf, LaufStatus, Status, Tally, World};
 use fm_rights::Role;
 
@@ -38,12 +38,12 @@ pub fn houses(g: &Gebiet) -> u32 {
 
 pub fn gebiet_line(world: &World, g: &Gebiet, houses: u32) -> String {
     let owner = match (g.art, g.gruppe.as_ref().and_then(|id| world.gruppe(id)), g.parent.as_ref().and_then(|p| world.gebiet(p))) {
-        (Art::Abholen, _, Some(main)) => format!("Abholen · in {}", main.name),
-        (Art::Abholen, _, None) => "Abholen".to_string(),
-        (_, Some(gruppe), _) => format!("Gruppe {}", gruppe.name),
-        (_, None, _) => "noch keiner Gruppe zugeteilt".to_string(),
+        (Art::Abholen, _, Some(main)) => t().gebiete_abholen_in(&main.name),
+        (Art::Abholen, _, None) => t().gebiete_abholen(),
+        (_, Some(gruppe), _) => t().navigation_gruppe_name(&gruppe.name),
+        (_, None, _) => t().gebiete_keiner_gruppe(),
     };
-    format!("{owner} · {}", words::houses(houses))
+    format!("{owner} · {}", t().allgemein_haeuser(houses))
 }
 
 /// The Läufe under way, newest first.

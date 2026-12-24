@@ -113,14 +113,15 @@ impl Sim {
                 }
             }
             let quiet = |p: &Phone| {
-                p.device.waiting() == 0
-                    && p.device.outbox().settling.is_empty()
-                    && p.fetches.is_empty()
-                    && p.arriving.is_empty()
-                    && p.device.asking() == 0
-                    && p.up.is_empty()
-                    && p.down.is_empty()
-                    && p.device.cursor() == self.server.head()
+                let idle = p.fetches.is_empty() && p.arriving.is_empty();
+                (p.device.is_shut() && idle)
+                    || p.device.waiting() == 0
+                        && p.device.outbox().settling.is_empty()
+                        && idle
+                        && p.device.asking() == 0
+                        && p.up.is_empty()
+                        && p.down.is_empty()
+                        && p.device.cursor() == self.server.head()
             };
             if round > 5 && self.phones.iter().all(quiet) {
                 return;

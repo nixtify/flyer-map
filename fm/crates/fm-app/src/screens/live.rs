@@ -7,6 +7,7 @@ use crate::{
     },
     core::Core,
     model::overview,
+    text::t,
 };
 use fm_domain::GebietId;
 use leptos::prelude::*;
@@ -53,8 +54,8 @@ pub fn LiveDot(ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
             <button
                 type="button"
                 class="live-pill state"
-                aria-label=move || format!("{} unterwegs", out())
-                title=move || format!("{} unterwegs", out())
+                aria-label=move || t().laeufe_unterwegs(out() as u32)
+                title=move || t().laeufe_unterwegs(out() as u32)
                 on:click=move |_| ui.searching.set(true)
             >
                 <span class="live-dot" aria-hidden="true"></span>
@@ -70,7 +71,7 @@ pub fn LiveStrip(core: Core, ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
     let may_see = move || !runs.with(Vec::is_empty) && !ui.searching.get() && ui.form.get() == Form::Desktop;
     view! {
         <Show when=may_see>
-            <div class="live" role="list" aria-label="Läufe gerade">
+            <div class="live" role="list" aria-label=t().laeufe_gerade()>
                 <For each=move || runs.get() key=|r| r.gebiet.clone() let:run>
                     {
                         let g = run.gebiet.clone();
@@ -86,7 +87,7 @@ pub fn LiveStrip(core: Core, ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
                             >
                                 <span class="live-dot" aria-hidden="true"></span>
                                 <span class="live-name">{run.name.clone()}</span>
-                                <span class="live-meta">{format!("{} unterwegs", run.out)}</span>
+                                <span class="live-meta">{t().laeufe_unterwegs(run.out as u32)}</span>
                             </button>
                         }
                     }

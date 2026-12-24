@@ -167,7 +167,7 @@ pub fn IconButton(
 
 /// Buttons side by side that give way to the one being pressed. `hug`: each as wide as its words; otherwise they share the width.
 #[component]
-pub fn ButtonGroup(#[prop(optional)] hug: bool, #[prop(optional, into)] label: Option<&'static str>, children: Children) -> impl IntoView {
+pub fn ButtonGroup(#[prop(optional)] hug: bool, #[prop(optional, into)] label: Option<String>, children: Children) -> impl IntoView {
     view! { <div class=if hug { "btn-group hug" } else { "btn-group" } role="group" aria-label=label>{children()}</div> }
 }
 
@@ -178,7 +178,7 @@ pub fn Choice<T, L>(
     options: Vec<(T, L, Option<IconName>)>,
     #[prop(into)] value: Signal<T>,
     #[prop(into)] on_change: Callback<T>,
-    #[prop(into)] label: &'static str,
+    #[prop(into)] label: String,
     #[prop(optional)] size: Size,
     /// The quiet colour for the chosen part (a setting, not an action).
     #[prop(optional)]

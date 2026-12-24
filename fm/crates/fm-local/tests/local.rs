@@ -51,7 +51,8 @@ impl Pair {
                         Ok(p) => next.extend(self.device.got_sheet(p, self.now)),
                         Err(r) => next.extend(self.device.refused(Some(&g), &r, self.now)),
                     },
-                    Do::SaveOutbox | Do::SaveBase | Do::Tell(_) => {}
+                    // (nobody is put out of the try-out)
+                    Do::HandIn(_) | Do::SaveOutbox | Do::SaveBase | Do::Tell(_) => {}
                 }
             }
             todo = next;
@@ -126,7 +127,7 @@ fn a_mark_of_the_person_is_stored_by_the_server() {
     let field = pair.local.pinned_field(pair.device.world().gebiet(&g.gebiet).unwrap()).expect("its map is pinned");
     let key: Key = field.houses[0].key.clone();
     assert!(pair.device.may_in(Action::Mark, &g, pair.now));
-    let dos = pair.device.mark(&g, &key, Status::NotDeliverable, pair.now).unwrap();
+    let dos = pair.device.mark(&g, std::slice::from_ref(&key), Status::NotDeliverable, pair.now).unwrap();
     pair.run(dos);
     pair.settle();
     assert_eq!(pair.device.waiting(), 0, "nothing left unanswered");
@@ -142,7 +143,7 @@ fn a_viewer_cannot_mark_and_the_device_knows_it_before_asking() {
     let g = BlattId::own(&GebietId::new("nordstadt"));
     assert!(!pair.device.may_in(Action::Mark, &g, pair.now));
     let field = pair.local.pinned_field(pair.device.world().gebiet(&g.gebiet).unwrap()).expect("its map is pinned");
-    assert!(pair.device.mark(&g, &field.houses[0].key, Status::Completed, pair.now).is_err());
+    assert!(pair.device.mark(&g, &[field.houses[0].key.clone()], Status::Completed, pair.now).is_err());
 }
 
 #[test]
