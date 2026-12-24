@@ -95,7 +95,7 @@ fn one_slip(a: &[char], b: &[char]) -> bool {
 }
 
 /// How well one word of the query fits a word of the entry: 3 its start, 2 inside it, 1 with one slip, 0 not.
-fn fit(q: &str, word: &str) -> u8 {
+pub fn fit(q: &str, word: &str) -> u8 {
     if word.starts_with(q) {
         return 3;
     }
@@ -115,6 +115,17 @@ fn fit(q: &str, word: &str) -> u8 {
     0
 }
 
+/// Does the title begin with the query, word by word?
+pub fn starts<'a>(mut title: impl Iterator<Item = &'a str>, query: &[&str]) -> bool {
+    let Some((last, before)) = query.split_last() else { return true };
+    before.iter().all(|q| title.next() == Some(q)) && title.next().is_some_and(|w| w.starts_with(last))
+}
+
+/// The score from how well the words fit in sum; the title counts more than the line under it.
+pub fn total(sum: u32, starts: bool, kind: Kind) -> u32 {
+    (sum + if starts { 4 } else { 0 }) * 10 + (10 - kind as u32)
+}
+
 /// How well the entry fits the query; 0: not at all. Every word of the query must fit some word of the entry.
 pub fn score(entry: &Entry, query: &str) -> u32 {
     let q = fold(query);
@@ -124,20 +135,15 @@ pub fn score(entry: &Entry, query: &str) -> u32 {
     }
     let text = fold(&format!("{} {} {}", entry.title, entry.sub, entry.also));
     let have: Vec<&str> = text.split_whitespace().collect();
-    let mut total = 0u32;
+    let mut sum = 0u32;
     for w in &words {
         let best = have.iter().map(|h| fit(w, h)).max().unwrap_or(0);
         if best == 0 {
             return 0;
         }
-        total += u32::from(best);
+        sum += u32::from(best);
     }
-    // the title counts more than the line under it
-    let title = fold(&entry.title);
-    if title.starts_with(&q) {
-        total += 4;
-    }
-    total * 10 + (10 - entry.kind as u32)
+    total(sum, starts(fold(&entry.title).split_whitespace(), &words), entry.kind)
 }
 
 /// Text in the order people expect: numbers by their value, so "Weg 2" comes before "Weg 10".
@@ -181,9 +187,10 @@ pub fn fits(text: &str, query: &str) -> bool {
     fold(query).split_whitespace().all(|w| have.iter().any(|h| fit(w, h) > 0))
 }
 
-/// The best entries for the query, best first.
-pub fn find<'a>(entries: &'a [Entry], query: &str, limit: usize) -> Vec<&'a Entry> {
-    let mut hits: Vec<(u32, &Entry)> = entries.iter().map(|e| (score(e, query), e)).filter(|(s, _)| *s > 0).collect();
+/// The best entries for the query, best first; `more` are scored already (`addresses`).
+pub fn find(entries: &[Entry], query: &str, more: Vec<(u32, Entry)>, limit: usize) -> Vec<Entry> {
+    let mut hits: Vec<(u32, Entry)> = entries.iter().map(|e| (score(e, query), e)).filter(|(s, _)| *s > 0).map(|(s, e)| (s, e.clone())).collect();
+    hits.extend(more);
     hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| natural(&a.1.title, &b.1.title)));
     hits.into_iter().take(limit).map(|(_, e)| e).collect()
 }
@@ -205,7 +212,7 @@ mod tests {
 
     fn titles(q: &str) -> Vec<String> {
         let all = entries();
-        find(&all, q, 10).into_iter().map(|e| e.title.clone()).collect()
+        find(&all, q, Vec::new(), 10).into_iter().map(|e| e.title).collect()
     }
 
     #[test]

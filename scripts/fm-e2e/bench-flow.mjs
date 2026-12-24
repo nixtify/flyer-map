@@ -2264,6 +2264,44 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await context.close();
 }
 
+// 31. the search knows the Gebiete as they are (FEATURES.md N1), with nothing else going on that would bring it up to date: its addresses
+//     are there with the first text put in, and go with a Gebiet that is renamed or deleted
+{
+  const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion', false, { alone: true });
+  const search = page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+  const found = async (text) => {
+    await search.click();
+    await search.fill(text);
+    await page.waitForTimeout(400);
+    return page.locator('.search-results .list-item').allTextContents();
+  };
+  await search.click();
+  await page.waitForFunction(() => { const e = JSON.parse(window.__fmDiag()).probes.engine; return e.gebiete_held >= 7 && e.being_made === 0; }, null, { timeout: 30000 });
+  await page.waitForTimeout(1000);
+  const first = await found('Mühlenweg');
+  ok(first.length === 8 && first.every((r) => r.includes('Mühlenweg')), `search: addresses with the first text put in (${first.length})`);
+  const inSouth = await found('Südviertel 1');
+  ok(inSouth.length > 1 && inSouth.every((r) => r.includes('Südviertel')), `search: addresses by the name of their Gebiet (${inSouth.slice(0, 3).join(' | ')})`);
+  const manage = async (gebiet, what) => {
+    await found(gebiet);
+    await page.locator('.search-results').getByRole('button', { name: new RegExp(`^${gebiet}`) }).first().click();
+    await page.locator('ul[aria-label="Verwalten"]').getByRole('button', { name: what }).click();
+    await page.locator('.dialog.open').waitFor();
+  };
+  await manage('Südviertel', 'Umbenennen');
+  await page.locator('.dialog.open input').fill('Zuckerdorf');
+  await page.locator('.dialog.open').getByRole('button', { name: 'Speichern' }).click();
+  await page.waitForTimeout(500);
+  ok((await found('Südviertel 1')).length === 0 && (await found('Zuckerdorf 1')).length > 1, 'search: a renamed Gebiet is found by its new name only');
+  await manage('Zuckerdorf', 'Löschen');
+  await page.locator('.dialog.open').getByRole('button', { name: 'Löschen' }).click();
+  await page.waitForTimeout(500);
+  const gone = await found('Zuckerdorf 1');
+  ok(gone.length === 0, `search: no address of a deleted Gebiet (${gone.slice(0, 3).join(' | ')})`);
+  ok(errors.length === 0, `search: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
 await browser.close();
 server.close();
 if (failed.length) {
