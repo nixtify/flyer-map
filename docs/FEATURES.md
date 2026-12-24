@@ -130,8 +130,9 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 
 ## R. Umbau nach dem Technik-Manifest
 
-- **Texte nach Fluent**: Katalog `fm/crates/fm-app/i18n/de/` (eine Datei je Bildschirm), Laden in der App, alle festen Texte der Ansichten
-  und `fm-app/src/model/words.rs` umziehen; dazu einen Skill `texte` (Skill `skills-pflegen`). Danach Weblate anbinden.
+- **Texte nach Fluent**: Der Katalog steht (`fm-app/i18n/<sprache>/<bildschirm>.ftl`, Deutsch und Englisch, Aufruf `t().karte_naeher()`, ansehen mit
+  `?sprache=en`). Umgezogen sind Karte, Suche, Navigation und Listen. Es fehlen die Dateien, die `fm-app/src/text/fixed.rs` aufzählt; diese Liste wird
+  nur kürzer. Danach die Sprachwahl in den Einstellungen, ein Skill `texte` (Skill `skills-pflegen`) und Weblate.
 - **JS nach Rust** (neu entworfen, nicht übersetzt; `docs/MANIFEST-TECHNIK.md` §1):
   - `js/store.js` (IndexedDB): typisierte Schlüssel und Fehler; am wichtigsten, weil Ausgang und Kopie daran hängen.
   - `js/derive.js`: Auftragsliste zum Hintergrund-Thread; das Nachrichtenformat wird ein Rust-Typ, `derive-worker.js` bleibt nur Start.

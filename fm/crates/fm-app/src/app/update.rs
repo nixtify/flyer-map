@@ -90,7 +90,7 @@ impl Waiting {
                     self.wanted.set_value(true);
                     self.settle();
                 };
-                self.ui.snack.set(Some(Snack { text: text.into(), action: Some((words::UPDATE_NOW, Callback::new(now))) }));
+                self.ui.snack.set(Some(Snack { text: text.into(), action: Some((words::UPDATE_NOW.into(), Callback::new(now))) }));
             }
             Next::Offer | Next::Wait => {}
         }

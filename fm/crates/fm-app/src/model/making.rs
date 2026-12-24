@@ -1,5 +1,6 @@
 //! Making the map of a Gebiet, step by step, as the person sees it (as v5: "Kartendaten werden geladen · 2/5"): which part of map, which
 //! step, which server is asked; and when it failed, why. Pure, tested without a browser.
+use crate::text::t;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -32,12 +33,12 @@ impl Making {
 
     /// "Kartendaten laden · Teil 2 von 4 · overpass-api.de".
     pub fn words(&self) -> String {
-        let part = if self.parts > 1 { format!(" · Teil {} von {}", self.part, self.parts) } else { String::new() };
+        let part = if self.parts > 1 { format!(" · {}", t().karte_daten_teil(self.part, self.parts)) } else { String::new() };
         match &self.step {
-            Step::Asking(host) => format!("Kartendaten laden{part} · {host}"),
-            Step::Deriving => format!("Straßen berechnen{part}"),
-            Step::Uploading => format!("Hochladen{part}"),
-            Step::Pinning => "Häuser zählen".to_string(),
+            Step::Asking(host) => format!("{}{part} · {host}", t().karte_daten_laden()),
+            Step::Deriving => format!("{}{part}", t().karte_daten_rechnen()),
+            Step::Uploading => format!("{}{part}", t().karte_daten_hochladen()),
+            Step::Pinning => t().karte_daten_zaehlen(),
             Step::Failed(why) => why.clone(),
         }
     }

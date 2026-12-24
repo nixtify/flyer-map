@@ -20,6 +20,7 @@ use crate::{
     },
     core::{snack_of, Core, Heard},
     map::MapView,
+    text::t,
     ui::*,
 };
 use fm_domain::Status;
@@ -28,30 +29,32 @@ use leptos::prelude::*;
 fn title(core: Core, place: &Place) -> String {
     match place {
         Place::Gebiet(g) | Place::StartLauf(g) => {
-            let name = core.read(|i| i.device.world().gebiet(g).map(|x| x.name.clone())).flatten().unwrap_or_else(|| "Gebiet".into());
+            let name = core.read(|i| i.device.world().gebiet(g).map(|x| x.name.clone())).flatten().unwrap_or_else(|| t().navigation_gebiet());
             if matches!(place, Place::StartLauf(_)) {
-                format!("Lauf in {name}")
+                t().navigation_lauf_in(name)
             } else {
                 name
             }
         }
         Place::House(g, k) => {
-            core.ground(g).and_then(|gr| gr.field.houses.iter().find(|h| &h.key == k).map(|h| gr.field.address(h))).unwrap_or_else(|| "Haus".into())
+            core.ground(g).and_then(|gr| gr.field.houses.iter().find(|h| &h.key == k).map(|h| gr.field.address(h))).unwrap_or_else(|| t().navigation_haus())
         }
         Place::Lauf(id) => core
             .read(|i| {
                 let w = i.device.world();
-                w.laeufe.get(id).and_then(|l| w.gebiet(&l.blatt.gebiet)).map(|g| format!("Lauf in {}", g.name))
+                w.laeufe.get(id).and_then(|l| w.gebiet(&l.blatt.gebiet)).map(|g| t().navigation_lauf_in(&g.name))
             })
             .flatten()
-            .unwrap_or_else(|| "Lauf".into()),
-        Place::Settings => "Einstellungen".into(),
-        Place::Help => "Hilfe".into(),
-        Place::Diagnose => "Diagnose".into(),
-        Place::Notes(_) => "Hinweise".into(),
-        Place::Gruppe(g) => core.read(|i| i.device.world().gruppe(g).map(|x| format!("Gruppe {}", x.name))).flatten().unwrap_or_else(|| "Gruppe".into()),
-        Place::Invite => "Einladen".into(),
-        Place::SaveDrawing => "Neues Gebiet".into(),
+            .unwrap_or_else(|| t().navigation_lauf()),
+        Place::Settings => t().navigation_einstellungen(),
+        Place::Help => t().navigation_hilfe(),
+        Place::Diagnose => t().navigation_diagnose(),
+        Place::Notes(_) => t().navigation_hinweise(),
+        Place::Gruppe(g) => {
+            core.read(|i| i.device.world().gruppe(g).map(|x| t().navigation_gruppe_name(&x.name))).flatten().unwrap_or_else(|| t().navigation_gruppe())
+        }
+        Place::Invite => t().allgemein_einladen(),
+        Place::SaveDrawing => t().navigation_neues_gebiet(),
     }
 }
 
@@ -205,7 +208,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             <Show when=move || !phone.get()>
                 <NavRail ui=ui />
                 <Show when=move || ui.studio.get()>
-                    <aside class="panel" aria-label="Liste">
+                    <aside class="panel" aria-label=t().navigation_liste()>
                         <Section core=core ui=ui />
                     </aside>
                 </Show>
