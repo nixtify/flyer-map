@@ -74,14 +74,6 @@ fn spots(core: Core) -> Vec<Spot> {
     v
 }
 
-/// Into the Gebiet, marking; out with the Lauf, or with none.
-fn go(core: Core, ui: Ui, g: &GebietId, lauf: Option<LaufId>) {
-    ui.choosing.set(false);
-    ui.close();
-    actions::work_in(core, ui, g);
-    core.join_lauf(lauf);
-}
-
 #[component]
 pub fn Marker(core: Core, ui: Ui) -> impl IntoView {
     // the Gebiete with all the card shows are only worked out while the card is open; closed, the button only needs to know whether there
@@ -125,7 +117,7 @@ pub fn Marker(core: Core, ui: Ui) -> impl IntoView {
         let now = spots(core);
         let (one, draw) = ((now.len() == 1).then(|| now[0].clone()), may_draw.get_untracked());
         match one {
-            Some(s) if !draw && !s.has_choice() => go(core, ui, &s.id, None),
+            Some(s) if !draw && !s.has_choice() => actions::go_out(core, ui, &s.id, None),
             Some(s) if !draw => {
                 picked.set(Some(s.id));
                 ui.choosing.set(true);
@@ -140,7 +132,7 @@ pub fn Marker(core: Core, ui: Ui) -> impl IntoView {
         if s.has_choice() {
             picked.set(Some(s.id));
         } else {
-            go(core, ui, &s.id, None);
+            actions::go_out(core, ui, &s.id, None);
         }
     };
     let several = move || all.with(|a| a.len() > 1) || may_draw.get();
@@ -203,12 +195,12 @@ pub fn Marker(core: Core, ui: Ui) -> impl IntoView {
                                     </header>
                                     <ul class="list marker-list">
                                         {join.map(|(id, line)| view! {
-                                            <Row headline="Mitmachen" support=line lead=Lead::Primary(IconName::Flag) on_click=move |()| go(core, ui, &g1, Some(id.clone())) />
+                                            <Row headline="Mitmachen" support=line lead=Lead::Primary(IconName::Flag) on_click=move |()| actions::go_out(core, ui, &g1, Some(id.clone())) />
                                         })}
                                         {resume.map(|(id, since)| view! {
                                             <Row headline="Weitermachen" support=format!("Lauf von {since}") lead=Lead::Primary(IconName::Repeat) on_click=move |()| {
                                                 if crate::screens::gebiet::act_ok(core, ui, fm_domain::Body::RunResume { id: id.clone(), at: None }) {
-                                                    go(core, ui, &g4, Some(id.clone()));
+                                                    actions::go_out(core, ui, &g4, Some(id.clone()));
                                                 }
                                             } />
                                         })}
@@ -218,11 +210,11 @@ pub fn Marker(core: Core, ui: Ui) -> impl IntoView {
                                                 lead=Lead::Primary(IconName::Flag)
                                                 on_click=move |()| {
                                                     ui.choosing.set(false);
-                                                    ui.show(Place::StartLauf { gebiet: g2.clone(), then_mark: true });
+                                                    ui.show(Place::StartLauf(g2.clone()));
                                                 }
                                             />
                                         })}
-                                        <Row headline="Ohne Lauf" lead=Lead::Icon(IconName::Tap) on_click=move |()| go(core, ui, &g3, None) />
+                                        <Row headline="Ohne Lauf" lead=Lead::Icon(IconName::Tap) on_click=move |()| actions::go_out(core, ui, &g3, None) />
                                     </ul>
                                 }
                                 .into_any()

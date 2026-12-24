@@ -27,6 +27,10 @@ pub struct StoredOutbox {
     pub settling: Vec<(u64, Command)>,
 }
 
+/// What an app keeps of what the server says. Raised when the app begins to keep more: an app of before, still running after the server was
+/// updated, dropped what it did not know and wrote the rest, so a copy of a lower form is fetched anew.
+pub const FORM: u32 = 1;
+
 /// The confirmed copy.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct StoredBase {
@@ -37,6 +41,9 @@ pub struct StoredBase {
     /// By which rules of sight the server chose what is in it ([`fm_protocol::SIGHT`]).
     #[serde(default)]
     pub sight: u32,
+    /// By which app it was written ([`FORM`]).
+    #[serde(default)]
+    pub form: u32,
     pub cursor: u64,
     pub world: World,
     pub sheets: BTreeMap<BlattId, Sheet>,

@@ -45,6 +45,27 @@ fn a_copy_made_by_older_rules_of_sight_is_made_anew() {
     assert!(!rig.wants_snapshot && rig.device.is_live(), "once");
 }
 
+/// An app of before, still running after the server was updated, dropped what it did not know of a Lauf and stored the rest: made anew once.
+#[test]
+fn a_copy_written_by_an_app_of_before_is_made_anew() {
+    let mut rig = Rig::live(anna());
+    rig.other(&admin(), run_start("l1", "a1"));
+    rig.now += 60_000;
+    rig.other(&admin(), fm_domain::Body::RunUpdate { id: fm_domain::LaufId::new("l1"), persons: Some(9), join: None, paused: None, at: None });
+    rig.beat();
+    rig.drop_connection();
+    let whole = rig.device.world().laeufe.clone();
+    let mut old = serde_json::to_value(rig.disk.1.as_ref().expect("a stored copy")).expect("JSON");
+    old.as_object_mut().expect("an object").remove("form");
+    old["world"]["laeufe"]["l1"].as_object_mut().expect("a Lauf").remove("uhr");
+    rig.disk.1 = Some(serde_json::from_value(old).expect("readable"));
+    rig.restart();
+    assert_ne!(rig.device.world().laeufe, whole);
+    rig.tick(60_000);
+    rig.bring();
+    assert_eq!(rig.device.world().laeufe, whole);
+}
+
 /// A page read while the Gebiet was hers for a moment, and overtaken by the news that it is not, is not kept.
 #[test]
 fn a_page_overtaken_by_the_loss_of_the_gebiet_is_dropped() {

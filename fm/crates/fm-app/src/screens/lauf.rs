@@ -34,7 +34,8 @@ struct Seen {
     may_link: bool,
     /// Ended within a day, nothing else runs in its Gebiet, and the person may start one: it can be gone on with (D1).
     may_resume: bool,
-    working_here: bool,
+    /// The person marks in it already.
+    out_with_it: bool,
 }
 
 fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
@@ -90,7 +91,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
                 && overview::running_in(world, &l.blatt.gebiet).is_none()
                 && overview::resumable(world, &l.blatt.gebiet, now).is_some_and(|r| &r.id == id),
             may_link: active && may_grant(&i.device.me().access, now, Role::Member, &scope).is_allowed(),
-            working_here: working.as_ref() == Some(&l.blatt.gebiet),
+            out_with_it: working.as_ref() == Some(&l.blatt.gebiet) && i.device.lauf() == Some(id),
         })
     })
     .flatten()
@@ -168,7 +169,9 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                     {if !s.held {
                         view! { <div class="row"><Loading size=LoadingSize::Small /><span class="body muted">"Wird geladen …"</span></div> }.into_any()
                     } else if s.who.is_empty() {
-                        view! { <p class="body muted">"In diesem Lauf ist noch nichts markiert."</p> }.into_any()
+                        // a Lauf from before marks knew theirs has houses and nobody to name
+                        let text = if s.houses == 0 { words::LAUF_NOTHING_YET } else { words::LAUF_NOBODY_KNOWN };
+                        view! { <p class="body muted">{text}</p> }.into_any()
                     } else {
                         view! {
                             <ul class="list" aria-label="Wer hat wie viel">
@@ -211,14 +214,10 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                         <Show when=move || s.may_resume>
                             <Button label="Fortsetzen" tone=Tone::Filled size=Size::M block=true icon=IconName::Repeat on_click=move |()| act(core, ui, Body::RunResume { id: lauf_id.get_value(), at: None }, "Lauf geht weiter") />
                         </Show>
-                        <Show when=move || s.may_join && !s.working_here>
+                        <Show when=move || s.may_join && !s.out_with_it>
                             <Button label="Mitmachen" tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click={
                                 let (g, id) = (g1.clone(), id.clone());
-                                move |()| {
-                                    ui.close();
-                                    actions::work_in(core, ui, &g);
-                                    core.join_lauf(Some(id.clone()));
-                                }
+                                move |()| actions::go_out(core, ui, &g, Some(id.clone()))
                             } />
                         </Show>
                         <ButtonGroup>

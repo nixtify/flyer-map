@@ -10,7 +10,7 @@ use crate::{
     limits::{MAX_PERSONS, MAX_RUN_CHANGES},
     model::{Join, Lauf, LaufStatus},
     rights::Ctx,
-    uhr::Change,
+    uhr::{said_at, Change},
     world::World,
     BlattId,
 };
@@ -121,28 +121,23 @@ pub(super) struct Update {
     pub at: Option<u64>,
 }
 
+/// A phone that was offline may still say what happened before the Lauf ended, within a day of its end.
 pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     cx.require(Action::StartRun, &resource)?;
-    if !active(lauf) {
+    let at = moment(new.at, lauf.started_at, cx);
+    if lauf.ended_at.is_some_and(|end| at >= end || cx.now.saturating_sub(end) > RESUME_WITHIN_MS) {
         return Err(Reason::RunEnded);
     }
-    let mut changes = lauf.changes();
-    let last = changes[changes.len() - 1];
-    let next = Change { at: moment(new.at, last.at, cx), persons: new.persons.unwrap_or(last.persons), paused: new.paused.unwrap_or(last.paused) };
+    let changes = said_at(lauf.changes(), at, new.persons, new.paused);
     let join = new.join.unwrap_or(lauf.join);
-    let same_clock = (next.persons, next.paused) == (last.persons, last.paused);
-    if same_clock && join == lauf.join {
+    if changes == lauf.changes() && join == lauf.join {
         return Ok(Judged::unchanged());
-    }
-    if !same_clock {
-        // two changes in one moment are one
-        changes.retain(|c| c.at < next.at);
-        changes.push(next);
     }
     Ok(Judged::one(Event::LaufSet { lauf: Lauf { join, ..with_changes(lauf, changes)? } }))
 }
 
+/// The Lauf is over. Whoever changed its clock after `at` was still out then: it ends with the last change known, and never earlier.
 pub(super) fn end(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     cx.require(Action::StartRun, &resource)?;
@@ -155,38 +150,44 @@ pub(super) fn end(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Resu
 
 /// Go on with an ended Lauf: who may start one in its Gebiet, within a day of its end. The time in between was a pause.
 pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Result<Judged, Reason> {
-    let (lauf, resource) = find(world, cx, id)?;
+    validate::id(id.as_str())?;
+    let lauf = world.laeufe.get(id).ok_or(Reason::NotFound)?;
+    let (held, resource) = cx.sheet(world, &lauf.blatt)?;
     cx.require(Action::StartRun, &resource)?;
+    if held.deleted {
+        return Err(Reason::Deleted);
+    }
     let Some(ended_at) = lauf.ended_at else { return Err(Reason::RunActive) };
-    let at = moment(at, ended_at, cx);
+    // the device cannot say "long ago": then a Lauf of last year could be gone on with
+    let at = moment(at, ended_at.max(cx.now.saturating_sub(RESUME_WITHIN_MS)), cx);
     if at - ended_at > RESUME_WITHIN_MS {
         return Err(Reason::RunEnded);
     }
     room_for_one_more(world, cx)?;
-    let mut changes = lauf.changes();
-    let persons = lauf.persons;
-    for change in [Change { at: ended_at, persons, paused: true }, Change { at, persons, paused: false }] {
-        changes.retain(|c| c.at < change.at);
-        changes.push(change);
-    }
+    let paused = said_at(lauf.changes(), ended_at, None, Some(true));
+    let changes = said_at(paused, at, None, Some(false));
     Ok(Judged::one(Event::LaufSet { lauf: Lauf { status: LaufStatus::Active, ended_at: None, ..with_changes(lauf, changes)? } }))
 }
 
-/// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead of the Gruppe gives the whole clock anew. Which
-/// marks count stays as it was: they say themselves which Lauf they were made in.
-pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, changes: &[Change], ended_at: Option<u64>) -> Result<Judged, Reason> {
+/// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead of the Gruppe gives the whole clock anew,
+/// and the one they saw: what somebody has said since is not lost unseen. It cannot begin more than a day before it was started. Which marks count stays as it was: they say themselves which Lauf they were made in.
+pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], changes: &[Change], ended_at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     cx.require(Action::ManageGroup, &resource)?;
     if ended_at.is_some() == active(lauf) {
         return Err(if active(lauf) { Reason::RunActive } else { Reason::RunEnded });
     }
-    let in_order = changes.windows(2).all(|w| w[0].at < w[1].at);
-    let ends_last = changes.last().is_some_and(|c| c.at <= ended_at.unwrap_or(cx.now));
-    if !in_order || !ends_last || ended_at.is_some_and(|end| end > cx.now) {
-        return Err(Reason::BadValue);
-    }
     if changes == lauf.changes() && ended_at == lauf.ended_at {
         return Ok(Judged::unchanged());
+    }
+    if seen != lauf.changes() {
+        return Err(Reason::RevMismatch { current: lauf.rev });
+    }
+    let begins = changes.first().is_some_and(|c| c.at >= lauf.started_at.saturating_sub(RESUME_WITHIN_MS));
+    let in_order = changes.windows(2).all(|w| w[0].at < w[1].at);
+    let ends_last = changes.last().is_some_and(|c| c.at <= ended_at.unwrap_or(cx.now));
+    if !begins || !in_order || !ends_last || ended_at.is_some_and(|end| end > cx.now) {
+        return Err(Reason::BadValue);
     }
     Ok(Judged::one(Event::LaufSet { lauf: Lauf { ended_at, ..with_changes(lauf, changes.to_vec())? } }))
 }

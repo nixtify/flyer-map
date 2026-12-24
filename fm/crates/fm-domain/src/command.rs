@@ -163,9 +163,10 @@ pub enum Body {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<u64>,
     },
-    /// Put the clock of a Lauf right: all its changes anew, and its end if it has ended.
+    /// Put the clock of a Lauf right: all its changes anew, and its end if it has ended. `seen` is the clock the person was shown.
     RunCorrect {
         id: LaufId,
+        seen: Vec<Change>,
         uhr: Vec<Change>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ended_at: Option<u64>,

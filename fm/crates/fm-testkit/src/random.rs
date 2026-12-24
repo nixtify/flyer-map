@@ -71,8 +71,9 @@ fn run_change(rng: &mut Rng, world: &World, wall: u64) -> Body {
         _ => {
             let lauf = world.laeufe.get(&id);
             let mut uhr = lauf.map(|l| l.changes()).unwrap_or_default();
+            let seen = if rng.chance(90) { uhr.clone() } else { Vec::new() };
             uhr.iter_mut().take(1).for_each(|c| c.at -= rng.below(5_000) as u64);
-            Body::RunCorrect { id, uhr, ended_at: lauf.and_then(|l| l.ended_at) }
+            Body::RunCorrect { id, seen, uhr, ended_at: lauf.and_then(|l| l.ended_at) }
         }
     }
 }

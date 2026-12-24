@@ -496,6 +496,25 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForFunction(() => [...document.querySelectorAll('.startfeld ul[aria-label="Gerade unterwegs"] .list-headline')].some((h) => h.textContent === 'Am Hang'), null, { timeout: 5000 }).catch(() => {});
   const out = await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-headline').allTextContents();
   ok(out.includes('Am Hang'), `marker: the new Lauf is under way (${out.join(', ')})`);
+  // who starts a Lauf is out with it: what they mark is counted, and its page offers no "Mitmachen"
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await page.waitForFunction(() => ['fm-houses', 'fm-dots'].some((s) => window.__fmMap.querySourceFeatures(s).length > 0), null, { timeout: 15000 });
+  await page.waitForTimeout(800);
+  const house = await page.evaluate(() => {
+    const m = window.__fmMap; const f = m.querySourceFeatures('fm-houses')[0] ?? m.querySourceFeatures('fm-dots')[0];
+    const g = f.geometry; const at = g.type === 'Point' ? g.coordinates : g.coordinates[0].slice(0, 4).reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+    m.jumpTo({ center: at, zoom: 18 });
+    const c = m.getCanvas().getBoundingClientRect(); const p = m.project(at);
+    return [c.x + p.x, c.y + p.y];
+  });
+  await page.waitForTimeout(600);
+  await page.mouse.click(house[0], house[1]);
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item:has-text("Am Hang")').click();
+  const counted = await page.waitForFunction(() => document.querySelector('.lauf-sheet .stat-n')?.textContent === '1', null, { timeout: 8000 }).then(() => true, () => false);
+  ok(counted, `marker: what the starter marks counts for the Lauf (${await page.locator('.lauf-sheet .stat-n').first().textContent()})`);
+  ok(await page.locator('.lauf-sheet').getByRole('button', { name: 'Mitmachen' }).count() === 0, 'marker: the starter is in it already');
   ok(errors.length === 0, `marker: no errors: ${errors.join(' | ')}`);
   await context.close();
 }

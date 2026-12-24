@@ -13,6 +13,27 @@ pub struct Change {
     pub paused: bool,
 }
 
+/// The clock with this said for `at`: from then on so many people, or paused or not (what is absent stays as it is). It may be said late, by a phone
+/// that was offline, when others have changed the clock since: it then holds until the next change of the same thing, and theirs stay.
+pub fn said_at(mut changes: Vec<Change>, at: u64, persons: Option<u16>, paused: Option<bool>) -> Vec<Change> {
+    let Some(start) = changes.first().map(|c| c.at) else { return changes };
+    let at = at.max(start);
+    let next = changes.partition_point(|c| c.at <= at);
+    let before = changes[next - 1];
+    let from = if before.at == at { next - 1 } else { next };
+    if from == next {
+        changes.insert(next, Change { at, ..before });
+    }
+    if let Some(persons) = persons {
+        changes[from..].iter_mut().take_while(|c| c.persons == before.persons).for_each(|c| c.persons = persons);
+    }
+    if let Some(paused) = paused {
+        changes[from..].iter_mut().take_while(|c| c.paused == before.paused).for_each(|c| c.paused = paused);
+    }
+    changes.dedup_by_key(|c| (c.persons, c.paused));
+    changes
+}
+
 impl Lauf {
     /// The changes, oldest first, beginning with the start. A Lauf stored before there was a clock ran through with the people it names.
     pub fn changes(&self) -> Vec<Change> {

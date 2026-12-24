@@ -5,7 +5,7 @@ use super::{
     tools::{self, Hit},
 };
 use crate::core::Core;
-use fm_domain::{Action, BlattId, GebietId, Key, Status};
+use fm_domain::{Action, BlattId, GebietId, Key, LaufId, Status};
 use fm_field::{geo, LngLat};
 use leptos::prelude::*;
 
@@ -51,6 +51,23 @@ pub fn work_in(core: Core, ui: Ui, gebiet: &GebietId) {
     ui.tool.set(if may { Tool::Tap } else { Tool::Look });
     ui.pick(None);
     show_gebiet(core, ui, gebiet);
+}
+
+/// Into the Gebiet, marking; out with this Lauf, or with none.
+pub fn go_out(core: Core, ui: Ui, gebiet: &GebietId, lauf: Option<LaufId>) {
+    ui.close();
+    work_in(core, ui, gebiet);
+    core.join_lauf(lauf);
+}
+
+/// The app was closed while its person was out with a Lauf: they are where they were, marking in it. If it has ended since, they are done.
+pub fn back_out(core: Core, ui: Ui) {
+    let Some(lauf) = core.peek(|i| i.device.outbox().lauf.clone()).flatten() else { return };
+    let there = core.peek(|i| i.device.lauf().and_then(|l| i.device.world().laeufe.get(l)).map(|l| l.blatt.gebiet.clone())).flatten();
+    match there {
+        Some(gebiet) => go_out(core, ui, &gebiet, Some(lauf)),
+        None => core.join_lauf(None),
+    }
 }
 
 pub fn stop_working(core: Core, ui: Ui) {
