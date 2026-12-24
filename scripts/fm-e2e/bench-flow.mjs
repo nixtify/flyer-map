@@ -730,9 +730,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   });
   const hinted = () => page.evaluate(() => {
     const m = window.__fmMap; const n = { streets: 0, houses: 0 };
-    for (const [s, k] of [['fm-streets', 'streets'], ['fm-houses', 'houses'], ['fm-dots', 'houses']]) {
-      for (const id of new Set(m.querySourceFeatures(s).map((f) => f.id))) if (m.getFeatureState({ source: s, id }).hint) n[k]++;
-    }
+    n.streets = new Set(m.querySourceFeatures('fm-hint').map((f) => f.id)).size;
+    for (const s of ['fm-houses', 'fm-dots']) for (const id of new Set(m.querySourceFeatures(s).map((f) => f.id))) if (m.getFeatureState({ source: s, id }).hint) n.houses++;
     return n;
   });
   ok(pieces.length > 4, `strecke: street pieces on screen (${pieces.length})`);
@@ -749,8 +748,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok((await hinted()).streets === 0 && await page.locator('.walk-set').count() === 0, 'strecke: the same piece again takes it back');
   // the keys the map shows as the Strecke, and their status (the try-out has others marking too: only these are looked at)
   const wayKeys = () => page.evaluate(() => {
-    const m = window.__fmMap; const out = [];
-    for (const s of ['fm-streets', 'fm-houses']) for (const id of new Set(m.querySourceFeatures(s).map((f) => f.id))) if (m.getFeatureState({ source: s, id }).hint) out.push([s, id]);
+    const m = window.__fmMap; const out = [...new Set(m.querySourceFeatures('fm-hint').map((f) => f.id))].map((id) => ['fm-streets', id]);
+    for (const id of new Set(m.querySourceFeatures('fm-houses').map((f) => f.id))) if (m.getFeatureState({ source: 'fm-houses', id }).hint) out.push(['fm-houses', id]);
     return out;
   });
   const states = (list) => page.evaluate((list) => list.map(([source, id]) => window.__fmMap.getFeatureState({ source, id }).s ?? 0), list);
@@ -894,8 +893,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const live = await page.evaluate(([x, y]) => {
     const el = document.querySelector('.map canvas.fm-ink'); const r = el.getBoundingClientRect(); const k = el.width / r.width;
     const a = (py) => el.getContext('2d').getImageData(Math.round((x - r.x) * k), Math.round((py - r.y) * k), 1, 1).data[3];
-    const m = window.__fmMap; let lit = 0;
-    for (const s of ['fm-houses', 'fm-streets']) for (const id of new Set(m.querySourceFeatures(s).map((f) => f.id))) if (m.getFeatureState({ source: s, id }).hint) lit++;
+    const m = window.__fmMap; let lit = new Set(m.querySourceFeatures('fm-hint').map((f) => f.id)).size;
+    for (const id of new Set(m.querySourceFeatures('fm-houses').map((f) => f.id))) if (m.getFeatureState({ source: 'fm-houses', id }).hint) lit++;
     return { far: a(y + 30), away: a(y + 44), lit };
   }, [line[8][0], y0]);
   ok(live.far > 0 && live.away === 0, `options: Breit reaches farther (${JSON.stringify(live)})`);

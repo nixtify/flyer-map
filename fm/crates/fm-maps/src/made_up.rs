@@ -18,8 +18,16 @@ const PER_SIDE: i64 = 3;
 fn cos() -> f64 {
     ORIGIN[1].to_radians().cos()
 }
+fn lng_lat(x: f64, y: f64) -> [f64; 2] {
+    [ORIGIN[0] + x / (cos() * M_LNG), ORIGIN[1] + y / M_LAT]
+}
 fn at(x: f64, y: f64) -> Value {
-    json!({"lat": ORIGIN[1] + y / M_LAT, "lon": ORIGIN[0] + x / (cos() * M_LNG)})
+    let [lon, lat] = lng_lat(x, y);
+    json!({"lat": lat, "lon": lon})
+}
+/// The lines of the lattice that a stretch from `lo` to `hi` metres touches.
+fn lanes(lo: f64, hi: f64) -> std::ops::RangeInclusive<i64> {
+    ((lo / BLOCK).floor() as i64)..=((hi / BLOCK).ceil() as i64)
 }
 fn metres(lng: f64, lat: f64) -> (f64, f64) {
     ((lng - ORIGIN[0]) * cos() * M_LNG, (lat - ORIGIN[1]) * M_LAT)
@@ -42,7 +50,6 @@ fn name(list: &[&str; 8], lane: i64) -> String {
 pub fn overpass(bbox: [f64; 4]) -> Value {
     let (x0, y0) = metres(bbox[1], bbox[0]);
     let (x1, y1) = metres(bbox[3], bbox[2]);
-    let lanes = |lo: f64, hi: f64| ((lo / BLOCK).floor() as i64)..=((hi / BLOCK).ceil() as i64);
     let (is, js) = (lanes(x0, x1), lanes(y0, y1));
     let mut elements = Vec::new();
     // streets: one way per lattice line, running over the whole box (one node per crossing: the engine joins them there)
@@ -101,24 +108,16 @@ pub fn for_cell(cell: CellId) -> Value {
 /// An outline of whole blocks: from crossing (`i`, `j`), `w` blocks east and `h` blocks north, pulled in by `pull` metres.
 pub fn blocks(i: i64, j: i64, w: i64, h: i64, pull: f64) -> Vec<[f64; 2]> {
     let (a, b) = ((i as f64 * BLOCK + pull, j as f64 * BLOCK + pull), ((i + w) as f64 * BLOCK - pull, (j + h) as f64 * BLOCK - pull));
-    let p = |x: f64, y: f64| {
-        let v = at(x, y);
-        [v["lon"].as_f64().unwrap_or(0.0), v["lat"].as_f64().unwrap_or(0.0)]
-    };
-    vec![p(a.0, a.1), p(b.0, a.1), p(b.0, b.1), p(a.0, b.1), p(a.0, a.1)]
+    vec![lng_lat(a.0, a.1), lng_lat(b.0, a.1), lng_lat(b.0, b.1), lng_lat(a.0, b.1), lng_lat(a.0, a.1)]
 }
 
 /// The streets in a box, as lines: the base map of the try-out mode (drawn, not derived).
 pub fn streets(bbox: [f64; 4]) -> Vec<Vec<[f64; 2]>> {
-    let answer = overpass(bbox);
-    let point = |v: &Value| [v["lon"].as_f64().unwrap_or(0.0), v["lat"].as_f64().unwrap_or(0.0)];
-    answer["elements"]
-        .as_array()
-        .map(|all| {
-            all.iter()
-                .filter(|e| e["tags"]["highway"].is_string())
-                .map(|e| e["geometry"].as_array().map(|g| g.iter().map(point).collect()).unwrap_or_default())
-                .collect()
-        })
-        .unwrap_or_default()
+    let (x0, y0) = metres(bbox[1], bbox[0]);
+    let (x1, y1) = metres(bbox[3], bbox[2]);
+    let (is, js) = (lanes(x0, x1), lanes(y0, y1));
+    let point = |i: i64, j: i64| lng_lat(i as f64 * BLOCK, j as f64 * BLOCK);
+    let across = js.clone().map(|j| vec![point(*is.start(), j), point(*is.end(), j)]);
+    let along = is.clone().map(|i| vec![point(i, *js.start()), point(i, *js.end())]);
+    across.chain(along).collect()
 }
