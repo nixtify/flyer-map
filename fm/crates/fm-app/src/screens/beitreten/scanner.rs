@@ -3,6 +3,7 @@
 use crate::{
     core::scan,
     platform::{
+        back::Step,
         camera::{Camera, Refused},
         vibration,
     },
@@ -10,7 +11,7 @@ use crate::{
     ui::*,
 };
 use fm_protocol::code_in;
-use leptos::{ev, html, portal::Portal, prelude::*, task::spawn_local};
+use leptos::{html, prelude::*, task::spawn_local};
 use std::time::Duration;
 
 /// Between two pictures: a few a second are enough to feel immediate, and leave an old phone time to breathe.
@@ -46,6 +47,11 @@ impl Eye {
 /// One look, and the next one after a pause, until a code is found or the scanner is gone (then `camera` is empty).
 fn look(camera: StoredValue<Option<Camera>, LocalStorage>, eye: RwSignal<Eye>, on_code: Callback<String>) {
     spawn_local(async move {
+        if camera.try_with_value(|c| c.as_ref().is_some_and(Camera::lost)) == Some(true) {
+            camera.set_value(None);
+            eye.set(Eye::Refused(Refused::Missing));
+            return;
+        }
         let picture = camera.try_with_value(|c| c.as_ref().and_then(Camera::picture)).flatten();
         if let Some((rgba, width)) = picture {
             let Ok(texts) = scan::codes(rgba, width).await else {
@@ -73,12 +79,29 @@ fn look(camera: StoredValue<Option<Camera>, LocalStorage>, eye: RwSignal<Eye>, o
     });
 }
 
+/// `on_code`: an invitation was in view. `on_type`: the person would rather type it. `on_close` follows on both, and on every other way out.
 #[component]
-pub fn Scanner(#[prop(into)] on_code: Callback<String>, #[prop(into)] on_close: Callback<()>) -> impl IntoView {
+pub fn Scanner(#[prop(into)] on_code: Callback<String>, #[prop(into)] on_type: Callback<()>, #[prop(into)] on_close: Callback<()>) -> impl IntoView {
+    let dialog = NodeRef::<html::Dialog>::new();
     let video = NodeRef::<html::Video>::new();
-    let close = NodeRef::<html::Div>::new();
     let eye = RwSignal::new(Eye::Opening);
     let camera = StoredValue::new_local(None::<Camera>);
+    // a dialog of the browser: what lies behind it can be neither tapped nor reached, and closing it gives the focus back
+    let close = move || {
+        camera.try_set_value(None);
+        if let Some(window) = dialog.get_untracked() {
+            window.close();
+        }
+    };
+    let found = Callback::new(move |code| {
+        on_code.run(code);
+        close();
+    });
+    Effect::new(move |_| {
+        if let Some(window) = dialog.get() {
+            let _ = window.show_modal();
+        }
+    });
     Effect::new(move |_| {
         let Some(element) = video.get() else { return };
         spawn_local(async move {
@@ -87,7 +110,7 @@ pub fn Scanner(#[prop(into)] on_code: Callback<String>, #[prop(into)] on_close: 
                 Ok(on) => {
                     if camera.try_set_value(Some(on)).is_none() {
                         eye.set(Eye::Looking);
-                        look(camera, eye, on_code);
+                        look(camera, eye, found);
                     }
                 }
                 Err(why) => {
@@ -96,40 +119,38 @@ pub fn Scanner(#[prop(into)] on_code: Callback<String>, #[prop(into)] on_close: 
             }
         });
     });
-    Effect::new(move |_| {
-        if let Some(button) = close.get().and_then(|c| c.query_selector("button").ok().flatten()) {
-            let _ = wasm_bindgen::JsCast::unchecked_into::<web_sys::HtmlElement>(button).focus();
-        }
-    });
+    let _step = StoredValue::new_local(Step::new(close));
     let hidden = window_event_listener_untyped("visibilitychange", move |_| {
         if document().hidden() {
-            on_close.run(());
+            close();
         }
     });
-    let keys = window_event_listener(ev::keydown, move |e| {
-        if e.key() == "Escape" {
-            on_close.run(());
-        }
-    });
-    on_cleanup(move || {
-        hidden.remove();
-        keys.remove();
-    });
+    on_cleanup(move || hidden.remove());
     view! {
-        <Portal>
-            <div class="scanner" role="dialog" aria-modal="true" aria-label=t().beitreten_scannen()>
-                <video node_ref=video class:on=move || matches!(eye.get(), Eye::Looking | Eye::Other) autoplay playsinline prop:muted=true aria-hidden="true"></video>
-                <Show when=move || !eye.get().failed()>
-                    <div class="scanner-frame" aria-hidden="true"></div>
+        <dialog class="scanner" node_ref=dialog aria-label=t().beitreten_scannen() on:close=move |_| on_close.run(())>
+            <video node_ref=video class:on=move || matches!(eye.get(), Eye::Looking | Eye::Other) autoplay playsinline prop:muted=true aria-hidden="true"></video>
+            <Show when=move || !eye.get().failed()>
+                <div class="scanner-frame" aria-hidden="true"></div>
+            </Show>
+            <Show when=move || eye.get() == Eye::Opening>
+                <div class="scanner-wait"><Loading /></div>
+            </Show>
+            <div class="scanner-says" class:failed=move || eye.get().failed()>
+                <p role="status">{move || eye.get().says()}</p>
+                <Show when=move || eye.get().failed()>
+                    <Button
+                        label=t().beitreten_eintippen()
+                        tone=Tone::Filled
+                        on_click=move |()| {
+                            close();
+                            on_type.run(());
+                        }
+                    />
                 </Show>
-                <Show when=move || eye.get() == Eye::Opening>
-                    <div class="scanner-wait"><Loading /></div>
-                </Show>
-                <p class="scanner-says" class:failed=move || eye.get().failed() role="status">{move || eye.get().says()}</p>
-                <div class="scanner-foot" node_ref=close>
-                    <IconButton icon=IconName::Close label=t().allgemein_schliessen() size=Size::M tone=Tone::Tonal on_click=on_close />
-                </div>
             </div>
-        </Portal>
+            <div class="scanner-foot">
+                <IconButton icon=IconName::Close label=t().allgemein_schliessen() size=Size::M tone=Tone::Tonal on_click=move |()| close() />
+            </div>
+        </dialog>
     }
 }

@@ -6,6 +6,7 @@ beitreten-code-muster = ABCDE-FGHJK
 beitreten-dein-name = Your name
 beitreten-los = Join
 beitreten-scannen = Scan QR
+beitreten-eintippen = Type the code
 beitreten-andrer-code = Not an invitation
 beitreten-kamera-gesperrt = The camera is blocked for this page.
 beitreten-kamera-fehlt = No free camera found.

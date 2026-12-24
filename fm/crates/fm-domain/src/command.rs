@@ -29,6 +29,9 @@ pub struct MarkIn {
     /// The Lauf the person was in when they made it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lauf: Option<LaufId>,
+    /// Added after the end of that Lauf ("nachgetragen"): it counts for it, and says nothing about its time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nachtrag: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,6 +207,11 @@ pub enum Body {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ended_at: Option<u64>,
     },
+    /// How long people were out in an ended Lauf beyond what its clock knows, by somebody's guess (ms; 0 takes it back).
+    RunEstimate {
+        id: LaufId,
+        ran: u64,
+    },
     /// Remove marks and notes of a Gebiet for good, in all its tasks (tombstones remain). Without `keys`: every orphan of a deleted Gebiet; with `keys`: those of a
     /// live or deleted Gebiet. `expect` must equal what would be removed: the person has seen the numbers and agreed to them.
     Cleanup {
@@ -255,6 +263,7 @@ impl Body {
             Body::RunEnd { .. } => "run-end",
             Body::RunResume { .. } => "run-resume",
             Body::RunCorrect { .. } => "run-correct",
+            Body::RunEstimate { .. } => "run-estimate",
             Body::Cleanup { .. } => "cleanup",
             Body::Move { .. } => "move",
             Body::MapPin { .. } => "map-pin",

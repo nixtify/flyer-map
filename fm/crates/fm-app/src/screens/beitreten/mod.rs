@@ -7,8 +7,9 @@ use crate::{
     ui::*,
 };
 use fm_protocol::{code_in, display_code};
-use leptos::{prelude::*, task::spawn_local};
+use leptos::{html, prelude::*, task::spawn_local};
 use scanner::Scanner;
+use wasm_bindgen::JsCast;
 
 /// The card of the first screen. `known`: somebody is signed in on this device, so the others know them already.
 #[component]
@@ -16,6 +17,7 @@ pub fn Join(#[prop(optional, into)] code: String, #[prop(optional)] known: bool,
     let read = |text: &str| code_in(text).map_or_else(|| text.trim_start().to_uppercase(), |code| display_code(&code));
     let (code, name, error, busy) = (RwSignal::new(read(&code)), RwSignal::new(String::new()), RwSignal::new(None::<String>), RwSignal::new(false));
     let scanning = RwSignal::new(false);
+    let card = NodeRef::<html::Section>::new();
     let valid = Memo::new(move |_| code.with(|c| code_in(c).is_some()));
     let ready = Signal::derive(move || valid.get() && (known || name.with(|n| !n.trim().is_empty())));
     let take = move |text: String| {
@@ -40,7 +42,7 @@ pub fn Join(#[prop(optional, into)] code: String, #[prop(optional)] known: bool,
         });
     };
     view! {
-        <section class="start-card" aria-label=t().beitreten_titel()>
+        <section class="start-card" node_ref=card aria-label=t().beitreten_titel()>
             <h2 class="title-l">{t().beitreten_titel()}</h2>
             <TextField
                 label=t().beitreten_code()
@@ -56,14 +58,17 @@ pub fn Join(#[prop(optional, into)] code: String, #[prop(optional)] known: bool,
                 <TextField label=t().beitreten_dein_name() value=name on_input=move |v| name.set(v) icon=IconName::Users max=60u32 on_enter=go />
             </Show>
             <div class="join-actions" data-row="">
-                {scan::available().then(|| view! { <Button label=t().beitreten_scannen() size=Size::M tone=Tone::Tonal icon=IconName::Qr on_click=move |()| scanning.set(true) /> })}
-                <Button label=t().beitreten_los() size=Size::M tone=Tone::Filled busy=busy disabled=Signal::derive(move || !ready.get()) on_click=go />
+                {scan::available().then(|| view! { <Button label=t().beitreten_scannen() tone=Tone::Tonal icon=IconName::Qr on_click=move |()| scanning.set(true) /> })}
+                <Button label=t().beitreten_los() tone=Tone::Filled busy=busy disabled=Signal::derive(move || !ready.get()) on_click=go />
             </div>
             <Show when=move || scanning.get()>
                 <Scanner
-                    on_code=move |found| {
-                        scanning.set(false);
-                        take(found);
+                    on_code=take
+                    on_type=move |()| {
+                        // the code is the first field of the card
+                        if let Some(field) = card.get_untracked().and_then(|c| c.query_selector("input").ok().flatten()) {
+                            let _ = field.unchecked_into::<web_sys::HtmlElement>().focus();
+                        }
                     }
                     on_close=move |()| scanning.set(false)
                 />

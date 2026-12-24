@@ -19,6 +19,15 @@ impl Device {
         out
     }
 
+    /// From now on what is marked in the Gebiet of this ended Lauf is added to it; with `None`, no more. (The others are told nothing: nobody is out.)
+    pub fn add_to(&mut self, lauf: Option<fm_domain::LaufId>, now: u64) -> Result<(), fm_domain::Reason> {
+        if let Some(lauf) = &lauf {
+            fm_domain::judge::may_add(&self.seen, &self.ctx(now), lauf)?;
+        }
+        self.adding = lauf;
+        Ok(())
+    }
+
     /// Start the feed from what the device holds, and say again which Lauf the person is out with.
     pub(crate) fn subscribe(&self) -> Vec<Do> {
         let mut out = vec![Do::Send(ClientMsg::Subscribe { since: Some(self.base.cursor) })];

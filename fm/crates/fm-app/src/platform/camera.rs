@@ -1,7 +1,7 @@
 //! The camera, for reading a QR code. Its pictures stay on the device: they go to the background thread and nowhere else.
 use wasm_bindgen::{prelude::*, JsCast};
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlVideoElement, MediaDevices, MediaStream, MediaStreamTrack};
+use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlVideoElement, MediaDevices, MediaStream, MediaStreamTrack, MediaStreamTrackState};
 
 /// Why there is no picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +61,11 @@ impl Camera {
             let _ = JsFuture::from(playing).await;
         }
         Ok(camera)
+    }
+
+    /// The device took it away: unplugged, or its permission withdrawn.
+    pub fn lost(&self) -> bool {
+        self.stream.get_tracks().iter().all(|track| track.unchecked_into::<MediaStreamTrack>().ready_state() == MediaStreamTrackState::Ended)
     }
 
     /// The middle of what the camera sees now, a square: its pixels (RGBA) and its width. `None` while there is no picture yet.

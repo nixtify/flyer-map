@@ -4,8 +4,9 @@ name: Prüfen
 
 on:
   pull_request:
-    # edited: the target of a stacked pull request moved to main
-    types: [opened, synchronize, reopened, edited]
+    # edited: the target of a stacked pull request moved to main. ready_for_review: a draft runs nothing (many are
+    # open at once, and only so many jobs run beside each other); its author checks it until it is ready
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_dispatch:
 
 permissions:
@@ -18,7 +19,7 @@ concurrency:
 
 jobs:
   rust:
-    if: github.event.action != 'edited' || github.event.changes.base != null
+    if: ${{ !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base != null) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -28,7 +29,7 @@ jobs:
       - run: scripts/rs-check.sh
 
   browser:
-    if: github.event.action != 'edited' || github.event.changes.base != null
+    if: ${{ !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base != null) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

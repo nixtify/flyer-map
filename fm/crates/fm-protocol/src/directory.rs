@@ -31,15 +31,12 @@ pub fn normalize_code(input: &str) -> Option<String> {
     (code.chars().count() == CODE_LEN && code.chars().all(|c| CODE_LETTERS.contains(c))).then_some(code)
 }
 
-/// Could this be an invitation code?
-pub fn is_code(input: &str) -> bool {
-    normalize_code(input).is_some()
-}
-
 /// The code in what somebody typed, pasted or scanned: the code itself, or a link that brings it along (`…#code=ABCDE-FGHJK`).
 pub fn code_in(text: &str) -> Option<String> {
-    let after = text.split_once('#').and_then(|(_, after)| after.split('&').find_map(|part| part.strip_prefix("code=")));
-    normalize_code(after.unwrap_or(text))
+    let after = text
+        .split_once('#')
+        .and_then(|(_, after)| after.split('&').find_map(|part| part.split_once('=').filter(|(name, _)| name.eq_ignore_ascii_case("code"))));
+    normalize_code(after.map_or(text, |(_, code)| code))
 }
 
 /// `ABCDE-FGHJK`: easier to read out and to type.
@@ -117,7 +114,13 @@ mod tests {
 
     #[test]
     fn a_code_is_found_in_the_link_that_brings_it() {
-        for text in ["https://flyer.example/#code=ABCDE-FGHJK", "https://flyer.example/?debug#x=1&code=abcdefghjk", "abcde fghjk", "#code=ABCDEFGHJK\n"] {
+        for text in [
+            "https://flyer.example/#code=ABCDE-FGHJK",
+            "https://flyer.example/?debug#x=1&code=abcdefghjk",
+            "abcde fghjk",
+            "#code=ABCDEFGHJK\n",
+            "HTTPS://FLYER.EXAMPLE/#CODE=ABCDEFGHJK",
+        ] {
             assert_eq!(code_in(text).as_deref(), Some("ABCDEFGHJK"), "{text}");
         }
         for text in ["", "https://flyer.example/", "https://flyer.example/#code=", "https://flyer.example/?code=ABCDEFGHJK", "WIFI:S:Cafe;P:ABCDEFGHJK;;"] {

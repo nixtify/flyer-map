@@ -1,4 +1,5 @@
 //! What the browser offers besides the page: the camera, a short vibration, a sound, the width of the screen.
+pub mod back;
 pub mod camera;
 pub mod vibration;
 pub mod worker;
@@ -48,6 +49,18 @@ pub fn share(url: String, title: String, done: impl FnOnce(String) + 'static) {
     wasm_bindgen_futures::spawn_local(async move {
         let answer = wasm_bindgen_futures::JsFuture::from(share_link(&url, &title)).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
         done(answer);
+    });
+}
+
+/// `f` runs whenever the page is hidden or left: on a phone the last moment that is sure to come. For the life of the page.
+pub fn on_put_away(f: impl Fn() + 'static) {
+    let f = std::rc::Rc::new(f);
+    let g = f.clone();
+    let _ = window_event_listener(leptos::ev::pagehide, move |_| f());
+    let _ = window_event_listener(leptos::ev::visibilitychange, move |_| {
+        if document().hidden() {
+            g();
+        }
     });
 }
 
