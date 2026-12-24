@@ -50,7 +50,21 @@ const NOT_YET: [&str; 43] = [
 ];
 
 /// Capitalised, but not for people: names of keys and of things of the browser, what a browser calls its device.
-const NAMES: [&str; 10] = ["Enter", "Escape", "Feature", "FeatureCollection", "Point", "Polygon", "LineString", "Flyer Map: {info}", "Macintosh", "Android"];
+const NAMES: [&str; 13] = [
+    "OpenFreeMap",
+    "© OpenMapTiles",
+    "© OpenStreetMap",
+    "Android",
+    "Macintosh",
+    "Enter",
+    "Escape",
+    "Feature",
+    "FeatureCollection",
+    "Point",
+    "Polygon",
+    "LineString",
+    "Flyer Map: {info}",
+];
 
 /// Never moved: the samples of the design system (`?baukasten`), which nobody reaches from the app.
 const SAMPLES: [&str; 2] = ["screens/gallery.rs", "screens/gallery_overlays.rs"];

@@ -51,6 +51,18 @@ pub fn share(url: String, title: String, done: impl FnOnce(String) + 'static) {
     });
 }
 
+/// `f` runs whenever the page is hidden or left: on a phone the last moment that is sure to come. For the life of the page.
+pub fn on_put_away(f: impl Fn() + 'static) {
+    let f = std::rc::Rc::new(f);
+    let g = f.clone();
+    let _ = window_event_listener(leptos::ev::pagehide, move |_| f());
+    let _ = window_event_listener(leptos::ev::visibilitychange, move |_| {
+        if document().hidden() {
+            g();
+        }
+    });
+}
+
 /// The invitation code a link brought along (`…#code=…`), once.
 pub fn linked_code() -> Option<String> {
     Some(code_from_link()).filter(|c| !c.is_empty())

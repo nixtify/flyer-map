@@ -12,13 +12,21 @@ use crate::{
 use std::{cell::RefCell, collections::BTreeMap};
 
 const EVENTS: usize = 600;
-const CRUMBS: usize = 50;
+/// Somebody quick marks more than a hundred houses between two writes of the kept log.
+const CRUMBS: usize = 200;
 
 struct State {
     events: Ring<Event>,
     crumbs: Ring<Breadcrumb>,
     metrics: Metrics,
     min_level: Level,
+}
+
+/// How far somebody has read along ([`MemoryRecorder::since`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Seen {
+    events: u64,
+    steps: u64,
 }
 
 type Probe = Box<dyn Fn() -> serde_json::Value>;
@@ -58,6 +66,13 @@ impl MemoryRecorder {
 
     pub fn events(&self) -> Vec<Event> {
         self.state.borrow().events.iter().cloned().collect()
+    }
+
+    /// The events and the steps recorded since `seen`, and how far that is.
+    pub fn since(&self, seen: Seen) -> (Vec<Event>, Vec<Breadcrumb>, Seen) {
+        let s = self.state.borrow();
+        let now = Seen { events: s.events.pushed(), steps: s.crumbs.pushed() };
+        (s.events.since(seen.events).cloned().collect(), s.crumbs.since(seen.steps).cloned().collect(), now)
     }
 
     pub fn counter(&self, name: &str) -> u64 {
