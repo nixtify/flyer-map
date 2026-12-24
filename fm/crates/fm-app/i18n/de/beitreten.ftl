@@ -14,3 +14,7 @@ beitreten-kamera-fehlt = Keine freie Kamera gefunden.
 beitreten-kamera-liest-nicht = QR-Codes lassen sich hier nicht lesen.
 # der QR-Code, für Vorlesehilfen
 beitreten-qr = QR-Code der Einladung
+beitreten-lauf-vorbei = Der Lauf ist schon vorbei.
+beitreten-wartet = Eine Einladung wartet
+beitreten-oeffnen = Öffnen
+beitreten-lauf-fehlt = Der Lauf ließ sich nicht öffnen.

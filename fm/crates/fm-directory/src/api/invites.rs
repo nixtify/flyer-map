@@ -38,7 +38,7 @@ async fn handed_out<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, giver: (&str
     if !wanted.is_sound() || !wanted.plus.is_empty() {
         return Err(refusal(Denial::RoleScopeMismatch));
     }
-    let mut given = akteur::guest(c, akteure, giver, &org.0, &aktion.0, lauf).await?;
+    let mut given = akteur::guest(c, akteure, giver, (&org.0, &aktion.0, lauf)).await?;
     given.minus.extend(&wanted.minus);
     given.minus.sort_unstable();
     given.minus.dedup();
@@ -199,8 +199,18 @@ pub async fn change<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
     Ok(Response::json(200, &json!({ "invite": public(&changed) })))
 }
 
+/// The answer to who redeemed `row`: who they are now, and where the invitation leads.
+async fn redeemed<D: Db>(c: &Ctx<'_, D>, row: &InviteRow, grant_id: Option<&str>) -> Done<Value> {
+    let aktion = match row.aktion_id.as_deref() {
+        Some(id) => aktionen::get(c.db, id).await?.map(|a| json!({ "id": a.id, "org_id": a.org_id, "name": a.name })),
+        None => None,
+    };
+    Ok(json!({ "me": super::accounts::me_json(c).await?, "aktion": aktion, "lauf": row.lauf_id, "grant_id": grant_id }))
+}
+
 /// `POST /v6/invites/redeem` `{code, label?, display_name?}`: no sign-in needed. A device without account becomes a guest; a signed-in person
-/// gets the grant added. Invitations for owners and admins need a signed-in person (an account), never a guest.
+/// gets the grant added; whoever may be in the Lauf of the link already gets none and takes no place, the link only leads there.
+/// Invitations for owners and admins need a signed-in person (an account), never a guest.
 pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let keys = [brake::place(c.request, "redeem", brake::PLACE)];
     brake::check(c.db, c.env, &keys).await?;
@@ -221,6 +231,12 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let existing = c.caller.as_ref();
     if matches!(invitation.role, Role::Owner | Role::Admin) && existing.is_none_or(|e| e.person.kind != "person") {
         return Err(fail(Code::Unauthorized, "sign in with your account to accept this invitation"));
+    }
+    if let (Some(e), Scope::Lauf { org, aktion, lauf }) = (existing, &invitation.scope) {
+        if akteur::may_join(c, akteure, (&e.person.id, &e.access), (&org.0, &aktion.0, lauf)).await? {
+            brake::succeeded(c.db, c.env, &keys).await?;
+            return Ok(Response::json(200, &redeemed(c, &row, None).await?));
+        }
     }
     // it is worth what its maker may hand out now: somebody whose rights ended has no way back in, nor for others, through a link of theirs
     let maker = access_of(c.db, &row.created_by, now).await?;
@@ -262,13 +278,9 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     if set_cookie.is_none() {
         super::akteur::kick_grant(c, &row.org_id, row.aktion_id.as_deref(), &person.id).await?;
     }
-    let aktion = match row.aktion_id.as_deref() {
-        Some(id) => aktionen::get(c.db, id).await?.map(|a| json!({ "id": a.id, "name": a.name })),
-        None => None,
-    };
     let caller = Caller { access: access_of(c.db, &person.id, now).await?, person, session };
     let inner = Ctx::new(c.db, c.env, c.request, Some(caller));
-    let mut response = Response::json(200, &json!({ "me": super::accounts::me_json(&inner).await?, "aktion": aktion, "grant_id": grant_id }));
+    let mut response = Response::json(200, &redeemed(&inner, &row, Some(&grant_id)).await?);
     if let Some(cookie) = set_cookie {
         response.set_header("set-cookie", &cookie);
     }

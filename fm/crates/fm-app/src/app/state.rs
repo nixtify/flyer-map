@@ -156,6 +156,10 @@ pub struct Ui {
     pub drawing: RwSignal<Option<Vec<[f64; 2]>>>,
     /// The drawing is a new outline of this Gebiet (P4), not a new Gebiet.
     pub reshaping: RwSignal<Option<GebietId>>,
+    /// The code of an invitation a link brought, for the first screen to redeem, and the way such a link still has to go
+    /// (`app/arrive.rs`).
+    pub invited: RwSignal<Option<String>>,
+    pub arriving: RwSignal<Option<super::arrive::Arriving>>,
     /// The drawing is a part of this collecting area (Abholen, P9).
     pub part_of: RwSignal<Option<GebietId>>,
     /// Strecke (as in v5): the street pieces tapped, in order, and houses tapped one by one (their keys). The way between the pieces and
@@ -193,6 +197,8 @@ pub struct Ui {
     pub picker: RwSignal<Option<Picker>>,
     /// A finger works on the map (a stroke, a drag): the bars step back.
     pub gesture: RwSignal<bool>,
+    /// The line a finger draws right now with Wischen or Lasso.
+    pub stroke: RwSignal<Vec<[f64; 2]>>,
     pub flash: RwSignal<Option<Flash>>,
     /// The quiet word about something that went well (`note`), with a counter so that the same words twice show twice.
     pub noted: RwSignal<Option<(u32, String)>>,
@@ -214,6 +220,8 @@ impl Ui {
             trail: RwSignal::new(Vec::new()),
             drawing: RwSignal::new(None),
             reshaping: RwSignal::new(None),
+            invited: RwSignal::new(None),
+            arriving: RwSignal::new(None),
             part_of: RwSignal::new(None),
             walk: RwSignal::new(Vec::new()),
             selected: RwSignal::new(None),
@@ -236,6 +244,7 @@ impl Ui {
             rotated: RwSignal::new(false),
             bare: RwSignal::new(false),
             gesture: RwSignal::new(false),
+            stroke: RwSignal::new(Vec::new()),
             flash: RwSignal::new(None),
             noted: RwSignal::new(None),
             studio: RwSignal::new(false),
