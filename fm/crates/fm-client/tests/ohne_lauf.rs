@@ -66,6 +66,27 @@ fn what_was_marked_without_a_network_arrives_with_its_lauf() {
     assert_eq!(it("hers"), (false, 0, LaufStatus::Active), "and the one of the others goes on beside it");
 }
 
+/// Without a network the device knows itself that its Sonderänderung changed something, before the server has counted it.
+#[test]
+fn what_is_still_to_be_brought_is_known() {
+    let mut rig = Rig::live(lead());
+    rig.open("a1");
+    let s1 = LaufId::new("s1");
+    let (_, dos) = rig.device.act(run("s1", "a1", true), rig.now);
+    rig.run(dos);
+    let dos = rig.device.join(Some(s1.clone()), rig.now);
+    rig.run(dos);
+    assert!(!rig.device.brings_to(&s1));
+    try_mark(&mut rig, "a1", 1).expect("in it");
+    let dos = rig.device.join(None, rig.now);
+    rig.run(dos);
+    let said = |rig: &Rig| (rig.device.brings_to(&s1), rig.device.world().laeufe[&s1].changed_nothing());
+    assert_eq!(said(&rig), (true, true));
+    rig.tick(PACE);
+    rig.beat();
+    assert_eq!(said(&rig), (false, false));
+}
+
 /// Whoever turns to something else is done putting right: with "Fertig", with another Lauf and with another Sonderänderung alike.
 #[test]
 fn a_sonderaenderung_ends_when_its_person_turns_to_something_else() {

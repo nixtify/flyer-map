@@ -2032,6 +2032,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     ok(errors.length === 0, `join: no errors: ${errors.join(' | ')}`);
     await own.close();
   }
+}
 
 // 27. a Sonderänderung: the Leitung puts something right while nobody is out. It is no Lauf under way, is finished with "Fertig", and stands
 //     among the Läufe under its own name, without people.
@@ -2088,6 +2089,33 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const left = await page.locator('.page .list-item', { hasText: 'Sonderänderung' }).allTextContents();
   ok(left.length === 1 && left[0] === text, `sonderänderung: over once its person joins a Lauf, and without a change it is in no list (${left.join(' | ')})`);
   ok(errors.length === 0, `sonderänderung: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 28. the page of a Sonderänderung on a wide screen, where it is open beside the work: "Fertig" on it ends the work, and it still says who did what
+{
+  const { context, page, errors } = await open(1280, 860, 'Leitung der Aktion');
+  await page.getByRole('button', { name: 'Markieren' }).click();
+  await page.locator('.marker-card').getByRole('button', { name: /^Am Hang/ }).click();
+  await page.locator('.marker-card').getByRole('button', { name: /^Sonderänderung/ }).click();
+  await page.waitForSelector('.bench-paint');
+  await page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20);
+  const at = await page.evaluate(() => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+    const r = m.querySourceFeatures('fm-houses')[0].geometry.coordinates[0];
+    m.jumpTo({ center: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], zoom: 18 });
+    return [c.x + c.width / 2, c.y + c.height / 2];
+  });
+  await page.waitForTimeout(600);
+  await page.mouse.click(...at);
+  await page.getByRole('button', { name: 'Läufe', exact: true }).click();
+  await page.locator('.panel .list-item', { hasText: 'Sonderänderung' }).first().click();
+  const sheet = page.locator('.sheet.open');
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
+  await page.waitForTimeout(1200);
+  const said = await sheet.textContent();
+  ok(await page.locator('.bench').count() === 0 && /Du/.test(said) && !/Wird geladen/.test(said), `sonderänderung: done from its page, which still says who did what (${said})`);
+  ok(errors.length === 0, `sonderänderung, wide: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

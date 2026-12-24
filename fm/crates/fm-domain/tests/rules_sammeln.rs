@@ -361,6 +361,40 @@ fn whoever_lost_the_right_is_at_it_in_name_only() {
     assert_eq!(b.no(&hugo, fertig("h1", false)), forbidden(Why::MissingCapability), "nor what he was at until then");
 }
 
+/// Whom marking was taken from can be at it where their Gruppe collects, but that shows them nothing more: no outline of what is left to the Helpers.
+#[test]
+fn collecting_along_without_the_right_to_mark_shows_nothing_new() {
+    let mut b = Bench::furnished();
+    b.ok(&admin(), collected_by(area("a2", Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    let mut looks = ben();
+    looks.access.grants[0].minus.push(Capability::Mark);
+    for who in [ben(), looks] {
+        let knows = |b: &Bench| {
+            let cx = fm_domain::Ctx::new(&b.frame.org, &b.frame.aktion, &who, &b.world, b.now, &b.frame.limits);
+            b.world.gebiete.values().filter(|h| cx.knows(&h.value)).map(|h| h.value.id.to_string()).collect::<Vec<_>>()
+        };
+        let before = knows(&b);
+        b.ok(&who, collect("s1", "a2"));
+        assert_eq!((knows(&b), at_it(&b, "s1")), (before, vec!["ben".to_string()]));
+        b.ok(&who, release("a2"));
+        b.world.laeufe.remove(&LaufId::new("s1"));
+    }
+}
+
+/// What is collected after the Lauf was over is marked all the same, but was not done in it.
+#[test]
+fn a_mark_after_the_end_counts_for_no_lauf() {
+    let mut b = Bench::furnished();
+    b.ok(&admin(), collected_by(area("a2", Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    b.ok(&ben(), collect("s1", "a2"));
+    b.ok(&admin(), Body::RunEnd { id: LaufId::new("s1"), at: None });
+    for (n, at, houses) in [(1, b.now, 1), (2, b.now + 1, 1)] {
+        b.now = at;
+        let body = Body::Marks { blatt: blatt("a2!e"), marks: vec![in_lauf("s1", mark(house(n), Status::Completed, stamp(at, "ben")))] };
+        assert_eq!((b.ok(&ben(), body), lauf(&b, "s1").houses), ((1, 0), houses));
+    }
+}
+
 /// A Lauf shut to others keeps those who are in it.
 #[test]
 fn whoever_is_at_it_stays_when_it_is_made_private() {

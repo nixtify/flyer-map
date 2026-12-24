@@ -138,9 +138,11 @@ Gerät (Browser)                                       Cloudflare
   Hinweise, Aufräumen und Umziehen gehen in jedem Stand, Übernehmen beginnt einen Lauf und braucht eine laufende Aufgabe. Das Zeitfenster ist nur Plan und schaltet nichts. Der Name der Aktion steht im Verzeichnis.
 - **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. **Verteilt wird nur in einem Lauf** (oder einer Sonderänderung): Passt die
   Angabe nicht (keine, anderes Gebiet, nicht zugänglich), wird die Markierung mit `OhneLauf` abgelehnt. Beim Einsammeln gilt sie dann trotzdem,
-  nur ohne Lauf. Ein Telefon ohne Netz erfährt vom Ende eines Laufs nichts, deshalb zählt, was bis zu einem Tag danach entstand, noch für ihn;
+  nur ohne Lauf. Ein Telefon ohne Netz erfährt vom Ende eines Laufs nichts, deshalb zählt beim Verteilen, was bis zu einem Tag danach entstand, noch für ihn;
   für Gäste gilt das nur bis zum Ende. Alles Spätere braucht `nachtrag`. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
   berichtigen. Die Häuser eines Laufs zählt `handle` beim Anwenden der Ereignisse mit, über alle Blätter.
+  Was eine App von vor dieser Regel ohne Lauf auf dem Gerät liegen hat, bringt das Gerät nach dem Update in den Lauf, in dem die Person dort gerade ist, sonst in
+  einen eigenen von der ersten bis zur letzten dieser Markierungen (`fm-client/src/before.rs`).
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
