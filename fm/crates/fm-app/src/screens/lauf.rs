@@ -8,8 +8,8 @@ use crate::{
         state::{Place, Ui},
     },
     core::Core,
-    model::{lauf, overview, words},
-    screens::gebiet::act,
+    model::{bilanz, lauf, overview, words},
+    screens::{bilanz::moment, gebiet::act},
     ui::*,
 };
 use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
@@ -30,6 +30,8 @@ struct Seen {
     who: Vec<(String, u32)>,
     /// The marks of the Gebiet are on the device (else who did how much is not known yet).
     held: bool,
+    /// Who did how much is for those who may read the marks; an ended Lauf is known to more people than that.
+    may_read: bool,
     may_run: bool,
     /// How many people are out is theirs to say.
     may_count: bool,
@@ -52,14 +54,10 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         let l = world.laeufe.get(id)?;
         let g = world.gebiet(&l.blatt.gebiet)?;
         let now = crate::core::now();
-        let offset = -(js_sys::Date::new_0().get_timezone_offset() as i64);
         let active = l.status == LaufStatus::Active;
         // pauses do not count
-        let ran = lauf::duration(l.time(i.device.server_time(now)).ran);
-        let when = match l.ended_at {
-            Some(e) => format!("{} bis {} · {ran}", overview::clock(l.started_at, offset), overview::clock(e, offset)),
-            None => format!("seit {} · {ran}", overview::clock(l.started_at, offset)),
-        };
+        let ran = bilanz::how_long(&l.time(i.device.server_time(now)));
+        let when = format!("{} · {ran}", bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment));
         let me = i.device.me().principal.clone();
         let sheet = i.device.sheet(&l.blatt);
         let held = sheet.is_some();
@@ -87,6 +85,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             join: l.join,
             who,
             held,
+            may_read: i.device.may_in(Action::Read, &l.blatt, now),
             may_run: active && i.device.may_in(Action::StartRun, &l.blatt, now),
             may_count: active && l.is_counted_by(&me) && i.device.may_in(Action::CountPersons, &l.blatt, now),
             may_join: active && i.device.may_join(id, now),
@@ -136,8 +135,9 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
     let gebiet = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.gebiet.clone())).flatten();
     if let Some(g) = gebiet {
-        let held = core.peek(|i| i.device.opened().contains(&BlattId::own(&g))).unwrap_or(false);
-        if !held {
+        let own = BlattId::own(&g);
+        let wanted = core.peek(|i| !i.device.opened().contains(&own) && i.device.may_in(Action::Read, &own, crate::core::now())).unwrap_or(false);
+        if wanted {
             core.open(&g);
             on_cleanup(move || {
                 if ui.working.get_untracked().as_ref() != Some(&g) {
@@ -163,15 +163,17 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                 <div class="stack lauf-sheet">
                     <div class="row">
                         {s.active.then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
-                        <p class="body muted grow">{format!("{} · {}", s.name, s.when)}</p>
+                        <p class="body muted grow">{s.when.clone()}</p>
                     </div>
                     <div class="stats" role="list">
                         <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">"Häuser"</span></div>
                         <div class="stat" role="listitem"><span class="stat-n">{s.persons}</span><span class="stat-l">"Personen"</span></div>
                         <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">"gerade online"</span></div>
                     </div>
-                    <h3 class="list-heading">"Wer hat wie viel"</h3>
-                    {if !s.held {
+                    {s.may_read.then(|| view! { <h3 class="list-heading">"Wer hat wie viel"</h3> })}
+                    {if !s.may_read {
+                        ().into_any()
+                    } else if !s.held {
                         view! { <div class="row"><Loading size=LoadingSize::Small /><span class="body muted">"Wird geladen …"</span></div> }.into_any()
                     } else if s.who.is_empty() {
                         // a Lauf from before marks knew theirs has houses and nobody to name

@@ -188,9 +188,12 @@ impl Channel {
                         Err(_) => break,
                     }
                 }
-                // how far every Gebiet it may read is: progress is not in the log, so a device that was away has to be told (one that starts
+                // how far every Gebiet is that it may be told of: progress is not in the log, so a device that was away has to be told (one that starts
                 // over reads it in its snapshot)
-                let tallies: BTreeMap<BlattId, Tally> = conn.sight.iter().filter(|(_, read)| **read).map(|(g, _)| (g.clone(), aktion.tally(g))).collect();
+                let tallies: BTreeMap<BlattId, Tally> = {
+                    let cx = aktion.ctx(&conn.caller, now);
+                    conn.sight.keys().filter(|g| cx.sees_progress(aktion.world(), g)).map(|g| (g.clone(), aktion.tally(g))).collect()
+                };
                 if !tallies.is_empty() && !starts_over {
                     out.push(Out::Send(id, ServerMsg::Progress { tallies }));
                 }
@@ -239,8 +242,11 @@ impl Channel {
             }
         }
         let from = done.entries.first().map_or(done.head, |e| e.seq - 1);
-        let touched: BTreeSet<&BlattId> = done.entries.iter().filter_map(|e| e.event.sheet()).collect();
-        let tallies: BTreeMap<BlattId, Tally> = touched.into_iter().map(|g| (g.clone(), aktion.tally(g))).collect();
+        // (of a Gebiet that is new too: that nothing is done there yet is something to be told)
+        let drawn = done.entries.iter().filter_map(|e| if let fm_domain::Event::GebietSet { gebiet, .. } = &e.event { Some(gebiet) } else { None });
+        let mut touched: BTreeSet<BlattId> = done.entries.iter().filter_map(|e| e.event.sheet()).cloned().collect();
+        touched.extend(drawn.flat_map(|g| g.blaetter()).map(|(_, blatt)| blatt));
+        let tallies: BTreeMap<BlattId, Tally> = touched.into_iter().map(|g| (g.clone(), aktion.tally(&g))).collect();
         for (id, conn) in self.conns.iter_mut().filter(|(_, c)| c.subscribed) {
             if done.rights_moved {
                 // what it may see changed. Losing sight means it holds what it may no longer have; gaining sight means there are things of
@@ -262,7 +268,7 @@ impl Channel {
             if !done.entries.is_empty() {
                 out.push(Out::Send(*id, ServerMsg::Entries { from, entries, head: done.head }));
             }
-            let seen: BTreeMap<BlattId, Tally> = tallies.iter().filter(|(g, _)| conn.sight.get(*g) == Some(&true)).map(|(g, t)| (g.clone(), *t)).collect();
+            let seen: BTreeMap<BlattId, Tally> = tallies.iter().filter(|(g, _)| cx.sees_progress(aktion.world(), g)).map(|(g, t)| (g.clone(), *t)).collect();
             if !seen.is_empty() {
                 out.push(Out::Send(*id, ServerMsg::Progress { tallies: seen }));
             }
