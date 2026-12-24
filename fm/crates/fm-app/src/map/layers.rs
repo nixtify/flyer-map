@@ -1,15 +1,15 @@
 //! What the map draws, as MapLibre JSON: the style, our sources and layers, and the data of each source. Pure, tested without a browser.
 //!
-//! Status colours are feature-state (`s`: 0 open … 3 not deliverable), set by key, so a mark repaints one house and not the source.
+//! A tile says the status (`s`: 0 open … 3 not deliverable) each house had when it was made; what changed since is feature-state by
+//! number, so a mark repaints one house and makes no tile again.
 use fm_domain::{Art, GebietId, Status, World};
 use fm_field::Field;
 use serde_json::{json, Value};
 
 pub const AREAS: &str = "fm-areas";
 pub const BASE: &str = "fm-base";
-pub const STREETS: &str = "fm-streets";
-pub const HOUSES: &str = "fm-houses";
-pub const DOTS: &str = "fm-dots";
+/// The houses and street pieces of the Gebiet worked in, as tiles from the background thread (`fm-tiles`).
+pub const FIELD: &str = "fm-field";
 /// The street pieces of a Strecke being put together, or under a stroke of Wischen: only these, so that showing them costs nothing while
 /// there are none. (As a flag on every piece they were all drawn a second time, unseen.)
 pub const HINT: &str = "fm-hint";
@@ -18,8 +18,8 @@ pub const PINS: &str = "fm-pins";
 pub const INK: &str = "fm-ink";
 /// Where the device is.
 pub const ME: &str = "fm-me";
-/// Sources painted by status.
-pub const PAINTED: [&str; 3] = [STREETS, HOUSES, DOTS];
+/// The layer of the street pieces, which leaves out the bare ones on request ([`street_filter`]).
+pub const STREETS_LINE: &str = "streets-line";
 
 /// The colours of the map in one scheme. Status colours are those of the interface (style/00-tokens.css).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -105,8 +105,12 @@ pub fn status_code(status: Status) -> u8 {
     status.index() as u8
 }
 
+fn status() -> Value {
+    json!(["coalesce", ["feature-state", "s"], ["get", "s"], 0])
+}
+
 fn by_status(c: &Colors) -> Value {
-    json!(["match", ["coalesce", ["feature-state", "s"], 0], 1, c.done, 2, c.later, 3, c.nope, c.open])
+    json!(["match", status(), 1, c.done, 2, c.later, 3, c.nope, c.open])
 }
 
 fn flag(name: &str) -> Value {
@@ -123,31 +127,20 @@ pub fn style(c: &Colors) -> String {
     json!({"version": 8, "sources": {}, "layers": [{"id": "ground", "type": "background", "paint": {"background-color": c.ground}}]}).to_string()
 }
 
-/// A source that holds much. MapLibre cuts it into tiles and by default draws a quarter of a tile more on every side (more than twice the
-/// area); `px` of it are enough for what stands out over the edge: half a line's width. Never 0, not even for
-/// points: one that rounds onto the edge of its tile is drawn by the neighbour, which then has to know it.
-fn heavy(px: u32) -> Value {
-    let mut source = empty();
-    source["buffer"] = px.into();
-    source
+/// Tiles made on the device when they come into view (js/map.js has the address answered by the background thread).
+fn field() -> Value {
+    json!({"type": "vector", "tiles": ["fm://{z}/{x}/{y}"], "minzoom": fm_tiles::FIRST_ZOOM, "maxzoom": fm_tiles::LAST_ZOOM})
+}
+
+/// Which street pieces are drawn: all, or (P10) those houses belong to.
+pub fn street_filter(houses_only: bool) -> String {
+    if houses_only { json!(["!", ["has", "bare"]]) } else { Value::Null }.to_string()
 }
 
 pub fn sources() -> Vec<(&'static str, Value)> {
-    vec![
-        (BASE, empty()),
-        (AREAS, empty()),
-        (STREETS, heavy(STREET_EDGE)),
-        (HOUSES, heavy(HOUSE_EDGE)),
-        (DOTS, heavy(1)),
-        (HINT, empty()),
-        (PINS, empty()),
-        (INK, empty()),
-        (ME, empty()),
-    ]
+    vec![(BASE, empty()), (AREAS, empty()), (FIELD, field()), (HINT, empty()), (PINS, empty()), (INK, empty()), (ME, empty())]
 }
 
-const STREET_EDGE: u32 = 8;
-const HOUSE_EDGE: u32 = 8;
 /// From here on a street piece is wide enough for its round ends to be seen. Further out they are left away: they are two thirds of what the
 /// graphics chip has to draw for a piece of ten metres.
 const ROUND_FROM: f64 = 17.0;
@@ -164,21 +157,21 @@ pub fn layers(c: &Colors) -> Vec<Value> {
         json!({"id": "areas-line", "type": "line", "source": AREAS, "layout": {"line-join": "round"},
             "paint": {"line-color": ["get", "color"], "line-width": ["case", ["==", ["get", "on"], 1], 3.5, 2],
                 "line-dasharray": ["case", ["==", ["get", "art"], "abholen"], ["literal", [2, 1.5]], ["literal", [1, 0]]]}}),
-        json!({"id": "streets-line", "type": "line", "source": STREETS, "minzoom": 14,
+        json!({"id": STREETS_LINE, "type": "line", "source": FIELD, "source-layer": fm_tiles::STREETS, "minzoom": fm_tiles::STREETS_FROM,
             "layout": {"line-cap": ["step", ["zoom"], "butt", ROUND_FROM, "round"], "line-join": ["step", ["zoom"], "miter", ROUND_FROM, "round"]},
-            "paint": {"line-color": by_status(c), "line-opacity": ["case", ["==", ["coalesce", ["feature-state", "s"], 0], 0], 0.35, 0.8],
+            "paint": {"line-color": by_status(c), "line-opacity": ["case", ["==", status(), 0], 0.35, 0.8],
                 "line-width": width(1.0, 8.0)}}),
         // the pieces of a Strecke being put together, wide in ink under nothing else
         json!({"id": "streets-hint", "type": "line", "source": HINT, "minzoom": 13, "layout": {"line-cap": "round", "line-join": "round"},
             "paint": {"line-color": c.ink, "line-opacity": 0.5, "line-width": width(3.0, 16.0)}}),
-        json!({"id": "dots", "type": "circle", "source": DOTS, "maxzoom": 16,
+        json!({"id": "dots", "type": "circle", "source": FIELD, "source-layer": fm_tiles::DOTS, "maxzoom": fm_tiles::RINGS_FROM,
             "paint": {"circle-color": by_status(c), "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 1.5, 16, 5],
                 "circle-stroke-width": ["case", flag("sel"), 2.5, flag("hint"), 1.5, flag("note"), 1.5, 0],
                 "circle-stroke-color": ["case", ["all", flag("note"), ["!", flag("sel")], ["!", flag("hint")]], NOTE, c.ink]}}),
-        json!({"id": "houses-fill", "type": "fill", "source": HOUSES, "minzoom": 16,
+        json!({"id": "houses-fill", "type": "fill", "source": FIELD, "source-layer": fm_tiles::HOUSES, "minzoom": fm_tiles::RINGS_FROM,
             // its own edge would be drawn a second time under the line of `houses-line`
-            "paint": {"fill-antialias": false, "fill-color": by_status(c), "fill-opacity": ["case", ["==", ["coalesce", ["feature-state", "s"], 0], 0], 0.45, 0.92]}}),
-        json!({"id": "houses-line", "type": "line", "source": HOUSES, "minzoom": 16,
+            "paint": {"fill-antialias": false, "fill-color": by_status(c), "fill-opacity": ["case", ["==", status(), 0], 0.45, 0.92]}}),
+        json!({"id": "houses-line", "type": "line", "source": FIELD, "source-layer": fm_tiles::HOUSES, "minzoom": fm_tiles::RINGS_FROM,
             "paint": {"line-color": ["case", ["any", flag("sel"), flag("hint")], c.ink, flag("note"), NOTE, c.halo], "line-width": ["case", flag("sel"), 3.5, ["case", flag("hint"), 2.5, flag("note"), 2.5, 1]]}}),
         json!({"id": "pins", "type": "circle", "source": PINS,
             "paint": {"circle-color": ["get", "color"], "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 5, 18, 9],
@@ -231,43 +224,16 @@ pub fn areas(world: &World, on: Option<&GebietId>) -> String {
     collection(features)
 }
 
-/// The streets of the field (for the base: every street in view; for the opened Gebiet: its pieces, by key).
-/// The street pieces of a field, but those `left_out` says.
-pub fn streets(field: &Field, left_out: impl Fn(usize) -> bool) -> String {
-    collection(
-        field
-            .streets
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !left_out(*i))
-            .map(|(_, s)| json!({"type": "Feature", "properties": {"key": s.key.as_str()}, "geometry": {"type": "LineString", "coordinates": s.line}}))
-            .collect(),
-    )
+/// Some street pieces of a field, each by its place in it: those `lit` says.
+pub fn way(field: &Field, lit: impl Fn(&fm_domain::Key) -> bool) -> String {
+    let piece =
+        |(i, s): (usize, &fm_field::Street)| json!({"type": "Feature", "properties": {"key": i}, "geometry": {"type": "LineString", "coordinates": s.line}});
+    collection(field.streets.iter().enumerate().filter(|(_, s)| lit(&s.key)).map(piece).collect())
 }
 
 /// Plain lines (the base map of the try-out mode).
 pub fn lines(lines: &[Vec<[f64; 2]>]) -> String {
     collection(lines.iter().map(|l| json!({"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": l}})).collect())
-}
-
-pub fn houses(field: &Field) -> String {
-    collection(
-        field
-            .houses
-            .iter()
-            .map(|h| json!({"type": "Feature", "properties": {"key": h.key.as_str()}, "geometry": {"type": "Polygon", "coordinates": std::iter::once(&h.ring).chain(&h.holes).collect::<Vec<_>>()}}))
-            .collect(),
-    )
-}
-
-pub fn dots(field: &Field) -> String {
-    collection(
-        field
-            .houses
-            .iter()
-            .map(|h| json!({"type": "Feature", "properties": {"key": h.key.as_str()}, "geometry": {"type": "Point", "coordinates": h.at}}))
-            .collect(),
-    )
 }
 
 /// A stroke or a drawing in progress: the line (closed into a shape when `closed`), and the points when `points`.
@@ -305,14 +271,20 @@ mod tests {
     }
 
     #[test]
-    fn what_there_is_much_of_is_drawn_once_and_hardly_beyond_its_tile() {
-        let by_source = |id: &str| layers(&LIGHT).iter().filter(|l| l["source"] == id).count();
-        assert_eq!((by_source(STREETS), by_source(DOTS)), (1, 1), "a second layer draws every one of them again, seen or not");
-        for (id, source) in sources() {
-            if PAINTED.contains(&id) {
-                assert!(source["buffer"].as_u64().is_some_and(|px| (1..=8).contains(&px)), "{id}");
-            }
-        }
+    fn what_there_is_much_of_is_drawn_once_from_layers_the_tiles_have() {
+        let of_field: Vec<String> = layers(&LIGHT)
+            .iter()
+            .filter(|l| l["source"] == FIELD)
+            .map(|l| format!("{} {}", l["source-layer"].as_str().unwrap(), l["type"].as_str().unwrap()))
+            .collect();
+        // (a second layer draws every one of them again, seen or not)
+        assert_eq!(of_field, ["streets line", "dots circle", "houses fill", "houses line"]);
+    }
+
+    #[test]
+    fn a_mark_counts_more_than_the_tile_it_came_after() {
+        assert_eq!(status(), json!(["coalesce", ["feature-state", "s"], ["get", "s"], 0]));
+        assert_eq!((street_filter(false).as_str(), street_filter(true).as_str()), ("null", r#"["!",["has","bare"]]"#));
     }
 
     #[test]
@@ -332,22 +304,5 @@ mod tests {
         assert_eq!(two["features"].as_array().unwrap().len(), 3);
         let none: Value = serde_json::from_str(&ink(&[], false, true)).unwrap();
         assert!(none["features"].as_array().unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_courtyard_is_left_out_of_the_house_around_it() {
-        let ring = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, a]];
-        let house = fm_field::House {
-            key: fm_domain::Key::house("1"),
-            at: [1.0, 2.0],
-            ring: ring(0.0, 9.0),
-            holes: vec![ring(3.0, 6.0)],
-            street: None,
-            number: "1".into(),
-            addr: None,
-            more: Vec::new(),
-        };
-        let v: Value = serde_json::from_str(&houses(&Field { houses: vec![house], streets: Vec::new() })).unwrap();
-        assert_eq!(v["features"][0]["geometry"]["coordinates"], json!([ring(0.0, 9.0), ring(3.0, 6.0)]));
     }
 }

@@ -4,6 +4,7 @@
 //   SHOTS=/some/dir node scripts/fm-e2e/bench-flow.mjs   also keeps screenshots
 //   KEEP_GOING=1 node scripts/fm-e2e/bench-flow.mjs      names every check that fails instead of stopping at the first (for Gegenproben
 //                                                       with several independent faults built in at once); exits 1 if any failed
+import { readField } from './field.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +41,7 @@ async function open(width, height, persona, dark = false, { noVibrate = false, s
   const touch = width < 600;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' });
   // a browser without vibration (Safari on an iPhone)
+  await context.addInitScript(readField);
   if (noVibrate) await context.addInitScript(() => { delete Navigator.prototype.vibrate; });
   // a slow background thread: every answer of the worker that opens Gebiete comes `slowGround` ms late (a slow phone, a big Gebiet)
   if (slowGround) {
@@ -81,7 +83,7 @@ async function work(page) {
   await page.waitForSelector('.bench');
   // the houses come from the worker that opens the Gebiet in the background: wait for them, not for a time
   // (as areas below zoom 16, as dots above it)
-  await page.waitForFunction(() => ['fm-houses', 'fm-dots'].some((s) => window.__fmMap.querySourceFeatures(s).length > 0), null, { timeout: 15000 });
+  await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 15000 });
   await page.waitForTimeout(800);
 }
 
@@ -183,8 +185,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForTimeout(500);
   await shot(page, `bench-${w}-tools`);
   // the status of every house and street the map holds here, read from the map's state (not from what happens to be drawn this frame)
-  const ids = await page.evaluate(() => ['fm-houses', 'fm-streets'].flatMap((source) => [...new Set(window.__fmMap.querySourceFeatures(source).map((f) => f.id))].map((id) => [source, id])));
-  const states = (list) => page.evaluate((list) => JSON.stringify(list.map(([source, id]) => [id, window.__fmMap.getFeatureState({ source, id }).s ?? null])), list);
+  const ids = await page.evaluate(() => ['houses', 'streets'].flatMap((source) => window.__field.all(source).map((f) => [source, f.key])));
+  const states = (list) => page.evaluate((list) => JSON.stringify(list.map(([source, id]) => [id, window.__field.state(source, id).s ?? null])), list);
   const before = await states(ids);
   const map = await rect(page, '.map');
   await page.mouse.click(map.x + map.w * 0.4, map.y + map.h * 0.45);
@@ -201,7 +203,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok((await tool(page)) === 'Werkzeug: Lasso', `${w}: Lasso in the hand`);
   const houses = await page.evaluate(() => {
     const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
-    return m.queryRenderedFeatures({ layers: m.getStyle().layers.filter((l) => l.source === 'fm-houses' || l.source === 'fm-dots').map((l) => l.id) })
+    return m.queryRenderedFeatures({ layers: m.getStyle().layers.filter((l) => ['houses', 'dots'].includes(l['source-layer'])).map((l) => l.id) })
       .map((f) => m.project(f.geometry.type === 'Point' ? f.geometry.coordinates : f.geometry.coordinates[0][0])).map((p) => [p.x + c.x, p.y + c.y]);
   });
   ok(houses.length > 4, `${w}: houses on screen (${houses.length})`);
@@ -253,7 +255,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.keyboard.press('l');
   const spots = await page.evaluate(() => {
     const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
-    return m.queryRenderedFeatures({ layers: m.getStyle().layers.filter((l) => l.source === 'fm-houses' || l.source === 'fm-dots').map((l) => l.id) })
+    return m.queryRenderedFeatures({ layers: m.getStyle().layers.filter((l) => ['houses', 'dots'].includes(l['source-layer'])).map((l) => l.id) })
       .map((f) => m.project(f.geometry.type === 'Point' ? f.geometry.coordinates : f.geometry.coordinates[0][0])).map((p) => [p.x + c.x, p.y + c.y]);
   });
   const [lx, ly] = spots[Math.floor(spots.length / 2)];
@@ -501,7 +503,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   // who starts a Lauf is out with it: what they mark is counted, and its page offers no "Mitmachen"
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
-  await page.waitForFunction(() => ['fm-houses', 'fm-dots'].some((s) => window.__fmMap.querySourceFeatures(s).length > 0), null, { timeout: 15000 });
+  await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 15000 });
   await page.waitForTimeout(800);
   await page.evaluate(() => {
     const m = window.__fmMap; const ring = m.querySourceFeatures('fm-areas').find((f) => f.properties.key === 'am-hang').geometry.coordinates[0];
@@ -511,8 +513,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   // an open house, looked up right before the tap: others of the try-out mark too, and a tap on a done house opens it again
   const house = await page.evaluate(() => {
     const m = window.__fmMap; const canvas = m.getCanvas(); const c = canvas.getBoundingClientRect();
-    for (const f of m.querySourceFeatures('fm-houses')) {
-      if (m.getFeatureState({ source: 'fm-houses', id: f.properties.key }).s) continue;
+    for (const f of window.__field.all('houses')) {
+      if (f.s) continue;
       const p = m.project(f.geometry.coordinates[0].slice(0, 4).reduce((a, q) => [a[0] + q[0] / 4, a[1] + q[1] / 4], [0, 0]));
       if (document.elementFromPoint(c.x + p.x, c.y + p.y) === canvas) return [c.x + p.x, c.y + p.y];
     }
@@ -610,7 +612,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).tap();
   await page.waitForSelector('.bench');
-  await page.waitForFunction(() => ['fm-houses', 'fm-dots'].some((s) => window.__fmMap.querySourceFeatures(s).length > 0), null, { timeout: 15000 });
+  await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 15000 });
   await page.waitForTimeout(800);
   const cdp = await context.newCDPSession(page);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
@@ -620,8 +622,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   // the middle of the open houses on screen
   const [cx, cy] = await page.evaluate(() => {
     const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const xs = [];
-    for (const s of ['fm-dots', 'fm-houses']) for (const f of m.querySourceFeatures(s)) {
-      if (m.getFeatureState({ source: s, id: f.properties.key }).s) continue;
+    for (const s of ['dots', 'houses']) for (const f of window.__field.all(s)) {
+      if (f.s) continue;
       const g = f.geometry; const p = m.project(g.type === 'Point' ? g.coordinates : g.coordinates[0][0]);
       if (p.x > 60 && p.x < c.width - 60 && p.y > 200 && p.y < c.height - 220) xs.push([c.x + p.x, c.y + p.y]);
     }
@@ -733,7 +735,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const hinted = () => page.evaluate(() => {
     const m = window.__fmMap; const n = { streets: 0, houses: 0 };
     n.streets = new Set(m.querySourceFeatures('fm-hint').map((f) => f.id)).size;
-    for (const s of ['fm-houses', 'fm-dots']) for (const id of new Set(m.querySourceFeatures(s).map((f) => f.id))) if (m.getFeatureState({ source: s, id }).hint) n.houses++;
+    for (const s of ['houses', 'dots']) n.houses += window.__field.all(s).filter((f) => f.hint).length;
     return n;
   });
   ok(pieces.length > 4, `strecke: street pieces on screen (${pieces.length})`);
@@ -750,11 +752,11 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok((await hinted()).streets === 0 && await page.locator('.walk-set').count() === 0, 'strecke: the same piece again takes it back');
   // the keys the map shows as the Strecke, and their status (nobody else marks here: what changes is the Strecke's)
   const wayKeys = () => page.evaluate(() => {
-    const m = window.__fmMap; const out = [...new Set(m.querySourceFeatures('fm-hint').map((f) => f.id))].map((id) => ['fm-streets', id]);
-    for (const id of new Set(m.querySourceFeatures('fm-houses').map((f) => f.id))) if (m.getFeatureState({ source: 'fm-houses', id }).hint) out.push(['fm-houses', id]);
+    const m = window.__fmMap; const out = [...new Set(m.querySourceFeatures('fm-hint').map((f) => f.id))].map((key) => ['streets', key]);
+    for (const f of window.__field.all('houses')) if (f.hint) out.push(['houses', f.key]);
     return out;
   });
-  const states = (list) => page.evaluate((list) => list.map(([source, id]) => window.__fmMap.getFeatureState({ source, id }).s ?? 0), list);
+  const states = (list) => page.evaluate((list) => list.map(([source, id]) => window.__field.state(source, id).s ?? 0), list);
   await page.mouse.click(a[0], a[1]);
   await page.mouse.click(b[0], b[1]);
   await page.waitForTimeout(400);
@@ -828,25 +830,23 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('radio', { name: 'Tippen' }).click();
   await page.waitForTimeout(300);
   ok(!(await opts.isVisible()), 'options: fold with the tools');
-  // the streets on screen, by their street between crossings (the part of the key before "~")
+  // the streets on screen, by their street between crossings (its pieces, end to end)
   const pieces = () => page.evaluate(() => {
     const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const out = [];
-    const all = new Set(m.querySourceFeatures('fm-streets').map((f) => f.id));
     for (const f of m.queryRenderedFeatures({ layers: ['streets-line'] })) {
       const xs = f.geometry.coordinates.map((p) => m.project(p)); const a = xs[0], b = xs[xs.length - 1];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const group = String(f.id).split('~')[0];
-      const mates = [...all].filter((id) => String(id).split('~')[0] === group);
-      if (mid.x > 500 && mid.x < c.width - 60 && mid.y > 120 && mid.y < c.height - 160 && mates.length >= 3) out.push({ id: f.id, group, mates, x: c.x + mid.x, y: c.y + mid.y, s: mates.map((id) => m.getFeatureState({ source: 'fm-streets', id }).s ?? 0) });
+      const mates = window.__field.street(f.id); const group = Math.min(...mates.map((p) => p.key));
+      if (mid.x > 500 && mid.x < c.width - 60 && mid.y > 120 && mid.y < c.height - 160 && mates.length >= 3) out.push({ group, mates: mates.map((p) => p.key), x: c.x + mid.x, y: c.y + mid.y, s: mates.map((p) => p.s) });
     }
     return out;
   });
   const flashSeq = () => page.evaluate(() => document.querySelector('.bench-flash')?.dataset.seq ?? null);
-  const stateOf = (ids) => page.evaluate((ids) => ids.map((id) => window.__fmMap.getFeatureState({ source: 'fm-streets', id }).s ?? 0), ids);
+  const stateOf = (ids) => page.evaluate((ids) => ids.map((id) => window.__field.state('streets', id).s ?? 0), ids);
   const fresh = (await pieces()).filter((p) => p.s.every((x) => x === 0));
   ok(fresh.length >= 2, `options: open streets of several pieces on screen (${fresh.length})`);
   // what a tap set, exactly: taken back with one step back (the others of the try-out mark houses now and then; those stay)
-  const houseStates = () => page.evaluate(() => { const m = window.__fmMap; return Object.fromEntries([...new Set(m.querySourceFeatures('fm-houses').map((f) => f.id))].map((id) => [id, m.getFeatureState({ source: 'fm-houses', id }).s ?? 0])); });
+  const houseStates = () => page.evaluate(() => Object.fromEntries(window.__field.all('houses').map((f) => [f.key, f.s])));
   const tapAndTakeBack = async (st) => {
     await page.mouse.click(st.x, st.y);
     await page.waitForTimeout(400);
@@ -871,8 +871,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   for (const g of groups.slice(0, 6)) { const t = await tapAndTakeBack(g); none = { houses: none.houses + t.houses, pieces: [...none.pieces, ...t.pieces] }; }
   ok(none.pieces.every((x) => x === 1) && none.houses === 0, `options: without "+ Häuser" only the streets (${none.pieces.length} pieces, ${none.houses} houses)`);
   // only streets with houses: the try-out has none without, so here only that it is kept and nothing goes missing (that streets without
-  // houses are left out and not drawn is checked in Rust: tools::streets)
-  const drawn = () => page.evaluate(() => new Set(window.__fmMap.querySourceFeatures('fm-streets').map((f) => f.id)).size);
+  // houses are left out and not drawn is checked in Rust: fm-tiles)
+  const drawn = () => page.evaluate(() => new Set(window.__fmMap.queryRenderedFeatures({ layers: ['streets-line'] }).map((f) => f.id)).size);
   const all = await drawn();
   await page.locator('.bench-tool').click();
   await page.waitForTimeout(300);
@@ -896,7 +896,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     const el = document.querySelector('.map canvas.fm-ink'); const r = el.getBoundingClientRect(); const k = el.width / r.width;
     const a = (py) => el.getContext('2d').getImageData(Math.round((x - r.x) * k), Math.round((py - r.y) * k), 1, 1).data[3];
     const m = window.__fmMap; let lit = new Set(m.querySourceFeatures('fm-hint').map((f) => f.id)).size;
-    for (const id of new Set(m.querySourceFeatures('fm-houses').map((f) => f.id))) if (m.getFeatureState({ source: 'fm-houses', id }).hint) lit++;
+    lit += window.__field.all('houses').filter((f) => f.hint).length;
     return { far: a(y + 30), away: a(y + 44), lit };
   }, [line[8][0], y0]);
   ok(live.far > 0 && live.away === 0, `options: Breit reaches farther (${JSON.stringify(live)})`);
@@ -1077,7 +1077,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).tap();
   await page.waitForSelector('.bench');
-  await page.waitForFunction(() => ['fm-houses', 'fm-dots'].some((s) => window.__fmMap.querySourceFeatures(s).length > 0), null, { timeout: 15000 });
+  await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 15000 });
   await page.waitForTimeout(600);
   // a few taps to mark, and a fault from outside with a name and a place in its text
   for (const [x, y] of [[120, 420], [200, 460], [260, 380]]) { await page.mouse.click(x, y); await page.waitForTimeout(150); }
@@ -1353,7 +1353,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).tap();
   await page.waitForSelector('.bench');
-  await page.waitForFunction(() => ['fm-houses', 'fm-dots'].some((s) => window.__fmMap.querySourceFeatures(s).length > 0), null, { timeout: 15000 });
+  await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 15000 });
   await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 17.5 }));
   await page.waitForTimeout(800);
   await page.keyboard.press('a');
@@ -1363,7 +1363,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
     const f = m.queryRenderedFeatures({ layers: ['houses-fill'] }).find((f) => { const p = m.project(f.geometry.coordinates[0][0]); return p.x > 60 && p.x < c.width - 60 && p.y > 200 && p.y < c.height - 250; });
     const r = f.geometry.coordinates[0]; const p = m.project([(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]);
-    return { key: f.properties.key, x: c.x + p.x, y: c.y + p.y };
+    return { key: window.__field.key(f.id), x: c.x + p.x, y: c.y + p.y };
   });
   await page.mouse.click(house.x, house.y);
   await page.locator('.sheet.open ul[aria-label="Hinweise"]').waitFor();
@@ -1371,7 +1371,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.sheet.open ul[aria-label="Hinweise"]').getByRole('checkbox', { name: /Nochmal/ }).click();
   await page.waitForTimeout(400);
   ok(await page.locator('.sheet.open ul[aria-label="Hinweise"]').getByRole('checkbox', { name: /Nochmal/ }).getAttribute('aria-checked') === 'true', 'notes: a hint given');
-  ok(await page.evaluate((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).note === true, house.key), 'notes: the house carries a ring on the map');
+  ok(await page.evaluate((k) => window.__field.state('houses', k).note === true, house.key), 'notes: the house carries a ring on the map');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   // the window of the Gebiet
@@ -1466,7 +1466,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).tap();
   await page.waitForSelector('.bench');
-  await page.waitForFunction(() => ['fm-houses', 'fm-dots'].some((s) => window.__fmMap.querySourceFeatures(s).length > 0), null, { timeout: 15000 });
+  await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 15000 });
   await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 17.5 }));
   await page.waitForTimeout(800);
   await page.locator('.bench-tool').tap();
@@ -1643,6 +1643,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 {
   const at = { latitude: 51.2032, longitude: 13.0101, accuracy: 25 };
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, geolocation: at, permissions: ['geolocation'] });
+  await context.addInitScript(readField);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -1709,10 +1710,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   // an open house well inside the screen: a dot on a phone (below zoom 16), an area on a desktop
   const house = await page.evaluate(() => {
     const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
-    for (const source of ['fm-dots', 'fm-houses']) {
-      for (const f of m.querySourceFeatures(source)) {
-        const key = f.properties.key;
-        if (m.getFeatureState({ source, id: key }).s) continue;
+    for (const source of ['dots', 'houses']) {
+      for (const f of window.__field.all(source)) {
+        const key = f.key;
+        if (f.s) continue;
         const g = f.geometry; const at = g.type === 'Point' ? g.coordinates : [(g.coordinates[0][0][0] + g.coordinates[0][2][0]) / 2, (g.coordinates[0][0][1] + g.coordinates[0][2][1]) / 2];
         const p = m.project(at);
         if (p.x > 40 && p.x < c.width - 40 && p.y > 140 && p.y < c.height - 160) return { source, key, x: c.x + p.x, y: c.y + p.y };
@@ -1722,14 +1723,14 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   });
   ok(house, 'feel: an open house on screen');
   await page.mouse.click(house.x, house.y);
-  await page.waitForFunction(({ source, key }) => window.__fmMap.getFeatureState({ source, id: key }).s, house);
+  await page.waitForFunction(({ source, key }) => window.__field.state(source, key).s, house);
   ok(await page.evaluate(() => window.__fmSounds) === 1, 'feel: a mark is heard once');
   // "Offen" takes a mark back: the same house, set with Offen, has no status again (B7)
   await page.locator('.bench-paint').click();
   await page.getByRole('radio', { name: 'Offen' }).click();
   ok((await page.locator('.bench-paint').getAttribute('aria-label')) === 'Status: Offen', 'open: "Offen" can be chosen');
   await page.mouse.click(house.x, house.y);
-  const back = await page.waitForFunction(({ source, key }) => !window.__fmMap.getFeatureState({ source, id: key }).s, house, { timeout: 5000 }).then(() => true, () => false);
+  const back = await page.waitForFunction(({ source, key }) => !window.__field.state(source, key).s, house, { timeout: 5000 }).then(() => true, () => false);
   ok(back, 'open: the marked house is open again');
   ok(errors.length === 0, `feel: no errors: ${errors.join(' | ')}`);
   await context.close();
@@ -1758,14 +1759,14 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.mouse.click(x, y);
   await page.getByRole('button', { name: /Hier verteilen/ }).first().click();
   await page.waitForSelector('.bench');
-  const count = () => page.evaluate(() => ['fm-houses', 'fm-dots'].reduce((n, s) => n + window.__fmMap.querySourceFeatures(s).length, 0));
+  const count = () => page.evaluate(() => ['houses', 'dots'].reduce((n, s) => n + window.__field.all(s).length, 0));
   ok(await count() === 0, 'late houses: working before they are there');
-  const came = await page.waitForFunction(() => ['fm-houses', 'fm-dots'].some((s) => window.__fmMap.querySourceFeatures(s).length > 0), null, { timeout: 8000 }).then(() => true, () => false);
+  const came = await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 8000 }).then(() => true, () => false);
   ok(came, 'late houses: drawn when they come');
   // and in their colours: the Nordstadt of the try-out has houses done already
   const painted = await page.waitForFunction(() => {
     const m = window.__fmMap;
-    return ['fm-houses', 'fm-dots'].some((source) => m.querySourceFeatures(source).some((f) => m.getFeatureState({ source, id: f.properties.key }).s));
+    return ['houses', 'dots'].some((source) => window.__field.all(source).some((f) => f.s));
   }, null, { timeout: 3000 }).then(() => true, () => false);
   ok(painted, 'late houses: in their colours');
   ok(errors.length === 0, `late houses: no errors: ${errors.join(' | ')}`);
@@ -2201,6 +2202,65 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     ok(points.length === 2 && /als Ganzes fertig gemeldet.*\+100 %/.test(points[0]) && /nicht beendet/.test(points[1]), `bilanz: its timeline says both (${points.join(' | ')})`);
   }
   ok(errors.length === 0, `bilanz ${persona}: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 29. another colour scheme while working: the map gets a new style, and the houses are on it again in their colours
+{
+  const { context, page, errors } = await open(390, 844, 'Mitglied');
+  await work(page);
+  const seen = () => page.evaluate(() => Object.fromEntries(['houses', 'dots', 'streets'].flatMap((s) => window.__field.all(s).map((f) => [`${s} ${f.key}`, f.s]))));
+  await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).some((f) => f.s)));
+  await page.waitForTimeout(500);
+  const before = await seen();
+  // (the others of the try-out go on marking: what was marked stays, more may come)
+  const there = (now) => Object.keys(now).length === Object.keys(before).length && Object.entries(before).every(([k, s]) => k in now && (!s || now[k] === s));
+  for (const scheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForFunction((d) => document.documentElement.dataset.theme === d, scheme);
+    let now = {};
+    for (let i = 0; i < 40 && !there(now); i++) { await page.waitForTimeout(100); now = await seen(); }
+    ok(there(now), `colour scheme: ${scheme}, and every house and street is there in its colour (${Object.keys(now).length} of ${Object.keys(before).length})`);
+  }
+  ok(errors.length === 0, `colour scheme: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 30. the background thread dies while the map is waiting for its tiles: what was drawn comes back by itself
+{
+  const { context, page, errors } = await open(390, 844, 'Mitglied');
+  await work(page);
+  // every tile in view is there, and houses are in them
+  const drawn = () => page.evaluate(() => (window.__fmMap.areTilesLoaded() ? ['houses', 'dots'].reduce((n, s) => n + window.__field.all(s).length, 0) : 0));
+  const back = async () => { for (let i = 0; i < 60 && !await drawn(); i++) await page.waitForTimeout(100); return drawn(); };
+  const thread = () => page.workers().find((w) => w.url().includes('derive-worker'));
+  const deaths = {
+    'an error nobody caught': () => { setTimeout(() => { throw new Error('gone'); }); },
+    'Rust stopped in its work': () => { self.onmessage({ data: { id: -1, kind: 'codes', get rgba() { throw new WebAssembly.RuntimeError('unreachable'); } } }); },
+  };
+  for (const [name, die] of Object.entries(deaths)) {
+    const before = await drawn(); const old = thread();
+    // closer in, tiles nobody asked for before: the thread dies before it answers
+    await old.evaluate(() => { const real = self.onmessage; self.onmessage = (e) => (e.data.kind === 'tile' ? undefined : real(e)); });
+    await page.evaluate(() => { const m = window.__fmMap; m.jumpTo({ zoom: Math.floor(m.getZoom()) + 1.2 }); });
+    await page.waitForTimeout(200);
+    await old.evaluate((f) => { (0, eval)(`(${f})`)(); }, die.toString()).catch(() => {});
+    await page.waitForFunction((n) => (JSON.parse(window.__fmDiag()).counters['engine.lost'] ?? 0) >= n, Object.keys(deaths).indexOf(name) + 1, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    const now = await back();
+    ok(before > 0 && now > 0 && thread() !== old, `lost: ${name}, and the houses are there again (${now}, before ${before})`);
+  }
+  // and one that was only being opened when it died is opened after all
+  const old = thread();
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await page.locator('.bench').waitFor({ state: 'detached' });
+  await old.evaluate(() => { const real = self.onmessage; self.onmessage = (e) => (e.data.kind === 'ground' ? setTimeout(() => { throw new Error('gone'); }) : real(e)); });
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+  await page.locator('.page .list-item:has-text("Am Hang")').click();
+  await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
+  await page.waitForSelector('.bench');
+  ok(await back() > 0 && thread() !== old, 'lost: a Gebiet that was only being opened opens all the same');
+  ok(errors.length === 0, `lost: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

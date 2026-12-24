@@ -5,7 +5,7 @@ mod index;
 mod route;
 
 pub use geo::{LngLat, Metres};
-pub use index::Index;
+pub use index::{bare, Index};
 
 use fm_domain::Key;
 use serde::{Deserialize, Serialize};
