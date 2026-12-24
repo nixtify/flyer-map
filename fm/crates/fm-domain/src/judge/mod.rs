@@ -58,7 +58,7 @@ pub struct Judged {
     pub refused: Vec<Refused>,
     /// A Gebiet is deleted: what then hangs on it without an owner.
     pub orphans: Option<Counts>,
-    /// The command changes who may read a Gebiet (it is given to another Gruppe).
+    /// The command changes who may read a Gebiet (it is given to another Gruppe), or who may be in a Lauf.
     pub rights_moved: bool,
 }
 

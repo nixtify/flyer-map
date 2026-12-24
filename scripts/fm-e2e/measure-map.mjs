@@ -43,16 +43,16 @@ await page.waitForTimeout(900);
 const letGo = (await scripts()) - scriptsBefore;
 
 const city = await page.evaluate(async ([areas, [w, s, e, n]]) => {
-  const m = window.__fmMap; const { default: init, made_up } = await import('/fm_derive.js'); await init();
+  const m = window.__fmMap; const { default: init, made_up, name_of, ground } = await import('/fm_derive.js'); await init();
   const inside = (p) => p[0] > w && p[0] < e && p[1] > s && p[1] < n;
-  const seen = new Set(); const fresh = (key) => !seen.has(key) && seen.add(key);
   const feature = (key, type, coordinates) => ({ type: 'Feature', properties: { key }, geometry: { type, coordinates } });
   const houses = [], dots = [], streets = [];
-  for (let x = Math.floor(w / 0.03); x <= Math.floor(e / 0.03); x++) for (let y = Math.floor(s / 0.02); y <= Math.floor(n / 0.02); y++) {
-    const piece = JSON.parse(new TextDecoder().decode(made_up(x, y)));
-    for (const h of piece.houses) if (inside(h.at) && fresh(h.key)) { houses.push(feature(h.key, 'Polygon', [h.ring])); dots.push(feature(h.key, 'Point', h.at)); }
-    for (const t of piece.streets) if (inside(t.line[0]) && fresh(t.key)) streets.push(feature(t.key, 'LineString', t.line));
-  }
+  const pieces = [];
+  for (let x = Math.floor(w / 0.03); x <= Math.floor(e / 0.03); x++) for (let y = Math.floor(s / 0.02); y <= Math.floor(n / 0.02); y++) pieces.push(made_up(x, y));
+  const names = JSON.stringify(pieces.map((p) => name_of(p))); const bytes = new Uint8Array(await new Blob(pieces).arrayBuffer());
+  const { field } = JSON.parse(ground(names, Uint32Array.from(pieces, (p) => p.length), bytes, JSON.stringify([[w, s], [e, s], [e, n], [w, n], [w, s]])));
+  for (const h of field.houses) if (inside(h.at)) { houses.push(feature(h.key, 'Polygon', [h.ring])); dots.push(feature(h.key, 'Point', h.at)); }
+  for (const t of field.streets) if (inside(t.line[0])) streets.push(feature(t.key, 'LineString', t.line));
   const from = performance.now(); const idle = new Promise((ok) => m.once('idle', ok));
   for (const [id, features] of [['fm-areas', areas], ['fm-houses', houses], ['fm-dots', dots], ['fm-streets', streets]]) m.getSource(id).setData({ type: 'FeatureCollection', features });
   houses.forEach((f, i) => { if (i % 100 < 45) for (const source of ['fm-houses', 'fm-dots']) m.setFeatureState({ source, id: f.properties.key }, { s: 1 }); });

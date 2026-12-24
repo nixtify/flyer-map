@@ -33,6 +33,8 @@ pub struct Local {
     pub(crate) channel: Channel,
     me: Caller,
     connected: bool,
+    /// What the server said to the device while a snapshot or a sheet was made for it: it hears that with the next word, as over a real channel.
+    unheard: Vec<ServerMsg>,
     pub(crate) people: Vec<Person>,
     pub(crate) invites: Vec<Invite>,
     pub(crate) others: Vec<others::Other>,
@@ -48,6 +50,12 @@ impl Local {
         let mut local = Local::empty(persona, now);
         furnish::furnish(&mut local, now);
         local
+    }
+
+    /// The same with nobody else at work: for checks that compare the map before and after.
+    pub fn alone(mut self) -> Local {
+        self.others.clear();
+        self
     }
 
     /// A whole city (100 Gebiete, about 40 000 houses) in which nobody else works, for measuring.
@@ -66,6 +74,7 @@ impl Local {
             channel: Channel::new(PACE_MS),
             me,
             connected: false,
+            unheard: Vec::new(),
             people,
             invites: Vec::new(),
             others: Vec::new(),
@@ -80,7 +89,7 @@ impl Local {
     }
 
     fn mine(&mut self, outs: Vec<Out>) -> Vec<ServerMsg> {
-        let mut down = Vec::new();
+        let mut down = std::mem::take(&mut self.unheard);
         for out in outs {
             match out {
                 Out::Send(ME, msg) => down.push(msg),
@@ -97,7 +106,7 @@ impl Local {
 
     /// The device opens the channel.
     pub fn connect(&mut self, now: u64) -> Vec<ServerMsg> {
-        self.channel.disconnect(ME);
+        self.disconnect();
         self.connected = true;
         let outs = self.channel.connect(&self.server, ME, self.me.clone(), now);
         self.mine(outs)
@@ -105,6 +114,7 @@ impl Local {
 
     pub fn disconnect(&mut self) {
         self.channel.disconnect(ME);
+        self.unheard.clear();
         self.connected = false;
     }
 
@@ -126,13 +136,13 @@ impl Local {
 
     pub fn snapshot(&mut self, now: u64) -> Result<Snapshot, Reason> {
         let outs = self.channel.commit(&mut self.server, now);
-        let _ = self.mine(outs);
+        self.unheard = self.mine(outs);
         self.server.snapshot(&self.me, now)
     }
 
     pub fn sheet(&mut self, blatt: &BlattId, now: u64) -> Result<SheetPage, Reason> {
         let outs = self.channel.commit(&mut self.server, now);
-        let _ = self.mine(outs);
+        self.unheard = self.mine(outs);
         self.server.sheet(&self.me, blatt, now)?.page().ok_or(Reason::Storage)
     }
 

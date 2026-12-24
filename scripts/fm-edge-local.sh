@@ -2,6 +2,7 @@
 # Builds Flyer Map 7 on Cloudflare (fm/crates/fm-edge) and runs it in workerd (wrangler dev: local D1 with the directory schema, a Durable
 # Object with SQLite per Aktion, local KV), then the flow over real HTTP and WebSockets. Nothing leaves this machine.
 #   scripts/fm-edge-local.sh
+#   APP=built scripts/fm-edge-local.sh   with the app that lies in dist-fm already
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CRATE="$ROOT/fm/crates/fm-edge"
@@ -10,7 +11,8 @@ PORT="${PORT:-8797}"
 W="$ROOT/node_modules/.bin/wrangler"
 SETUP_KEY="local-setup-key"
 rm -rf "$WORK" && mkdir -p "$WORK"
-"$ROOT/scripts/fm-web-build.sh" --release > /dev/null
+if [ "${APP:-}" = built ]; then [ -f "$ROOT/dist-fm/index.html" ] || { echo "no app in dist-fm"; exit 1; }
+else "$ROOT/scripts/fm-web-build.sh" --release > /dev/null; fi
 # a piece of the made-up place, for the app flow
 PIECE="$(cd "$ROOT/fm" && CARGO_TARGET_DIR="${FM_NATIVE_TARGET_DIR:-$ROOT/fm/target/native}" cargo run -q -p fm-maps --example piece -- 13.0 51.2005 "$WORK/piece.bin")"
 # the made-up map source, standing in for Overpass when the app makes a map itself (no network)

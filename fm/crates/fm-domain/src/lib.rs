@@ -26,6 +26,7 @@ pub mod note;
 mod rahmen;
 mod regung;
 mod rights;
+mod rights_team;
 mod sheet;
 mod state;
 pub mod status;

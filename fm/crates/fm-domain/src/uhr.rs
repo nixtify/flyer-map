@@ -65,16 +65,20 @@ impl Lauf {
         clock
     }
 
-    /// How long it ran until `now` (or its end), pauses left out, and what that makes for all the people together (both ms), with what was added by guess.
-    pub fn time(&self, now: u64) -> LaufTime {
+    /// The stretches that count until `now` (or the end), oldest first: from, to, and how many were out. No pause is one, nor what is said for after the end.
+    pub fn stretches(&self, now: u64) -> Vec<(u64, u64, u16)> {
         let end = self.ended_at.unwrap_or(now);
         let clock = self.clock(now);
-        let until = clock.iter().skip(1).map(|c| c.at).chain([end]);
+        let until = clock.iter().skip(1).map(|c| c.at.min(end)).chain([end]);
+        clock.iter().zip(until).filter(|(c, to)| !c.paused && *to > c.at).map(|(c, to)| (c.at, to, c.persons)).collect()
+    }
+
+    /// How long it ran until `now` (or its end), pauses left out, and what that makes for all the people together (both ms), with what was added by guess.
+    pub fn time(&self, now: u64) -> LaufTime {
         let mut time = LaufTime { ran: self.geschaetzt, persons: self.geschaetzt * u64::from(self.persons), geschaetzt: self.geschaetzt };
-        for (from, to) in clock.iter().zip(until).filter(|(c, _)| !c.paused) {
-            let ms = to.min(end).saturating_sub(from.at);
-            time.ran += ms;
-            time.persons += ms * u64::from(from.persons);
+        for (from, to, persons) in self.stretches(now) {
+            time.ran += to - from;
+            time.persons += (to - from) * u64::from(persons);
         }
         time
     }
