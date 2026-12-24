@@ -255,6 +255,18 @@ Gerät (Browser)                                       Cloudflare
   ihrem Dateinamen genau einmal. Wird eine nach dem Prüfen noch umbenannt oder geändert, passt die Datenbank dort nicht mehr (eine Änderung am Inhalt
   meldet niemand) und muss neu angelegt werden.
 
+### 4.6 Die erste Einrichtung
+
+- Solange es keine Organisation gibt, zeigt die App statt der Anmeldung „Einrichten“ (`screens/einrichten.rs`): Konto, Organisation und erste
+  Aktion entstehen zusammen oder gar nicht. Das geht nur mit dem **Einrichtungsschlüssel**, damit kein Fremder zuvorkommt.
+- **Der Schlüssel öffnet genau einmal.** Eingerichtet ist, sobald es eine Organisation gibt, auch eine, die ein älterer Worker angelegt hat. Von zwei
+  gleichzeitigen Versuchen lässt die eine Zeile in `einrichtung` (Migration 0008) nur einen durch. Weitere Organisationen gibt es nur, wenn der
+  Betreiber `OPEN_SIGNUP=1` setzt.
+- `GET /v6/setup` sagt jedem, ob noch einzurichten ist, und wenn ja, welche Secrets fehlen (nur ihre Namen). Fehlende (`SEAL_KEY`,
+  `SETUP_KEY_SHA256`) würfelt die App auf dem Gerät aus, der Mensch trägt sie bei Cloudflare ein. Der Server erfährt vom Schlüssel nur den Hash,
+  bis er benutzt wird. Bis dahin liegen beide im Speicher dieses einen Tabs. Sobald die App sieht, dass eingerichtet ist, löscht sie sie dort.
+- Ist der Schlüssel verloren, bevor er benutzt wurde: `SETUP_KEY_SHA256` bei Cloudflare löschen, dann macht die App einen neuen.
+
 ## 5. Karte
 
 - **Zellen**: ein festes Raster (0,03° × 0,02°, `fm_domain::map`). Ein Gebiet braucht jede Zelle, mit der sein Umriss Fläche teilt.
@@ -279,17 +291,18 @@ Gerät (Browser)                                       Cloudflare
   (aus dem Adresspunkt `h:a…` wird das Gebäude `h:r…`); Markierungen am alten Schlüssel passen dann nicht mehr.
 - **Die Straßenkarte im Hintergrund ist Gast** (OpenFreeMap, `fm-app/src/map/basemap.rs`): die eigene Karte steht zuerst und kommt ohne sie
   aus. Antwortet der fremde Server, wird sie daruntergelegt, sonst wird weiter gefragt.
-- **Eine Stadt vorab** (`fm-city`): aus einem Auszug von OpenStreetMap leitet es alles auf einmal ab, mit demselben
+- **Eine Stadt vorab** (`fm-city`, von Hand auf einem Rechner): aus einem Auszug von OpenStreetMap leitet es alles auf einmal ab, mit demselben
   Code wie das Gerät (`fm_maps::pieces`), und legt die Stücke als einfache Dateien ab: `s/<Name>` das Stück, `b/<x>_<y>.json` für je 16 × 16
   Zellen, welche Zelle welches Stück hat und von welchem Tag die Daten sind (`fm_maps::prepared`). Vorbereitet wird nur, was der Auszug ganz
   enthält; bei einem Auszug entlang einer Grenze (Geofabrik) muss dazu ein Kasten innerhalb der Grenze genannt werden. Die Bytes sind nicht
   dieselben wie vom Gerät, weil die ganze Stadt auf einmal gerechnet wird: der Platz eines Hauses kann in der letzten Stelle abweichen, und
   einzelne Häuser liegen an einem anderen Straßenstück.
-- **Vorbereitetes zuerst**: Wer ein Gebiet anlegt, fragt je Zelle den eigenen Server danach (`GET /v7/karte/…`, `fm-app/src/core/prepared.rs`) und
-  erst dann Overpass, wenn nichts vorbereitet, etwas kaputt, das Format neuer als die App oder nach 15 Sekunden keine Antwort da ist. Das Stück geht danach denselben Weg wie ein selbst
-  abgeleitetes: hochladen, anheften. So bleibt ein Gebiet vollständig, auch wenn die Stadt neu vorbereitet wird. Der Rand holt die Dateien über
-  die Bindung `KARTEN` von einem eigenen Worker (`fm-edge/src/maps.rs`); ohne sie gibt es nichts Vorbereitetes. Lesen darf nur, wer Gebiete
-  zeichnen darf: Welche Orte vorbereitet sind, verrät, wo eine Gruppe arbeitet.
+- **Vorbereitetes zuerst**: Wer ein Gebiet anlegt, fragt je Zelle den eigenen Server danach (`GET /v7/karte/…`,
+  `fm-app/src/core/prepared.rs`) und erst dann Overpass: wenn nichts vorbereitet, etwas kaputt, das Format neuer als die App oder nach
+  15 Sekunden keine Antwort da ist. Das Stück geht danach denselben Weg wie ein selbst abgeleitetes: hochladen, anheften. So bleibt ein
+  Gebiet vollständig, auch wenn die Stadt neu vorbereitet wird. Der Rand holt die Dateien über die Bindung `KARTEN` von einem eigenen Worker
+  (`fm-edge/src/maps.rs`); ohne sie gibt es nichts Vorbereitetes. Lesen darf nur, wer Gebiete zeichnen darf: Welche Orte vorbereitet sind,
+  verrät, wo eine Gruppe arbeitet.
 - **Vorbereitetes ausliefern**: GitHub Actions, „Karten ausliefern“ (`karten.yml`), von Hand und nur von `main`. Es bereitet die Orte aus dem
   Geheimnis `FM8_KARTEN_ORTE` vor (eine Zeile je Ort: Adresse des Auszugs, dahinter bei Bedarf der Kasten, `scripts/fm-karten-build.sh`) und lädt die
   Dateien als Worker `<Link>-karten` hoch (`scripts/fm-karten-deploy.sh`). Er hat keine Adresse, nur die Bindung der App führt zu ihm; sie entsteht
@@ -329,6 +342,11 @@ liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änder
   wie lange das Lesen dauert.
 - Was ein Code bringt, wertet `fm_protocol::code_in` aus: den Code selbst oder einen Link mit `#code=…`. Alles andere ist „keine Einladung“,
   einer fremden Adresse folgt die App nie.
+- Ein Link kommt in `fm-app/src/app/arrive.rs` an, beim Start oder über `hashchange` in der offenen App (`launch_handler` im Manifest holt auf
+  Android das offene Fenster). Beim Einlösen fragt das Verzeichnis zuerst den Akteur, ob die Person schon in den Lauf darf (`judge::may_join`):
+  Dann vergibt es kein Recht und zählt keinen Platz, die Antwort nennt nur Aktion und Lauf.
+- Vor jedem Schritt, der die Person woandershin bringt, fragt `arrive.rs`, ob etwas Angefangenes verloren ginge (`app/unsaved.rs`: Zeichnung,
+  Umriss, Strecke, Getipptes). Dann wartet der Link, bis das fertig ist oder die Person „Öffnen“ tippt. Dieselbe Frage stellt `update.rs`.
 
 ## 6. Crates und Ringe
 

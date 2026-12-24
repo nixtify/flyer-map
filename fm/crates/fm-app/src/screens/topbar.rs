@@ -116,11 +116,7 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
                 ui.camera.set(Some(Camera::Fit([b.min[0], b.min[1], b.max[0], b.max[1]])));
             }
         }
-        Cmd::Leave => {
-            ui.close();
-            actions::stop_working(core, ui);
-            core.stop();
-        }
+        Cmd::Leave => actions::leave(core, ui),
     }
 }
 

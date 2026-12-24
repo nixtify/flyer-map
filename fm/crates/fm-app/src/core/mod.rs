@@ -11,6 +11,7 @@ mod prepared;
 pub mod remote;
 mod run;
 pub mod scan;
+pub mod setup;
 pub mod source;
 pub(crate) mod store;
 

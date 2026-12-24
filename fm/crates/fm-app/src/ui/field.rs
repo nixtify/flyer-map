@@ -20,7 +20,13 @@ pub fn TextField(
     /// A join code: wide letters, upper case.
     #[prop(optional)]
     code: bool,
+    /// A name or key that counts letter by letter: the keyboard leaves its case alone.
+    #[prop(optional)]
+    exact: bool,
     #[prop(default = "text")] kind: &'static str,
+    /// What the browser's own memory may fill in or keep ("username", "new-password").
+    #[prop(default = "off")]
+    autocomplete: &'static str,
     #[prop(optional, into)] max: Option<u32>,
     #[prop(optional, into)] on_enter: Option<Callback<()>>,
     /// Take the focus when shown (the one field a sheet is for).
@@ -54,8 +60,8 @@ pub fn TextField(
                 type=kind
                 placeholder=placeholder
                 maxlength=max
-                autocomplete="off"
-                autocapitalize=if code { "characters" } else { "sentences" }
+                autocomplete=autocomplete
+                autocapitalize=if code { "characters" } else if exact { "none" } else { "sentences" }
                 spellcheck="false"
                 prop:value=move || value.get()
                 on:input=move |e| on_input.run(event_target_value(&e))
