@@ -118,5 +118,5 @@ pub async fn sign_in<D: Db>(c: &Ctx<'_, D>) -> Done {
     let person =
         persons::get(c.db, &signed.person_id).await?.filter(|p| p.disabled_at.is_none()).ok_or_else(|| fail(Code::InvalidCredentials, "person unknown"))?;
     let label = opt_text(&body, "label", 60)?.unwrap_or_default();
-    super::sign_in::signed_in(c, person, "passkey", &label, 200).await
+    Ok(super::sign_in::open_session(c, person, "passkey", &label).await?.respond(200, json!({})))
 }

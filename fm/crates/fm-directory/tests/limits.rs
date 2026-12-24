@@ -36,6 +36,30 @@ fn strangers_cannot_shut_a_person_out_of_their_own_device() {
 }
 
 #[test]
+fn the_device_an_organisation_was_founded_on_is_known_too() {
+    let w = World::new();
+    let owner = json!({ "name": "Verein", "owner": { "handle": "anna", "password": RIGHT } });
+    let founded = w.call_with("POST", "/v6/organisations", Some(owner), None, &[("x-setup-key", SETUP_KEY)]);
+    for n in 0..70 {
+        sign_in(&w, "anna", WRONG, &format!("198.51.100.{n}"), None);
+    }
+    assert_eq!(sign_in(&w, "anna", RIGHT, "192.0.2.1", Some(&device_of(&founded))).status, 200);
+}
+
+#[test]
+fn many_devices_of_one_person_do_not_add_up_to_guessing_without_end() {
+    let w = World::new();
+    w.organisation("anna");
+    let devices: Vec<String> = (0..10).map(|_| device_of(&sign_in(&w, "anna", RIGHT, "192.0.2.1", None))).collect();
+    for device in &devices[..9] {
+        for _ in 0..7 {
+            sign_in(&w, "anna", WRONG, "192.0.2.1", Some(device));
+        }
+    }
+    assert_eq!(sign_in(&w, "anna", RIGHT, "192.0.2.1", Some(&devices[9])).code(), "rate_limited");
+}
+
+#[test]
 fn a_stranger_at_one_place_locks_the_name_only_there() {
     let w = World::new();
     w.organisation("anna");

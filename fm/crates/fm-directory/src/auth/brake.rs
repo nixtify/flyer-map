@@ -2,7 +2,8 @@
 //! so the table does not hold addresses or names.
 //!
 //! Only failures count, and a stranger must not be able to shut somebody out by failing on purpose in their name. So a device that has
-//! signed in as this person before (`device`) is counted alone, and strangers are counted three ways: this name from this place, this name
+//! signed in as this person before (`device`) is counted apart from strangers: alone, and with the other such devices of the person (whoever
+//! once knew the password may hold many marks). And strangers are counted three ways: this name from this place, this name
 //! from anywhere, and the place whatever the name.
 use super::device;
 use crate::{
@@ -58,8 +59,11 @@ pub fn own(what: &str, subject: &str) -> Key {
 
 /// Trying a secret of the name `handle`; `person` is who has it, if anybody.
 pub fn name(request: &Request, env: &Env, what: &str, handle: &str, person: Option<&Person>) -> Vec<Key> {
-    if let Some(known) = person.and_then(|p| device::known(request, env, &p.id)) {
-        return vec![Key { id: id("device", &known), most: DEVICE, forgiven: true }];
+    if let Some((person, known)) = person.and_then(|p| Some((p, device::known(request, env, &p.id)?))) {
+        return vec![
+            Key { id: id("device", &known), most: DEVICE, forgiven: true },
+            Key { id: id("devices", &person.id), most: NAME_ANYWHERE, forgiven: true },
+        ];
     }
     let here = format!("{handle}|{}", place_of(request));
     vec![

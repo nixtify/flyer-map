@@ -3,7 +3,7 @@ use super::{opt_text, text, Ctx};
 use crate::akteur::Kick;
 use crate::directory::audit::Event;
 use crate::{
-    auth::{brake, caller::access_of, session},
+    auth::brake,
     directory::{
         aktionen, audit, credentials, grants,
         persons::{self, clean_handle, clean_name, Person},
@@ -45,7 +45,7 @@ pub async fn me_json<D: Db>(c: &Ctx<'_, D>) -> Done<Value> {
         "session": { "id": me.session.id, "via": me.session.via },
         "grants": grants,
         "credentials": {
-            "password": credentials::password_hash(c.db, &me.person.id).await?.is_some(),
+            "password": credentials::password_hash(c.db, &me.person.id).await?.is_some_and(|h| kdf::usable(&h)),
             "passkeys": passkeys,
             "totp": totp,
             "recovery_codes_left": credentials::unused_recovery_codes(c.db, &me.person.id).await?,
@@ -155,11 +155,6 @@ pub async fn create_organisation<D: Db>(c: &Ctx<'_, D>) -> Done {
         return Err(if persons::is_unique_violation(&e) { fail(Code::Conflict, "handle taken") } else { e.into() });
     }
     brake::succeeded(c.db, c.env, &keys).await?;
-    let opened = session::open(c.db, c.env, &person_id, "setup", "Gerät").await?;
-    let access = access_of(c.db, &person_id, now).await?;
-    let caller = crate::auth::Caller { person, session: opened.session, access };
-    let inner = Ctx::new(c.db, c.env, c.request, Some(caller));
-    let mut response = Response::json(201, &json!({ "organisation": { "id": org_id, "name": name }, "me": me_json(&inner).await? }));
-    response.set_header("set-cookie", &opened.set_cookie);
-    Ok(response)
+    let signed_in = super::sign_in::open_session(c, person, "setup", "Gerät").await?;
+    Ok(signed_in.respond(201, json!({ "organisation": { "id": org_id, "name": name } })))
 }

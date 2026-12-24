@@ -35,5 +35,5 @@ pub async fn sign_in<D: Db>(c: &Ctx<'_, D>) -> Done {
     audit::record(c.db, c.now(), &Event { actor: Some(&person.id), org: None, aktion: None, action: "recovery.use", target: Some(&person.id), detail: None })
         .await?;
     let label = opt_text(&body, "label", 60)?.unwrap_or_default();
-    super::sign_in::signed_in(c, person, "recovery", &label, 200).await
+    Ok(super::sign_in::open_session(c, person, "recovery", &label).await?.respond(200, json!({})))
 }
