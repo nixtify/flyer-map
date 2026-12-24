@@ -111,6 +111,8 @@ impl Waiting {
                 || ui.searching.get_untracked()
                 || ui.choosing.get_untracked()
                 || ui.locate.get_untracked() != Locate::Off
+                // a window of the browser's own kind (the QR scanner)
+                || document().query_selector("dialog[open]").ok().flatten().is_some()
                 // the browser asks something of its own (a passkey), or another window is in front
                 || !document().has_focus().unwrap_or(true),
             hidden: document().hidden(),

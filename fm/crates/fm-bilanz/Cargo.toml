@@ -1,0 +1,15 @@
+[package]
+name = "fm-bilanz"
+version.workspace = true
+edition.workspace = true
+description = "How far an Aktion is and what it took: the progress of a Gebiet, its history Lauf by Lauf, the feed over all Gebiete, sums per Gruppe, CSV. Pure: counted from the state, nothing stored."
+publish.workspace = true
+
+[dependencies]
+fm-domain = { path = "../fm-domain" }
+
+[dev-dependencies]
+fm-testkit = { path = "../fm-testkit" }
+
+[lints]
+workspace = true

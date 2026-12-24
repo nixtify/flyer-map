@@ -40,7 +40,7 @@ function socket(aktion, cookie) {
     ws.on('unexpected-response', (_q, res) => reject(new Error(`handshake answered ${res.statusCode}`)));
     ws.on('error', reject);
   });
-  const send = (msg) => ws.send(JSON.stringify({ v: 9, msg }));
+  const send = (msg) => ws.send(JSON.stringify({ v: 10, msg }));
   return { ws, inbox, closed, opened, send };
 }
 async function until(what, test, ms = 12000) {
@@ -259,7 +259,7 @@ for (const path of [`/v6/aktionen/${aktion}/gebiete/g1/map`, `/v6/maps/${'a'.rep
 const app = await fetch(`${base}/`);
 const page = await app.text();
 is([app.headers.get('x-frame-options'), app.headers.get('content-security-policy'), app.headers.get('x-content-type-options')], ['DENY', "frame-ancestors 'none'", 'nosniff'], 'the headers of the app');
-ok(app.headers.get('permissions-policy')?.includes('camera=()') && app.headers.get('strict-transport-security'), 'and what it may use of the device');
+ok(/camera=\(self\), microphone=\(\)/.test(app.headers.get('permissions-policy')) && app.headers.get('strict-transport-security'), 'and what it may use of the device: the camera (for QR codes) by the app alone, no microphone');
 const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(page)?.[1] ?? '';
 ok(/script-src 'self' 'wasm-unsafe-eval' 'sha256-/.test(policy) && !policy.includes('__') && !/script-src[^;]*unsafe-inline/.test(policy), `only our own scripts run (${policy.slice(0, 120)})`);
 
