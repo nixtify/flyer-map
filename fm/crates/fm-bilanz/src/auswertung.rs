@@ -47,9 +47,10 @@ impl Summe {
         }
     }
 
-    /// Houses for every hour of every person (Häuser je Personenstunde), to be shown with the number of Läufe in `basis`; `None` without any.
+    /// Houses for every hour of every person (Häuser je Personenstunde), to be shown with what is in `basis`; `None` before that is an hour: ten houses in
+    /// five minutes are not 120 in an hour.
     pub fn houses_per_hour(&self) -> Option<f64> {
-        (self.basis.laeufe > 0).then(|| f64::from(self.basis.houses) / (self.basis.persons as f64 / HOUR_MS))
+        (self.basis.persons >= HOUR_MS as u64).then(|| f64::from(self.basis.houses) / (self.basis.persons as f64 / HOUR_MS))
     }
 }
 

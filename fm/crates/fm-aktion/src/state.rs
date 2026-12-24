@@ -68,6 +68,9 @@ pub(crate) struct State {
     pub parts: BTreeMap<BlattId, u32>,
     /// The stored entries the saved world does not include yet.
     pub tail: Vec<Entry>,
+    /// What was read is of an older form and was brought up to date. It is saved with the next beat: read again under the beats that follow, the old
+    /// form could mean something else.
+    pub old: bool,
 }
 
 fn unreadable<T>(_: T) -> OpenError {
@@ -90,6 +93,7 @@ impl State {
             tallies: BTreeMap::new(),
             parts: BTreeMap::new(),
             tail: Vec::new(),
+            old: false,
         }
     }
 
@@ -128,6 +132,7 @@ impl State {
             }
             state.take(beat, config);
         }
+        state.old = state.world.bring_up_to_date();
         Ok(state)
     }
 
@@ -239,7 +244,7 @@ impl State {
 
     /// The blocks of `save_puts` are stored.
     pub fn saved(&mut self) {
-        self.saved = (self.beat, self.head);
+        (self.saved, self.old) = ((self.beat, self.head), false);
         self.tail.clear();
         self.sheets.0.retain(|_, l| l.used);
         for loaded in self.sheets.0.values_mut() {

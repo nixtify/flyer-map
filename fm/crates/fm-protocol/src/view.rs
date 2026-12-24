@@ -4,7 +4,8 @@ use fm_rights::AccessSet;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// The start: the world as this caller may see it (nothing deleted, nothing of a Gebiet it may not know of), and how far each Gebiet is, so that
+/// The start: the world as this caller may see it (nothing of a Gebiet it may not know of; of what was deleted
+/// only what a Lauf in it names), and how far each Gebiet is, so that
 /// an overview needs no marks. `head` is the position of the log it is taken at.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
@@ -13,7 +14,7 @@ pub struct Snapshot {
     pub floor: u64,
     pub server_now: u64,
     pub world: World,
-    /// Live marks by status of every sheet the caller may read.
+    /// Live marks by status of every sheet the caller may be told the progress of (`Ctx::sees_progress`).
     pub tallies: BTreeMap<BlattId, Tally>,
     /// The rules it was cut by ([`crate::SIGHT`]).
     #[serde(default)]

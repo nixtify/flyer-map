@@ -53,7 +53,7 @@ fn a_push_is_answered_once_stored_and_the_sockets_hear_it() {
     let snap = parse(&serve(&mut a, &mut ch, &anna(), Part::Snapshot, b"", NOW).body);
     assert!(snap["world"]["gebiete"].get("a2").is_some(), "Anna sees the outline of every Gebiet of her world");
     assert!(snap["world"]["gebiete"].get("h1").is_none(), "but not those of Abholen");
-    assert!(snap["tallies"].get("a1").is_some() && snap["tallies"].get("a2").is_none(), "and how far only those she may read");
+    assert!(snap["tallies"].get("a1").is_some() && snap["tallies"].get("a2").is_some() && snap["tallies"].get("h1").is_none(), "and how far they are");
     assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(blatt("a2")), b"", NOW).status, 403, "the marks of another Gruppe are not hers to read");
     assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(blatt("h1")), b"", NOW).status, 404, "of Abholen she does not even learn");
     assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Sheet(blatt("a1")), b"", NOW).status, 200);
