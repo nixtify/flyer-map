@@ -11,8 +11,15 @@ fn frame() -> Frame {
 }
 
 fn furnished(config: Config) -> Aktion<MemJournal> {
+    furnished_with(config, furniture())
+}
+/// Nobody is or was out yet.
+fn quiet() -> Aktion<MemJournal> {
+    furnished_with(Config::default(), furniture().into_iter().filter(|b| !matches!(b, Body::RunStart { .. })).collect())
+}
+fn furnished_with(config: Config, bodies: Vec<Body>) -> Aktion<MemJournal> {
     let mut aktion = Aktion::open(MemJournal::default(), frame(), config).expect("open");
-    for (i, body) in furniture().into_iter().enumerate() {
+    for (i, body) in bodies.into_iter().enumerate() {
         aktion.submit(0, &admin(), command(&format!("f{i}"), body), NOW);
     }
     assert!(aktion.commit().answers.iter().all(|(_, a)| a.verdict.is_accepted()));
@@ -54,7 +61,7 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
         ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 0),
         "a Helper may collect everywhere, and learns of the distributing only how far it is"
     );
-    assert_eq!(seen(&mut a, &guest("gast", &["l1"])), ("a1".into(), "a1".into(), 0, 1), "a guest of the Lauf: that Gebiet in that task, nothing else");
+    assert_eq!(seen(&mut a, &guest("gast", &["l1"])), ("a1".into(), "a1".into(), 0, 2), "a guest of the Lauf: that Gebiet in that task and who is out there");
     assert!(matches!(a.snapshot(&stranger(), NOW), Err(Reason::Forbidden { .. })));
     let snapshot = a.snapshot(&anna(), NOW).expect("snapshot");
     assert_eq!((snapshot.head, snapshot.tallies[&blatt("a1")].houses), (a.head(), [0, 1, 0, 0]));
@@ -64,7 +71,7 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
 /// What was done stays part of how far the Aktion is, however long ago it was (FEATURES.md W11).
 #[test]
 fn a_lauf_that_ended_long_ago_is_still_in_the_snapshot() {
-    let mut a = furnished(Config::default());
+    let mut a = quiet();
     beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
     beat(&mut a, "e1", &lead(), Body::RunEnd { id: fm_domain::LaufId::new("l1"), at: None });
     let half_a_year = NOW + 180 * 24 * 60 * 60 * 1000;
@@ -77,7 +84,7 @@ fn a_lauf_that_ended_long_ago_is_still_in_the_snapshot() {
 /// Who comes later counts the same Läufe under the same names as who was there: the Gebiet and the Gruppe of a Lauf come along when they are gone.
 #[test]
 fn what_a_lauf_names_stays_in_the_snapshot_when_it_is_deleted() {
-    let mut a = furnished(Config::default());
+    let mut a = quiet();
     let id = fm_domain::LaufId::new("l1");
     beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
     beat(&mut a, "e1", &lead(), Body::RunEnd { id: id.clone(), at: None });
@@ -96,7 +103,7 @@ fn what_a_lauf_names_stays_in_the_snapshot_when_it_is_deleted() {
 
 #[test]
 fn a_deleted_gruppe_is_known_before_the_lauf_that_names_it_is_seen() {
-    let mut a = furnished(Config::default());
+    let mut a = quiet();
     beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
     beat(&mut a, "give", &admin(), area("a1", Art::Austeilen, None, None, square(0, 0), 1));
     beat(&mut a, "rx", &admin(), Body::GruppeRemove { id: fm_domain::GruppeId::new("nord"), base_rev: 1 });
@@ -267,7 +274,7 @@ fn the_keeping_adds_nothing_to_the_rules_and_loses_nothing() {
 /// A whole season of Läufe has to come through a phone's network with the snapshot: 500, each with a clock that was changed 20 times.
 #[test]
 fn a_long_history_keeps_the_snapshot_small() {
-    let mut a = furnished(Config::default());
+    let mut a = quiet();
     let bare = serde_json::to_vec(&a.snapshot(&admin(), NOW).expect("snapshot")).expect("json").len();
     for n in 0..500 {
         let (began, id) = (NOW + n * 60_000 * 90, fm_domain::LaufId::new(format!("lauf-{n}")));
