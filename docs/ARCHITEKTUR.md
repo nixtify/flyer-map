@@ -142,6 +142,8 @@ Gerät (Browser)                                       Cloudflare
 - **Im Protokoll angeheftet**: welche Stücke ein Gebiet benutzt, ist ein Ereignis (`MapPin`). Anheften darf, wer das Gebiet zeichnen darf,
   und nur, was in dieser Aktion hochgeladen wurde. Ein neuer Umriss löst die Anheftung.
 - Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.
+- **Die Straßenkarte im Hintergrund ist Gast** (OpenFreeMap, `fm-app/src/map/basemap.rs`): die eigene Karte steht zuerst und kommt ohne sie
+  aus. Antwortet der fremde Server, wird sie daruntergelegt, sonst wird weiter gefragt.
 - **Quelle austauschbar**: heute Overpass vom Gerät; später ein vorab verarbeiteter Länderauszug, ohne dass sich am Rest etwas ändert.
 
 ## 5a. Die Grenzen des kostenlosen Cloudflare-Tarifs

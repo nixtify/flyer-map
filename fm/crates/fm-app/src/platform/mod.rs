@@ -185,6 +185,16 @@ pub fn dark_signal() -> Signal<bool> {
     now.into()
 }
 
+/// Does the browser say it has a network? Follows it as it comes and goes, as long as the owner that asked lives.
+pub fn online_signal() -> Signal<bool> {
+    let now = RwSignal::new(window().navigator().on_line());
+    for event in ["online", "offline"] {
+        let listening = window_event_listener_untyped(event, move |_| now.set(window().navigator().on_line()));
+        on_cleanup(move || listening.remove());
+    }
+    now.into()
+}
+
 /// The width of the window in CSS pixels, following it as it changes.
 pub fn width_signal() -> Signal<f64> {
     let width = move || window().inner_width().ok().and_then(|w| w.as_f64()).unwrap_or(400.0);

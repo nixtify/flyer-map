@@ -64,6 +64,16 @@ pub fn findings(f: &Facts) -> Vec<Finding> {
             format!("Die Kartendatenquelle war {source}× nicht erreichbar oder überlastet. Betroffene Gebiete haben noch keine Straßen und Häuser: unter der Suchleiste „Kartendaten laden“."),
         );
     }
+    if c(f, "map.basemap.failed") > 0 {
+        say(
+            Level::Info,
+            "map.basemap",
+            format!(
+                "Die Straßenkarte im Hintergrund kam {}× nicht. Die Arbeit ist davon nicht betroffen, die App fragt weiter nach.",
+                c(f, "map.basemap.failed")
+            ),
+        );
+    }
     if c(f, "map.error") > 0 {
         say(
             Level::Warn,
@@ -172,6 +182,16 @@ mod tests {
         f.counters.insert("map.source.failed".into(), 2);
         f.counters.insert("sync.live.closed".into(), 2);
         assert_eq!(codes(&f), ["map.source"], "two drops are no finding yet");
+    }
+
+    /// The street map is another site: that it does not answer says nothing about our own server.
+    #[test]
+    fn a_street_map_that_does_not_come_is_not_blamed_on_the_server() {
+        let mut f = Facts { live: true, online: true, ..Facts::default() };
+        f.counters.insert("net.GET /x.2xx".into(), 9);
+        f.counters.insert("map.basemap.failed".into(), 5);
+        assert_eq!(codes(&f), ["map.basemap"]);
+        assert_eq!(findings(&f)[0].level, Level::Info);
     }
 
     #[test]

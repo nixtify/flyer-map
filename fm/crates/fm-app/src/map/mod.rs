@@ -1,4 +1,5 @@
 //! The map: MapLibre (the one foreign part) through a thin bridge, our layers, and the gestures of the tools.
+mod basemap;
 pub mod bridge;
 mod ink;
 pub mod layers;

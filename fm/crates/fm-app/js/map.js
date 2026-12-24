@@ -9,7 +9,7 @@ export async function load() {
 
 export function create(container, style, lng, lat, zoom) {
   const map = new ml.Map({
-    container, style: asStyle(style), center: [lng, lat], zoom, attributionControl: false, fadeDuration: 0, pitchWithRotate: false,
+    container, style: JSON.parse(style), center: [lng, lat], zoom, attributionControl: false, fadeDuration: 0, pitchWithRotate: false,
     maxPitch: 0, clickTolerance: 6, pixelRatio: Math.min(devicePixelRatio || 1, 2),
   });
   // marking is made of taps and strokes: tap-then-drag zoom is off (pinch and rotate stay)
@@ -54,9 +54,17 @@ export function basemap(map, on) {
   }
 }
 
-export function setStyle(map, style) { map.setStyle(asStyle(style)); }
-/** A style comes as JSON, or as the address of one (the base map). */
-function asStyle(style) { return style.startsWith('http') ? style : JSON.parse(style); }
+/** A whole other style (its sources, layers, icons and letters) under ours: above our ground, below everything our sources draw. */
+export function addBasemap(map, json) {
+  const style = JSON.parse(json);
+  const above = map.getStyle().layers.find((l) => l.source?.startsWith('fm-'))?.id;
+  if (style.glyphs) map.setGlyphs(style.glyphs);
+  if (style.sprite) map.setSprite(style.sprite);
+  for (const [id, source] of Object.entries(style.sources)) if (!map.getSource(id)) map.addSource(id, source);
+  for (const layer of style.layers) if (!map.getLayer(layer.id)) map.addLayer(layer, above);
+}
+
+export function setStyle(map, style) { map.setStyle(JSON.parse(style)); }
 export function ready(map) { return !!map.isStyleLoaded() && !!map.getSource('fm-areas'); }
 export function addSource(map, id, json) { if (!map.getSource(id)) map.addSource(id, JSON.parse(json)); }
 export function addLayer(map, json) { const l = JSON.parse(json); if (!map.getLayer(l.id)) map.addLayer(l); }
