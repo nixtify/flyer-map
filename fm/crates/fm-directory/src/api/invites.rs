@@ -12,7 +12,7 @@ use crate::{
     },
     error::{fail, Code, Done},
 };
-use fm_host::{db::Db, http::response::Response};
+use fm_host::{db::Db, http::response::Response, params};
 use fm_identity::{hand_out, invite, AccessSet, Action, Denial, Grant, Resource, Role, Scope};
 use serde_json::{json, Value};
 
@@ -242,9 +242,6 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
         }
     };
     let grant_id = c.env.id("g");
-    if c.db.batch(&[grants::insert_stmt(&grant_id, &person.id, &grant, Some(&row.created_by), Some(&row), now)]).await?.first() != Some(&1) {
-        return Err(invalid());
-    }
     let event = Event {
         actor: Some(&person.id),
         org: Some(&row.org_id),
@@ -253,7 +250,13 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
         target: Some(&row.id),
         detail: Some(&row.role),
     };
-    audit::record(c.db, now, &event).await?;
+    let steps = [
+        grants::insert_stmt(&grant_id, &person.id, &grant, Some(&row.created_by), Some(&row), now),
+        audit::record_if_stmt(now, &event, "EXISTS (SELECT 1 FROM grants WHERE id = ?)", params![grant_id.as_str()]),
+    ];
+    if c.db.batch(&steps).await?.first() != Some(&1) {
+        return Err(invalid());
+    }
     brake::succeeded(c.db, c.env, &keys).await?;
     // a person who was here already: their open connections still have the rights of before
     if set_cookie.is_none() {

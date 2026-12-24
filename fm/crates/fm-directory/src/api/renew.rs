@@ -13,7 +13,7 @@ use crate::{
     },
     error::{fail, Code, Done},
 };
-use fm_host::{db::Db, http::response::Response};
+use fm_host::{db::Db, http::response::Response, params};
 use fm_identity::{invite, may_put_out, Decision, Grant};
 use serde_json::{json, Value};
 
@@ -62,7 +62,10 @@ pub async fn renew<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, id: &str) -> 
         detail: Some(&row.role),
     };
     // one step: nobody is put out without a new link, and nothing after it can fail that would leave their connections open
-    let mut steps = vec![invites::renew_stmt(&row.code_hash, &renewed), audit::record_stmt(now, &event)];
+    let mut steps = vec![
+        invites::renew_stmt(&row.code_hash, &renewed),
+        audit::record_if_stmt(now, &event, "EXISTS (SELECT 1 FROM invites WHERE code_hash = ?)", params![renewed.code_hash.as_str()]),
+    ];
     if rejoin {
         steps.push(grants::revoke_joined_stmt(&joined, &renewed));
     }

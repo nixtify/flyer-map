@@ -132,7 +132,13 @@ impl Local {
             PeopleAsk::Renew { id, valid_days, rejoin } => {
                 let Some(at) = self.invites.iter().position(|i| i.id == id) else { return Err(Reason::NotFound) };
                 let (role, scope) = (self.invites[at].role, self.invites[at].scope.clone());
+                if self.invites[at].by != self.me().principal && !self.manages(&scope, now) {
+                    return Err(no());
+                }
                 self.lets_in(role, &scope, now)?;
+                if valid_days.is_none() && self.invites[at].not_after <= now {
+                    return Err(Reason::BadValue);
+                }
                 if rejoin && !may_put_out(&self.me().access, now, role, &scope).is_allowed() {
                     return Err(no());
                 }

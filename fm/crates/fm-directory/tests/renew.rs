@@ -1,7 +1,7 @@
 //! The link of a team in the wrong hands: a new code for it, and everybody back in by the new one if the lead wants that. And who was here when.
 mod support;
-use fm_directory::directory::{grants, invites};
-use fm_host::db::Db;
+use fm_directory::directory::{audit, grants, invites};
+use fm_host::{db::Db, params};
 use fm_identity::{AktionId, Grant, LaufId, OrgId, Role, Scope};
 use futures::executor::block_on;
 use serde_json::{json, Value};
@@ -85,6 +85,10 @@ fn a_place_is_not_taken_with_the_code_of_before() {
     let (who, now) = (s.w.who(&s.owner), s.w.clock.get());
     let comes = |id: &str, row: &invites::InviteRow| block_on(s.w.app.db.batch(&[grants::insert_stmt(id, &who, &grant, None, Some(row), now)])).unwrap();
     assert_eq!((comes("g-1", &before), comes("g-2", &row())), (vec![0], vec![1]));
+    // what did not happen is not in the log as done
+    let event = audit::Event { actor: Some(&who), org: None, aktion: None, action: "invite.redeem", target: None, detail: None };
+    let logged = |id: &str| audit::record_if_stmt(now, &event, "EXISTS (SELECT 1 FROM grants WHERE id = ?)", params![id]);
+    assert_eq!(block_on(s.w.app.db.batch(&[logged("g-1"), logged("g-2")])).unwrap(), [0, 1]);
 }
 
 #[test]
@@ -169,10 +173,11 @@ fn the_list_says_when_somebody_was_last_here() {
         people.iter().find(|p| p["person_id"] == who).unwrap()["last_seen_at"].clone()
     };
     let who = s.w.who(&ben);
-    s.w.advance(3 * HOUR);
+    s.w.advance(3 * HOUR + 7 * 60_000);
     let before = seen(&who).as_u64().expect("a time");
     let hour = |at: u64| at - at % HOUR;
-    assert_eq!(before, hour(s.w.clock.get() - 3 * HOUR), "to the hour: nobody is watched");
+    assert_eq!(before, s.w.clock.get() - 3 * HOUR - 7 * 60_000, "to the hour: nobody is watched");
+    s.w.advance(3 * HOUR);
     s.w.get("/v6/me", &ben);
     assert_eq!(seen(&who).as_u64(), Some(hour(s.w.clock.get())));
     assert_eq!(s.w.post("/v6/session/logout", json!({}), Some(&ben)).status, 200);
