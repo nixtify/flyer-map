@@ -1,6 +1,7 @@
 //! The answers the server remembers, so that a command sent again (its answer was lost with the connection) gets the same one and happens once. A device
-//! sends again only what it has no answer to, that is what it sent last. So it is each device's last beats that are kept, however much the others
-//! have sent since: a phone can be hours in a cellar.
+//! sends again only what it has no answer to: what it sent last, and what it has sent again since. So it is each device's last beats that are kept,
+//! however much the others have sent since (a phone can be hours in a cellar), and an answer that was asked for again counts as new: at the end of a
+//! tunnel every connection may last just long enough to send.
 use crate::record::Ack;
 use std::collections::{BTreeMap, VecDeque};
 
@@ -25,9 +26,13 @@ impl Acks {
         self.devices.get(&device(by, cid))?.iter().rev().find(|ack| ack.cid.as_str() == cid)
     }
 
-    /// Remember this answer, and forget what is no longer needed: at most `kept` in all, those of the devices that have been quiet longest first.
+    /// Remember this answer, as the device's newest if it was there already, and forget what is no longer needed: at most `kept` in all, those of the devices that have been quiet longest first.
     pub fn add(&mut self, ack: Ack, kept: usize) {
         let own = self.devices.entry(device(&ack.by, ack.cid.as_str())).or_default();
+        if let Some(at) = own.iter().rposition(|known| known.cid == ack.cid) {
+            own.remove(at);
+            self.len -= 1;
+        }
         own.push_back(ack);
         self.len += 1;
         let beats = own.iter().zip(own.iter().skip(1)).filter(|(a, b)| a.beat != b.beat).count() + 1;

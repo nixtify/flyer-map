@@ -89,16 +89,20 @@ impl Device {
         let commands = if slot > self.last_slot { self.gather() } else { Vec::new() };
         self.last_slot = self.last_slot.max(slot);
         // A command about the world decides what the edits around it may do (a Gebiet taken over, or given back). The server can lose a beat before it
-        // is stored, and must then not hear the later half alone: what is not answered goes along, in order. What it did hear happens once.
+        // is stored, and must then not hear the later half alone: what is not answered goes along, in order and in the same frame (as far as one
+        // holds it). What it did hear happens once.
         let decides = !commands.is_empty() && self.out.inflight.iter().chain(&commands).any(|c| of_world(&c.body));
         let late = now.saturating_sub(self.sent_at) >= SEND_AGAIN_MS;
-        if std::mem::take(&mut self.resend) || decides || late || self.out.inflight.is_empty() {
+        let again = std::mem::take(&mut self.resend) || decides || late || self.out.inflight.is_empty();
+        let from = if again { 0 } else { self.out.inflight.len() };
+        if again {
             self.sent_at = now;
-            out.extend(self.out.inflight.chunks(MAX_COMMANDS).map(|c| Do::Send(ClientMsg::Commands { commands: c.to_vec() })));
         }
-        if !commands.is_empty() {
-            self.out.inflight.extend(commands.iter().cloned());
-            out.extend([Do::Send(ClientMsg::Commands { commands }), Do::SaveOutbox]);
+        let new = !commands.is_empty();
+        self.out.inflight.extend(commands);
+        out.extend(self.out.inflight[from..].chunks(MAX_COMMANDS).map(|c| Do::Send(ClientMsg::Commands { commands: c.to_vec() })));
+        if new {
+            out.push(Do::SaveOutbox);
         }
         out
     }

@@ -171,6 +171,18 @@ fn how_far_a_gebiet_is_is_told_as_it_is_stored() {
 }
 
 #[test]
+fn what_a_lost_beat_did_does_not_decide_who_hears_how_far_it_is() {
+    let mut live = Live::new();
+    let (head, base_rev) = (live.aktion.head(), live.aktion.world().gebiete[&gebiet("a1")].value.rev);
+    live.send(ADMIN, Body::GebietRemove { id: gebiet("a1"), base_rev });
+    live.say(ANNA, ClientMsg::Subscribe { since: Some(head) });
+    live.aktion.journal_mut().fail_in = Some((1, fm_aktion::Fault::Failed("test".into())));
+    live.commit();
+    live.send(ADMIN, one("a1", 1));
+    assert!(told(&live.commit(), ANNA).contains("progress[a1]"), "it was never deleted");
+}
+
+#[test]
 fn who_may_not_enter_is_turned_away_and_who_loses_access_is_closed() {
     let mut live = Live::new();
     assert_eq!(told(&live.channel.connect(&live.aktion, 9, stranger(), NOW), 9), "error[Forbidden], closed");

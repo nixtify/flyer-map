@@ -1,6 +1,6 @@
 //! One device in the simulation, and what lies between it and the server.
 use fm_client::{Device, Do, Notice, StoredBase, StoredOutbox};
-use fm_domain::{BlattId, Body, Caller, Frame, Key, OpId, Reason, Status};
+use fm_domain::{Answer, BlattId, Body, Caller, CommandId, Frame, Key, OpId, Reason, Status, Verdict};
 use fm_protocol::{ClientMsg, ServerMsg, SheetPage, Snapshot};
 use fm_rights::AccessSet;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -43,10 +43,19 @@ pub struct Phone {
     /// The newest stamp the phone ever gave: its stamps only go up, whatever happens to its clock or to the app.
     pub(crate) newest: Option<OpId>,
     pub notices: Vec<Notice>,
+    /// The commands the phone heard a "no" to; those the server said it did, whether or not that arrived; and those it may judge a second time.
+    heard_no: BTreeSet<CommandId>,
+    done: BTreeSet<CommandId>,
+    asked_anew: BTreeSet<CommandId>,
     /// The marks that were refused on their own, with their stamps.
     pub refused: Vec<(BlattId, OpId, Reason)>,
     /// The sheets the person opened, did not close, and could read all the time since.
     pub open: BTreeSet<BlattId>,
+}
+
+/// Is this a "no"? (What could not be stored is sent again, and nobody is told.)
+fn is_no(verdict: &Verdict) -> bool {
+    matches!(verdict, Verdict::Rejected { reason } if !matches!(reason, Reason::Storage | Reason::Quota))
 }
 
 impl Phone {
@@ -71,6 +80,9 @@ impl Phone {
             made: BTreeMap::new(),
             newest: None,
             notices: Vec::new(),
+            heard_no: BTreeSet::new(),
+            done: BTreeSet::new(),
+            asked_anew: BTreeSet::new(),
             refused: Vec::new(),
         }
     }
@@ -86,6 +98,33 @@ impl Phone {
             self.made.insert((blatt.clone(), key.clone()), (stamp, status));
         }
         dos
+    }
+
+    /// The server answers. What it did (more than find it done already) stays done, and what the person was told no to it does not do after all.
+    pub(crate) fn says(&mut self, answers: &[Answer]) {
+        for Answer { cid, verdict } in answers {
+            if matches!(verdict, Verdict::Accepted { applied: 1.., .. }) {
+                assert!(!self.heard_no.contains(cid) || self.asked_anew.contains(cid), "{}: told no to {cid}, and yet it is done", self.name);
+                self.done.insert(cid.clone());
+            } else {
+                assert!(!is_no(verdict) || !self.done.contains(cid), "{}: {cid} is done, and yet the answer is {verdict:?}", self.name);
+            }
+        }
+    }
+
+    /// The answers reach the phone.
+    pub(crate) fn hears(&mut self, answers: &[Answer]) {
+        self.heard_no.extend(answers.iter().filter(|a| is_no(&a.verdict)).map(|a| a.cid.clone()));
+    }
+
+    /// The server sleeps, and with that forgets what it refused. (Really it does so after a while in which nothing arrived, so nothing it answered is
+    /// still under way; here it does at any moment.) What is not answered by now may be judged anew.
+    pub(crate) fn server_sleeps(&mut self) {
+        let sent = self.up.iter().filter_map(|msg| match msg {
+            ClientMsg::Commands { commands } => Some(commands),
+            _ => None,
+        });
+        self.asked_anew.extend(self.device.outbox().inflight.iter().chain(sent.flatten()).map(|c| c.cid.clone()));
     }
 
     /// Is this very edit still on the phone, not answered?

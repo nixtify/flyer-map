@@ -2,6 +2,7 @@
 //! the same beat did; nothing is answered until the beat is stored ([`Aktion::commit`]), as one row. If storing fails the server forgets what it
 //! judged and reads its state again: what was not stored did not happen, and the devices, which got no answer, send it again.
 use crate::{
+    acks::Acks,
     journal::{log_key, Fault, Journal},
     record::{fingerprint, Ack, Beat},
     state::{OpenError, State},
@@ -22,6 +23,8 @@ pub(crate) fn reason_of(fault: &Fault) -> Reason {
 struct Open {
     entries: Vec<Entry>,
     acks: Vec<Ack>,
+    /// The answers to commands that changed nothing, judged after something in this beat did.
+    told: Vec<Ack>,
     /// `(who asked, the answer)`; `from` is the host's name for the connection or request.
     answers: Vec<(u64, Answer)>,
     /// The answers that are only true once the beat is stored.
@@ -48,6 +51,12 @@ pub struct Aktion<J: Journal> {
     pub(crate) config: Config,
     pub(crate) state: State,
     open: Open,
+    /// The answers to commands that changed nothing, above all the refusals: a "no" that a device heard stays one, also when the command comes a
+    /// second time (it was sent again before the answer was there) and would be possible by then. They cost no row and are gone when the server
+    /// sleeps; until then every command that was under way has long arrived.
+    told: Acks,
+    /// The state was read again since [`Aktion::read_again`] was last asked.
+    read_again: bool,
     /// Stored beats since the state was last saved.
     since_save: u32,
     /// The state in memory is not what is stored and could not be read again: nothing is done until it can.
@@ -59,7 +68,7 @@ impl<J: Journal> Aktion<J> {
     pub fn open(mut journal: J, frame: Frame, config: Config) -> Result<Aktion<J>, OpenError> {
         let state = State::load(&mut journal, &frame, &config)?;
         let since_save = (state.beat - state.saved.0) as u32;
-        Ok(Aktion { journal, frame, config, state, open: Open::default(), since_save, broken: false })
+        Ok(Aktion { journal, frame, config, state, open: Open::default(), told: Acks::default(), read_again: false, since_save, broken: false })
     }
 
     /// The position of the newest stored entry.
@@ -118,10 +127,15 @@ impl<J: Journal> Aktion<J> {
         match State::load(&mut self.journal, &self.frame, &self.config) {
             Ok(state) => {
                 self.since_save = (state.beat - state.saved.0) as u32;
-                (self.state, self.broken) = (state, false);
+                (self.state, self.broken, self.read_again) = (state, false, true);
             }
             Err(_) => self.broken = true,
         }
+    }
+
+    /// Was the state read again, because a beat could not be stored, since this was last asked? What was worked out from it before may be wrong.
+    pub(crate) fn read_again(&mut self) -> bool {
+        std::mem::take(&mut self.read_again)
     }
 
     /// Is the state in memory the stored one, with no beat open? Reading the world and saving need that.
@@ -161,11 +175,21 @@ impl<J: Journal> Aktion<J> {
         // the same command again: the answer it got, and nothing happens twice
         let print = fingerprint(&command.body);
         let again = |fp: u64, verdict: &Verdict| if fp == print { verdict.clone() } else { Verdict::rejected(Reason::CidReused) };
-        if let Some(ack) = self.open.acks.iter().find(|a| a.by == caller.principal && a.cid == command.cid) {
+        if let Some(ack) = self.open.acks.iter().chain(&self.open.told).find(|a| a.by == caller.principal && a.cid == command.cid) {
             return (again(ack.fp, &ack.verdict), true);
         }
-        if let Some(ack) = self.state.acks.get(&caller.principal, command.cid.as_str()) {
-            return (again(ack.fp, &ack.verdict), false);
+        // (and it is remembered longer: the device has not heard it)
+        let beat = self.state.beat + 1;
+        let known = |acks: &Acks| acks.get(&caller.principal, command.cid.as_str()).map(|ack| Ack { beat, ..ack.clone() });
+        if let Some(ack) = known(&self.state.acks) {
+            let verdict = again(ack.fp, &ack.verdict);
+            self.open.acks.push(ack);
+            return (verdict, false);
+        }
+        if let Some(ack) = known(&self.told) {
+            let verdict = again(ack.fp, &ack.verdict);
+            self.told.add(ack, self.config.acks_kept);
+            return (verdict, false);
         }
         let handled = loop {
             match handle(&mut self.state.world, &mut self.state.sheets, &self.frame, caller, &mut self.state.clock, now, &command.body) {
@@ -177,14 +201,22 @@ impl<J: Journal> Aktion<J> {
                 }
             }
         };
+        let (by, cid) = (caller.principal.clone(), command.cid.clone());
+        let ack = Ack { by, cid, fp: print, verdict: handled.verdict.clone(), beat };
         if handled.events.is_empty() {
-            return (handled.verdict, false);
+            // judged by what the open beat did, it is as true as that beat is
+            let open = !self.open.entries.is_empty();
+            if open {
+                self.open.told.push(ack);
+            } else {
+                self.told.add(ack, self.config.acks_kept);
+            }
+            return (handled.verdict, open);
         }
         let first = self.state.head + self.open.entries.len() as u64 + 1;
         let entry = |(i, event): (usize, Event)| Entry { seq: first + i as u64, at: now, by: caller.principal.clone(), event };
         self.open.entries.extend(handled.events.into_iter().enumerate().map(entry));
-        let (by, cid) = (caller.principal.clone(), command.cid.clone());
-        self.open.acks.push(Ack { by, cid, fp: print, verdict: handled.verdict.clone(), beat: self.state.beat + 1 });
+        self.open.acks.push(ack);
         self.open.rights_moved |= handled.rights_moved;
         (handled.verdict, true)
     }
@@ -206,6 +238,7 @@ impl<J: Journal> Aktion<J> {
         }
         match self.journal.write(puts) {
             Ok(()) => {
+                open.told.into_iter().for_each(|ack| self.told.add(ack, self.config.acks_kept));
                 self.since_save = if save { 0 } else { self.since_save + 1 };
                 if save {
                     self.state.saved();

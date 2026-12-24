@@ -88,8 +88,8 @@ fn nothing_is_answered_before_it_is_stored_and_a_failed_write_means_it_did_not_h
     assert_eq!(failed.fault, Some(Fault::Quota));
     let verdicts: Vec<_> = failed.answers.iter().map(|(_, a)| a.verdict.clone()).collect();
     assert_eq!(verdicts[0], Verdict::rejected(Reason::Quota), "the day's allowance is used up: the device keeps the edit and tries much later");
-    assert!(matches!(verdicts[1], Verdict::Rejected { reason: Reason::Forbidden { .. } }), "a refusal does not depend on the storage");
-    assert!(matches!(verdicts[2], Verdict::Accepted { applied: 0, stale: 1, .. }), "nor does 'that is already so'… of a beat that is gone");
+    assert_eq!(verdicts[1], verdicts[0], "a refusal judged by what the lost beat had done is none");
+    assert_eq!(verdicts[2], verdicts[0], "nor is 'that is already so'");
     assert!(failed.entries.is_empty() && s.aktion.head() == 7);
     assert_eq!(all_of(&mut s.aktion), before, "the server forgot what it judged");
     s.journal().fail_in = Some((1, Fault::Failed("disk".into())));
@@ -164,6 +164,25 @@ fn the_same_command_again_gets_the_same_answer_and_happens_once() {
     }
     s.aktion.submit(8, &anna(), command("m1", one("a1", 1, NOW)), NOW);
     assert!(matches!(s.aktion.commit().answers[0].1.verdict, Verdict::Accepted { applied: 0, stale: 1, .. }));
+}
+
+#[test]
+fn a_refusal_stands_also_when_the_command_comes_again() {
+    let mut s = Server::furnished(Config::default());
+    let (hugo, heidi) = (helper("hugo"), helper("heidi"));
+    let take = || command("hugo-1", Body::Collect { gebiet: gebiet("h1") });
+    s.beat(vec![(heidi.clone(), Body::Collect { gebiet: gebiet("h1") })]);
+    s.aktion.submit(1, &hugo, take(), NOW);
+    let no = s.aktion.commit().answers;
+    assert_eq!(no[0].1.verdict, Verdict::rejected(Reason::NotFree));
+    s.beat(vec![(heidi, Body::Release { gebiet: gebiet("h1") })]);
+    // also after a beat that could not be stored, when the server reads its state again
+    s.journal().fail_in = Some((1, Fault::Failed("disk".into())));
+    assert!(s.beat(vec![(anna(), one("a1", 1, NOW))]).fault.is_some());
+    let rows = s.journal().rows_written;
+    s.aktion.submit(1, &hugo, take(), NOW);
+    assert_eq!(s.aktion.commit().answers, no, "it is free by now, but hugo was told no");
+    assert_eq!(s.journal().rows_written, rows, "and that costs no row");
 }
 
 #[test]

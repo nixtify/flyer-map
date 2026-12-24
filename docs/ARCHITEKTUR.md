@@ -180,10 +180,13 @@ Gerät (Browser)                                       Cloudflare
   Zeile: Blätter, Fortschritt und Aufholen kommen aus dem Gespeicherten, was im offenen Takt liegt, folgt mit ihm. Vorab gespeichert wird er
   nur für einen Schnappschuss, für die Frage nach einem Gast und wenn er Rechte ändert.
 - **Reihenfolge**: Ein Befehl überholt nie die Markierungen und Notizen, die davor gemacht wurden (`fm-client/src/gather.rs`). Ist ein Befehl über die
-  Welt dabei (ein Gebiet übernehmen oder zurückgeben), geht alles Unbeantwortete noch einmal mit: Verliert der Server einen Takt, hört er nie nur
-  die zweite Hälfte.
+  Welt dabei (ein Gebiet übernehmen oder zurückgeben), geht alles Unbeantwortete noch einmal mit, in einer Sendung (bis 100 Befehle): Verliert der
+  Server einen Takt, hört er nicht nur die zweite Hälfte.
 - **Nochmal gesendet**: Der Server behält je Gerät die Antworten seiner letzten sechs Takte, zusammen höchstens 1 000 (`fm-aktion/src/acks.rs`). So bekommt auch
-  ein Gerät, das Stunden ohne Netz war, die Antwort von damals statt „gibt es schon“.
+  ein Gerät, das Stunden ohne Netz war, die Antwort von damals statt „gibt es schon“. Fragt es erneut, zählt die Antwort wieder als neu.
+- **Nein bleibt nein**: Auch Ablehnungen merkt sich der Server, aber nur im Arbeitsspeicher, denn sie sollen keine Zeile kosten. Kommt derselbe Befehl
+  doppelt an, wird er nicht neu beurteilt und nachträglich doch ausgeführt. Wer mit dem Stand eines Takts abgelehnt wurde, der nicht gespeichert
+  werden konnte, hört „nicht gespeichert“ und sendet erneut.
 - **Aufholen** ab Nummer `n`; liegt `n` hinter der verdichteten Stelle, kommt ein billiges `Resync` (Welt und Blätter der sichtbaren Gebiete).
   Jede Lieferung nennt die Nummer, ab der sie gilt. Endet die Kopie davor, fragt das Gerät nach, statt eine Lücke zu überspringen.
 - **Was jemand nicht mehr sehen darf, verschwindet**: ging ein Gebiet inzwischen an eine andere Gruppe (`moved`) und darf das Gerät das Ereignis nicht

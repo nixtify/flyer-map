@@ -216,6 +216,12 @@ impl Channel {
     /// them in its request.
     pub fn commit_answering<J: Journal>(&mut self, aktion: &mut Aktion<J>, now: u64, from: Option<u64>) -> (Vec<Out>, Vec<fm_domain::Answer>) {
         let done = aktion.commit();
+        if aktion.read_again() {
+            // who subscribed while the lost beat was open was looked at by what it had done
+            for conn in self.conns.values_mut() {
+                conn.sight = aktion.sight(&conn.caller, now);
+            }
+        }
         let mut out = Vec::new();
         let mut answers: BTreeMap<u64, Vec<fm_domain::Answer>> = BTreeMap::new();
         for (sender, answer) in done.answers {

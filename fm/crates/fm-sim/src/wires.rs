@@ -6,7 +6,7 @@ use crate::{
 use fm_aktion::{Fault, Out};
 use fm_client::{Do, Notice};
 use fm_domain::Body;
-use fm_protocol::ClientFrame;
+use fm_protocol::{ClientFrame, ServerMsg};
 
 impl Sim {
     pub(crate) fn route(&mut self, outs: Vec<Out>) {
@@ -17,6 +17,9 @@ impl Sim {
                 }
                 Out::Send(id, msg) => {
                     if let Some(phone) = self.phones.iter_mut().find(|p| p.conn == Some(id)) {
+                        if let ServerMsg::Answers { answers, .. } = &msg {
+                            phone.says(answers);
+                        }
                         phone.down.push_back(msg);
                     }
                 }
@@ -42,10 +45,7 @@ impl Sim {
             self.phones[p].down.clear();
         }
         // what was already sent to it still arrives; then the phone sees the channel close
-        while let Some(msg) = self.phones[p].down.pop_front() {
-            let dos = self.phones[p].device.frame(msg, now);
-            self.perform(p, dos);
-        }
+        while self.deliver_down(p) {}
         let dos = self.phones[p].device.disconnected(now);
         self.perform(p, dos);
     }
@@ -156,6 +156,7 @@ impl Sim {
                     let (outs, answers) = self.channel.commit_answering(&mut self.server, self.now, Some(0));
                     self.route(outs);
                     self.count("handed in after the end");
+                    self.phones[p].says(&answers);
                     answers
                 }))
             }
@@ -172,6 +173,9 @@ impl Sim {
         // answers overtake each other: every fetch is a request of its own
         let at = self.rng.below(self.phones[p].arriving.len().max(1));
         let Some(arrival) = self.phones[p].arriving.remove(at) else { return };
+        if let Arrival::HandedIn(Some(answers)) = &arrival {
+            self.phones[p].hears(answers);
+        }
         let now = self.clock(p);
         let device = &mut self.phones[p].device;
         let dos = match arrival {
@@ -202,6 +206,9 @@ impl Sim {
     /// The oldest frame for a phone reaches it.
     pub(crate) fn deliver_down(&mut self, p: usize) -> bool {
         let Some(msg) = self.phones[p].down.pop_front() else { return false };
+        if let ServerMsg::Answers { answers, .. } = &msg {
+            self.phones[p].hears(answers);
+        }
         let now = self.clock(p);
         let dos = self.phones[p].device.frame(msg, now);
         self.perform(p, dos);

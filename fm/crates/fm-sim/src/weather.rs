@@ -27,6 +27,7 @@ impl Sim {
         let journal = std::mem::take(self.server.journal_mut());
         self.server = Aktion::open(journal, frame(), self.config.clone()).expect("wake");
         self.channel = Channel::restore(&self.server, PACE_MS, self.kept.iter().map(|(id, s)| (*id, s.clone())).collect(), self.now);
+        self.phones.iter_mut().for_each(Phone::server_sleeps);
         self.count("sleeps");
     }
 
