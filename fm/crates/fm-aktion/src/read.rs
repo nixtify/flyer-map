@@ -69,6 +69,7 @@ impl<J: Journal> Aktion<J> {
                 .filter(|(_, l)| cx.sees_lauf(world, l) && (l.status == LaufStatus::Active || recent(l.ended_at)))
                 .map(|(id, l)| (id.clone(), l.clone()))
                 .collect(),
+            fertig: world.fertig.iter().filter(|(blatt, _)| reads(blatt)).map(|(blatt, fertig)| (blatt.clone(), fertig.clone())).collect(),
         };
         let blaetter = seen.gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| blatt);
         let tallies: BTreeMap<_, _> = blaetter.filter(reads).map(|blatt| (blatt.clone(), self.state.tally(&blatt))).collect();
