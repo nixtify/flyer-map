@@ -1,0 +1,116 @@
+//! Reports from the app: anybody signed in reports a fault or an idea in an Aktion they may enter; who manages the Aktion reads them and ticks
+//! them off. Who reported is not stored, and nothing of a Meldung goes to the audit or the server's log.
+use super::{opt_int, opt_text, text, Ctx};
+use crate::{
+    directory::{
+        aktionen,
+        meldungen::{self, MeldungRow},
+        quota,
+    },
+    error::{fail, Code, Done},
+};
+use fm_host::{db::Db, http::response::Response};
+use fm_identity::{Action, AktionId, OrgId, Resource};
+use serde_json::json;
+
+pub const MAX_TEXT: usize = 1_000;
+/// The log of a device as the app sends it, in characters.
+pub const MAX_LOG: usize = 200_000;
+/// A log is JSON inside JSON: every quotation mark in it is escaped on the way.
+const MAX_BODY: usize = 2 * MAX_LOG + 10_000;
+/// How many a day.
+pub const PER_DEVICE: u32 = 5;
+pub const PER_PERSON: u32 = 10;
+pub const PER_AKTION: u32 = 50;
+const PAGE: u32 = 100;
+
+/// May the caller do this in the Aktion? Somebody who may not even enter it does not learn that it exists.
+async fn allowed<D: Db>(c: &Ctx<'_, D>, action: Action, aktion_id: &str) -> Done<()> {
+    c.me()?;
+    let row = aktionen::get(c.db, aktion_id).await?.ok_or_else(|| fail(Code::NotFound, "not found"))?;
+    c.allow(action, &Resource::aktion(&OrgId::new(&row.org_id), &AktionId::new(&row.id)))
+}
+
+/// `POST /v6/meldungen` `{id, aktion_id, art, text, version, geraet, written_at?, log?}`. The device chooses the id, so that sending it again after a lost
+/// answer reports nothing twice.
+pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
+    let me = c.me()?;
+    let body = c.body(MAX_BODY)?;
+    let id = text(&body, "id", 80)?;
+    if !super::route::is_id(&id) {
+        return Err(fail(Code::InvalidRequest, "id: letters, digits and . _ : -"));
+    }
+    let art = text(&body, "art", 10)?;
+    if !matches!(art.as_str(), "fehler" | "idee") {
+        return Err(fail(Code::InvalidRequest, "art: fehler or idee"));
+    }
+    let now = c.now();
+    let row = MeldungRow {
+        aktion_id: text(&body, "aktion_id", 80)?,
+        at: now,
+        // the clock of a device can be anything: later than now it cannot have been
+        written_at: opt_int(&body, "written_at", 0, u64::MAX)?.unwrap_or(now).min(now),
+        art,
+        text: text(&body, "text", MAX_TEXT)?,
+        version: text(&body, "version", 120)?,
+        geraet: text(&body, "geraet", 120)?,
+        done_at: None,
+        id,
+    };
+    let log = opt_text(&body, "log", MAX_LOG)?;
+    allowed(c, Action::Enter, &row.aktion_id).await?;
+    meldungen::sweep(c.db, now).await?;
+    if meldungen::get(c.db, &row.id, now).await?.is_none() {
+        let quotas = [
+            (format!("meldung|{}", me.session.id), PER_DEVICE),
+            (format!("meldung|{}", me.person.id), PER_PERSON),
+            (format!("meldung|{}", row.aktion_id), PER_AKTION),
+        ];
+        for (key, most) in &quotas {
+            if !quota::take(c.db, key, *most, now).await? {
+                return Err(fail(Code::RateLimited, "enough reports for today"));
+            }
+        }
+        meldungen::insert(c.db, &row, log.as_deref()).await?;
+    }
+    Ok(Response::json(201, &json!({ "ok": true })))
+}
+
+/// `GET /v6/meldungen?aktion=<id>&before=<at>.<id>`: newest first, without the logs. `next` continues, if there are more.
+pub async fn list<D: Db>(c: &Ctx<'_, D>) -> Done {
+    let aktion = c.request.query("aktion").ok_or_else(|| fail(Code::InvalidRequest, "aktion missing"))?;
+    allowed(c, Action::ManageAktion, &aktion).await?;
+    let before = c.request.query("before");
+    let before = match before.as_deref() {
+        None => None,
+        Some(b) => Some(b.split_once('.').and_then(|(at, id)| Some((at.parse().ok()?, id))).ok_or_else(|| fail(Code::InvalidRequest, "before: <at>.<id>"))?),
+    };
+    let rows = meldungen::of_aktion(c.db, &aktion, before, PAGE, c.now()).await?;
+    let next = rows.last().filter(|_| rows.len() == PAGE as usize).map(|r| format!("{}.{}", r.at, r.id));
+    Ok(Response::json(200, &json!({ "meldungen": rows, "next": next })))
+}
+
+/// The Meldung, for who manages its Aktion.
+async fn managed<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done<MeldungRow> {
+    c.me()?;
+    let row = meldungen::get(c.db, id, c.now()).await?.ok_or_else(|| fail(Code::NotFound, "not found"))?;
+    allowed(c, Action::ManageAktion, &row.aktion_id).await?;
+    Ok(row)
+}
+
+/// `GET /v6/meldungen/:id`: one with its log.
+pub async fn get<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
+    let row = managed(c, id).await?;
+    let log = meldungen::log_of(c.db, id).await?;
+    Ok(Response::json(200, &json!({ "meldung": row, "log": log })))
+}
+
+/// `PATCH /v6/meldungen/:id` `{done}`: tick it off, or open it again.
+pub async fn change<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
+    let body = c.body(200)?;
+    let done = body.get("done").and_then(serde_json::Value::as_bool).ok_or_else(|| fail(Code::InvalidRequest, "done: true or false"))?;
+    let mut row = managed(c, id).await?;
+    row.done_at = done.then(|| row.done_at.unwrap_or(c.now()));
+    meldungen::set_done(c.db, id, row.done_at).await?;
+    Ok(Response::json(200, &json!({ "meldung": row })))
+}

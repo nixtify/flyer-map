@@ -177,6 +177,10 @@ Gerät (Browser)                                       Cloudflare
 - **Größe**: Ein Inhalt wird nur bis zur erlaubten Größe gelesen (2 MB, Kartenstück 8 MB), ein Kartenstück erst nach der Rechteprüfung.
 - **Menge** (`fm-directory/src/pieces.rs`): höchstens 200 neue Kartenstücke am Tag je Person und 400 je Organisation, damit niemand die 1 000
   Schreibvorgänge des ganzen Kontos verbraucht (§5a).
+- **Meldungen aus der App** (`fm-directory/src/api/meldungen.rs`): Melden darf, wer die Aktion betreten darf, lesen und abhaken nur, wer sie verwaltet.
+  Wer gemeldet hat, wird nicht gespeichert. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 und ein Log bis 200 000 Zeichen.
+  Nur die neuesten 200 einer Aktion behalten ihr Log. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr und löscht sie, sobald sich jemand anmeldet
+  oder etwas meldet: nach der Uhr läuft hier nichts. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.
 
 ### 4.5 Zwei Links und der Weg zurück
 
@@ -250,7 +254,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
 | 1 | `fm-aktion` | der Akteur: Takte, Log, Blätter, Sichern, Live-Kanal; über `Journal` |
 | 1 | `fm-client` | das Gerät: Kopie, Ausgang, Sync, Speicherplan |
-| 1 | `fm-directory` | Personen, Anmeldung, Sitzungen, Einladungen, Grants, Audit; über `Db` |
+| 1 | `fm-directory` | Personen, Anmeldung, Sitzungen, Einladungen, Grants, Audit, Meldungen; über `Db` |
 | 1 | `fm-identity` | Einladungscodes, Tokens, TOTP, Passkeys, Wiederherstellung |
 | 1 | `fm-maps`, `fm-engine`, `fm-pack` | Zellen, Ableiten, Stück; Straßen-Engine; Overpass-Anfrage und Bereinigung |
 | 1 | `fm-local` | die Probe-Aktion im Gerät |

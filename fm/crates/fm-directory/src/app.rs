@@ -147,6 +147,10 @@ impl<D: Db, A: Akteure> App<D, A> {
             (Route::InviteRedeem, "POST") => invites::redeem(c).await,
             (Route::Grant(id), "PATCH") => people::change(c, &id).await,
             (Route::Grant(id), "DELETE") => people::revoke(c, &id).await,
+            (Route::Meldungen, "POST") => meldungen::create(c).await,
+            (Route::Meldungen, "GET") => meldungen::list(c).await,
+            (Route::Meldung(id), "GET") => meldungen::get(c, &id).await,
+            (Route::Meldung(id), "PATCH") => meldungen::change(c, &id).await,
             (Route::Audit, "GET") => people::audit_log(c).await,
             _ => Err(fail(Code::MethodNotAllowed, "method not allowed")),
         }

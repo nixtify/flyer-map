@@ -5,6 +5,7 @@ pub mod challenges;
 pub mod credentials;
 pub mod grants;
 pub mod invites;
+pub mod meldungen;
 pub mod persons;
 pub mod quota;
 pub mod sessions;

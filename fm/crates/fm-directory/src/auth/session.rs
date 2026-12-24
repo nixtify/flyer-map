@@ -1,7 +1,10 @@
 //! Opening a session for a person, whichever way they proved who they are.
 use super::caller::cookie;
 use crate::{
-    directory::sessions::{self, Session},
+    directory::{
+        meldungen,
+        sessions::{self, Session},
+    },
     env::Env,
     error::Done,
 };
@@ -29,5 +32,7 @@ pub async fn open<D: Db>(db: &D, env: &Env, person_id: &str, via: &str, label: &
         revoked_at: None,
     };
     sessions::insert(db, &session, &token::hash_token(&secret)).await?;
+    // nothing runs here by the clock: somebody signing in is the moment that comes even when nobody looks at the Meldungen any more
+    meldungen::sweep(db, now).await?;
     Ok(Opened { session, set_cookie: cookie(&secret, ttl_ms / 1000) })
 }
