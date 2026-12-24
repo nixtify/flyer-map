@@ -40,7 +40,7 @@ Personen arbeiten gleichzeitig am selben Stand, auch mit schlechtem Netz und off
 
 - Alles Eigene ist Rust; das einzige fremde Bauteil der App ist MapLibre GL JS (`docs/MANIFEST-TECHNIK.md` §1).
 - Läuft auf Cloudflare im **kostenlosen Tarif** (§5a). Daraus folgen viele Formen unten.
-- `main` wird als eigene Instanz `flyer-map-8` ausgeliefert, sobald der Token hinterlegt ist; die Produktion (Version 5) und Version 7
+- Zwei Links mit eigenen Datenbanken, `flyer-map-8` (Stabil) und `flyer-map-8-unstable` (§4.5); die Produktion (Version 5) und Version 7
   (`flyer-map-7`) werden von hier aus nie angefasst. Der Code von Version 5 liegt zum Nachschlagen auf `referenz/v5`.
 - Anmelden mit Passwort, Passkey, zweitem Faktor (TOTP) und Wiederherstellungscodes; Beitreten per Einladungscode.
 
@@ -159,13 +159,33 @@ Gerät (Browser)                                       Cloudflare
 
 - **Raten** (`fm-directory/src/auth/brake.rs`): Nur Fehlversuche zählen, je zehn Minuten. Ein Gerät, das schon einmal als diese Person
   angemeldet war, trägt dafür ein eigenes Cookie und zählt für sich (8), alle solchen Geräte einer Person zusammen 60. Fremde zählen je Name
-  und Ort (8), je Name (60) und je Ort (40). So sperrt niemand eine andere Person von ihrem Gerät aus. Ein Browser merkt sich nur die zuletzt
+  und Ort (8), je Name (60) und je Ort (40). So sperrt niemand eine andere Person von ihrem Gerät aus, außer wer ihr
+  altes Passwort kannte und sich damit oft genug angemeldet hat. Ein Browser merkt sich nur die zuletzt
   angemeldete Person. Ein Ort ist eine IPv4-Adresse oder ein IPv6-/64; wer ein größeres Netz besitzt, hat entsprechend mehr Versuche.
 - **Nicht gelöst**: Eine Flut von Anfragen kann die Tagesgrenzen des ganzen Kontos (§5a) aufbrauchen. Dagegen hilft nur eine Bremse vor dem
   Worker.
 - **Größe**: Ein Inhalt wird nur bis zur erlaubten Größe gelesen (2 MB, Kartenstück 8 MB), ein Kartenstück erst nach der Rechteprüfung.
 - **Menge** (`fm-directory/src/pieces.rs`): höchstens 200 neue Kartenstücke am Tag je Person und 400 je Organisation, damit niemand die 1 000
   Schreibvorgänge des ganzen Kontos verbraucht (§5a).
+
+### 4.5 Zwei Links und der Weg zurück
+
+| Link | Was dort läuft | Daten |
+| --- | --- | --- |
+| Stabil, `flyer-map-8` | `main`, nach jedem Merge (`deploy.yml`) | echte |
+| Unstable, `flyer-map-8-unstable` | der Pull Request, der zuletzt seine Prüfungen bestanden hat (`unstable.yml`) | nur Testdaten |
+
+- **Unstable baut nicht selbst.** Es bekommt genau die App, mit der die Prüfungen gelaufen sind. So trifft der Cloudflare-Token nur auf die
+  Skripte von `main`, nie auf ungeprüften Code. Installiert heißt sie „FM Unstable“. Von Hand lässt sich jeder Lauf von „Prüfen“ der letzten
+  sieben Tage dorthin bringen.
+- **Nach jedem Ausliefern** fragt `fm-edge-live.sh` den Link: Ist die neue App da, und ergibt ein falsches Passwort 401?
+- **Zurück**: GitHub Actions, „Zurück zu einer früheren Version“, Link wählen, Commit oder Tag angeben (leer: die Version davor). Es wird nichts
+  gebaut, Cloudflare hält die letzten 100 Versionen vor. Der nächste Merge liefert wieder die neueste aus: den Fehler vorher in `main`
+  zurücknehmen.
+- **Daten gehen nicht mit zurück.** Migrationen ergänzen deshalb nur, damit ein älterer Worker weiterläuft. Über eine Änderung an den Secrets oder
+  den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
+- Beide Links teilen sich die Tagesgrenzen des Kontos (§5a). Nennt ein Pull Request seine Migration nach dem Prüfen um, passt die Datenbank von
+  Unstable nicht mehr und muss neu angelegt werden.
 
 ## 5. Karte
 
@@ -239,7 +259,7 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 - Material 3 Expressive als Grundlage des Designs (`docs/MANIFEST-DESIGN.md`).
 - Rust auf fester Version (`fm/rust-toolchain.toml`), `unsafe` verboten.
 - Eigene Instanz `flyer-map-8` mit leerem Start (Eigentümer, 23.12.2026); Produktion, Version 7 und alle alten Instanzen werden nie
-  angefasst. Der geplante zweite Link für Pull Requests bekommt ebenfalls eine eigene Instanz mit eigenen Datenbanken.
+  angefasst. Der zweite Link für Pull Requests, `flyer-map-8-unstable`, ist ebenfalls eine eigene Instanz mit eigenen Datenbanken (§4.5).
 - Alle bisherigen Daten sind Testdaten: keine Migration und keine Adapter für Daten, Links oder Sitzungen aus Version 5 und 6.
 - 23.12.2026: neues Repo. `main` ist der neueste Stand, Arbeit nur per Pull Request; `stable/v…` sind Sicherungen, `referenz/v5` (Build
   5.7.1675) ist die Ideenquelle. Der Eigentümer hat Umbauten der Architektur ausdrücklich erlaubt; diese Liste ändert sich nach Absprache.

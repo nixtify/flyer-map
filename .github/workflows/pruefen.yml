@@ -36,7 +36,7 @@ jobs:
           restore-keys: |
             pruefen-${{ runner.os }}-
             deploy-${{ runner.os }}-
-      - run: node --test '.claude/hooks/*.test.mjs'
+      - run: node --test '.claude/hooks/*.test.mjs' 'scripts/*.test.mjs'
       - run: scripts/rs-check.sh
 
   browser:
@@ -80,9 +80,14 @@ jobs:
           npm install --global --no-audit --no-fund playwright@1.63.0
           playwright install --with-deps chromium
           echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+      # the app is built once, here, and named for the Unstable link: what the checks ran on is what unstable.yml ships
       - name: Server and app together (workerd)
         if: steps.change.outputs.app
-        run: scripts/fm-edge-local.sh
+        env:
+          LINK: unstable
+          FM_DEPLOY: ${{ github.event.number && format('PR {0}, Lauf {1}', github.event.number, github.run_number) }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: FM_COMMIT="${HEAD:0:7}" scripts/fm-edge-local.sh
       # from here on with the app that step built
       - name: Working with the app
         if: steps.change.outputs.app
@@ -97,3 +102,19 @@ jobs:
           { echo '### Messlauf: 100 Gebiete, rund 40.000 Häuser, CPU viermal gebremst'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           node scripts/fm-e2e/measure-city.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Hand over to the Unstable link
+        if: steps.change.outputs.app
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          mkdir unstable
+          cp -r dist-fm unstable/app
+          cp -r fm/crates/fm-edge/build unstable/worker
+          cp -r fm/crates/fm-directory/migrations unstable/migrations
+          echo "$HEAD" > unstable/commit
+      - uses: actions/upload-artifact@v4
+        if: steps.change.outputs.app
+        with:
+          name: unstable
+          path: unstable
+          retention-days: 7

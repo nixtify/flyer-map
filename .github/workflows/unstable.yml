@@ -1,0 +1,69 @@
+# Ships the pull request that last passed its checks to the Unstable link (`flyer-map-8-unstable`, with its own D1 and KV, test data only). The
+# app is not built here: the checks hand over what they ran on. So the Cloudflare token only ever meets the scripts of `main`, never code
+# that nobody has reviewed. By hand: the number of any run of "Prüfen" from the last seven days, to look at that one.
+name: Unstable ausliefern
+
+on:
+  workflow_run:
+    workflows: [Prüfen]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Lauf von „Prüfen“ (die Zahl nach /runs/ in seiner Adresse)
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: unstable
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RUN: ${{ inputs.run || github.event.workflow_run.id }}
+    steps:
+      - name: Is there an app to ship?
+        id: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOKEN: ${{ secrets.FM8_CLOUDFLARE_API_TOKEN }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "::error::'$RUN' is no run"; exit 1; }
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=unstable" --jq '[.artifacts[] | select(.expired | not)] | length')"
+          if [ "$n" = 0 ]; then echo "Kein Bau in diesem Lauf (nur Dokumente geändert oder abgelaufen)." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$TOKEN" ]; then echo "::warning::not deployed: the repository secret FM8_CLOUDFLARE_API_TOKEN is missing"
+          else echo "there=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.app.outputs.there
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        if: steps.app.outputs.there
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        if: steps.app.outputs.there
+        with:
+          name: unstable
+          path: ${{ runner.temp }}/unstable
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - name: Deploy
+        if: steps.app.outputs.there
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.FM8_CLOUDFLARE_API_TOKEN }}
+          LINK: unstable
+          SECRETS: skip
+          BUILT: ${{ runner.temp }}/unstable
+        run: |
+          npm ci --no-audit --no-fund
+          scripts/fm-edge-deploy.sh

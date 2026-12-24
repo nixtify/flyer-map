@@ -1,0 +1,41 @@
+# The way back: puts an earlier version of a link live again, without building (scripts/fm-edge-back.sh, docs/ARCHITEKTUR.md §4.5).
+# By hand only: Actions, "Zurück zu einer früheren Version", Run workflow.
+name: Zurück zu einer früheren Version
+
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: Welcher Link
+        type: choice
+        options: [stable, unstable]
+        default: stable
+      to:
+        description: Commit oder Tag (leer = die Version davor)
+        required: false
+
+permissions:
+  contents: read
+
+# in line with what ships this link
+concurrency:
+  group: ${{ inputs.link == 'stable' && 'deploy' || 'unstable' }}
+  cancel-in-progress: false
+
+jobs:
+  back:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.FM8_CLOUDFLARE_API_TOKEN }}
+          LINK: ${{ inputs.link }}
+          TO: ${{ inputs.to }}
+        shell: bash # with pipefail: a refusal is not hidden by tee
+        run: scripts/fm-edge-back.sh "$TO" | tee -a "$GITHUB_STEP_SUMMARY"

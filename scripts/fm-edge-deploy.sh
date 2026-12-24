@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Deploys `main` as its own Worker on Cloudflare: `flyer-map-8` with its own D1 (`flyer-map-8-db`), its own KV namespace for the pieces of
-# map (`flyer-map-8-pieces`; R2 would need a payment method on the account) and one Durable Object per Aktion. Production (`flyer-map`),
-# the older instances and version 7 (`flyer-map-7`) are other Workers with other databases: it never touches them, and it stops when a
-# Worker of its name is there without the D1 that belongs to it.
+# Deploys one of the two links on Cloudflare (scripts/fm-edge-target.sh): a Worker with its own D1, its own KV namespace for the pieces of map
+# (R2 would need a payment method on the account) and one Durable Object per Aktion. It stops when a Worker of its name is there without the
+# D1 that belongs to it.
 #   SETUP_KEY_FILE=~/somewhere/setup-key scripts/fm-edge-deploy.sh     build, deploy, and the secrets once
 #   SECRETS=skip scripts/fm-edge-deploy.sh                             build and deploy only (GitHub Actions: .github/workflows/deploy.yml)
 #   SETUP_KEY_FILE=... SECRETS=only scripts/fm-edge-deploy.sh          the secrets only, once (where the setup key is to be kept)
+#   LINK=unstable SECRETS=skip BUILT=<folder> scripts/fm-edge-deploy.sh   ships what another run has built (.github/workflows/unstable.yml)
 # Needs a Cloudflare API token for wrangler (Workers Scripts, D1, Workers KV edit). The two secrets of the directory (SEAL_KEY, SETUP_KEY_SHA256)
 # are made once and stay on Cloudflare; the setup key itself (to create the first Organisation) is written to $SETUP_KEY_FILE only,
 # never printed and never into the repository.
@@ -13,34 +13,26 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CRATE="$ROOT/fm/crates/fm-edge"
 W="$ROOT/node_modules/.bin/wrangler"
-NAME=flyer-map-8 DB=flyer-map-8-db PIECES=flyer-map-8-pieces
 # SECRETS=skip leaves the two secrets alone (a CI run: the setup key must not end up in a log or on a runner); they are set from where the
 # key is kept, with the same script and SECRETS=only.
 SECRETS="${SECRETS:-set}"
 [ "$SECRETS" = skip ] || SETUP_KEY_FILE="${SETUP_KEY_FILE:?where the setup key goes (outside the repository)}"
-export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:-proxy-injected}"
+# shellcheck source=scripts/fm-edge-target.sh
+source "$ROOT/scripts/fm-edge-target.sh"
 
-[ "$SECRETS" = only ] || "$ROOT/scripts/fm-web-build.sh" --release > /dev/null
-
-API=https://api.cloudflare.com/client/v4
-cf() { curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API$1"; }
-field() { node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const j=JSON.parse(s);const v=($1);console.log(v??'')}catch{console.log('')}})"; }
-
-# the account: the one the token may use (CLOUDFLARE_ACCOUNT_ID chooses when it may use several); wrangler is told, so it never asks
-if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
-  [ "$(cf /user/tokens/verify | field 'j.success')" = true ] || [ "$(cf /accounts | field 'j.success')" = true ] || {
-    echo "Cloudflare does not take the API token: $(cf /accounts | field 'JSON.stringify(j.errors)')"; exit 1; }
-  N="$(cf /accounts | field 'j.result.length')"
-  [ "$N" = 1 ] || { echo "the token reaches $N accounts: set CLOUDFLARE_ACCOUNT_ID"; exit 1; }
-  CLOUDFLARE_ACCOUNT_ID="$(cf /accounts | field 'j.result[0].id')"
+# BUILT: a folder with `app` (dist-fm), `worker` (what worker-build made), `migrations`, and the full hash of their commit in `commit`.
+# Nothing of it runs here: it is only uploaded, so the token stays away from code nobody has reviewed yet.
+if [ -n "${BUILT:-}" ]; then
+  BUILT="$(cd "$BUILT" && pwd)"
+  APP="$BUILT/app" WORKER="$BUILT/worker" MIGRATIONS="$BUILT/migrations" BUILD=""
+  COMMIT="$(grep -xE '[0-9a-f]{40}' "$BUILT/commit")" || { echo "stopped: $BUILT/commit names no commit"; exit 1; }
+else
+  APP="$ROOT/dist-fm" WORKER="$CRATE/build" MIGRATIONS="$ROOT/fm/crates/fm-directory/migrations"
+  BUILD='[build]
+command = "CARGO_PROFILE_RELEASE_STRIP=false worker-build --release"'
+  COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+  [ "$SECRETS" = only ] || "$ROOT/scripts/fm-web-build.sh" --release > /dev/null
 fi
-export CLOUDFLARE_ACCOUNT_ID
-ACCOUNT="$CLOUDFLARE_ACCOUNT_ID"
-
-# the workers.dev host decides where passkeys belong and which origin may call with cookies
-SUB="$(cf "/accounts/$ACCOUNT/workers/subdomain" | field 'j.result && j.result.subdomain')"
-[ -n "$SUB" ] || { echo "the account has no workers.dev subdomain yet: open Workers & Pages in the Cloudflare dashboard once and choose one"; exit 1; }
-HOST="$NAME.$SUB.workers.dev"
 
 # D1: made once, then reused (only ever this name). A Worker without it was not made here.
 DB_ID="$("$W" d1 list --json 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const d=JSON.parse(s).find(x=>x.name==='$DB');console.log(d?d.uuid:'')})")"
@@ -60,15 +52,14 @@ CONF="$CRATE/wrangler.deploy.toml"
 cat > "$CONF" <<TOML
 # made by scripts/fm-edge-deploy.sh; not committed
 name = "$NAME"
-main = "build/index.js"
+main = "$WORKER/index.js"
 compatibility_date = "2025-09-01"
 workers_dev = true
 
-[build]
-command = "CARGO_PROFILE_RELEASE_STRIP=false worker-build --release"
+$BUILD
 
 [assets]
-directory = "../../../dist-fm"
+directory = "$APP"
 not_found_handling = "single-page-application"
 run_worker_first = ["/v6/*", "/v7/*"]
 
@@ -88,7 +79,7 @@ new_sqlite_classes = ["AktionObject"]
 binding = "DB"
 database_name = "$DB"
 database_id = "$DB_ID"
-migrations_dir = "../fm-directory/migrations"
+migrations_dir = "$MIGRATIONS"
 
 [[kv_namespaces]]
 binding = "PIECES"
@@ -99,7 +90,8 @@ cd "$CRATE"
 # the schema of the directory: wrangler keeps in the database which files it has applied and runs only the new ones (no terminal, no question:
 # a "no" there would ship without the schema)
 "$W" d1 migrations apply "$DB" -c "$CONF" --remote < /dev/null
-[ "$SECRETS" = only ] || "$W" deploy -c "$CONF"
+# the tag is what scripts/fm-edge-back.sh finds this version by
+[ "$SECRETS" = only ] || "$W" deploy -c "$CONF" --tag "${COMMIT:0:12}" --message "$LINK ${COMMIT:0:12}"
 # the secrets, each made once: a second SEAL_KEY would make every sealed second factor unreadable, so an unreadable list stops here
 if [ "$SECRETS" != skip ]; then
   HAVE="$("$W" secret list -c "$CONF")" || { echo "stopped: cannot read the secrets of $NAME (deploy it once before SECRETS=only)"; exit 1; }
@@ -112,4 +104,7 @@ if [ "$SECRETS" != skip ]; then
     echo "setup key written to $SETUP_KEY_FILE"
   fi
 fi
-[ "$SECRETS" = only ] || echo "deployed: https://$HOST"
+[ "$SECRETS" = only ] || {
+  "$ROOT/scripts/fm-edge-live.sh" "https://$HOST" "$APP/sw.js"
+  echo "deployed: https://$HOST (${COMMIT:0:12})"
+}
