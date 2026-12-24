@@ -5,7 +5,7 @@
 //! just been taken by a drawing tool.
 use super::{
     bridge::{self, MlMap},
-    layers,
+    layers, measure,
     view::with,
 };
 use crate::app::state::{Tool, Ui};
@@ -209,7 +209,7 @@ pub fn follow(ui: Ui, stroke: RwSignal<Vec<LngLat>>, epoch: RwSignal<u32>) {
         };
         let colour = status_colour(ui.paint.get());
         with(|h| {
-            bridge::set_data(&h.map, layers::INK, &data);
+            measure::feed(&h.map, layers::INK, &data);
             let ink = if brush {
                 Ink::Stroke(&live, colour, 2.0 * ui.marking.get_untracked().brush.reach_px())
             } else if lasso {

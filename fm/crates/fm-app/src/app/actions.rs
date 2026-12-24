@@ -91,6 +91,9 @@ pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle:
     let started = crate::diag::now();
     let blatt = BlattId::own(gebiet);
     let Some(change) = core.peek(|i| tools::change(gebiet, keys, paint, toggle, |k| i.device.status(&blatt, k))).flatten() else { return };
+    if toggle {
+        crate::map::measure::tap_marks();
+    }
     let marked = core.mark(gebiet, &change.keys, change.status);
     // how long from the finger to the colour (the device's part), how many, with which tool
     let tool = format!("{:?}", ui.tool.get_untracked()).to_lowercase();
@@ -114,6 +117,7 @@ pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle:
             crate::platform::feedback(change.status);
         }
         Err(reason) => {
+            crate::map::measure::tap_refused();
             fm_diag::count("marking.refused", 1);
             fm_diag::emit(fm_diag::Level::Warn, "marking", Some("marking.refused"), "Markieren abgelehnt", &[("keys", change.keys.len().into())]);
             ui.say(format!("Geht nicht: {}", crate::model::words::reason(&reason)))
