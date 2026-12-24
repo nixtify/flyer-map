@@ -33,6 +33,9 @@ pub async fn open<D: Db>(db: &D, env: &Env, person_id: &str, via: &str, label: &
     };
     sessions::insert(db, &session, &token::hash_token(&secret)).await?;
     // nothing runs here by the clock: somebody signing in is the moment that comes even when nobody looks at the Meldungen any more
-    meldungen::sweep(db, now).await?;
+    if meldungen::sweep(db, now).await.is_err() {
+        // the person is signed in all the same, and the next one tries again
+        (env.log)(&serde_json::json!({ "lvl": "error", "msg": "meldungen not swept" }).to_string());
+    }
     Ok(Opened { session, set_cookie: cookie(&secret, ttl_ms / 1000) })
 }

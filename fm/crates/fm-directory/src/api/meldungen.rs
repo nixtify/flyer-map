@@ -1,5 +1,6 @@
 //! Reports from the app: anybody signed in reports a fault or an idea in an Aktion they may enter; who manages the Aktion reads them and ticks
-//! them off. Who reported is not stored, and nothing of a Meldung goes to the audit or the server's log.
+//! them off. A Meldung does not say who reported it, and nothing of it goes to the audit or the server's log. Only the counts of the day know the
+//! person and the session; [`meldungen::sweep`] forgets them.
 use super::{opt_int, opt_text, text, Ctx};
 use crate::{
     directory::{
@@ -14,7 +15,7 @@ use fm_identity::{Action, AktionId, OrgId, Resource};
 use serde_json::json;
 
 pub const MAX_TEXT: usize = 1_000;
-/// The log of a device as the app sends it, in characters.
+/// The log of a device as the app sends it, in bytes: that is what the database pays for.
 pub const MAX_LOG: usize = 200_000;
 /// A log is JSON inside JSON: every quotation mark in it is escaped on the way.
 const MAX_BODY: usize = 2 * MAX_LOG + 10_000;
@@ -58,20 +59,22 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
         id,
     };
     let log = opt_text(&body, "log", MAX_LOG)?;
+    if log.as_ref().is_some_and(|l| l.len() > MAX_LOG) {
+        return Err(fail(Code::InvalidRequest, "log too long"));
+    }
     allowed(c, Action::Enter, &row.aktion_id).await?;
     meldungen::sweep(c.db, now).await?;
-    if meldungen::get(c.db, &row.id, now).await?.is_none() {
-        let quotas = [
-            (format!("meldung|{}", me.session.id), PER_DEVICE),
-            (format!("meldung|{}", me.person.id), PER_PERSON),
-            (format!("meldung|{}", row.aktion_id), PER_AKTION),
-        ];
-        for (key, most) in &quotas {
-            if !quota::take(c.db, key, *most, now).await? {
-                return Err(fail(Code::RateLimited, "enough reports for today"));
+    match meldungen::get(c.db, &row.id, now).await? {
+        Some(there) if there.aktion_id == row.aktion_id => {}
+        Some(_) => return Err(fail(Code::Conflict, "this id is taken")),
+        None => {
+            for (whose, most) in [(&me.session.id, PER_DEVICE), (&me.person.id, PER_PERSON), (&row.aktion_id, PER_AKTION)] {
+                if !quota::take(c.db, &format!("{}|{whose}", meldungen::COUNTED), most, now).await? {
+                    return Err(fail(Code::RateLimited, "enough reports for today"));
+                }
             }
+            meldungen::insert(c.db, &row, log.as_deref()).await?;
         }
-        meldungen::insert(c.db, &row, log.as_deref()).await?;
     }
     Ok(Response::json(201, &json!({ "ok": true })))
 }

@@ -151,8 +151,8 @@ mio.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: 
 await until('answer after the sleep', () => of(mio.inbox, 'answers')[0]);
 await until('news after the sleep (the sockets kept who they are)', () => entries(kim.inbox).some((e) => e.event.key === 'h:4'));
 
-// a report from the app, with a log as large as they get: D1 takes it, the Leitung reads it back whole, the member does not
-const log = JSON.stringify({ events: Array(20_000).fill('"zwölf"') }).slice(0, 200_000);
+// a report from the app, with the largest log there may be: D1 takes it, the Leitung reads it back whole, the member does not
+const log = JSON.stringify({ events: Array(20_000).fill('"zwei"') }).slice(0, 200_000);
 const report = (id, over = {}) => call('POST', '/v6/meldungen', { cookie: member, body: { id, aktion_id: aktion, art: 'fehler', text: 'Nordstadt geht nicht auf', version: 'Version 1', geraet: 'Chrome, Android', log, ...over } });
 is((await report('m-e2e')).status, 201, 'a member reports a fault with its log');
 is((await report('m-e2e')).status, 201, 'sent again after a lost answer');

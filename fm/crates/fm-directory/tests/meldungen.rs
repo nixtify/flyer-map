@@ -1,6 +1,9 @@
 //! Reports from the app: who sends, who reads, how many, how long.
 mod support;
-use fm_directory::{api::meldungen as api, directory::meldungen as table};
+use fm_directory::{
+    api::meldungen as api,
+    directory::{meldungen as table, quota},
+};
 use fm_host::db::{stmt, Db};
 use fm_host::params;
 use futures::executor::block_on;
@@ -26,8 +29,17 @@ fn list(w: &World, cookie: &str, aktion: &str) -> Reply {
     w.get(&format!("/v6/meldungen?aktion={aktion}"), cookie)
 }
 
+fn count(w: &World, from: &str) -> u64 {
+    block_on(w.app.db.first(&stmt(format!("SELECT count(*) AS n FROM {from}"), params![]))).unwrap().unwrap()["n"].as_u64().unwrap()
+}
+
 fn rows(w: &World) -> u64 {
-    block_on(w.app.db.first(&stmt("SELECT count(*) AS n FROM meldungen", params![]))).unwrap().unwrap()["n"].as_u64().unwrap()
+    count(w, "meldungen")
+}
+
+fn row(id: String, aktion: &str, at: u64) -> table::MeldungRow {
+    let (art, text, version, geraet) = ("idee".into(), "x".into(), "v".into(), "g".into());
+    table::MeldungRow { id, aktion_id: aktion.into(), at, written_at: 0, art, text, version, geraet, done_at: None }
 }
 
 #[test]
@@ -109,6 +121,7 @@ fn what_is_malformed_or_too_large_is_refused_and_costs_nothing() {
         ("text", json!("  ")),
         ("text", json!("x".repeat(api::MAX_TEXT + 1))),
         ("log", json!("x".repeat(api::MAX_LOG + 1))),
+        ("log", json!("€".repeat(api::MAX_LOG / 3 + 1))),
         ("log", json!({ "events": [] })),
         ("geraet", json!("x".repeat(121))),
         ("written_at", json!("gestern")),
@@ -133,6 +146,8 @@ fn sent_again_it_is_there_once_and_counts_once() {
         assert_eq!(w.post("/v6/meldungen", report("m1", &aktion), Some(&owner)).status, 201);
     }
     assert_eq!(rows(&w), 1);
+    let elsewhere = w.post("/v6/meldungen", report("m1", &w.aktion(&owner, &org)), Some(&owner));
+    assert_eq!(elsewhere.code(), "conflict", "it would not be there, so it must not look as if it were");
     for n in 2..=api::PER_DEVICE {
         assert_eq!(w.post("/v6/meldungen", report(&format!("m{n}"), &aktion), Some(&owner)).status, 201);
     }
@@ -193,18 +208,8 @@ fn only_the_newest_keep_their_log_and_the_list_goes_on_page_by_page() {
     let aktion = w.aktion(&owner, &org);
     let kept = table::LOGS as usize;
     for n in 0..kept + 5 {
-        let row = table::MeldungRow {
-            id: format!("m{n:03}"),
-            aktion_id: aktion.clone(),
-            // several at the same moment: the pages must not lose one between them
-            at: w.clock.get() - 1000 + (n / 7) as u64,
-            written_at: 0,
-            art: "idee".into(),
-            text: "x".into(),
-            version: "v".into(),
-            geraet: "g".into(),
-            done_at: None,
-        };
+        // several at the same moment: the pages must not lose one between them
+        let row = row(format!("m{n:03}"), &aktion, w.clock.get() - 1000 + (n / 7) as u64);
         block_on(table::insert(&w.app.db, &row, Some("{}"))).unwrap();
     }
     let log = |n: usize| block_on(table::log_of(&w.app.db, &format!("m{n:03}"))).unwrap();
@@ -220,6 +225,49 @@ fn only_the_newest_keep_their_log_and_the_list_goes_on_page_by_page() {
     }
     let newest_first: Vec<String> = (0..kept + 5).rev().map(|n| format!("m{n:03}")).collect();
     assert_eq!(ids, newest_first);
+}
+
+#[test]
+fn all_aktionen_together_keep_only_so_many_logs() {
+    let w = World::new();
+    let all = table::LOGS_OF_ALL as usize;
+    for n in 0..all + 5 {
+        let row = row(format!("m{n:04}"), &format!("a{}", n % 10), n as u64);
+        block_on(table::insert(&w.app.db, &row, Some("{}"))).unwrap();
+    }
+    assert_eq!(count(&w, "meldungen WHERE log IS NOT NULL"), all as u64);
+    assert_eq!(count(&w, "meldungen WHERE log IS NULL AND id < 'm0005'"), 5, "the oldest gave theirs up");
+}
+
+#[test]
+fn from_the_next_day_on_nothing_tells_who_reported() {
+    let w = World::new();
+    let (owner, org) = w.organisation("anna");
+    let aktion = w.aktion(&owner, &org);
+    w.post("/v6/meldungen", report("m1", &aktion), Some(&owner));
+    block_on(quota::take(&w.app.db, "pieces|anna", 5, w.clock.get())).unwrap();
+    let sign_in = || w.guest(&owner, "viewer", gruppe(&org, &aktion));
+    sign_in();
+    assert_eq!(count(&w, "quota"), 4, "today they still count");
+    w.advance(DAY);
+    sign_in();
+    assert_eq!(count(&w, "quota WHERE key LIKE 'meldung%'"), 0);
+    assert_eq!(count(&w, "quota"), 1, "what counts something else is not touched");
+}
+
+#[test]
+fn signing_in_does_not_depend_on_the_sweep() {
+    let w = World::new();
+    let (owner, org) = w.organisation("anna");
+    let aktion = w.aktion(&owner, &org);
+    for n in 0..150 {
+        block_on(table::insert(&w.app.db, &row(format!("m{n}"), &aktion, 0), None)).unwrap();
+    }
+    w.guest(&owner, "viewer", gruppe(&org, &aktion));
+    assert_eq!(rows(&w), 50, "a long pause is not paid for by one person");
+    block_on(w.app.db.batch(&[stmt("DROP TABLE meldungen", params![])])).unwrap();
+    w.guest(&owner, "viewer", gruppe(&org, &aktion));
+    assert!(w.logs.borrow().iter().any(|l| l.contains("meldungen not swept")));
 }
 
 #[test]

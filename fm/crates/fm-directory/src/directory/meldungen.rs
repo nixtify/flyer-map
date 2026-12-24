@@ -1,4 +1,5 @@
 //! What people report from the app, and the log of their device that came with it.
+use super::quota;
 use fm_host::{
     db::{decode, decode_one, stmt, Db, DbError},
     params,
@@ -7,8 +8,14 @@ use serde::{Deserialize, Serialize};
 
 /// How long a Meldung is kept.
 pub const KEPT_MS: u64 = 90 * 86_400_000;
-/// So many of the newest Meldungen of an Aktion keep their log; an older one keeps its text only. Together that is at most 40 MB.
+/// So many of the newest Meldungen of an Aktion keep their log; an older one keeps its text only.
 pub const LOGS: u32 = 200;
+/// And so many of all Aktionen together. With the largest logs that is 200 MB of the 500 MB a free D1 holds, and signing in needs the same D1.
+pub const LOGS_OF_ALL: u32 = 1_000;
+/// So many whose time is over are deleted at once: signing in after a long pause does not pay for all of them.
+const SWEPT: u32 = 100;
+/// The kind under which [`quota`] counts them.
+pub const COUNTED: &str = "meldung";
 
 /// A Meldung without its log.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,7 +49,8 @@ pub async fn insert<D: Db>(db: &D, row: &MeldungRow, log: Option<&str>) -> Resul
         log
     ];
     let bare = "UPDATE meldungen SET log = NULL WHERE id = (SELECT id FROM meldungen WHERE aktion_id = ? ORDER BY at DESC, id DESC LIMIT 1 OFFSET ?)";
-    db.batch(&[stmt(sql, p), stmt(bare, params![row.aktion_id.as_str(), LOGS])]).await.map(|_| ())
+    let bare_of_all = "UPDATE meldungen SET log = NULL WHERE id = (SELECT id FROM meldungen ORDER BY at DESC, id DESC LIMIT 1 OFFSET ?)";
+    db.batch(&[stmt(sql, p), stmt(bare, params![row.aktion_id.as_str(), LOGS]), stmt(bare_of_all, params![LOGS_OF_ALL])]).await.map(|_| ())
 }
 
 /// `None` also for one whose time is over.
@@ -70,7 +78,8 @@ pub async fn set_done<D: Db>(db: &D, id: &str, done_at: Option<u64>) -> Result<(
     db.batch(&[stmt("UPDATE meldungen SET done_at = ? WHERE id = ?", params![done_at, id])]).await.map(|_| ())
 }
 
-/// Delete those whose time is over.
+/// Delete those whose time is over, and the counts of earlier days: with the day of a Meldung they would tell who reported it.
 pub async fn sweep<D: Db>(db: &D, now: u64) -> Result<(), DbError> {
-    db.batch(&[stmt("DELETE FROM meldungen WHERE at < ?", params![now.saturating_sub(KEPT_MS)])]).await.map(|_| ())
+    let over = "DELETE FROM meldungen WHERE id IN (SELECT id FROM meldungen WHERE at < ? ORDER BY at LIMIT ?)";
+    db.batch(&[stmt(over, params![now.saturating_sub(KEPT_MS), SWEPT]), quota::forget_earlier(COUNTED, now)]).await.map(|_| ())
 }
