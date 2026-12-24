@@ -343,6 +343,13 @@ impl Device {
     /// have come and left in one delivery, or the app may have been killed before the sheet came.
     fn notes_come_or_go(&mut self, now: u64) -> Vec<Do> {
         let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, &self.base.world, self.server_time(now), &self.frame.limits);
+        for (blatt, opening) in &mut self.opening {
+            match self.base.world.gebiete.get(&blatt.gebiet).map(|h| cx.reads_notes(&h.value, blatt)) {
+                Some(false) => opening.gap = Some(u64::MAX),
+                Some(true) if opening.gap == Some(u64::MAX) => opening.gap = Some(self.base.cursor),
+                _ => {}
+            }
+        }
         // (of a Gebiet that is not in the world, a deleted one, nothing changes any more)
         let known = self.base.sheets.keys().filter_map(|b| Some((b, &self.base.world.gebiete.get(&b.gebiet)?.value)));
         let (may, not): (Vec<_>, Vec<_>) = known.map(|(b, g)| (b.clone(), cx.reads_notes(g, b))).partition(|(_, reads)| *reads);
@@ -358,7 +365,7 @@ impl Device {
 
     /// Ask for a sheet. What happens in it from here on is kept until it comes.
     pub(crate) fn fetch(&mut self, blatt: BlattId, now: u64) -> Do {
-        self.opening.insert(blatt.clone(), Opening { since: self.base.cursor, kept: Vec::new() });
+        self.opening.insert(blatt.clone(), Opening { since: self.base.cursor, kept: Vec::new(), gap: None });
         self.asked.insert(Some(blatt.clone()), now);
         Do::FetchSheet(blatt)
     }
@@ -437,7 +444,7 @@ impl Device {
         if self.opening.get(&blatt).is_none_or(|o| head < o.since) || !page.lay_over(&mut sheet) {
             return Vec::new();
         }
-        let Some(Opening { kept, .. }) = self.opening.remove(&blatt) else { return Vec::new() };
+        let Some(Opening { kept, gap, .. }) = self.opening.remove(&blatt) else { return Vec::new() };
         self.asked.remove(&Some(blatt.clone()));
         // fetched while the person might read it, and overtaken by the news that they no longer may
         if self.base.cursor >= head && self.any_unreadable([&blatt], &self.readable(now)) {
@@ -447,7 +454,7 @@ impl Device {
             sheet.apply(&entry.by, &entry.event);
         }
         self.base.sheets.insert(blatt.clone(), sheet);
-        if notes {
+        if notes && gap.is_none_or(|gap| head >= gap) {
             self.base.with_notes.insert(blatt);
         } else {
             self.base.with_notes.remove(&blatt);

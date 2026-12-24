@@ -1,5 +1,5 @@
-//! Sondermarker (FEATURES.md P8) of a house: something somebody has to see to, open or done. It rides on a note of the house and never counts as progress. Set in a window; a tap on one opens its window: its status as a
-//! list, and delete.
+//! Sondermarker (FEATURES.md P8) of a house: something somebody has to see to, open or done. It rides on a note of the house and never counts as
+//! progress. Set in a window; a tap on one opens its window: its status as a list, and delete.
 use crate::{app::state::Ui, core::Core, map::pins::pin_color, model::words, text::t, ui::*};
 use fm_domain::{
     note::{Pin, PinArt, PinStatus},

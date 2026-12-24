@@ -80,6 +80,9 @@ pub(crate) enum Door {
 pub(crate) struct Opening {
     pub since: u64,
     pub kept: Vec<Entry>,
+    /// The person might not read the notes for a while meanwhile, until the copy had this position (or still may not): what was written then was not told
+    /// to them, and a page from before does not hold it.
+    pub gap: Option<u64>,
 }
 
 pub struct Device {

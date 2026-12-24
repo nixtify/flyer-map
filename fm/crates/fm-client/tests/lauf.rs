@@ -345,6 +345,55 @@ fn a_sheet_from_in_between_does_not_decide_which_notes_are_held() {
     }
 }
 
+/// While one sheet is on its way he leaves the Gebiet, somebody writes a note there, and he takes it over again: he was not told of the note, and the sheet is
+/// from before.
+#[test]
+fn a_note_from_while_he_was_away_is_not_missed_by_a_late_sheet() {
+    let hugo = helper("hugo");
+    let mut rig = before_a_note();
+    rig.other(&hugo, collect("s1", "h1"));
+    rig.beat();
+    assert_eq!(rig.wants_sheets, [blatt("h1")]);
+    let page = rig.page(&blatt("h1")).expect("read");
+    let (id, rev) = (fm_domain::NoteId::new("away"), stamp(NOW, "away"));
+    let note = fm_domain::NoteIn { id, key: house(2), blatt: blatt("h1"), flag: None, text: "Tor zu".into(), rev, deleted: false, pin: None };
+    for (who, body) in [(&hugo, release("h1")), (&admin(), Body::Note { note }), (&hugo, collect("s2", "h1"))] {
+        rig.now += PACE;
+        rig.other(who, body);
+        rig.beat();
+    }
+    rig.wants_sheets.clear();
+    let dos = rig.device.got_sheet(page, rig.now);
+    rig.run(dos);
+    rig.bring();
+    assert_eq!(notes_held(&rig), Some(2));
+}
+
+/// Ben collects in what is given to his Gruppe, where he may not mark otherwise: his device is told of no other Gebiet by that, and keeps none afterwards.
+#[test]
+fn collecting_brings_no_other_gebiet_to_the_device() {
+    let mut who = ben();
+    who.access.grants[0].minus.push(fm_rights::Capability::Mark);
+    let mut rig = Rig::live(who.clone());
+    rig.other(&admin(), collected_by(area("a2", fm_domain::Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    rig.beat();
+    rig.bring();
+    let known = |rig: &Rig| rig.device.world().gebiete.keys().map(ToString::to_string).collect::<Vec<_>>();
+    let before = known(&rig);
+    assert!(!before.contains(&"h2".to_string()), "{before:?}");
+    rig.other(&who, collect("s1", "a2"));
+    rig.beat();
+    rig.other(&admin(), area("h2", fm_domain::Art::Abholen, None, Some("h"), inner(0, 2, 1), 1));
+    rig.beat();
+    rig.bring();
+    assert!(rig.device.world().sammelt("ben").is_some());
+    assert_eq!(known(&rig), before);
+    rig.other(&who, release("a2"));
+    rig.beat();
+    rig.bring();
+    assert_eq!(known(&rig), before);
+}
+
 /// The app is updated while he holds a Gebiet as version 9 had it, without a network for days: what he had marked there, and marks until the network is
 /// back, arrives. Whether the server had saved that he holds it, or it still stood in the log.
 #[test]

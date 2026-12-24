@@ -264,8 +264,9 @@ impl<'a> Ctx<'a> {
         Ok((held, self.resource(&held.value, aufgabe)))
     }
 
-    /// May the caller be told of this event? Marks and Läufe need the right to read their sheet, notes also the right to read notes there, the outline of a Gebiet and who took
-    /// it over need the right to see its outline, Gruppen the right to know the Aktion as a whole. Asked after the event is applied.
+    /// May the caller be told of this event? Marks and Läufe need the right to read their sheet, notes also the right to read notes there, the outline
+    /// of a Gebiet and who took it over need the right to see its outline, Gruppen the right to know the Aktion as a whole. Asked after the event is
+    /// applied.
     pub fn sees(&self, world: &World, event: &Event) -> bool {
         let Some(id) = event.gebiet() else {
             return if matches!(event, Event::RahmenSet { .. }) { self.enter().is_ok() } else { self.overview() };
