@@ -1,7 +1,9 @@
 //! What is read is cut to who reads: the world, a sheet, the entries missed. And the keeping adds nothing to the rules and loses nothing: random
 //! beats against the server and against the bare rules end in the same state, through waking and through failed writes.
 use fm_aktion::{Aktion, Config, Fault, MemJournal};
-use fm_domain::{clock::ClockState, handle, judge::SERVER, Art, BlattId, Body, Caller, Event, Frame, Key, Limits, Reason, Sheet, Status, World};
+use fm_domain::{
+    clock::ClockState, handle, judge::SERVER, Art, Aufgabe, BlattId, Body, Caller, Event, FertigIn, Frame, Key, Limits, Reason, Sheet, Status, World,
+};
 use fm_protocol::{Catchup, SheetPage};
 use fm_testkit::*;
 use std::collections::BTreeMap;
@@ -59,6 +61,23 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
     let snapshot = a.snapshot(&anna(), NOW).expect("snapshot");
     assert_eq!((snapshot.head, snapshot.tallies[&blatt("a1")].houses), (a.head(), [0, 1, 0, 0]));
     assert!(snapshot.world.gebiete.values().all(|h| !h.deleted));
+}
+
+/// That a Gebiet is done is part of how far it is: whoever is told the one is told the other, in a snapshot as by an event.
+#[test]
+fn whoever_knows_how_far_a_gebiet_is_knows_that_it_is_done() {
+    let mut a = furnished(Config::default());
+    beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
+    // of another Gruppe; and in the very Gebiet of the guest's Lauf, but in the task that is not theirs
+    let collected = a.world().gebiet(&gebiet("a1")).and_then(|g| g.blatt(Aufgabe::Einsammeln)).expect("they are collected in too");
+    for (cid, blatt) in [("other", blatt("a2")), ("task", collected)] {
+        beat(&mut a, cid, &admin(), Body::Fertig(FertigIn { blatt: blatt.clone(), fertig: true, at: None, geschaetzt: 0 }));
+        let event = Event::FertigSet { blatt: blatt.clone(), fertig: Some(a.world().fertig[&blatt].clone()) };
+        for (who, knows) in [(admin(), true), (anna(), true), (ben(), true), (helper("hugo"), true), (guest("gast", &["l1"]), false)] {
+            let snapshot = a.snapshot(&who, NOW).expect("snapshot");
+            assert_eq!((snapshot.world.fertig.contains_key(&blatt), a.ctx(&who, NOW).sees(a.world(), &event)), (knows, knows), "{blatt} {who:?}");
+        }
+    }
 }
 
 /// What was done stays part of how far the Aktion is, however long ago it was (FEATURES.md W11).
@@ -127,6 +146,43 @@ fn a_sheet_goes_out_as_it_is_stored_plus_what_came_after() {
     assert_eq!(a.sheet(&anna(), &blatt("h1"), NOW), Err(Reason::NotFound));
     a.submit(0, &anna(), command("open", one("a1", 3, NOW)), NOW);
     assert_eq!(a.sheet(&anna(), &blatt("a1"), NOW), Err(Reason::Storage), "while a beat is open nothing is read");
+}
+
+/// Who may not read the notes gets the sheet without them, whether they are stored, or came since. The others get the very bytes.
+#[test]
+fn a_sheet_goes_out_without_the_notes_to_those_who_may_not_read_them() {
+    let write = |n: usize, text: &str| Body::Note {
+        note: fm_domain::NoteIn {
+            id: fm_domain::NoteId::new(format!("n{n}")),
+            key: house(n),
+            blatt: blatt("h1"),
+            flag: None,
+            // (what looks like an empty list of notes is still a text)
+            text: format!("{text} \"n\":[]"),
+            rev: stamp(NOW, "admin"),
+            deleted: false,
+            pin: None,
+        },
+    };
+    let mut a = furnished(Config::default());
+    beat(&mut a, "n1", &admin(), write(1, "stored"));
+    beat(&mut a, "m1", &admin(), one("h1", 1, NOW));
+    a.rest().expect("saved");
+    beat(&mut a, "n2", &admin(), write(2, "since"));
+    beat(&mut a, "m2", &admin(), one("h1", 2, NOW));
+    let hugo = helper("hugo");
+    let read = |a: &mut Aktion<MemJournal>, who: &Caller| {
+        let bytes = a.sheet(who, &blatt("h1"), NOW).expect("sheet");
+        let mut sheet = Sheet::default();
+        assert!(bytes.page().expect("readable").lay_over(&mut sheet));
+        (String::from_utf8(bytes.to_json()).expect("text"), sheet.marks.len(), sheet.notes.len())
+    };
+    let (text, marks, notes) = read(&mut a, &hugo);
+    assert!(!text.contains("stored") && !text.contains("since"), "{text}");
+    assert_eq!((marks, notes), (2, 0));
+    beat(&mut a, "c", &hugo, collect("s1", "h1"));
+    let (_, marks, notes) = read(&mut a, &hugo);
+    assert_eq!((marks, notes), (2, 2), "he collects there now");
 }
 
 #[test]

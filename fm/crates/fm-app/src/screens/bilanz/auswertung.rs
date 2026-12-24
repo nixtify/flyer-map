@@ -17,6 +17,7 @@ use leptos::prelude::*;
 #[derive(Clone, PartialEq)]
 struct Seen {
     laeufe: u32,
+    vergessene: u32,
     stunden: String,
     houses: u32,
     gruppen: Vec<Vergleich>,
@@ -32,6 +33,7 @@ fn seen(core: Core, aufgabe: Aufgabe) -> Option<Seen> {
         let stunden = bilanz::hours(a.gesamt.time.persons);
         Seen {
             laeufe: a.gesamt.laeufe,
+            vergessene: a.gesamt.vergessene,
             stunden: if a.gesamt.geschaetzte > 0 { t().bilanz_ungefaehr(stunden) } else { stunden },
             houses: a.gesamt.houses,
             gruppen: bilanz::gruppen(&a, world),
@@ -53,9 +55,11 @@ fn save_table(core: Core, aufgabe: Aufgabe) {
         t.bilanz_spalte_personen(),
         t.bilanz_spalte_personenstunden(),
         t.bilanz_spalte_haeuser(),
+        t.bilanz_spalte_hinweis(),
     ];
     let ohne_gruppe = t.gebiete_ohne_gruppe();
-    let koepfe = Koepfe { spalten: spalten.each_ref().map(String::as_str), ohne_gruppe: &ohne_gruppe };
+    let vergessen = t.bilanz_vergessen();
+    let koepfe = Koepfe { spalten: spalten.each_ref().map(String::as_str), ohne_gruppe: &ohne_gruppe, vergessen: &vergessen };
     let Some(table) = core.peek(|i| laeufe_csv(i.device.world(), aufgabe, &koepfe, |ms| moment(ms).table())) else { return };
     let name = match aufgabe {
         Aufgabe::Verteilen => t.bilanz_datei_verteilen(),
@@ -82,6 +86,7 @@ pub fn Auswertung(core: Core) -> impl IntoView {
                         <Zahl n=s.stunden of=t().bilanz_personenstunden() />
                         <Zahl n=bilanz::number(s.houses) of=t().bilanz_haeuser() />
                     </div>
+                    {(s.vergessene > 0).then(|| view! { <p class="body muted">{t().bilanz_vergessene(s.vergessene)}</p> })}
                     <Tempo gruppen=s.gruppen gebiete=s.gebiete by_gebiet=by_gebiet />
                     <Verteilung personen=s.personen />
                     <Button label=t().bilanz_csv() tone=Tone::Tonal block=true icon=IconName::Download on_click=move |()| save_table(core, aufgabe.get_untracked()) />

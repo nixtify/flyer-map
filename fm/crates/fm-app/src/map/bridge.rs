@@ -27,9 +27,12 @@ extern "C" {
     #[wasm_bindgen(js_name = setData)]
     pub fn set_data(map: &MlMap, id: &str, json: &str);
     #[wasm_bindgen(js_name = setState)]
-    pub fn set_state(map: &MlMap, source: &str, keys: &str, name: &str, value: &JsValue);
+    pub fn set_state(map: &MlMap, source: &str, layer: &str, ids: &[f64], name: &str, value: &JsValue);
     #[wasm_bindgen(js_name = clearState)]
-    pub fn clear_state(map: &MlMap, source: &str);
+    pub fn clear_state(map: &MlMap, source: &str, layer: &str);
+    pub fn retile(map: &MlMap, source: &str);
+    #[wasm_bindgen(js_name = setFilter)]
+    pub fn set_filter(map: &MlMap, layer: &str, json: &str);
     pub fn unproject(map: &MlMap, x: f64, y: f64) -> Float64Array;
     pub fn project(map: &MlMap, lng: f64, lat: f64) -> Float64Array;
     pub fn view(map: &MlMap) -> Float64Array;

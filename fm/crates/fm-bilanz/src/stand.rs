@@ -30,6 +30,10 @@ impl Progress {
     pub fn percent(&self) -> u32 {
         percent(self.settled(), self.houses)
     }
+    /// The same Gebiet when somebody said of the whole that it is done ([`fm_domain::Fertig`]): what nobody marked counts as done by that word.
+    pub fn as_a_whole(self) -> Progress {
+        Progress { done: self.houses.saturating_sub(self.nope).max(self.done), later: 0, ..self }
+    }
     pub fn open(&self) -> u32 {
         self.houses.saturating_sub(self.done + self.later + self.nope)
     }

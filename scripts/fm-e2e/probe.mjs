@@ -1,5 +1,6 @@
 // Chromium as a slowed-down phone, with the built app (dist-fm, or another build: DIST=/path) served to it: what measure.mjs,
 // measure-city.mjs and measure-map.mjs share.
+import { readField } from './field.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
@@ -27,6 +28,7 @@ export async function launch({ size, scale = 1 } = {}) {
 
   async function open(persona, query = '?debug', before = null) {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, isMobile: true });
+    await context.addInitScript(readField);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));

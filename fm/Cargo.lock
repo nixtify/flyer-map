@@ -698,6 +698,7 @@ dependencies = [
  "fm-protocol",
  "fm-qr",
  "fm-rights",
+ "fm-tiles",
  "js-sys",
  "leptos",
  "serde",
@@ -751,6 +752,7 @@ dependencies = [
  "fm-field",
  "fm-maps",
  "fm-qr",
+ "fm-tiles",
  "serde_json",
  "wasm-bindgen",
 ]
@@ -942,6 +944,14 @@ version = "0.1.0"
 dependencies = [
  "fm-domain",
  "fm-rights",
+]
+
+[[package]]
+name = "fm-tiles"
+version = "0.1.0"
+dependencies = [
+ "fm-domain",
+ "fm-field",
 ]
 
 [[package]]

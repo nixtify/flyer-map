@@ -55,16 +55,16 @@ const at = await page.evaluate(() => {
 await page.mouse.click(...at);
 await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
 await page.waitForSelector('.bench');
-await page.waitForFunction(() => window.__fmMap.querySourceFeatures('fm-houses').length + window.__fmMap.querySourceFeatures('fm-dots').length > 0, null, { timeout: 60000 });
+await page.waitForFunction(() => window.__field.all('houses').length + window.__field.all('dots').length > 0, null, { timeout: 60000 });
 await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 16.6 }));
 const working = await idle('a Gebiet open');
 
 const houses = await page.evaluate(() => {
   const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const out = [];
-  for (const f of m.querySourceFeatures('fm-houses')) {
-    if (m.getFeatureState({ source: 'fm-houses', id: f.properties.key }).s) continue;
+  for (const f of window.__field.all('houses')) {
+    if (f.s) continue;
     const r = f.geometry.coordinates[0]; const p = m.project([(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]);
-    if (p.x > 40 && p.x < c.width - 40 && p.y > 140 && p.y < c.height - 140 && !out.some((o) => o.key === f.properties.key)) out.push({ key: f.properties.key, x: c.x + p.x, y: c.y + p.y });
+    if (p.x > 40 && p.x < c.width - 40 && p.y > 140 && p.y < c.height - 140 && !out.some((o) => o.key === f.key)) out.push({ key: f.key, x: c.x + p.x, y: c.y + p.y });
   }
   return out;
 });
@@ -74,7 +74,7 @@ await feeds();
 for (const h of houses.slice(0, MARKS)) {
   const a = await metrics();
   await page.mouse.click(h.x, h.y);
-  await page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s, h.key, { timeout: 10000 });
+  await page.waitForFunction((k) => window.__field.state('houses', k).s, h.key, { timeout: 10000 });
   // the beat of the try-out server is 1.5 s: with it the mark has gone out, been stored and come back
   await page.waitForTimeout(3200);
   costs.push(((await metrics()).ScriptDuration - a.ScriptDuration) * 1000);
@@ -94,7 +94,7 @@ await page.getByRole('radio', { name: 'Ansehen' }).click();
 const next = houses[MARKS];
 await page.mouse.click(next.x, next.y);
 await page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Erledigt' }).or(page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('radio', { name: 'Erledigt' })).first().click();
-await page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s, next.key, { timeout: 10000 });
+await page.waitForFunction((k) => window.__field.state('houses', k).s, next.key, { timeout: 10000 });
 await page.waitForTimeout(500);
 assert.equal(await page.evaluate(() => JSON.parse(window.__fmDiag()).histograms['map.tap_ms'].count), MARKS, 'a colour that did not come from a tap is not timed');
 
