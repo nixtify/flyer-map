@@ -49,9 +49,11 @@ pub enum Notice {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Link {
-    /// Not connected; try again at `retry_at`, and wait `wait` longer after the next failure.
-    Down { retry_at: u64, wait: u64 },
-    /// The channel is being opened, or is open and has not said hello.
+    /// Not connected; try again at `retry_at`.
+    Down { retry_at: u64 },
+    /// The channel is being opened.
+    Opening,
+    /// It is open and the server has not greeted yet.
     Connecting,
     /// Greeted, and waiting for a snapshot before the feed can start.
     Greeted,
@@ -82,6 +84,8 @@ pub struct Device {
     /// What was asked of the host and not answered, and when: `None` is the snapshot.
     pub(crate) asked: BTreeMap<Option<BlattId>, u64>,
     pub(crate) link: Link,
+    /// How long it waited before the last try (ms); 0 since the feed ran.
+    pub(crate) wait: u64,
     pub(crate) fresh: bool,
     pub(crate) pace_ms: u32,
     /// Server time minus device time.
@@ -105,7 +109,8 @@ impl Device {
         let out = out.unwrap_or_default();
         let mut device = Device {
             overlay: Overlay::of(&out),
-            link: Link::Down { retry_at: now, wait: config.retry_ms },
+            link: Link::Down { retry_at: now },
+            wait: 0,
             frame,
             me,
             node: node.to_string(),

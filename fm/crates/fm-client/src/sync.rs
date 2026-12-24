@@ -20,13 +20,22 @@ impl Device {
 
     /// The channel closed, or could not be opened. What was sent and not answered will be sent again.
     pub fn disconnected(&mut self, now: u64) -> Vec<Do> {
-        let wait = match self.link {
-            Link::Down { wait, .. } => (wait * 2).min(self.config.retry_max_ms),
-            _ => self.config.retry_ms,
-        };
-        self.link = Link::Down { retry_at: now + wait, wait };
+        // longer after every try that did not lead to the feed: also when the channel opens and what follows does not fit
+        self.wait = (self.wait * 2).clamp(self.config.retry_ms, self.config.retry_max_ms);
+        if self.link == Link::Opening {
+            // no network, or the door is shut: a browser does not say which. The snapshot is refused with a reason, so it is asked for along with the
+            // next try.
+            self.asked.entry(None).or_insert(0);
+        }
+        self.link = Link::Down { retry_at: now + self.wait };
         self.online.clear();
         Vec::new()
+    }
+
+    /// The feed runs: the next loss of the channel is a new one.
+    fn live(&mut self) {
+        self.link = Link::Live;
+        self.wait = 0;
     }
 
     fn ask_snapshot(&mut self, now: u64) -> Vec<Do> {
@@ -53,14 +62,14 @@ impl Device {
             out.extend(self.ask_snapshot(now));
         }
         if let Link::Down { retry_at, .. } = self.link {
-            // the question whether anything is left to them here is asked until it is answered, also while no channel opens
-            if let Some(at) = self.asked.get_mut(&None).filter(|at| now.saturating_sub(**at) >= ASK_AGAIN_MS) {
-                *at = now;
-                out.push(Do::FetchSnapshot);
-            }
             if now >= retry_at {
-                self.link = Link::Connecting;
+                self.link = Link::Opening;
                 out.push(Do::Connect);
+                // the question whether anything is left to them here is asked until it is answered, also while no channel opens
+                if let Some(at) = self.asked.get_mut(&None).filter(|at| now.saturating_sub(**at) >= ASK_AGAIN_MS) {
+                    *at = now;
+                    out.push(Do::FetchSnapshot);
+                }
             }
             return out;
         }
@@ -134,7 +143,8 @@ impl Device {
                 if self.fresh || self.base.stale || !self.cut_right(now) || old || self.base.cursor < floor || self.base.cursor > head {
                     return self.ask_snapshot(now);
                 }
-                self.link = Link::Live;
+                self.live();
+                self.asked.remove(&None);
                 self.resend = !self.out.inflight.is_empty();
                 self.subscribe()
             }
@@ -294,7 +304,7 @@ impl Device {
         // the feed starts from the snapshot, if the channel that was waiting for it is still there. If it closed meanwhile the device is not
         // connected, whatever arrives: it comes back on its own and then asks for the feed from here.
         if matches!(self.link, Link::Greeted | Link::Live) {
-            self.link = Link::Live;
+            self.live();
             self.resend = !self.out.inflight.is_empty();
             out.extend(self.subscribe());
         }

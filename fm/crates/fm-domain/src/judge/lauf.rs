@@ -9,12 +9,12 @@ use crate::{
     ids::LaufId,
     limits::{MAX_PERSONS, MAX_RUN_CHANGES},
     model::{Join, Lauf, LaufStatus},
-    rights::Ctx,
+    rights::{why, Ctx},
     uhr::{said_at, Change},
     world::World,
     BlattId,
 };
-use fm_rights::{Action, Aufgabe, Resource};
+use fm_rights::{let_in, Action, Aufgabe, Grant, Resource, Scope};
 
 /// How long after its end a Lauf can be gone on with, and how far back a device may say it started one (ms): a day.
 pub const RESUME_WITHIN_MS: u64 = 24 * 60 * 60 * 1000;
@@ -48,6 +48,20 @@ pub fn may_join(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
         return Err(Reason::Forbidden { why: crate::Why::NoGrant });
     }
     Ok(())
+}
+
+/// The grant a guest joins the Lauf with, by a link of the caller's: while it is under way and open to who has the link, from whoever may start one
+/// there ([`fm_rights::let_in`]).
+pub fn guest(world: &World, cx: &Ctx, id: &LaufId) -> Result<Grant, Reason> {
+    let (lauf, resource) = find(world, cx, id)?;
+    if !active(lauf) {
+        return Err(Reason::RunEnded);
+    }
+    if lauf.join != Join::Link {
+        return Err(Reason::Forbidden { why: crate::Why::NoGrant });
+    }
+    let place = Scope::Lauf { org: cx.org.clone(), aktion: cx.aktion.clone(), lauf: id.clone() };
+    let_in(&cx.access, cx.now, place, &resource).map_err(|denial| Reason::Forbidden { why: why(denial) })
 }
 
 /// The Lauf a mark in `blatt` was made in, if that is so: one of this sheet, open to the caller, and not ended by the time of the mark. A phone that

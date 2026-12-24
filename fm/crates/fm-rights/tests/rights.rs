@@ -1,7 +1,7 @@
 //! The rights model as scenarios (one per role and attack) and as properties over random grant sets (fixed seed).
 mod support;
 
-use fm_rights::{decide, may_enter, may_grant, AccessSet, Action, Aufgabe, Decision, Denial, Grant, OrgId, Resource, Role, Scope};
+use fm_rights::{decide, may_enter, may_grant, AccessSet, Action, Aufgabe, Decision, Denial, Grant, LaufId, OrgId, Resource, Role, Scope};
 use support::*;
 
 #[test]
@@ -93,6 +93,22 @@ fn people_are_handed_out_without_escalation() {
     assert!(may_grant(&owner, NOW, Role::Helper, &at_gebiet("a9", "h1")).is_allowed());
 }
 
+/// A guest knows the Lauf they joined and nothing else of the Aktion.
+#[test]
+fn a_guest_of_a_lauf_sees_the_place_it_is_in_and_nothing_else() {
+    let guest = set(vec![Grant::new(Role::Guest, at_lauf("a1", "l1"))]);
+    let there = Resource { laeufe: vec![LaufId::new("l1"), LaufId::new("l2")], ..verteil("a1", "x1", "nord") };
+    let without = verteil("a1", "x1", "nord");
+    for action in [Action::Outline, Action::Read, Action::Mark] {
+        assert!(decide(&guest, NOW, action, &there).is_allowed(), "{action:?}");
+        assert!(!decide(&guest, NOW, action, &without).is_allowed(), "{action:?} where the Lauf is not (or no longer)");
+    }
+    assert!(!decide(&guest, NOW, Action::StartRun, &there).is_allowed());
+    let aktion = Resource::aktion(&org(), &aktion("a1"));
+    assert!(decide(&guest, NOW, Action::Enter, &aktion).is_allowed() && !decide(&guest, NOW, Action::Overview, &aktion).is_allowed());
+    assert!(decide(&set(vec![Grant::new(Role::Member, at_gebiet("a1", "x1"))]), NOW, Action::Overview, &aktion).is_allowed());
+}
+
 // ---------- properties over random grant sets ----------
 
 #[test]
@@ -121,13 +137,14 @@ fn a_grant_in_one_place_never_reaches_another() {
         let g = random_grant(&mut r);
         let (res, action) = (random_resource(&mut r), r.pick(&ACTIONS));
         let me = set(vec![g.clone()]);
-        if !matches!(action, Action::Enter | Action::Outline) && decide(&me, 0, action, &res).is_allowed() {
+        if !matches!(action, Action::Enter | Action::Overview | Action::Outline) && decide(&me, 0, action, &res).is_allowed() {
             // the resource must lie inside the scope
             let inside = match &g.scope {
                 Scope::Organisation { .. } => true,
                 Scope::Aktion { aktion, .. } => res.aktion.as_ref() == Some(aktion),
                 Scope::Gruppe { aktion, gruppe, .. } => res.aktion.as_ref() == Some(aktion) && res.gruppe.as_ref() == Some(gruppe),
                 Scope::Gebiet { aktion, gebiet, .. } => res.aktion.as_ref() == Some(aktion) && res.gebiet.as_ref() == Some(gebiet),
+                Scope::Lauf { aktion, lauf, .. } => res.aktion.as_ref() == Some(aktion) && res.laeufe.contains(lauf),
             };
             assert!(inside, "{g:?} allowed {action:?} on {res:?}");
         }

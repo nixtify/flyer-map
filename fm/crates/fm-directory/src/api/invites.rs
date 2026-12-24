@@ -1,7 +1,8 @@
 //! Invitations: handing them out, listing and withdrawing them, and redeeming one (the way guests and new members come in).
-use super::{opt_capabilities, opt_int, opt_text, Ctx};
+use super::{akteur, opt_capabilities, opt_int, opt_text, Ctx};
 use crate::directory::audit::Event;
 use crate::{
+    akteur::Akteure,
     auth::{brake, caller::access_of, session, Caller},
     directory::{
         aktionen, audit,
@@ -12,7 +13,7 @@ use crate::{
     error::{fail, Code, Done},
 };
 use fm_host::{db::Db, http::response::Response};
-use fm_identity::{hand_out, invite, Action, Denial, Grant, Resource, Role, Scope};
+use fm_identity::{hand_out, invite, AccessSet, Action, Denial, Grant, Resource, Role, Scope};
 use serde_json::{json, Value};
 
 fn public(row: &InviteRow) -> Value {
@@ -31,8 +32,25 @@ pub(super) fn refusal(d: Denial) -> crate::error::Failure {
     }
 }
 
+/// How long a guest of a Lauf stays one at most (their access ends with the Lauf anyway).
+const GUEST_MS: u64 = 24 * 3_600_000;
+
+/// The grant as `giver` may hand it out now. Guests of a Lauf are let in by whoever may start Läufe there, which the Akteur knows.
+async fn handed_out<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, giver: (&str, &AccessSet), wanted: Grant) -> Done<Grant> {
+    let Scope::Lauf { org, aktion, lauf } = &wanted.scope else { return hand_out(giver.1, c.now(), wanted).map_err(refusal) };
+    if !wanted.is_sound() || !wanted.plus.is_empty() {
+        return Err(refusal(Denial::RoleScopeMismatch));
+    }
+    let mut given = akteur::guest(c, akteure, giver, &org.0, &aktion.0, lauf).await?;
+    given.minus.extend(&wanted.minus);
+    given.minus.sort_unstable();
+    given.minus.dedup();
+    given.not_after = given.not_after.into_iter().chain(wanted.not_after).min();
+    Ok(given)
+}
+
 /// `POST /v6/invites` `{role, scope, plus?, minus?, label?, max_uses?, valid_hours?, grant_hours?}`. The code is in the answer, once.
-pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
+pub async fn create<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let me = c.me()?;
     let body = c.body(5_000)?;
     let role = body.get("role").and_then(Value::as_str).and_then(Role::parse).ok_or_else(|| fail(Code::InvalidRequest, "role unknown"))?;
@@ -42,11 +60,11 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
         minus: opt_capabilities(&body, "minus")?.unwrap_or_default(),
         ..Grant::new(role, scope.clone())
     };
-    let ttl_ms = opt_int(&body, "grant_hours", 1, 24 * 365)?.map(|h| h * 3_600_000);
+    let ttl_ms = opt_int(&body, "grant_hours", 1, 24 * 365)?.map(|h| h * 3_600_000).or((role == Role::Guest).then_some(GUEST_MS));
     if !(Grant { not_after: ttl_ms, ..grant.clone() }).is_sound() {
         return Err(refusal(Denial::RoleScopeMismatch));
     }
-    let grant = hand_out(&me.access, c.now(), grant).map_err(refusal)?;
+    let grant = handed_out(c, akteure, (&me.person.id, &me.access), grant).await?;
     if let Some(aktion) = scope.aktion() {
         if aktionen::get(c.db, &aktion.0).await?.is_none_or(|a| a.org_id != scope.org().0) {
             return Err(fail(Code::NotFound, "aktion not found"));
@@ -76,6 +94,7 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
         revoked_at: None,
         plus: names(&grant.plus),
         minus: names(&grant.minus),
+        lauf_id: columns.lauf,
     };
     invites::insert(c.db, &row).await?;
     audit::record(
@@ -94,7 +113,7 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
     Ok(Response::json(201, &json!({ "invite": public(&row), "code": invite::display(&code), "link": format!("/beitreten/{code}") })))
 }
 
-/// `GET /v6/invites?aktion=<id>`: the invitations the caller may manage.
+/// `GET /v6/invites?aktion=<id>`: the invitations the caller may manage, and their own.
 pub async fn list<D: Db>(c: &Ctx<'_, D>) -> Done {
     let me = c.me()?;
     let id = c.request.query("aktion").ok_or_else(|| fail(Code::InvalidRequest, "aktion missing"))?;
@@ -102,7 +121,7 @@ pub async fn list<D: Db>(c: &Ctx<'_, D>) -> Done {
     let mut out = Vec::new();
     for row in invites::of_aktion(c.db, &aktion.org_id, &aktion.id).await? {
         if let Some(scope) = row.invite().map(|i| i.scope) {
-            if fm_identity::decide(&me.access, c.now(), Action::ManagePeople, &Resource::of_scope(&scope)).is_allowed() {
+            if row.created_by == me.person.id || fm_identity::decide(&me.access, c.now(), Action::ManagePeople, &Resource::of_scope(&scope)).is_allowed() {
                 out.push(public(&row));
             }
         }
@@ -110,12 +129,20 @@ pub async fn list<D: Db>(c: &Ctx<'_, D>) -> Done {
     Ok(Response::json(200, &json!({ "invites": out })))
 }
 
+/// The invitation, if `me` may withdraw or change it: their own, or one into a place whose people they manage.
+async fn managed<D: Db>(c: &Ctx<'_, D>, me: &Caller, id: &str) -> Done<InviteRow> {
+    let row = invites::get(c.db, id).await?.ok_or_else(|| fail(Code::NotFound, "not found"))?;
+    let scope = row.invite().map(|i| i.scope).ok_or_else(|| fail(Code::Internal, "invitation unreadable"))?;
+    if row.created_by != me.person.id {
+        c.allow(Action::ManagePeople, &Resource::of_scope(&scope))?;
+    }
+    Ok(row)
+}
+
 /// `DELETE /v6/invites/:id`: withdraws an invitation (people who redeemed it keep what they got; revoke their grants to end that).
 pub async fn revoke<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
     let me = c.me()?;
-    let row = invites::get(c.db, id).await?.ok_or_else(|| fail(Code::NotFound, "not found"))?;
-    let scope = row.invite().map(|i| i.scope).ok_or_else(|| fail(Code::Internal, "invitation unreadable"))?;
-    c.allow(Action::ManagePeople, &Resource::of_scope(&scope))?;
+    let row = managed(c, me, id).await?;
     invites::revoke(c.db, id, c.now()).await?;
     audit::record(
         c.db,
@@ -138,9 +165,7 @@ pub async fn revoke<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
 pub async fn change<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
     let me = c.me()?;
     let body = c.body(2_000)?;
-    let row = invites::get(c.db, id).await?.ok_or_else(|| fail(Code::NotFound, "not found"))?;
-    let scope = row.invite().map(|i| i.scope).ok_or_else(|| fail(Code::Internal, "invitation unreadable"))?;
-    c.allow(Action::ManagePeople, &Resource::of_scope(&scope))?;
+    let row = managed(c, me, id).await?;
     if row.revoked_at.is_some() {
         return Err(fail(Code::NotFound, "not found"));
     }
@@ -179,7 +204,7 @@ pub async fn change<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
 
 /// `POST /v6/invites/redeem` `{code, label?, display_name?}`: no sign-in needed. A device without account becomes a guest; a signed-in person
 /// gets the grant added. Invitations for owners and admins need a signed-in person (an account), never a guest.
-pub async fn redeem<D: Db>(c: &Ctx<'_, D>) -> Done {
+pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let keys = [brake::place(c.request, "redeem", brake::PLACE)];
     brake::check(c.db, c.env, &keys).await?;
     let body = c.body(2_000)?;
@@ -202,7 +227,8 @@ pub async fn redeem<D: Db>(c: &Ctx<'_, D>) -> Done {
     }
     // it is worth what its maker may hand out now: somebody whose rights ended has no way back in, nor for others, through a link of theirs
     let maker = access_of(c.db, &row.created_by, now).await?;
-    let grant = hand_out(&maker, now, invitation.grant_for(now)).map_err(|_| invalid())?;
+    let grant = handed_out(c, akteure, (&row.created_by, &maker), invitation.grant_for(now)).await;
+    let grant = grant.map_err(|failure| if failure.code == Code::Unavailable { failure } else { invalid() })?;
     if !invites::take_place(c.db, &row.id, now).await? {
         return Err(invalid());
     }

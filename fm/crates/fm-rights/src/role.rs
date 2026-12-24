@@ -77,10 +77,12 @@ pub enum Role {
     Helper,
     /// Looks only.
     Viewer,
+    /// Joined a Lauf by its link: works along where it is, while it is under way.
+    Guest,
 }
 
 impl Role {
-    pub const ALL: [Role; 6] = [Role::Owner, Role::Admin, Role::Lead, Role::Member, Role::Helper, Role::Viewer];
+    pub const ALL: [Role; 7] = [Role::Owner, Role::Admin, Role::Lead, Role::Member, Role::Helper, Role::Viewer, Role::Guest];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -90,6 +92,7 @@ impl Role {
             Role::Member => "member",
             Role::Helper => "helper",
             Role::Viewer => "viewer",
+            Role::Guest => "guest",
         }
     }
 
@@ -108,6 +111,7 @@ impl Role {
             Role::Member => &[Read, Mark, Annotate, StartRun, WriteMessages, SetMarkers, SeeLocations],
             Role::Helper => &[Read, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations],
             Role::Viewer => &[Read],
+            Role::Guest => &[Read, Mark, Annotate, WriteMessages, SetMarkers, SeeLocations],
         }
     }
 
@@ -148,7 +152,8 @@ impl Role {
                 | (Role::Lead, Gruppe { .. })
                 | (Role::Member, Gruppe { .. } | Gebiet { .. })
                 | (Role::Helper, Aktion { .. } | Gebiet { .. })
-                | (Role::Viewer, _)
+                | (Role::Viewer, Organisation { .. } | Aktion { .. } | Gruppe { .. } | Gebiet { .. })
+                | (Role::Guest, Lauf { .. })
         )
     }
 
@@ -156,11 +161,11 @@ impl Role {
     /// unless that was added for this one person.
     pub fn may_hand_out(self) -> &'static [Role] {
         match self {
-            Role::Owner => &[Role::Owner, Role::Admin, Role::Lead, Role::Member, Role::Helper, Role::Viewer],
-            Role::Admin => &[Role::Admin, Role::Lead, Role::Member, Role::Helper, Role::Viewer],
+            Role::Owner => &Role::ALL,
+            Role::Admin => &[Role::Admin, Role::Lead, Role::Member, Role::Helper, Role::Viewer, Role::Guest],
             Role::Lead => &[Role::Member, Role::Viewer],
             Role::Member => &[Role::Member, Role::Viewer],
-            Role::Helper | Role::Viewer => &[],
+            Role::Helper | Role::Viewer | Role::Guest => &[],
         }
     }
 }

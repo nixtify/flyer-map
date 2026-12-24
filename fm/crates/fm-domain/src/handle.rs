@@ -11,7 +11,7 @@ use crate::{
     judge::{judge, No},
     limits::Limits,
     model::Lauf,
-    rights::Ctx,
+    rights::{lets_guests_in, Ctx},
     state::{apply_event, Sheets},
     world::World,
 };
@@ -92,6 +92,10 @@ pub fn handle(
     };
     let mut done = Done::default();
     for event in &judged.events {
+        // the guests of a Lauf come and go with it
+        if let Event::LaufSet { lauf } | Event::LaufEnded { lauf } = event {
+            judged.rights_moved |= world.laeufe.get(&lauf.id).is_some_and(|old| lets_guests_in(old) != lets_guests_in(lauf));
+        }
         done.add(sheets, event, -1);
         apply_event(world, sheets, &caller.principal, event);
         done.add(sheets, event, 1);

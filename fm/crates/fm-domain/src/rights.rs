@@ -6,16 +6,22 @@ use crate::{
     blatt::BlattId,
     caller::Caller,
     event::Event,
+    ids::LaufId,
     limits::Limits,
-    model::Gebiet,
+    model::{Gebiet, Join, Lauf, LaufStatus},
     world::{Held, World},
 };
 use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Scope};
 
-/// The grants of a caller plus those that follow from the state of the Aktion: whoever has taken a Gebiet over collects in it as a Helper
+/// The grants of a caller that count in this state of the Aktion, plus those that follow from it. The guests of a Lauf are in while it lets them
+/// ([`lets_guests_in`]). Whoever has taken a Gebiet over collects in it as a Helper
 /// for as long as they hold it and still have the right that let them take it. Nothing is stored for this; giving the Gebiet back ends it.
 pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId, now: u64) -> AccessSet {
-    let mut grants = caller.access.grants.clone();
+    let counts = |g: &&Grant| match &g.scope {
+        Scope::Lauf { lauf, .. } => world.laeufe.get(lauf).is_some_and(lets_guests_in),
+        _ => true,
+    };
+    let mut grants: Vec<Grant> = caller.access.grants.iter().filter(counts).cloned().collect();
     for g in world.gebiete.values().filter(|h| !h.deleted).map(|h| &h.value) {
         if g.collected.as_ref().is_some_and(|c| c.by == caller.principal) {
             let resource = Resource::gebiet(org, aktion, &g.id, Aufgabe::Einsammeln, g.einsammeln.as_ref());
@@ -27,6 +33,11 @@ pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId,
     AccessSet::new(grants)
 }
 
+/// A Lauf that is over, or its opener's alone, has no guests: their access ends with it, and is there again when it goes on.
+pub fn lets_guests_in(lauf: &Lauf) -> bool {
+    lauf.status == LaufStatus::Active && lauf.join != Join::Closed
+}
+
 /// What one command, or one reader, is judged with.
 pub struct Ctx<'a> {
     pub org: &'a OrgId,
@@ -34,6 +45,8 @@ pub struct Ctx<'a> {
     pub principal: &'a str,
     /// The effective access (see [`effective`]).
     pub access: AccessSet,
+    /// The Läufe the caller is a guest of, and where they are.
+    guest_of: Vec<(LaufId, BlattId)>,
     pub now: u64,
     pub limits: &'a Limits,
 }
@@ -51,7 +64,12 @@ pub(crate) fn why(denial: Denial) -> Why {
 
 impl<'a> Ctx<'a> {
     pub fn new(org: &'a OrgId, aktion: &'a AktionId, caller: &'a Caller, world: &World, now: u64, limits: &'a Limits) -> Ctx<'a> {
-        Ctx { org, aktion, principal: &caller.principal, access: effective(caller, world, org, aktion, now), now, limits }
+        let access = effective(caller, world, org, aktion, now);
+        let guest_of = access.active(now).filter_map(|g| match &g.scope {
+            Scope::Lauf { lauf, .. } => world.laeufe.get(lauf).map(|l| (l.id.clone(), l.blatt.clone())),
+            _ => None,
+        });
+        Ctx { org, aktion, principal: &caller.principal, guest_of: guest_of.collect(), access, now, limits }
     }
     pub fn aktion_resource(&self) -> Resource {
         Resource::aktion(self.org, self.aktion)
@@ -61,7 +79,9 @@ impl<'a> Ctx<'a> {
     }
     /// A Gebiet in one task, with the Gruppe it is given to for that.
     pub fn resource(&self, g: &Gebiet, aufgabe: Aufgabe) -> Resource {
-        Resource::gebiet(self.org, self.aktion, &g.id, aufgabe, g.zuteilung(aufgabe))
+        let here = |blatt: &BlattId| blatt.gebiet == g.id && g.aufgabe(blatt) == Some(aufgabe);
+        let laeufe = self.guest_of.iter().filter(|(_, blatt)| here(blatt)).map(|(lauf, _)| lauf.clone()).collect();
+        Resource { laeufe, ..Resource::gebiet(self.org, self.aktion, &g.id, aufgabe, g.zuteilung(aufgabe)) }
     }
     /// A Gebiet as such (its outline and name): what is asked in the task it was drawn for.
     pub fn gebiet_resource(&self, g: &Gebiet) -> Resource {
@@ -73,6 +93,18 @@ impl<'a> Ctx<'a> {
     /// The question everything starts with: may the caller come into this Aktion at all?
     pub fn enter(&self) -> Result<(), Reason> {
         self.require(Action::Enter, &self.aktion_resource())
+    }
+    /// Does the caller know the Aktion as a whole (its Gruppen, who is there)? The guests of a Lauf do not.
+    pub fn overview(&self) -> bool {
+        self.decide(Action::Overview, &self.aktion_resource()).is_allowed()
+    }
+    /// May the caller be told that somebody is out with this Lauf (or with none)?
+    pub fn meets(&self, lauf: Option<&LaufId>) -> bool {
+        self.overview() || lauf.is_some_and(|lauf| self.guest_of.iter().any(|(own, _)| own == lauf))
+    }
+    /// Was the caller let into this Lauf, whether or not it is under way? Then what happens to it moves their rights.
+    pub fn joined(caller: &Caller, lauf: &LaufId) -> bool {
+        caller.access.grants.iter().any(|g| matches!(&g.scope, Scope::Lauf { lauf: own, .. } if own == lauf))
     }
     pub fn require(&self, action: Action, resource: &Resource) -> Result<(), Reason> {
         match self.decide(action, resource) {
@@ -107,9 +139,11 @@ impl<'a> Ctx<'a> {
     }
 
     /// May the caller be told of this event? Marks, notes and Läufe need the right to read their sheet, the outline of a Gebiet and who took
-    /// it over need the right to see its outline, Gruppen the right to be in the Aktion. Asked after the event is applied.
+    /// it over need the right to see its outline, Gruppen the right to know the Aktion as a whole. Asked after the event is applied.
     pub fn sees(&self, world: &World, event: &Event) -> bool {
-        let Some(id) = event.gebiet() else { return self.enter().is_ok() };
+        let Some(id) = event.gebiet() else {
+            return if matches!(event, Event::RahmenSet { .. }) { self.enter().is_ok() } else { self.overview() };
+        };
         let Some(held) = world.gebiete.get(id) else { return false };
         let sheet = match event {
             Event::LaufSet { lauf } | Event::LaufEnded { lauf } => Some(&lauf.blatt),

@@ -13,7 +13,7 @@ mod notes;
 mod rahmen;
 pub mod validate;
 
-pub use lauf::{may_join, RESUME_WITHIN_MS};
+pub use lauf::{guest, may_join, RESUME_WITHIN_MS};
 
 use crate::{
     answer::{Reason, Refused},

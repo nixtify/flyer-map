@@ -5,6 +5,8 @@ use crate::Capability;
 pub enum Action {
     /// See the Aktion exists and its name, plus the outlines of the Gebiete in the tasks one works in.
     Enter,
+    /// See the Aktion as a whole: its Gruppen, and who is there. Guests of a Lauf know only their Lauf.
+    Overview,
     /// See the outline of a Gebiet (not its marks).
     Outline,
     Read,
@@ -23,10 +25,10 @@ pub enum Action {
 }
 
 impl Action {
-    /// The capability that must be held at the resource. `Enter` and `Outline` are answered from any grant in the Aktion.
+    /// The capability that must be held at the resource. `Enter`, `Overview` and `Outline` are answered from any grant in the Aktion.
     pub fn capability(self) -> Option<Capability> {
         Some(match self {
-            Action::Enter | Action::Outline => return None,
+            Action::Enter | Action::Overview | Action::Outline => return None,
             Action::Read => Capability::Read,
             Action::Mark => Capability::Mark,
             Action::Annotate => Capability::Annotate,
