@@ -1880,6 +1880,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     const sheet = await help(page);
     const field = sheet.getByRole('searchbox', { name: 'Hilfe durchsuchen' });
     const top = async () => Math.round((await field.boundingBox()).y);
+    // the sheet springs a little too far as it opens: measured is where it comes to rest
+    await sheet.evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished)));
     const [at, head] = [await top(), (await sheet.locator('.sheet-head').boundingBox())];
     ok(at >= head.y + head.height, `help: it opens at its top, however far the settings were scrolled (field at ${at})`);
     ok(await has(sheet, 'Wie lade ich jemanden ein?') && !(await has(sheet, 'Wie kommt jemand dazu?')), 'help: who runs the Aktion reads how to invite');

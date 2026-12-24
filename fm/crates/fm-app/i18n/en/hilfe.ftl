@@ -13,7 +13,7 @@ hilfe-teil-leitung = Areas and team
 hilfe-teil-app = App
 
 hilfe-anfangen = How do I start?
-hilfe-anfangen-antwort = Tap the big button at the bottom and choose your area. If there is a run, tap “Join”, otherwise “Without a run”. The tick “Done” ends marking.
+hilfe-anfangen-antwort = Tap the big button at the bottom and choose your area. If there is a run, tap “Join”, otherwise “Without a run”. “Done” at the far right of the bar ends marking.
 hilfe-anfangen-abholen = Tap a free part, then “Take over”. After that you mark in it with the big button at the bottom.
 hilfe-anfangen-auch = begin mark deliver flyer
 hilfe-status = What do the colours mean?

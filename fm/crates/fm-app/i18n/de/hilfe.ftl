@@ -14,7 +14,7 @@ hilfe-teil-leitung = Gebiete und Team
 hilfe-teil-app = App
 
 hilfe-anfangen = Wie fange ich an?
-hilfe-anfangen-antwort = Tippe auf den großen Knopf unten und wähle dein Gebiet. Läuft dort ein Lauf, geh auf „Mitmachen“, sonst auf „Ohne Lauf“. Das Häkchen „Fertig“ beendet das Markieren.
+hilfe-anfangen-antwort = Tippe auf den großen Knopf unten und wähle dein Gebiet. Läuft dort ein Lauf, geh auf „Mitmachen“, sonst auf „Ohne Lauf“. „Fertig“ ganz rechts in der Leiste beendet das Markieren.
 hilfe-anfangen-abholen = Tippe ein freies Teilgebiet an und dann auf „Übernehmen“. Danach markierst du darin mit dem großen Knopf unten.
 hilfe-anfangen-auch = start markieren verteilen flyer marker
 hilfe-status = Was bedeuten die Farben?

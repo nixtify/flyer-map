@@ -27,8 +27,10 @@ pub enum Found {
     Loading,
     /// It is there and offered.
     There,
-    /// It is there, but a change now would lose something.
-    Unsaved,
+    /// It is there, but words that somebody typed would be lost.
+    Typing,
+    /// It is there, but the device has no room for edits that are not sent yet.
+    Full,
     Broken,
     NoAnswer,
 }
@@ -134,7 +136,10 @@ impl Updates {
 
     fn nothing(self, found: Found) {
         self.asked.set_value(false);
-        self.found.set(Some(found));
+        // one that failed while the answer was on its way has said so
+        if self.found.with_untracked(Option::is_none) {
+            self.found.set(Some(found));
+        }
     }
 
     fn settle(self) {
@@ -144,7 +149,11 @@ impl Updates {
         let next = next(self.moment());
         if self.asked.get_value() {
             // whoever asked is only ever kept waiting by something unsaved
-            self.found.set(Some(if next == Next::Wait { Found::Unsaved } else { Found::There }));
+            self.found.set(Some(match next {
+                Next::Wait if store::outbox_safe() => Found::Typing,
+                Next::Wait => Found::Full,
+                _ => Found::There,
+            }));
         }
         match next {
             Next::Switch => self.switch(),

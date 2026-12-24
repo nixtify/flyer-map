@@ -6,4 +6,5 @@ update-laedt = Neue Version wird geladen
 update-abgebrochen = Laden abgebrochen, bitte noch einmal
 update-kein-netz = Keine Verbindung
 update-da = Neue Version ist da
-update-wartet = Wartet, bis alles gespeichert ist
+update-wartet-text = Wartet: Ein Textfeld ist noch gefüllt
+update-wartet-platz = Wartet: Der Speicher ist voll

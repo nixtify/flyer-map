@@ -44,58 +44,59 @@ pub fn Help(core: Core, ui: Ui) -> impl IntoView {
     let searching = Memo::new(move |_| query.with(|q| !q.trim().is_empty()));
     let hits = Memo::new(move |_| topics.with(|all| query.with(|q| found(all, q))));
     view! {
-           <div class="stack steady">
-               <div class="searchbar small">
-                   <Icon name=IconName::Search />
-                   <input
-                       type="search"
-                       node_ref=field
-                       placeholder=t().hilfe_suchen()
-                       aria-label=t().hilfe_suchen()
-                       prop:value=move || query.get()
-                       on:input=move |e| query.set(event_target_value(&e))
-                       on:keydown=move |e: leptos::ev::KeyboardEvent| {
-                           if e.key() == "Escape" {
-                               // the first Escape empties the field, the next one closes the help
-                               if query.with_untracked(String::is_empty) {
-                                   ui.close();
-                               } else {
-                                   query.set(String::new());
-                               }
-                           }
-                       }
-                   />
-                   <Show when=move || !query.with(String::is_empty)>
-                       <IconButton icon=IconName::Close label=t().hilfe_suche_leeren() on_click=move |()| empty() />
-                   </Show>
-               </div>
-               <Show
-                   when=move || searching.get()
-                   fallback=move || {
-                       view! {
-                           <ul class="list">
-                               <Row headline=t().installieren_titel() lead=Lead::Primary(IconName::AddHome) on_click=move |()| ui.show(Place::Install)>
-                                   <Icon name=IconName::Chevron />
-                               </Row>
-                           </ul>
-                           {move || {
-                               topics
-                                   .with(|all| all.chunk_by(|a, b| a.part == b.part).map(<[Topic]>::to_vec).collect::<Vec<_>>())
-                                   .into_iter()
-                                   .map(|part| view! { <Disclosures heading=part[0].part.name()>{questions(part)}</Disclosures> })
-                                   .collect_view()
-                           }}
-                       }
-                   }
-               >
-                   {move || match hits.get() {
-                       none if none.is_empty() => view! {
-    <NoneFits />
-    <Button label=t().hilfe_alle() tone=Tone::Tonal on_click=move |()| query.set(String::new()) />
-    }.into_any(),
-                       some => view! { <Disclosures>{questions(some)}</Disclosures> }.into_any(),
-                   }}
-               </Show>
-           </div>
-       }
+        <div class="stack steady">
+            <div class="searchbar small">
+                <Icon name=IconName::Search />
+                <input
+                    type="search"
+                    node_ref=field
+                    placeholder=t().hilfe_suchen()
+                    aria-label=t().hilfe_suchen()
+                    prop:value=move || query.get()
+                    on:input=move |e| query.set(event_target_value(&e))
+                    on:keydown=move |e: leptos::ev::KeyboardEvent| {
+                        if e.key() == "Escape" {
+                            // the first Escape empties the field, the next one closes the help
+                            if query.with_untracked(String::is_empty) {
+                                ui.close();
+                            } else {
+                                query.set(String::new());
+                            }
+                        }
+                    }
+                />
+                <Show when=move || !query.with(String::is_empty)>
+                    <IconButton icon=IconName::Close label=t().hilfe_suche_leeren() on_click=move |()| empty() />
+                </Show>
+            </div>
+            <Show
+                when=move || searching.get()
+                fallback=move || {
+                    view! {
+                        <ul class="list">
+                            <Row headline=t().installieren_titel() lead=Lead::Primary(IconName::AddHome) on_click=move |()| ui.show(Place::Install)>
+                                <Icon name=IconName::Chevron />
+                            </Row>
+                        </ul>
+                        {move || {
+                            topics
+                                .with(|all| all.chunk_by(|a, b| a.part == b.part).map(<[Topic]>::to_vec).collect::<Vec<_>>())
+                                .into_iter()
+                                .map(|part| view! { <Disclosures heading=part[0].part.name()>{questions(part)}</Disclosures> })
+                                .collect_view()
+                        }}
+                    }
+                }
+            >
+                {move || match hits.get() {
+                    none if none.is_empty() => view! {
+                        <NoneFits />
+                        <Button label=t().hilfe_alle() tone=Tone::Tonal on_click=move |()| query.set(String::new()) />
+                    }
+                    .into_any(),
+                    some => view! { <Disclosures>{questions(some)}</Disclosures> }.into_any(),
+                }}
+            </Show>
+        </div>
+    }
 }

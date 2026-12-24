@@ -265,10 +265,10 @@ mod tests {
         let helper = as_role(Role::Helper);
         assert_eq!(answer(&helper, &t().hilfe_anfangen()), Some(t().hilfe_anfangen_abholen()));
         assert_eq!(answer(&helper, &t().hilfe_gesperrt()), Some(t().hilfe_gesperrt_abholen()));
-        // the grant that comes with a part taken over
-        let busy = Reader::of(|c| Role::Helper.capabilities().contains(&c), false, true, false);
-        assert_eq!(answer(&busy, &t().hilfe_anfangen()), Some(t().hilfe_anfangen_antwort()));
-        assert_eq!(answer(&busy, &t().hilfe_gesperrt()), Some(t().hilfe_gesperrt_abholen()));
+        // one who was invited into a Gruppe may mark there right away
+        let settled = Reader::of(|c| Role::Helper.capabilities_at(2).contains(&c), false, true, false);
+        assert_eq!(answer(&settled, &t().hilfe_anfangen()), Some(t().hilfe_anfangen_antwort()));
+        assert_eq!(answer(&settled, &t().hilfe_gesperrt()), Some(t().hilfe_gesperrt_abholen()));
         // a mouse draws at once where a finger moves the map
         let member = as_role(Role::Member);
         assert_eq!(answer(&member, &t().hilfe_bewegen()), Some(t().hilfe_bewegen_antwort()));
