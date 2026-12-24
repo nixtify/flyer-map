@@ -14,6 +14,29 @@ pub fn held() -> Option<HtmlElement> {
     document().active_element().and_then(|el| el.dyn_into().ok())
 }
 
+/// What scrolls in the open place: a page on a phone, a sheet beside or over the map.
+fn scroller() -> Option<Element> {
+    document().query_selector(".shell ~ .page > .page-scroll, .sheet.open > .sheet-body").ok().flatten()
+}
+
+/// How far down the open place is scrolled.
+pub fn scrolled() -> i32 {
+    scroller().map_or(0, |el| el.scroll_top())
+}
+
+/// Another place is open: it starts `down` from its top, and on a page the keyboard goes on in it.
+pub fn arrive(down: i32) {
+    request_animation_frame(move || {
+        let Some(el) = scroller() else { return };
+        el.set_scroll_top(down);
+        if let Some(page) = el.parent_element().filter(|p| p.class_list().contains("page")) {
+            if !page.contains(document().active_element().filter(|el| el.tag_name() == "INPUT").as_deref()) {
+                focus(page.unchecked_ref());
+            }
+        }
+    });
+}
+
 /// What just opened takes the focus, unless a field in it has it already. `on` needs a `tabindex`.
 pub fn focus_on(on: impl AsRef<Element> + 'static) {
     request_animation_frame(move || {
@@ -41,7 +64,8 @@ impl Spot {
 /// It closed: go on where the person was. Never into a text field, that would open the keyboard of a phone.
 pub fn focus_back(to: Spot) {
     request_animation_frame(move || {
-        if held().is_some_and(|el| el.tag_name() != "BODY") {
+        // what closed holds it for a moment longer: that is no place to go on
+        if held().is_some_and(|el| el.tag_name() != "BODY" && el.closest("[inert]").ok().flatten().is_none()) {
             return;
         }
         let fits = to.on.is_connected() && !matches!(to.on.tag_name().as_str(), "INPUT" | "TEXTAREA");

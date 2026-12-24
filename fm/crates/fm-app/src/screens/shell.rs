@@ -22,7 +22,7 @@ use crate::{
     },
     core::{snack_of, Core, Heard},
     map::MapView,
-    platform::focus::{focus_back, Spot},
+    platform::focus::{arrive, focus_back, Spot},
     text::t,
     ui::*,
 };
@@ -227,6 +227,11 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     // where the keyboard was before a place opened: there it goes on when the place is gone
     let came_from = StoredValue::new_local(None);
     let remember = move |e: leptos::ev::FocusEvent| came_from.set_value(e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into(t).ok()).map(Spot::new));
+    Effect::new(move |_| {
+        if ui.place.with(Option::is_some) {
+            arrive(ui.starts_at());
+        }
+    });
     Effect::new(move |was: Option<bool>| {
         let open = open.get();
         if was == Some(true) && !open {

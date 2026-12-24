@@ -79,6 +79,8 @@ function audit() {
     const r = (el.matches('input, select') ? el.closest('.searchbar, .field, .select-field, label') ?? el : el).getBoundingClientRect();
     if (Math.min(r.width, r.height) < 39.5) out.push(`${name(el)} is ${Math.round(r.width)}×${Math.round(r.height)} px (too small to tap)`);
   }
+  // a strip of tabs is not pressed together by what stands under it
+  for (const el of document.querySelectorAll('[role="tablist"]')) if (seen(el) && el.scrollHeight > el.clientHeight + 1) out.push(`${name(el)} is ${el.clientHeight} px high, its tabs need ${el.scrollHeight}`);
   // §5c of docs/ARCHITEKTUR.md: what can be done stands in the corner, at most three, at most one filled, never a red one filled
   for (const el of document.querySelectorAll('.acts')) {
     if (!seen(el)) continue;

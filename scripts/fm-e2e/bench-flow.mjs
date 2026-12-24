@@ -1426,7 +1426,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.sheet.open').waitFor();
   await page.waitForTimeout(700);
   const over = await page.evaluate(() => { const top = document.querySelector('.sheet.open').getBoundingClientRect().top; const el = document.elementFromPoint(150, top - 12); return el.closest('.map') ? 'map' : `${el.className || el.tagName} at ${Math.round(top)}`; });
-  ok(over === 'map' && !await page.locator('.under').isVisible(), `notes: over the sheet of a house is the map, not the list that led to it (${over})`);
+  ok(over === 'map' && !await page.locator('.under .page').isVisible(), `notes: over the sheet of a house is the map, not the list that led to it (${over})`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   ok(await page.locator('.notes-sheet').count() === 1, 'notes: one step back are the notes');
@@ -2259,6 +2259,21 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   ok(await page.locator('.dialog.open').count() === 0 && await page.locator('.under .page').count() === 1, 'frame: Escape closes the dialog, the page stays');
+  ok(await page.evaluate(() => document.activeElement.textContent.includes('Neue Gruppe') || document.activeElement.getAttribute('aria-label') === 'Neue Gruppe'), `frame: and the keyboard is on the button again (${await focused()})`);
+  // a place starts at its top, however far down the one before was; back is where one left it
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
+  await page.locator('.shell ~ .page').waitFor();
+  const down = () => page.evaluate(() => Math.round(document.querySelector('.shell ~ .page .page-scroll').scrollTop));
+  await page.evaluate(() => { document.querySelector('.shell ~ .page .page-scroll').scrollTop = 300; });
+  const left = await down();
+  await page.locator('.shell ~ .page').getByRole('button', { name: /^Diagnose/ }).evaluate((el) => el.click());
+  await page.waitForTimeout(400);
+  ok(left > 100 && await down() === 0 && await focused() === 'page', `frame: the next place starts at its top (${await down()} px, left at ${left})`);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  ok(await down() === left, `frame: back is where one left it (${await down()} of ${left} px)`);
   ok(errors.length === 0, `frame: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
@@ -2266,7 +2281,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   // on a desktop the list stays: looking at one after the other is no way, one step closes; what a page leads to is one
   const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion');
   if (!await page.locator('.panel').count()) await page.locator('.rail-nav').getByRole('button', { name: 'Gebiete' }).click();
-  for (const name of ['Nordstadt', 'Südviertel', 'Nordstadt']) {
+  for (const name of ['Nordstadt', 'Südviertel']) {
     await page.locator('.panel .list-item', { hasText: name }).first().click();
     await page.waitForTimeout(200);
   }

@@ -145,6 +145,8 @@ pub struct Ui {
     pub place: RwSignal<Option<Place>>,
     /// The places that led to the open one, the nearest last: the way back goes through them one by one.
     pub trail: RwSignal<Vec<Place>>,
+    /// How far down the places of the way were scrolled, and how far the open one starts.
+    pub scrolled: StoredValue<Vec<(Place, i32)>>,
     /// The points of a Gebiet being drawn.
     pub drawing: RwSignal<Option<Vec<[f64; 2]>>>,
     /// The drawing is a new outline of this Gebiet (P4), not a new Gebiet.
@@ -211,6 +213,7 @@ impl Ui {
             marking: RwSignal::new(super::marking::Marking::kept()),
             place: RwSignal::new(None),
             trail: RwSignal::new(Vec::new()),
+            scrolled: StoredValue::new(Vec::new()),
             drawing: RwSignal::new(None),
             reshaping: RwSignal::new(None),
             invited: RwSignal::new(None),
@@ -276,7 +279,14 @@ impl Ui {
         // the kind of place only (never which Gebiet or house), as a step of the report
         let kind = format!("{place:?}");
         fm_diag::breadcrumb(&format!("open.{}", kind.split(['(', ' ', '{']).next().unwrap_or("").to_lowercase()), None);
-        self.trail.update(|t| step(t, self.place.get_untracked(), &place));
+        let now = self.place.get_untracked();
+        if let Some(now) = now.clone().filter(|now| now != &place) {
+            self.scrolled.update_value(|s| {
+                s.retain(|(at, _)| at != &now && at != &place);
+                s.push((now, crate::platform::focus::scrolled()));
+            });
+        }
+        self.trail.update(|t| step(t, now, &place));
         self.stand_at(place);
     }
 
@@ -284,7 +294,13 @@ impl Ui {
     pub fn enter(self, place: Place) {
         self.place.set(None);
         self.trail.set(Vec::new());
+        self.scrolled.set_value(Vec::new());
         self.show(place);
+    }
+
+    /// How far down the open place starts: where the person left it when they come back to it, else at its top.
+    pub fn starts_at(self) -> i32 {
+        self.place.with_untracked(|p| self.scrolled.with_value(|s| s.iter().find(|(at, _)| Some(at) == p.as_ref()).map_or(0, |(_, y)| *y)))
     }
 
     fn stand_at(self, place: Place) {
@@ -313,6 +329,7 @@ impl Ui {
     pub fn close(self) {
         fm_diag::breadcrumb("close", None);
         self.trail.set(Vec::new());
+        self.scrolled.set_value(Vec::new());
         self.place.set(None);
         self.selected.set(None);
     }
@@ -371,6 +388,11 @@ mod tests {
         assert_eq!(trail, vec![gebiet.clone()]);
         step(&mut trail, Some(lauf.clone()), &gebiet);
         assert!(trail.is_empty(), "to where one came from is a step back, not a longer way");
+        step(&mut trail, Some(Place::Fortschritt), &gebiet);
+        step(&mut trail, Some(gebiet.clone()), &lauf);
+        assert_eq!(trail, vec![Place::Fortschritt, gebiet.clone()]);
+        step(&mut trail, Some(lauf), &gebiet);
+        assert_eq!(trail, vec![Place::Fortschritt], "and only as far as that");
     }
 
     #[test]
