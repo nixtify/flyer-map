@@ -25,5 +25,6 @@ pub mod shell;
 pub mod start;
 pub mod startfeld;
 pub mod studio;
+pub mod suche;
 pub mod topbar;
 pub mod vorlage;

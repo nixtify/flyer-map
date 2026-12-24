@@ -175,7 +175,7 @@ pub async fn base(key: &str, stale_key: &str) -> Option<StoredBase> {
 /// The keys of what `person` kept in `localStorage`.
 fn keys_of(store: &web_sys::Storage, person: &str) -> Vec<String> {
     let n = store.length().unwrap_or(0);
-    let mine = |k: &String| ["out", "base", "stale"].iter().any(|what| k.starts_with(&format!("fm7/{what}/{person}/")));
+    let mine = |k: &String| ["out", "base", "stale", "recent"].iter().any(|what| k.starts_with(&format!("fm7/{what}/{person}/")));
     (0..n).filter_map(|i| store.key(i).ok().flatten()).filter(mine).collect()
 }
 

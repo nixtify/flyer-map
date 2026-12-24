@@ -1,4 +1,5 @@
 //! What the browser offers besides the page: a short vibration, a sound, the width of the screen.
+pub mod back;
 pub mod vibration;
 pub mod worker;
 

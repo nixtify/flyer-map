@@ -1,5 +1,6 @@
 //! The app around the screens: the state of the interface and what gestures mean.
 pub mod actions;
+pub mod finding;
 pub mod locate;
 pub mod marking;
 pub mod reshape;

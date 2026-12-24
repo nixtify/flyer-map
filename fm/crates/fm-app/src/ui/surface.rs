@@ -15,11 +15,15 @@ pub enum Lead {
 }
 
 /// A row of a list. With `on_click` it is a button; `selected` rounds it out of the stack. Children stand at the end (a number, a switch).
+/// `front` stands where the `lead` would when an icon does not tell enough: a person, a share of a whole. A field that steers the list with the
+/// arrow keys names the row by its `id`.
 #[component]
 pub fn Row(
     #[prop(into)] headline: Signal<String>,
     #[prop(optional, into)] support: Option<Signal<String>>,
     #[prop(optional)] lead: Lead,
+    #[prop(optional)] front: Option<AnyView>,
+    #[prop(optional, into)] id: Option<String>,
     #[prop(optional, into)] selected: Signal<bool>,
     #[prop(optional, into)] on_click: Option<Callback<()>>,
     #[prop(optional)] children: Option<Children>,
@@ -32,6 +36,7 @@ pub fn Row(
     };
     let two = support.is_some();
     let inner = view! {
+        {front}
         {lead}
         <span class="list-text">
             <span class="list-headline">{move || headline.get()}</span>
@@ -43,13 +48,13 @@ pub fn Row(
     match on_click {
         Some(on_click) => view! {
             <li>
-                <button type="button" class=format!("{class} state") aria-current=move || selected.get().then_some("true") on:click=move |_| on_click.run(())>
+                <button type="button" id=id class=format!("{class} state") aria-current=move || selected.get().then_some("true") on:click=move |_| on_click.run(())>
                     {inner}
                 </button>
             </li>
         }
         .into_any(),
-        None => view! { <li class=class aria-current=move || selected.get().then_some("true")>{inner}</li> }.into_any(),
+        None => view! { <li id=id class=class aria-current=move || selected.get().then_some("true")>{inner}</li> }.into_any(),
     }
 }
 

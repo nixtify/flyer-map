@@ -46,14 +46,12 @@
 }
 .phone .top { width: calc(100% - 2 * var(--edge) - var(--safe-left) - var(--safe-right)); }
 .top > * { pointer-events: auto; }
-.top .searchbar { padding-inline: 1rem 0.25rem; }
 .avatar-btn { display: grid; place-items: center; flex: none; width: 3rem; height: 3rem; border-radius: 50%; --ink: var(--on-surface); }
 .avatar-btn .avatar { width: 2.25rem; height: 2.25rem; font: var(--type-label); }
 .search-results { border-radius: var(--shape-xl); background: var(--surface-container); box-shadow: var(--elev-3); padding: 0.5rem; max-height: min(60dvh, 30rem); overflow-y: auto; animation: rise var(--move-fast); }
 .search-none { padding: 0.75rem 1rem; }
 @keyframes rise { from { opacity: 0; transform: translateY(-0.5rem) scale(0.98); } }
 /* the start panel unfolds out of the bar, close under it: from its lower edge, about its height, to the full panel (only transform and opacity) */
-.top.unfolded { gap: 0.375rem; }
 .startfeld { transform-origin: 50% 0; animation: unfold var(--move); max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 6rem); }
 @keyframes unfold { from { opacity: 0; transform: translateY(-1.5rem) scaleY(0.4); } 40% { opacity: 1; } }
 .start-places { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); gap: 0.25rem; padding: 0.25rem 0 0.5rem; }

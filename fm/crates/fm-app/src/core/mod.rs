@@ -304,6 +304,11 @@ impl Core {
         None
     }
 
+    /// The same if it is here already: nothing is loaded or put together for it.
+    pub fn ground_held(self, gebiet: &GebietId) -> Option<Rc<Ground>> {
+        self.read(|i| i.grounds.get(gebiet).map(|(_, ground)| ground.clone())).flatten()
+    }
+
     /// The map was made on this device: keep what it holds, so that opening it puts nothing together again.
     pub(crate) fn keep_ground(self, gebiet: &GebietId, names: Vec<String>, field: fm_field::Field) {
         INNER.with(|i| {

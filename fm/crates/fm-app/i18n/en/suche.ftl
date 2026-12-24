@@ -1,11 +1,27 @@
 ### suche.ftl
 
 suche-feld = Search or command
+suche-oeffnen = Open search
 suche-schliessen = Close search
+suche-leeren = Clear
+suche-treffer = Results
+suche-zuletzt = Last opened
+suche-gruppen = Groups
+suche-personen = People
+suche-adressen = Addresses
+suche-befehle = Commands
+suche-gruppe-mit = { $n ->
+    [one] Group · { $n } area
+   *[other] Group · { $n } areas
+}
 suche-person = Person
+suche-lauf-starten = Start a run
+suche-lauf-starten-auch = begin go distribute
 suche-neues-gebiet = Draw a new area
 suche-neues-gebiet-auch = create add outline
 suche-gebiete-auch = list overview manage
+suche-laeufe-auch = out history
+suche-team-auch = people members group
 suche-einladen-auch = people invitation code access
 suche-einstellungen-auch = vibration design
 suche-hilfe-auch = guide manual how

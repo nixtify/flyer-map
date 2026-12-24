@@ -67,7 +67,8 @@ async function open(width, height, persona, dark = false, { noVibrate = false, s
 
 /** Into the Nordstadt (the Gebiet in the middle of the made-up place), from its sheet. */
 async function work(page) {
-  // the middle of the Nordstadt as the map draws it
+  // the middle of the Nordstadt as the map draws it (on a busy machine the map takes a while to have it)
+  await page.waitForFunction(() => window.__fmMap.querySourceFeatures('fm-areas').some((f) => f.properties.key === 'nordstadt'), null, { timeout: 15000 });
   const [x, y] = await page.evaluate(() => {
     const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
     const ring = m.querySourceFeatures('fm-areas').find((f) => f.properties.key === 'nordstadt').geometry.coordinates[0];
@@ -314,10 +315,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await dot.click();
   await page.locator('.startfeld').waitFor();
   ok(await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').count() >= 1, 'way: the dot opens the panel at the Läufe under way');
-  // a tap on the map (below the panel) folds it, and nothing else happens
-  await page.mouse.click(150, 780);
+  // the way back in the bar folds it, and nothing else happens
+  await page.getByRole('button', { name: 'Suche schließen' }).click();
   await page.waitForTimeout(400);
-  ok(await page.locator('.startfeld').count() === 0 && !(await page.locator(':is(.sheet.open, .shell ~ .page)').count()), 'way: a tap on the map only folds the panel');
+  ok(await page.locator('.startfeld').count() === 0 && !(await page.locator(':is(.sheet.open, .shell ~ .page)').count()), 'way: the way back in the bar only folds the panel');
   // the empty bar: the places, right under it
   await search.click();
   await page.locator('.startfeld').waitFor();
@@ -330,10 +331,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   // typing makes it the search; Escape folds it
   await page.keyboard.type('hilfe');
   await page.waitForTimeout(300);
-  ok(await page.locator('.startfeld').count() === 0 && (await page.locator('.search-results .list-item').allTextContents()).some((t) => t.includes('Hilfe')), 'way: typing turns the panel into the search');
+  ok(await page.locator('.startfeld').count() === 0 && (await page.locator('.hits .list-item').allTextContents()).some((t) => t.includes('Hilfe')), 'way: typing turns the panel into the search');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
-  ok(await page.locator('.search-results').count() === 0, 'way: Escape folds it');
+  ok(await page.locator('.search-page').count() === 0, 'way: Escape folds it');
   // a place opens as a page; its head is the bar where the bar was: back, and a field that filters the list
   await search.click();
   await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
@@ -443,7 +444,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   // how many are out with the Lauf of the Nordstadt, as its sheet says (the others' devices hear the same)
   const online = async () => {
     await search.fill('Nordstadt');
-    await page.locator('.search-results').getByRole('button', { name: /^Nordstadt/ }).first().click();
+    await page.locator('.hits .best button').click();
     await page.locator(':is(.sheet.open, .shell ~ .page) .gebiet-sheet').waitFor();
     const n = Number((await page.locator(':is(.sheet.open, .shell ~ .page)').textContent()).match(/(\d+) gerade online/)?.[1]);
     await page.keyboard.press('Escape');
@@ -451,7 +452,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     return n;
   };
   const becomes = async (want) => { let n; for (let i = 0; i < 12; i++) { n = await online(); if (n === want) break; await page.waitForTimeout(500); } return n; };
-  const before = await online();
+  // (the others of the try-out come online with its first beat)
+  const before = await becomes(2);
   ok(await marker.isVisible() && await page.getByRole('button', { name: 'Gebiet zeichnen' }).count() === 0, 'marker: one button at the bottom, no pen');
   const btn = await rect(page, '.marker-btn');
   ok(390 - (btn.x + btn.w) <= 24 && 844 - btn.b <= 24 && btn.w >= 56, `marker: at the bottom right, under the thumb (${Math.round(btn.w)} px wide, ${Math.round(390 - btn.x - btn.w)} px from the right, ${Math.round(844 - btn.b)} px from the bottom)`);
@@ -1837,6 +1839,198 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   }, null, { timeout: 15000 }).then(() => true, () => false);
   ok(corner, "draw round a corner: the new Gebiet has the neighbour's corner on its border");
   ok(errors.length === 0, `draw round a corner: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 27. the search (docs/FEATURES.md N1): on a phone the bar stays where it is and the glass turns into the way back; the ground is a page with
+//     the hits under the bar and nothing over it. One step closes it: the arrow, Escape, the back button of the device
+const hitTitles = (page) => page.locator('.hits .list-headline').allTextContents();
+{
+  const { context, page, errors } = await open(360, 780, 'Leitung der Aktion');
+  const search = page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+  const boxes = () => page.evaluate(() => ['.top .searchbar', '.top .searchbar input', '.search-lead', '.search-lead .icon'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x, r.y, r.height, s.includes('input') ? 0 : r.width]; }));
+  const closed = () => page.waitForFunction(() => !document.querySelector('.search-page') && document.activeElement?.tagName !== 'INPUT' && !document.querySelector('.top input').value, null, { timeout: 2000 }).then(() => true, () => false);
+  const before = await boxes();
+  ok(before[0][0] <= 12 && before[0][3] >= 360 - 24, `search: the bar is as wide as the screen (${before[0][3]} px)`);
+  ok(before[2][2] === 48 && before[2][3] === 48, 'search: the glass is 48 px to tap');
+  // the finger lands on the field: it is the same field all the time, so the keyboard of a phone comes with the tap
+  await page.evaluate(() => { window.__field = document.querySelector('.top input'); });
+  await search.click();
+  const at = [];
+  for (let i = 0; i < 6; i++) { at.push(JSON.stringify(await boxes())); await page.waitForTimeout(60); }
+  ok(at.every((b) => b === JSON.stringify(before)), `search: nothing in the bar moves a pixel while it opens (${JSON.stringify(before)} | ${at.find((b) => b !== JSON.stringify(before))})`);
+  ok(await page.evaluate(() => document.activeElement === window.__field && window.__field.isConnected), 'search: the field has the focus and is the one that was tapped');
+  ok(await page.getByRole('button', { name: 'Suche schließen' }).isVisible() && await page.getByRole('button', { name: 'Leeren' }).count() === 0, 'search: the way back in the bar, nothing to clear yet');
+  await search.fill('nord');
+  await page.waitForTimeout(300);
+  await shot(page, 'search-360');
+  ok(await page.evaluate(() => {
+    const hits = document.querySelector('.search-page'), top = document.querySelector('.top');
+    for (let y = 4; y < innerHeight; y += 12) for (let x = 4; x < innerWidth; x += 12) {
+      const el = document.elementFromPoint(x, y);
+      if (!hits.contains(el) && !top.contains(el)) return false;
+    }
+    return hits.getBoundingClientRect().height === innerHeight;
+  }), 'search: a page over the whole screen, and nothing floats over it');
+  // the best one apart, the others under the name of their kind, at most four of each
+  ok((await page.locator('.hits .best .list-headline').allTextContents()).join() === 'Nord', `search: the whole name is the best (${(await hitTitles(page)).join(', ')})`);
+  const kinds = await page.locator('.hits section').evaluateAll((all) => all.map((s) => [s.querySelector('h3')?.textContent ?? '', s.querySelectorAll('.list-item').length]));
+  ok(kinds[0][0] === '' && kinds[1][0] === 'Gebiete' && kinds.slice(1).every(([h, n]) => h && n >= 1 && n <= 4), `search: the others by kind (${JSON.stringify(kinds)})`);
+  // clearing keeps the search open and the keyboard up
+  await page.getByRole('button', { name: 'Leeren' }).click();
+  ok(await search.inputValue() === '' && await page.evaluate(() => document.activeElement === window.__field), 'search: "Leeren" empties the field and stays in it');
+  await search.fill('zzzz');
+  ok(await page.getByText('Nichts gefunden.').isVisible(), 'search: nothing found, and it says so');
+  // the three ways out, one step each
+  await page.getByRole('button', { name: 'Suche schließen' }).click();
+  ok(await closed(), 'search: the arrow closes it');
+  const length = await page.evaluate(() => history.length);
+  await search.click();
+  await search.fill('nord');
+  await page.keyboard.press('Escape');
+  ok(await closed(), 'search: Escape closes it in one step, with words in the field');
+  await search.click();
+  await search.fill('nord');
+  await page.goBack().catch(() => {});
+  ok(await closed() && page.url().startsWith(base), 'search: the back button of the device closes it and stays in the app');
+  ok(await page.evaluate(() => history.length) <= length + 1, 'search: opening it again and again leaves no steps behind');
+  // a tap on the glass opens it too
+  await page.getByRole('button', { name: 'Suche öffnen' }).click();
+  ok(await page.evaluate(() => document.activeElement === window.__field) && await page.locator('.search-page').isVisible(), 'search: a tap on the glass puts the finger in the field');
+  // before anything is typed: the frequent commands; then what was opened, the latest first
+  const often = await page.locator('.hits ul[aria-label="Befehle"] .list-headline').allTextContents();
+  ok(often.join('|') === 'Lauf starten|Einladen|Neues Gebiet zeichnen|Einstellungen|Hilfe', `search: the frequent commands (${often.join('|')})`);
+  ok(await page.locator('.hits ul[aria-label="Zuletzt geöffnet"]').count() === 0, 'search: nothing was opened yet');
+  // the way back of the device goes one step at a time through everything that lies over the map, and stays in the app
+  await page.locator('.start-place', { hasText: 'Gebiete' }).click();
+  await page.locator('.page .list-item', { hasText: 'Altstadt' }).click();
+  const over = page.locator('.shell ~ .page .page-title');
+  await page.getByRole('button', { name: 'Hinweise' }).click();
+  const where = async () => { await page.waitForTimeout(250); return await over.count() ? over.textContent() : page.locator('.page .page-title').textContent({ timeout: 300 }).catch(() => 'map'); };
+  const way = [await where()];
+  for (let i = 0; i < 3; i++) { await page.goBack().catch(() => {}); way.push(await where()); }
+  ok(way.join('|') === 'Hinweise|Altstadt|Gebiete|map' && page.url().startsWith(base), `back of the device: one step at a time (${way.join('|')})`);
+  ok(await page.evaluate(() => history.state) === null, 'back of the device: the next one is the browser\'s');
+  await search.click();
+  // a Gruppe is found by its name and opens its page
+  await search.fill('nord');
+  await page.keyboard.press('Enter');
+  const title = page.locator('.shell ~ .page .page-title');
+  await title.waitFor();
+  ok(/Nord/.test(await title.textContent()) && await page.locator('.search-page').count() === 0, `search: Enter takes the best one, a Gruppe (${await title.textContent()})`);
+  await page.locator('.shell ~ .page .page-back').click();
+  await page.waitForTimeout(200);
+  ok(await page.locator('.shell ~ .page').count() === 0, 'search: back from there is the map');
+  for (const name of ['Nordstadt', 'Südviertel', 'Am Hang', 'Lauf in Nordstadt']) {
+    await search.click();
+    await search.fill(name);
+    await page.locator('.hits .best button').click();
+    await title.waitFor();
+    await page.keyboard.press('Escape');
+    await title.waitFor({ state: 'detached' });
+  }
+  await search.click();
+  const recent = page.locator('.hits ul[aria-label="Zuletzt geöffnet"] .list-headline');
+  ok((await recent.allTextContents()).join('|') === 'Lauf in Nordstadt|Am Hang|Südviertel|Nordstadt', `search: the last four opened, the latest first (${(await recent.allTextContents()).join('|')})`);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { document.querySelector('.search-page').scrollTop = 0; });
+  await shot(page, 'search-recent-360');
+  // kept on the device as what tells them apart, never a name; and nothing of it in the diagnostics
+  const kept = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('fm7/recent/')));
+  ok(kept.length === 1 && /nordstadt/.test(kept[0][1]) && !/Nordstadt|Südviertel|Am Hang/.test(JSON.stringify(kept)), `search: only ids are kept (${JSON.stringify(kept)})`);
+  await search.fill('Mühlenwegsuchwort');
+  ok(!/Mühlenwegsuchwort/i.test(await page.evaluate(() => window.__fmDiag())), 'search: what is typed is not in the report');
+  // what is gone, or not to be seen, is not shown
+  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify([{ Gebiet: 'gibt-es-nicht' }, { Person: 'p-fremd' }, { Gebiet: 'nordstadt' }])), kept[0][0]);
+  await page.keyboard.press('Escape');
+  await search.click();
+  ok((await recent.allTextContents()).join('|') === 'Nordstadt', `search: what is gone stays away (${(await recent.allTextContents()).join('|')})`);
+  // a person leads to the team with the name in its field
+  await search.fill('schmitd');
+  ok((await page.locator('.hits .best .list-headline').allTextContents()).join() === 'Anna Schmidt', 'search: one slip is forgiven');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  ok((await page.locator('.page .list-item .list-headline').allTextContents()).join() === 'Anna Schmidt', 'search: a person is found in the team');
+  await page.locator('.page-back').click();
+  // an address: the house opens on the map, and the number itself comes before the longer ones
+  await search.click();
+  const house = 'Lindenweg 2';
+  await search.fill(house);
+  await page.waitForFunction((h) => document.querySelector('.hits .best .list-headline')?.textContent === h, house, { timeout: 15000 });
+  const numbers = (await hitTitles(page)).filter((t) => t.startsWith('Lindenweg'));
+  ok(numbers[0] === 'Lindenweg 2' && numbers.length > 1, `search: the number itself first (${numbers.join(', ')})`);
+  await page.keyboard.press('Enter');
+  await page.locator('.sheet.open').waitFor();
+  ok(/Lindenweg 2$/.test((await page.locator('.sheet.open h2').textContent()).trim()), 'search: the house opens');
+  ok(errors.length === 0, `search: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+// who may not, is not offered it
+{
+  const { context, page, errors } = await open(360, 780, 'Zuschauen');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  const often = await page.locator('.hits ul[aria-label="Befehle"] .list-headline').allTextContents();
+  ok(often.join('|') === 'Einstellungen|Hilfe', `search, only looking: no command that is not theirs (${often.join('|')})`);
+  await page.keyboard.type('einladen');
+  ok(!(await hitTitles(page)).includes('Einladen'), 'search, only looking: nor when asked for');
+  ok(errors.length === 0, `search, only looking: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+// the desktop: the same hits in a box under the bar, by keyboard alone
+{
+  const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion');
+  const search = page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+  const at = await rect(page, '.top .searchbar');
+  await page.keyboard.press('Control+k');
+  await page.locator('.search-results').waitFor();
+  await page.waitForFunction(() => document.activeElement === document.querySelector('.top input'));
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+  const [bar, box] = [await rect(page, '.top .searchbar'), await rect(page, '.search-results')];
+  ok(JSON.stringify(at) === JSON.stringify(bar) && box.x === bar.x && box.w === bar.w && box.y >= bar.b && box.y - bar.b <= 12, `search desktop: Ctrl K opens a box right under the bar (${JSON.stringify([bar, box])})`);
+  await page.keyboard.type('nordst');
+  await page.waitForTimeout(200);
+  const rows = await hitTitles(page);
+  const chosen = () => page.locator('.hits [aria-current="true"] .list-headline').allTextContents();
+  ok((await chosen()).length === 0, 'search desktop: nothing is chosen by itself');
+  await page.keyboard.press('ArrowDown');
+  ok((await chosen()).join() === rows[1], `search desktop: down goes on from the best one (${await chosen()} of ${rows.join(', ')})`);
+  ok(await page.evaluate(() => document.getElementById(document.activeElement.getAttribute('aria-activedescendant'))?.getAttribute('aria-current')) === 'true', 'search desktop: the field names the chosen row');
+  await shot(page, 'search-1280');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  ok((await chosen()).join() === rows[0], 'search desktop: up ends at the best one');
+  for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowDown');
+  ok((await chosen()).join() === rows.at(-1), 'search desktop: down ends at the last one');
+  ok(await page.evaluate(() => { const r = document.querySelector('.hits [aria-current="true"]').getBoundingClientRect(), b = document.querySelector('.search-results').getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }), 'search desktop: the chosen row is in sight');
+  await page.keyboard.type('a');
+  ok((await chosen()).length === 0, 'search desktop: other words, no choice');
+  await search.fill('hilfe');
+  await page.keyboard.press('Enter');
+  await page.locator('.sheet.open').waitFor();
+  ok(await page.locator('.sheet.open h2').textContent() === 'Hilfe' && await page.locator('.search-results').count() === 0, 'search desktop: Enter without a choice takes the best one');
+  await page.keyboard.press('Meta+k');
+  await page.locator('.search-results').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  ok(await page.locator('.search-results').count() === 0 && await page.locator('.sheet.open').count() === 1, 'search desktop: Escape closes the search and nothing else');
+  // a press beside it closes it; on the map it does nothing else
+  await page.keyboard.press('Control+k');
+  await page.locator('.search-results').waitFor();
+  await page.locator('.rail-nav').getByRole('button', { name: 'Läufe' }).click();
+  await page.waitForTimeout(200);
+  ok(await page.locator('.search-results').count() === 0, 'search desktop: a press beside it closes it');
+  // the arrow keys take a command too: up from the empty field is the last one
+  await page.keyboard.press('Control+k');
+  await page.locator('.search-results').waitFor();
+  await page.waitForFunction(() => document.activeElement === document.querySelector('.top input'));
+  await page.keyboard.press('ArrowUp');
+  ok((await chosen()).join() === 'Hilfe', `search desktop: up from the empty field is the last command (${await chosen()})`);
+  await search.fill('x');
+  await search.fill('');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  ok((await chosen()).join() === 'Einladen', `search desktop: down goes one by one (${await chosen()})`);
+  ok(errors.length === 0, `search desktop: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

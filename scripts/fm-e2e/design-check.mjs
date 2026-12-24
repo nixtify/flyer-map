@@ -168,6 +168,12 @@ for (const [width, height] of SIZES) {
       await step(page, `${tag} invite`, () => page.locator('.panel').getByRole('button', { name: 'Einladen' }).click());
       await close(page);
     }
+    // the search: before anything is typed (with something opened last), what it finds, and nothing
+    const field = page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+    await step(page, `${tag} search recent`, async () => { await field.click(); await page.locator('.hits').waitFor(); });
+    for (const words of ['nord', 'weg 1', 'xyzzy']) await step(page, `${tag} search ${words}`, () => field.fill(words));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
     await step(page, `${tag} settings`, () => page.getByRole('button', { name: phone ? 'Konto und Einstellungen' : 'Einstellungen' }).first().click());
     await step(page, `${tag} diag Status`, () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: /^Diagnose/ }).first().click());
     for (const tab of ['Engine', 'Sync', 'Netz', 'Karte', 'Markieren', 'Log']) await step(page, `${tag} diag ${tab}`, () => page.locator('.diag-tabs').getByRole('tab', { name: tab }).click());
@@ -206,6 +212,11 @@ if (!process.env.ONLY || process.env.ONLY === '360') {
     await page.locator('.page-back').first().click();
     await page.waitForTimeout(300);
   }
+  await step(page, '360-en search', async () => {
+    await page.locator('.top .searchbar input').click();
+    await said('360-en search', '.hits ul[aria-label="Commands"] .list-headline', 'Start a run');
+    await page.locator('.top .searchbar input').fill('nord');
+  });
   await context.close();
 }
 
