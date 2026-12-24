@@ -49,7 +49,7 @@ export function frames(on, onFrame) {
 // script errors and refused promises the app did not catch: only their kind and where (Rust redacts again)
 export function watchErrors(onError) {
   addEventListener('error', (e) => onError('error', String(e.message || ''), `${String(e.filename || '').split('/').pop()}:${e.lineno || 0}`));
-  addEventListener('unhandledrejection', (e) => onError('rejection', String((e.reason && e.reason.message) || e.reason || ''), ''));
+  addEventListener('unhandledrejection', (e) => onError('rejection', String(e.reason ?? ''), ''));
 }
 
 export function now() { return performance.now(); }
