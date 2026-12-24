@@ -224,7 +224,7 @@ fn draw_corner(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
     let path = ui.drawing.get_untracked().unwrap_or_default();
     if fm_area::next_crosses(&path, snapped) {
         ui.flash("Kreuzt sich", None);
-        crate::platform::tick();
+        crate::platform::vibration::tick();
         return;
     }
     ui.drawing.update(|d| {

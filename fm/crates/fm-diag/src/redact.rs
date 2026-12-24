@@ -98,6 +98,9 @@ pub fn foreign_message(text: &str) -> String {
     }
     let known = KNOWN.get_or_init(|| {
         [
+            // the engine's own words about our code: an expression of it, never a value
+            r"^(?:Uncaught )?TypeError: [A-Za-z_$][\w$.]{0,60} is not a function\b",
+            r"^(?:Uncaught )?(?:Type|Reference|Range|Syntax)Error\b",
             r"^Failed to fetch\b",
             r"^Load failed\b",
             r"^NetworkError\b",
@@ -192,6 +195,9 @@ mod tests {
     fn foreign_text_is_recognised_or_only_measured() {
         assert_eq!(foreign_message("Failed to fetch https://secret.example/x"), "Failed to fetch");
         assert_eq!(foreign_message("403 cross_origin"), "403 cross_origin");
+        let safari = "TypeError: arg0.vibrate is not a function. (In 'arg0.vibrate(arg1)', 'arg0.vibrate' is undefined)";
+        assert_eq!(foreign_message(safari), "TypeError: arg0.vibrate is not a function");
+        assert_eq!(foreign_message("TypeError: Max Mustermann is not a function"), "TypeError");
         assert_eq!(foreign_message("Max Mustermann wohnt in der Hauptstr. 5"), "[text removed, 39 chars]");
         assert_eq!(foreign_message("[text removed, 5 chars]"), "[text removed, 5 chars]");
         assert_eq!(foreign_message("   "), "");

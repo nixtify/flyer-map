@@ -601,8 +601,9 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 //     its first move, so the tools must follow the touch itself. As in v5: a finger that rests a moment is taken by the tool (a ring shows
 //     it) and draws, the map stays; Lasso and Wischen set houses, Wischen is a wide see-through stroke (FEATURES.md B4); a finger that moves
 //     at once moves the map, and so do two fingers.
+//     In a browser without vibration, as on an iPhone or iPad: there the buzz of the ring once threw, and nothing was drawn (iPad, 2026-12-24).
 {
-  const { context, page, errors } = await open(390, 844, 'Mitglied');
+  const { context, page, errors } = await open(390, 844, 'Mitglied', false, { noVibrate: true });
   await page.getByRole('button', { name: 'Markieren' }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).tap();
@@ -624,6 +625,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     }
     xs.sort((a, b) => a[0] - b[0]); return xs[Math.floor(xs.length / 2)] ?? [195, 420];
   });
+  // Tippen by finger
+  await page.touchscreen.tap(cx, cy);
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(() => JSON.parse(window.__fmDiag()).counters['marking.tap']) === 1, 'finger: a tap marks');
   // Lasso by finger
   await choose('Lasso');
   const was = await centre();

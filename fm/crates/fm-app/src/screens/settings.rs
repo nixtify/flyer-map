@@ -5,9 +5,9 @@ use leptos::prelude::*;
 #[component]
 pub fn Settings(core: Core, ui: Ui) -> impl IntoView {
     // what this device keeps, not a fresh default each time the page opens
-    let vibrate = RwSignal::new(crate::platform::vibrate_on());
+    let vibrate = RwSignal::new(crate::platform::vibration::wanted());
     let sound = RwSignal::new(crate::platform::sound_on());
-    let vibrates = crate::platform::vibrates();
+    let vibrates = crate::platform::vibration::there();
     let accent = RwSignal::new(crate::ui::theme::stored_accent());
     let who =
         Memo::new(move |_| core.read(|i| (i.device.me().principal.clone(), i.device.me().access.grants.iter().map(|g| g.role).min())).unwrap_or_default());
@@ -113,7 +113,7 @@ pub fn Settings(core: Core, ui: Ui) -> impl IntoView {
                                 on=vibrate
                                 on_change=move |v: bool| {
                                     vibrate.set(v);
-                                    crate::platform::set_vibrate(v);
+                                    crate::platform::vibration::set_wanted(v);
                                 }
                             />
                         }
