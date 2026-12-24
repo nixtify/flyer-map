@@ -65,7 +65,7 @@ pub fn verlauf(world: &World, blatt: &BlattId, sheet: &Sheet, houses: u32, now: 
         until: counts_until(lauf, now),
         under_way: lauf.status == LaufStatus::Active,
         time: lauf.time(now),
-        persons: most_persons(lauf),
+        persons: most_persons(lauf, now),
         anteil,
     };
     Verlauf { stand: Progress::of(&sheet.tally(), houses), eintraege: laeufe.into_iter().zip(anteile).map(eintrag).collect(), uebrige }

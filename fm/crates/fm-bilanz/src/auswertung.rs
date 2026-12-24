@@ -14,16 +14,25 @@ pub struct Summe {
     pub time: LaufTime,
     /// Houses that stand completed by them.
     pub houses: u32,
-    /// The Läufe [`Summe::houses_per_hour`] rests on, with their houses and the time of all their people (ms).
-    pub basis: (u32, u32, u64),
+    pub basis: Basis,
+}
+
+/// The Läufe [`Summe::houses_per_hour`] rests on: those that say something about the pace.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Basis {
+    pub laeufe: u32,
+    /// How many of these have a time that was (partly) guessed.
+    pub geschaetzte: u32,
+    pub houses: u32,
+    /// The time of all their people (ms).
+    pub persons: u64,
 }
 
 impl Summe {
-    fn add(&mut self, lauf: &Lauf, aufgabe: Aufgabe) {
-        // (it has ended: the moment asked for changes nothing)
-        let time = lauf.time(lauf.ended_at.unwrap_or(lauf.started_at));
+    fn add(&mut self, lauf: &Lauf, time: LaufTime, aufgabe: Aufgabe) {
+        let geschaetzt = u32::from(time.geschaetzt > 0);
         self.laeufe += 1;
-        self.geschaetzte += u32::from(time.geschaetzt > 0);
+        self.geschaetzte += geschaetzt;
         self.time.ran += time.ran;
         self.time.persons += time.persons;
         self.time.geschaetzt += time.geschaetzt;
@@ -31,15 +40,16 @@ impl Summe {
         // many collect without marking a single house: that says nothing about how fast they were
         let says_nothing = aufgabe == Aufgabe::Einsammeln && lauf.houses == 0;
         if time.persons > 0 && !says_nothing {
-            let (laeufe, houses, persons) = self.basis;
-            self.basis = (laeufe + 1, houses + lauf.houses, persons + time.persons);
+            self.basis.laeufe += 1;
+            self.basis.geschaetzte += geschaetzt;
+            self.basis.houses += lauf.houses;
+            self.basis.persons += time.persons;
         }
     }
 
     /// Houses for every hour of every person (Häuser je Personenstunde), to be shown with the number of Läufe in `basis`; `None` without any.
     pub fn houses_per_hour(&self) -> Option<f64> {
-        let (laeufe, houses, persons) = self.basis;
-        (laeufe > 0).then(|| f64::from(houses) / (persons as f64 / HOUR_MS))
+        (self.basis.laeufe > 0).then(|| f64::from(self.basis.houses) / (self.basis.persons as f64 / HOUR_MS))
     }
 }
 
@@ -56,13 +66,13 @@ pub struct Auswertung {
 /// What the ended Läufe of a task add up to.
 pub fn auswertung(world: &World, aufgabe: Aufgabe) -> Auswertung {
     let mut all = Auswertung::default();
-    for lauf in ended(world, aufgabe) {
+    for (lauf, end) in ended(world, aufgabe) {
         let gruppe = all.gruppen.entry(lauf.gruppe.clone()).or_default();
         let gebiet = all.gebiete.entry(lauf.blatt.gebiet.clone()).or_default();
         for summe in [&mut all.gesamt, gruppe, gebiet] {
-            summe.add(lauf, aufgabe);
+            summe.add(lauf, lauf.time(end), aufgabe);
         }
-        *all.personen.entry(most_persons(lauf)).or_default() += 1;
+        *all.personen.entry(most_persons(lauf, end)).or_default() += 1;
     }
     all
 }

@@ -105,7 +105,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig am Server: annehmen, Liste für die Leitung, abhaken
   (`/v6/meldungen`). Es fehlen: das Log über den Neustart hinaus auf dem Gerät, Senden ohne Netz und die Ansichten.
 - W11 Statistik: Fortschritts-Feed, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung, CSV. Die Berechnungen stehen in `fm-bilanz`. Es fehlen
-  die Ansichten, dazu Kilometer und Fläche, Sonderänderungen, „Gebiet fertig“ und die Karte mit einer Farbe je Lauf.
+  die Ansichten, dazu Kilometer und Fläche, Sonderänderungen, „Gebiet fertig“, die Karte mit einer Farbe je Lauf und der genaue Stand eines
+  Sammelgebiets: Häuser, die in ihm und in einem Teilgebiet erledigt sind, lassen sich nicht unterscheiden, gezählt wird der höhere Stand.
 
 ## O. Offen in Version 8
 

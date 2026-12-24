@@ -1,12 +1,14 @@
-//! Every Gebiet of a task with how far it is and the Läufe that ended there. It needs no sheet: the server says of every Gebiet how many houses stand how.
+//! Every Gebiet of a task with how far it is and the Läufe that ended there. It needs no sheet: the server says how many houses stand how in every Gebiet
+//! the person may read. Of the others they may know the Läufe, but not how far they are; that is said, and never shown as nothing done.
 use crate::{ended, houses, Progress};
 use fm_domain::{Aufgabe, BlattId, Gebiet, GebietId, Lauf, Tally, World};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Zeile<'w> {
     pub gebiet: &'w Gebiet,
-    /// Of a main area: with its sub-areas.
-    pub stand: Progress,
+    /// `None`: not known here, because it has no map yet or the person may not read it.
+    pub stand: Option<Progress>,
     /// Its ended Läufe, the latest first.
     pub laeufe: Vec<&'w Lauf>,
     /// The sub-areas of a main area.
@@ -15,34 +17,46 @@ pub struct Zeile<'w> {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Feed<'w> {
-    /// Of all Gebiete whose houses are known.
+    /// Of all Gebiete it is known of.
     pub gesamt: Progress,
-    /// Gebiete without a map yet: how many houses they have nobody knows, so they are missing in `gesamt`.
-    pub ohne_karte: usize,
+    /// How many Gebiete are missing in `gesamt`.
+    pub unbekannt: usize,
     pub gebiete: Vec<Zeile<'w>>,
 }
 
-/// The feed of one task. `tally` says how the houses of a sheet stand.
-pub fn feed<'w>(world: &'w World, aufgabe: Aufgabe, tally: impl Fn(&BlattId) -> Tally) -> Feed<'w> {
-    let mut laeufe: Vec<&Lauf> = ended(world, aufgabe).collect();
-    laeufe.sort_by_key(|l| (std::cmp::Reverse(l.ended_at), &l.id));
-    let zeile = |gebiet: &'w Gebiet| {
-        let blatt = gebiet.blatt(aufgabe)?;
-        let stand = Progress::of(&tally(&blatt), houses(gebiet));
-        let laeufe = laeufe.iter().copied().filter(|l| l.blatt == blatt).collect();
-        Some(Zeile { gebiet, stand, laeufe, teile: Vec::new() })
-    };
-    let there = || world.gebiete.values().filter(|held| !held.deleted).map(|held| &held.value);
-    let parts = |main: &GebietId| there().filter(|g| g.parent.as_ref() == Some(main)).filter_map(zeile).collect::<Vec<_>>();
-    let top = there().filter(|g| g.parent.as_ref().is_none_or(|main| world.gebiet(main).is_none()));
-    let gebiete: Vec<Zeile> = top.filter_map(|g| Some(with_parts(zeile(g)?, parts(&g.id)))).collect();
-    let (known, unknown): (Vec<_>, Vec<_>) = gebiete.iter().map(|z| z.stand).partition(|stand| stand.houses > 0);
-    Feed { gesamt: known.into_iter().fold(Progress::default(), |sum, stand| sum + stand), ohne_karte: unknown.len(), gebiete }
+/// The feed of one task. `tally` says how the houses of a sheet stand, if that is known.
+pub fn feed<'w>(world: &'w World, aufgabe: Aufgabe, tally: impl Fn(&BlattId) -> Option<Tally>) -> Feed<'w> {
+    let mut latest: Vec<(&Lauf, u64)> = ended(world, aufgabe).collect();
+    latest.sort_by_key(|(l, end)| (std::cmp::Reverse(*end), &l.id));
+    let mut laeufe: BTreeMap<&BlattId, Vec<&Lauf>> = BTreeMap::new();
+    for (lauf, _) in latest {
+        laeufe.entry(&lauf.blatt).or_default().push(lauf);
+    }
+    let mut parts: BTreeMap<&GebietId, Vec<Zeile>> = BTreeMap::new();
+    let mut gebiete = Vec::new();
+    for gebiet in world.gebiete.values().filter(|held| !held.deleted).map(|held| &held.value) {
+        let Some(blatt) = gebiet.blatt(aufgabe) else { continue };
+        let stand = tally(&blatt).map(|tally| Progress::of(&tally, houses(gebiet))).filter(|stand| stand.houses > 0);
+        let zeile = Zeile { gebiet, stand, laeufe: laeufe.remove(&blatt).unwrap_or_default(), teile: Vec::new() };
+        match gebiet.parent.as_ref().filter(|main| world.gebiet(main).is_some()) {
+            Some(main) => parts.entry(main).or_default().push(zeile),
+            None => gebiete.push(zeile),
+        }
+    }
+    for main in &mut gebiete {
+        main.teile = parts.remove(&main.gebiet.id).unwrap_or_default();
+        main.stand = with_parts(main);
+    }
+    let unbekannt = gebiete.iter().filter(|z| z.stand.is_none()).count();
+    let gesamt = gebiete.iter().filter_map(|z| z.stand).fold(Progress::default(), |sum, stand| sum + stand);
+    Feed { gesamt, unbekannt, gebiete }
 }
 
-/// A main area with what was done in its sub-areas. They lie inside it, so its own houses already include theirs.
-fn with_parts<'w>(main: Zeile<'w>, teile: Vec<Zeile<'w>>) -> Zeile<'w> {
-    let sum = teile.iter().fold(Progress::default(), |sum, teil| sum + teil.stand);
-    let stand = Progress { houses: main.stand.houses.max(sum.houses), ..main.stand + sum };
-    Zeile { stand, teile, ..main }
+/// How far a main area is with its sub-areas. They lie inside it and have sheets of their own, so a house can be done in both, and the numbers do not say
+/// which: whichever of the two is further counts. That may be too little, never too much.
+fn with_parts(main: &Zeile) -> Option<Progress> {
+    let own = main.stand?;
+    let parts = main.teile.iter().filter_map(|teil| teil.stand).fold(Progress::default(), |sum, stand| sum + stand);
+    let further = if parts.settled() > own.settled() { parts } else { own };
+    Some(Progress { houses: own.houses.max(parts.houses), ..further })
 }

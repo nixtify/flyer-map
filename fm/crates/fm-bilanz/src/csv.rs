@@ -13,10 +13,9 @@ pub struct Koepfe<'a> {
 
 /// One line per ended Lauf of the task, oldest first. `moment` writes a time (ms) as the clock on the wall showed it then.
 pub fn laeufe_csv(world: &World, aufgabe: Aufgabe, koepfe: &Koepfe, moment: impl Fn(u64) -> String) -> String {
-    let mut laeufe: Vec<&Lauf> = ended(world, aufgabe).collect();
-    laeufe.sort_by_key(|l| (l.started_at, &l.id));
-    let zeile = |lauf: &Lauf| -> [String; SPALTEN] {
-        let end = lauf.ended_at.unwrap_or(lauf.started_at);
+    let mut laeufe: Vec<(&Lauf, u64)> = ended(world, aufgabe).collect();
+    laeufe.sort_by_key(|(l, _)| (l.started_at, &l.id));
+    let zeile = |(lauf, end): (&Lauf, u64)| -> [String; SPALTEN] {
         let time = lauf.time(end);
         let gebiet = world.gebiete.get(&lauf.blatt.gebiet).map_or("", |held| held.value.name.as_str());
         let gruppe = lauf.gruppe.as_ref().and_then(|id| world.gruppen.get(id)).map_or(koepfe.ohne_gruppe, |held| held.value.name.as_str());
@@ -27,7 +26,7 @@ pub fn laeufe_csv(world: &World, aufgabe: Aufgabe, koepfe: &Koepfe, moment: impl
             text(&moment(counts_until(lauf, end))),
             minutes(time.ran),
             minutes(time.geschaetzt),
-            most_persons(lauf).to_string(),
+            most_persons(lauf, end).to_string(),
             format!("{:.2}", time.persons as f64 / HOUR_MS).replace('.', ","),
             lauf.houses.to_string(),
         ]
