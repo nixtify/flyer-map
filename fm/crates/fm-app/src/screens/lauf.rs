@@ -204,7 +204,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                         <Choice
                             label="Wer darf mitmachen"
                             tonal=true
-                            options=vec![(Join::Team, "Die Gruppe", Some(IconName::Users)), (Join::Closed, "Nur ich", Some(IconName::Lock)), (Join::Link, "Mit Link", Some(IconName::Link))]
+                            options=vec![(Join::Team, "Die Gruppe", Some(IconName::Users)), (Join::Privat, "Nur mit Einladung", Some(IconName::Lock)), (Join::Alle, "Alle Gruppen", Some(IconName::Flag))]
                             value=Signal::derive(move || s.join)
                             on_change={
                                 let id = i3.clone();
@@ -230,7 +230,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                                     ui.show(Place::Gebiet(g.clone()));
                                 }
                             } />
-                            <Show when=move || s.may_link && s.join == Join::Link>
+                            <Show when=move || s.may_link>
                                 <Button label="Link teilen" tone=Tone::Tonal icon=IconName::Link busy=!s.link_ready on_click={
                                     let (id, name) = (lauf_id.get_value(), name.clone());
                                     move |()| share_link(core, ui, &id, name.clone())

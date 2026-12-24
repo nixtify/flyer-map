@@ -4,7 +4,7 @@ use crate::{
     journal::{log_key, sheet_key, Journal},
     record::Beat,
 };
-use fm_domain::{block::Part, BlattId, Caller, Ctx, Entry, Event, Held, LaufStatus, Reason, World};
+use fm_domain::{block::Part, BlattId, Caller, Ctx, Entry, Held, LaufStatus, Reason, World};
 use fm_protocol::{Catchup, SheetPage, Snapshot, MAX_PAGE_ENTRIES, SIGHT};
 use fm_rights::Action;
 use std::collections::BTreeMap;
@@ -66,7 +66,7 @@ impl<J: Journal> Aktion<J> {
             laeufe: world
                 .laeufe
                 .iter()
-                .filter(|(_, l)| reads(&l.blatt) && (l.status == LaufStatus::Active || recent(l.ended_at)))
+                .filter(|(_, l)| cx.sees_lauf(world, l) && (l.status == LaufStatus::Active || recent(l.ended_at)))
                 .map(|(id, l)| (id.clone(), l.clone()))
                 .collect(),
         };
@@ -123,12 +123,12 @@ impl<J: Journal> Aktion<J> {
             }
             next = entry.seq;
             // a Lauf that let the caller in ended, or goes on: with it went, or came, all there is to see of its Gebiet
-            lost |= matches!(&entry.event, Event::LaufSet { lauf, moved: true } | Event::LaufEnded { lauf } if cx.joined(caller, &lauf.id));
+            lost |= cx.comes_or_goes(caller, &self.state.world, &entry.event);
             if cx.sees(&self.state.world, &entry.event) {
                 entries.push(entry.clone());
             } else {
                 // it may be gone from the caller's sight with this very change: what the device holds of it must go
-                lost |= matches!(entry.event, Event::GebietSet { moved: true, .. });
+                lost |= cx.loses(&entry.event);
             }
         };
         // the beats the saved world includes are read from the log; the ones after it are held

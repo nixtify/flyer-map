@@ -207,9 +207,9 @@ fn who_may_be_in_a_lauf() {
     assert_eq!(may(&b, &ben(), "l1"), Err(forbidden(Why::OutOfScope)), "a member of another Gruppe");
     assert_eq!(may(&b, &viewer(), "l1"), Err(forbidden(Why::MissingCapability)), "who only looks is not out");
     assert_eq!(may(&b, &anna(), "l9"), Err(Reason::NotFound));
-    // closed: the opener's alone
-    b.ok(&lead(), Body::RunUpdate { id: LaufId::new("l1"), persons: None, join: Some(Join::Closed), paused: None, at: None });
-    assert_eq!(may(&b, &anna(), "l1"), Err(forbidden(Why::NoGrant)));
+    // private: the opener's alone
+    b.ok(&lead(), Body::RunUpdate { id: LaufId::new("l1"), persons: None, join: Some(Join::Privat), paused: None, at: None });
+    assert_eq!(may(&b, &anna(), "l1"), Err(Reason::NotFound));
     assert_eq!(may(&b, &lead(), "l1"), Ok(()));
     // ended: nobody
     b.ok(&lead(), Body::RunEnd { id: LaufId::new("l1"), at: None });

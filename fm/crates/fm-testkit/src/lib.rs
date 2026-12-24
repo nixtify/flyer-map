@@ -108,7 +108,7 @@ pub fn collected_by(body: Body, group: &str) -> Body {
     Body::Gebiet { gebiet: GebietIn { einsammeln: Some(gruppe(group)), ..gebiet } }
 }
 pub fn mark(key: Key, status: Status, op: OpId) -> MarkIn {
-    MarkIn { key, status, op, lauf: None }
+    MarkIn { key, status, op, lauf: None, nachtrag: false }
 }
 /// The same edit, made while out with a Lauf.
 pub fn in_lauf(id: &str, mark: MarkIn) -> MarkIn {
@@ -119,11 +119,6 @@ pub fn marks(g: &str, marks: Vec<MarkIn>) -> Body {
 }
 pub fn run_start(id: &str, g: &str) -> Body {
     Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Team, at: None } }
-}
-
-/// A Lauf that others can join by its link.
-pub fn link_lauf(id: &str, g: &str) -> Body {
-    Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Link, at: None } }
 }
 
 /// A command with the given id.
