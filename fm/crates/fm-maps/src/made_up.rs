@@ -108,11 +108,7 @@ pub fn for_cell(cell: CellId) -> Value {
 /// An outline of whole blocks: from crossing (`i`, `j`), `w` blocks east and `h` blocks north, pulled in by `pull` metres.
 pub fn blocks(i: i64, j: i64, w: i64, h: i64, pull: f64) -> Vec<[f64; 2]> {
     let (a, b) = ((i as f64 * BLOCK + pull, j as f64 * BLOCK + pull), ((i + w) as f64 * BLOCK - pull, (j + h) as f64 * BLOCK - pull));
-    let p = |x: f64, y: f64| {
-        let v = at(x, y);
-        [v["lon"].as_f64().unwrap_or(0.0), v["lat"].as_f64().unwrap_or(0.0)]
-    };
-    vec![p(a.0, a.1), p(b.0, a.1), p(b.0, b.1), p(a.0, b.1), p(a.0, a.1)]
+    vec![lng_lat(a.0, a.1), lng_lat(b.0, a.1), lng_lat(b.0, b.1), lng_lat(a.0, b.1), lng_lat(a.0, a.1)]
 }
 
 /// The streets in a box, as lines: the base map of the try-out mode (drawn, not derived).

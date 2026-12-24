@@ -1,5 +1,5 @@
 // What the map costs, whatever machine it runs on: the same journey of the camera, frame by frame, and what each frame asked of the
-// processor and of the graphics chip. Shared by measure-map.mjs. Frame rates of a headless browser say nothing about a phone (WebGL is
+// processor and of the graphics chip. What measure-map.mjs counts with. Frame rates of a headless browser say nothing about a phone (WebGL is
 // drawn in software here); the work does: script time per frame, draw calls, vertices, bytes sent to the chip, and the processor time of
 // the browser's graphics process, which in software rendering does everything a real chip would do.
 import { readdirSync, readFileSync } from 'node:fs';

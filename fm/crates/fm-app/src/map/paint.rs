@@ -47,10 +47,9 @@ pub struct Marked {
 }
 
 impl Marked {
-    /// Did it change anything?
-    pub fn set(&mut self, map: &bridge::MlMap, name: &str, keys: Vec<Key>) -> bool {
+    pub fn set(&mut self, map: &bridge::MlMap, name: &str, keys: Vec<Key>) {
         if self.on == keys {
-            return false;
+            return;
         }
         let gone: Vec<&str> = self.on.iter().filter(|k| !keys.contains(k)).map(Key::as_str).collect();
         let new: Vec<&str> = keys.iter().filter(|k| !self.on.contains(k)).map(Key::as_str).collect();
@@ -64,7 +63,6 @@ impl Marked {
             }
         }
         self.on = keys;
-        true
     }
 
     pub fn forget(&mut self) {

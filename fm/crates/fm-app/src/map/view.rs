@@ -9,7 +9,7 @@ use crate::{
     app::state::{Camera, Ui},
     core::Core,
 };
-use fm_domain::BlattId;
+use fm_domain::{BlattId, EntityKind, Key};
 use fm_field::LngLat;
 use leptos::{html, prelude::*, task::spawn_local};
 use std::cell::RefCell;
@@ -20,6 +20,8 @@ pub(super) struct Held {
     painted: Painted,
     sel: Marked,
     hint: Marked,
+    /// The street pieces drawn over the others ([`layers::HINT`]).
+    way: Vec<Key>,
     pub(super) note: Marked,
 }
 
@@ -170,7 +172,8 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             tap.forget();
             super::strokes::wire(&map, ui, stroke, on_stroke);
             MAP.with(|m| {
-                *m.borrow_mut() = Some(Held { map, painted: Painted::default(), sel: Marked::default(), hint: Marked::default(), note: Marked::default() })
+                *m.borrow_mut() =
+                    Some(Held { map, painted: Painted::default(), sel: Marked::default(), hint: Marked::default(), way: Vec::new(), note: Marked::default() })
             });
         });
     });
@@ -224,6 +227,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             let bare = |i: usize| hide_bare && ground.as_ref().is_some_and(|g| g.index.bare(i as u32));
             measure::feed(&h.map, layers::STREETS, &layers::streets(field, bare));
             measure::feed(&h.map, layers::HINT, &layers::lines(&[]));
+            h.way.clear();
             measure::feed(&h.map, layers::HOUSES, &layers::houses(field));
             measure::feed(&h.map, layers::DOTS, &layers::dots(field));
             h.forget_marked();
@@ -255,14 +259,17 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         } else {
             crate::app::walk::plan(core, ui).shown
         };
+        // the houses light up by their flag, the street pieces are drawn over the others
+        let (houses, way): (Vec<_>, Vec<_>) = hint.into_iter().partition(|k| k.kind() == Some(EntityKind::House));
         with(|h| {
             h.sel.set(&h.map, "sel", sel);
-            // the houses light up by their flag, the street pieces are drawn over the others
-            if h.hint.set(&h.map, "hint", hint.clone()) {
-                let lit: std::collections::HashSet<_> = hint.iter().collect();
+            h.hint.set(&h.map, "hint", houses);
+            if h.way != way {
+                let lit: std::collections::HashSet<_> = way.iter().collect();
                 let ground = ui.working.get_untracked().and_then(|g| core.ground(&g));
                 let shown = ground.map(|g| layers::streets(&g.field, |i| !lit.contains(&g.field.streets[i].key)));
                 measure::feed(&h.map, layers::HINT, &shown.unwrap_or_else(|| layers::lines(&[])));
+                h.way = way;
             }
         });
     });

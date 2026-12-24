@@ -124,7 +124,8 @@ pub fn style(c: &Colors) -> String {
 }
 
 /// A source that holds much. MapLibre cuts it into tiles and by default draws a quarter of a tile more on every side (more than twice the
-/// area); `px` of it are enough for what stands out over the edge: half a line's width, for points nothing.
+/// area); `px` of it are enough for what stands out over the edge: half a line's width. Never 0, not even for
+/// points: one that rounds onto the edge of its tile is drawn by the neighbour, which then has to know it.
 fn heavy(px: u32) -> Value {
     let mut source = empty();
     source["buffer"] = px.into();
@@ -137,7 +138,7 @@ pub fn sources() -> Vec<(&'static str, Value)> {
         (AREAS, empty()),
         (STREETS, heavy(STREET_EDGE)),
         (HOUSES, heavy(HOUSE_EDGE)),
-        (DOTS, heavy(0)),
+        (DOTS, heavy(1)),
         (HINT, empty()),
         (PINS, empty()),
         (INK, empty()),
@@ -340,7 +341,7 @@ mod tests {
         assert_eq!((by_source(STREETS), by_source(DOTS)), (1, 1), "a second layer draws every one of them again, seen or not");
         for (id, source) in sources() {
             if PAINTED.contains(&id) {
-                assert!(source["buffer"].as_u64().is_some_and(|px| px <= 8), "{id}");
+                assert!(source["buffer"].as_u64().is_some_and(|px| (1..=8).contains(&px)), "{id}");
             }
         }
     }
