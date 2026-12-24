@@ -524,6 +524,7 @@ await mio.page.getByRole('button', { name: 'Fertig' }).click();
 await mio.page.locator('.bench').waitFor({ state: 'detached' });
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
+await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf beenden' }).click();
 await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
 await mio.page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
 await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();

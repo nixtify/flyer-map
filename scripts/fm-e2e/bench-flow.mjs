@@ -2257,7 +2257,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await old.evaluate(() => { const real = self.onmessage; self.onmessage = (e) => (e.data.kind === 'ground' ? setTimeout(() => { throw new Error('gone'); }) : real(e)); });
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
   await page.locator('.page .list-item:has-text("Am Hang")').click();
-  await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
+  for (let n = 0; n < 2; n++) { await page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click(); await page.waitForTimeout(400); }
   await page.waitForSelector('.bench');
   ok(await back() > 0 && thread() !== old, 'lost: a Gebiet that was only being opened opens all the same');
   ok(errors.length === 0, `lost: no errors: ${errors.join(' | ')}`);
