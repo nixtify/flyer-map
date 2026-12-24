@@ -1,0 +1,74 @@
+# Ships the pull request that last passed its checks to the Unstable link (`flyer-map-8-unstable`, with its own D1 and KV, test data only). The
+# app is not built here: the checks hand over what they ran on, and it is uploaded as it is. So on the runner the Cloudflare token only ever meets
+# the scripts of `main`; code that nobody has reviewed runs on Unstable, not here. By hand: the number of any run of "Prüfen" from the last seven days, to look at that one.
+name: Unstable ausliefern
+
+on:
+  workflow_run:
+    workflows: [Prüfen]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Lauf von „Prüfen“ (die Zahl nach /runs/ in seiner Adresse)
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # on its own, so that a run with nothing to ship does not push another one out of the queue of `deploy`
+  app:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      there: ${{ steps.look.outputs.there }}
+    steps:
+      - name: Is there an app to ship?
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOKEN: ${{ secrets.FM8_CLOUDFLARE_API_TOKEN }}
+          RUN: ${{ inputs.run || github.event.workflow_run.id }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "::error::'$RUN' is no run"; exit 1; }
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=unstable" --jq '[.artifacts[] | select(.expired | not)] | length')"
+          if [ "$n" = 0 ]; then echo "Kein Bau in diesem Lauf (nur Dokumente geändert oder abgelaufen)." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$TOKEN" ]; then echo "::warning::not deployed: the repository secret FM8_CLOUDFLARE_API_TOKEN is missing"
+          else echo "there=yes" >> "$GITHUB_OUTPUT"; fi
+
+  deploy:
+    needs: app
+    if: needs.app.outputs.there == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # in line with the way back (zurueck.yml)
+    concurrency:
+      group: unstable
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: unstable
+          path: ${{ runner.temp }}/unstable
+          run-id: ${{ inputs.run || github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.FM8_CLOUDFLARE_API_TOKEN }}
+          LINK: unstable
+          SECRETS: skip
+          BUILT: ${{ runner.temp }}/unstable
+        run: |
+          npm ci --no-audit --no-fund
+          scripts/fm-edge-deploy.sh

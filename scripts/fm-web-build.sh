@@ -23,8 +23,9 @@ HAVE=$(wasm-bindgen --version 2>/dev/null | awk '{print $2}' || true)
 
 # What the app says about itself (settings, diagnostics): the number of the deploy run (GitHub Actions; empty on a developer's machine),
 # the commit and its date. Only values that stay the same between two builds of the same commit, so that nothing rebuilds for nothing.
-export FM_DEPLOY="${GITHUB_RUN_NUMBER:-}"
-export FM_COMMIT="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unbekannt)"
+# A pull request is built merged with main: its run names itself and its own commit (.github/workflows/pruefen.yml).
+export FM_DEPLOY="${FM_DEPLOY:-${GITHUB_RUN_NUMBER:-}}"
+export FM_COMMIT="${FM_COMMIT:-$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unbekannt)}"
 export FM_COMMITTED="$(git -C "$ROOT" log -1 --format=%cd --date=format:'%d.%m.%Y %H:%M' 2>/dev/null || true)"
 (cd "$WS" && cargo build -p fm-app -p fm-derive --lib --target wasm32-unknown-unknown "${FLAG[@]}")
 rm -rf "$OUT"; mkdir -p "$OUT/vendor"
@@ -33,6 +34,12 @@ wasm-bindgen --target web --no-typescript --out-dir "$OUT" "$CARGO_TARGET_DIR/wa
 wasm-bindgen --target web --no-typescript --out-dir "$OUT" "$CARGO_TARGET_DIR/wasm32-unknown-unknown/$PROFILE/fm_derive.wasm"
 
 cp "$CRATE/web/"* "$OUT/"
+# both links may be installed on one phone: the name under the icon tells them apart
+if [ "${LINK:-stable}" = unstable ]; then
+  sed -i 's/"name": "Flyer Map"/"name": "Flyer Map Unstable"/; s/"short_name": "Flyer Map"/"short_name": "FM Unstable"/' "$OUT/manifest.webmanifest"
+  sed -i 's/<title>Flyer Map</<title>Flyer Map Unstable</' "$OUT/index.html"
+  [ "$(grep -c Unstable "$OUT/manifest.webmanifest" "$OUT/index.html" | cut -d: -f2 | tr '\n' ' ')" = "2 1 " ] || { echo "the name of the app is not where it was"; exit 1; }
+fi
 grep -o "@import '[^']*'" "$CRATE/style/app.css" | sed "s/@import '\(.*\)'/\1/" | while read -r f; do cat "$CRATE/style/$f"; echo; done > "$OUT/app.css"
 
 # MapLibre GL JS, used as it is (from node_modules after `npm ci`).
