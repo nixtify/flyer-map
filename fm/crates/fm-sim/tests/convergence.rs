@@ -1,6 +1,6 @@
 //! The proof the architecture rests on: after any weather, every device shows exactly what the server would show its person, and no edit a
 //! person saw take effect is lost.
-use fm_domain::{BlattId, Geltung, Sheet, World};
+use fm_domain::{BlattId, Sheet, World};
 use fm_sim::Sim;
 use fm_testkit::*;
 
@@ -61,8 +61,7 @@ fn run(seed: u64, steps: usize) -> Sim {
         for ((g, key), (op, status)) in made {
             let sheet: Sheet = sim.true_sheet(&admin(), &g).unwrap_or_default();
             let lost = format!("seed {seed}, phone {p}: the mark on {key} in {g} stamped {op} is lost");
-            // (a mark the server had put in a Lauf that was thrown away is gone with it, on purpose)
-            if sim.counted.get(&(g.clone(), key.clone(), op.clone())).is_some_and(|lauf| matches!(sheet.geltung.get(lauf), Some(Geltung::Weg { .. }))) {
+            if sim.went_with_its_lauf(&sheet, &key, &g, &op) {
                 continue;
             }
             if sim.phones[p].is_unheard(&g, &key, &op) {

@@ -3,7 +3,7 @@
 //! sockets, the clock and the disk are played. Every choice comes from one seed.
 use fm_aktion::{log_key, Aktion, Channel, Config, ConnState, Fault, MemJournal, Out};
 use fm_client::{Device, Do, Notice, StoredBase, StoredOutbox};
-use fm_domain::{BlattId, Body, Caller, Command, Entry, Event, Frame, Key, LaufId, Limits, OpId, Reason, Sheet, Status};
+use fm_domain::{BlattId, Body, Caller, Command, Entry, Event, Frame, Geltung, Key, LaufId, Limits, OpId, Reason, Sheet, Status};
 use fm_protocol::{ClientMsg, ServerMsg, SheetPage, Snapshot};
 use fm_rights::AccessSet;
 use fm_testkit::{admin, aktion, command, furniture, org, Rng, NOW};
@@ -88,8 +88,8 @@ pub struct Sim {
     /// Faults happen only while this is set.
     pub rough: bool,
     pub stats: BTreeMap<&'static str, u64>,
-    /// The Lauf each mark was put in when it reached the server, if any.
-    pub counted: BTreeMap<(BlattId, Key, OpId), LaufId>,
+    /// The Lauf each mark was put in when it took effect at the server.
+    counted: BTreeMap<(BlattId, Key), BTreeMap<OpId, Option<LaufId>>>,
     /// The log is read up to this beat.
     beat: u64,
 }
@@ -276,11 +276,19 @@ impl Sim {
         while let Some(beat) = self.beat_after(self.beat) {
             self.beat = beat.no;
             for entry in beat.entries {
-                if let Event::MarkSet { blatt, key, op, lauf: Some(lauf), .. } = entry.event {
-                    self.counted.insert((blatt, key, op), lauf);
+                if let Event::MarkSet { blatt, key, op, lauf, .. } = entry.event {
+                    self.counted.entry((blatt, key)).or_default().insert(op, lauf);
                 }
             }
         }
+    }
+
+    /// Is this mark gone with a Lauf that was thrown away, on purpose? Either the server had put it in that Lauf, or it never took effect because a newer
+    /// one of the same Lauf was there already.
+    pub fn went_with_its_lauf(&self, sheet: &Sheet, key: &Key, blatt: &BlattId, op: &OpId) -> bool {
+        let gone = |lauf: &Option<LaufId>| lauf.as_ref().is_some_and(|lauf| matches!(sheet.geltung.get(lauf), Some(Geltung::Weg { .. })));
+        let Some(marks) = self.counted.get(&(blatt.clone(), key.clone())) else { return false };
+        marks.get(op).map_or_else(|| marks.range(op..).any(|(_, lauf)| gone(lauf)), gone)
     }
 
     fn beat_after(&mut self, no: u64) -> Option<Beat> {
