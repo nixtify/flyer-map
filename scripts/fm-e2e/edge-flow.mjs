@@ -188,7 +188,19 @@ is([late.status, late.json.answers[0].verdict.refused.map((r) => [r.index, r.rea
 is((await push(gast, { t: 'run-resume', id: 'l1' })).json.answers[0].verdict.t, 'rejected', 'and nothing else is');
 is((await call('POST', '/v6/invites/redeem', { body: { code: link.json.code } })).status, 404, 'and the link is dead');
 
-// 8. rights that end close the connections they let in
+// 8. a report from the app, with the largest log there may be: D1 takes it, the Leitung reads it back whole, the member does not
+const log = JSON.stringify({ events: Array(20_000).fill('"zwei"') }).slice(0, 200_000);
+const report = (id, over = {}) => call('POST', '/v6/meldungen', { cookie: member, body: { id, aktion_id: aktion, art: 'fehler', text: 'Nordstadt geht nicht auf', version: 'Version 1', geraet: 'Chrome, Android', log, ...over } });
+is((await report('m-e2e')).status, 201, 'a member reports a fault with its log');
+is((await report('m-e2e')).status, 201, 'sent again after a lost answer');
+is((await report('m-e2e-2', { log: `${log}x` })).status, 400, 'a larger log is refused');
+is((await call('GET', `/v6/meldungen?aktion=${aktion}`, { cookie: member })).status, 403, 'the member does not read the reports');
+const reports = (await call('GET', `/v6/meldungen?aktion=${aktion}`, { cookie: owner })).json.meldungen;
+is(reports.map((m) => [m.id, m.done_at, 'log' in m]), [['m-e2e', null, false]], 'the owner sees it once, without its log');
+ok((await call('GET', '/v6/meldungen/m-e2e', { cookie: owner })).json.log === log, 'and reads the log as it was sent');
+ok((await call('PATCH', '/v6/meldungen/m-e2e', { cookie: owner, body: { done: true } })).json.meldung.done_at > 0, 'and ticks it off');
+
+// 9. rights that end close the connections they let in
 const people = (await call('GET', `/v6/aktionen/${aktion}/people`, { cookie: owner })).json.people;
 const grant = people.find((p) => p.display_name === 'Mio').grant_id;
 // one capability switched off: the open connection had the old rights, the next one has the new ones
