@@ -3,6 +3,7 @@ pub mod aktionen;
 pub mod audit;
 pub mod challenges;
 pub mod credentials;
+pub mod einrichtung;
 pub mod grants;
 pub mod invites;
 pub mod meldungen;

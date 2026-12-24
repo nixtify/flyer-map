@@ -71,3 +71,6 @@
 .split > .btn:last-child[aria-expanded="true"] { border-radius: calc(var(--h) / 2); }
 .split > .btn:last-child .icon { transition: transform var(--move-fast); }
 .split > .btn:last-child[aria-expanded="true"] .icon { transform: rotate(180deg); }
+/* Two or three actions side by side, the main one as wide as is left. */
+.button-row { display: flex; align-items: center; gap: 0.5rem; }
+.button-row > .btn.filled { flex: 1; }
