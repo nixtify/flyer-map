@@ -55,7 +55,7 @@ pub fn work_in(core: Core, ui: Ui, gebiet: &GebietId) {
 
 /// Into the Gebiet, marking; out with this Lauf, or with none.
 pub fn go_out(core: Core, ui: Ui, gebiet: &GebietId, lauf: Option<LaufId>) {
-    ui.close();
+    ui.to_map();
     work_in(core, ui, gebiet);
     core.join_lauf(lauf);
 }

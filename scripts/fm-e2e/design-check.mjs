@@ -34,7 +34,7 @@ function audit() {
   const controls = 'button, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
   // §1.3: nothing runs out of the screen sideways
   if (document.scrollingElement.scrollWidth > innerWidth + 1) out.push(`page wider than the screen (${document.scrollingElement.scrollWidth} > ${innerWidth})`);
-  for (const el of document.querySelectorAll('.sheet.open, .sheet.open .sheet-body, .page, .page .studio-body, .dialog.open, .panel')) {
+  for (const el of document.querySelectorAll(':is(.sheet.open, .shell ~ .page), .sheet.open .sheet-body, .page, .page-scroll, .dialog.open, .panel')) {
     if (seen(el) && el.scrollWidth > el.clientWidth + 1) out.push(`${name(el)} wider than itself (${el.scrollWidth} > ${el.clientWidth})`);
   }
   // §1.1, §1.2: a row of controls never wraps
@@ -93,7 +93,7 @@ function audit() {
   for (const x of mono) out.push(`fixed-width font for UI text: ${x}`);
   // §4.2: no sentences right under a heading
   // (a question before what cannot be taken back is allowed: dialogs are left out)
-  for (const h of document.querySelectorAll('.sheet.open h3, .page h3, .sheet.open h2 + p, .page h2 + p')) {
+  for (const h of document.querySelectorAll(':is(.sheet.open, .shell ~ .page) h3, .page h3, .sheet.open h2 + p, .page h2 + p')) {
     const next = h.matches('p') ? h : h.nextElementSibling;
     if (next && next.matches('p') && seen(next) && /[a-zäöü]{3,}\. [A-ZÄÖÜ]|[a-zäöü]{3,}\.$/.test(next.textContent.trim())) out.push(`a sentence under a heading: "${next.textContent.trim().slice(0, 60)}"`);
   }
@@ -150,12 +150,12 @@ for (const [width, height] of SIZES) {
       for (const label of ['Gebiete', 'Läufe', 'Team']) {
         await step(page, `${tag} page ${label}`, () => place(page, label));
         if (label === 'Team') {
-          await step(page, `${tag} invite`, () => page.locator('.page-head').getByRole('button', { name: 'Einladen' }).click());
+          await step(page, `${tag} invite`, () => page.locator('.page').getByRole('button', { name: 'Einladen' }).click());
           await step(page, `${tag} invite lead`, () => page.getByRole('radio', { name: /^Gruppenleitung/ }).click());
           await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'Code erstellen' }).click());
           await close(page);
         }
-        await page.getByRole('button', { name: 'Zur Karte' }).click({ timeout: 2000 }).catch(() => {});
+        await page.getByRole('button', { name: 'Zurück' }).click({ timeout: 2000 }).catch(() => {});
         await page.waitForTimeout(300);
       }
       await step(page, `${tag} lauf`, async () => {
@@ -165,11 +165,11 @@ for (const [width, height] of SIZES) {
       await close(page);
     } else {
       for (const label of ['Gebiete', 'Läufe', 'Team']) await step(page, `${tag} panel ${label}`, () => page.locator('.rail-nav').getByRole('button', { name: label }).click());
-      await step(page, `${tag} invite`, () => page.locator('.section-head').getByRole('button', { name: 'Einladen' }).click());
+      await step(page, `${tag} invite`, () => page.locator('.panel').getByRole('button', { name: 'Einladen' }).click());
       await close(page);
     }
     await step(page, `${tag} settings`, () => page.getByRole('button', { name: phone ? 'Konto und Einstellungen' : 'Einstellungen' }).first().click());
-    await step(page, `${tag} diag Status`, () => page.locator('.sheet.open').getByRole('button', { name: /^Diagnose/ }).first().click());
+    await step(page, `${tag} diag Status`, () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: /^Diagnose/ }).first().click());
     for (const tab of ['Engine', 'Sync', 'Netz', 'Karte', 'Markieren', 'Log']) await step(page, `${tag} diag ${tab}`, () => page.locator('.diag-tabs').getByRole('tab', { name: tab }).click());
     await close(page);
     await context.close();
@@ -203,7 +203,7 @@ if (!process.env.ONLY || process.env.ONLY === '360') {
       await page.locator('.start-place').nth(i).click();
       await said(`360-en page ${words}`, '.page-title', words);
     });
-    await page.locator('.page-bar button').first().click();
+    await page.locator('.page-back').first().click();
     await page.waitForTimeout(300);
   }
   await context.close();

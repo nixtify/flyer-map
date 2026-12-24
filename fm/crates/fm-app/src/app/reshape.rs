@@ -21,7 +21,7 @@ pub fn start(core: Core, ui: Ui, g: &GebietId) {
         corners.pop();
     }
     super::actions::stop_working(core, ui);
-    ui.close();
+    ui.to_map();
     ui.reshaping.set(Some(g.clone()));
     ui.drawing.set(Some(corners));
     let b = fm_field::geo::Bounds::of(&ring);

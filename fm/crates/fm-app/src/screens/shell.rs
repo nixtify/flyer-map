@@ -59,6 +59,23 @@ fn title(core: Core, place: &Place) -> String {
     }
 }
 
+/// What a place shows. A new one is a line here and one in [`title`]; its frame, the way back and the corner for its actions come from the shell.
+fn body(core: Core, ui: Ui, place: Place) -> AnyView {
+    match place {
+        Place::Gebiet(g) => view! { <GebietSheet core=core ui=ui gebiet=g /> }.into_any(),
+        Place::Lauf(l) => view! { <crate::screens::lauf::LaufSheet core=core ui=ui lauf=l /> }.into_any(),
+        Place::House(g, k) => view! { <HouseSheet core=core ui=ui gebiet=g key=k /> }.into_any(),
+        Place::Settings => view! { <Settings core=core ui=ui /> }.into_any(),
+        Place::Help => view! { <Help /> }.into_any(),
+        Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
+        Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
+        Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
+        Place::Invite => view! { <crate::screens::access::InviteSheet core=core ui=ui /> }.into_any(),
+        Place::SaveDrawing => view! { <SaveDrawing core=core ui=ui /> }.into_any(),
+        Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
+    }
+}
+
 #[component]
 pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     // a new outline of a Gebiet ends with the drawing (P4)
@@ -134,7 +151,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             } else if ui.bare.get_untracked() && ui.place.with_untracked(Option::is_none) {
                 ui.bare.set(false);
             } else {
-                ui.close();
+                ui.back();
             }
             return;
         }
@@ -230,45 +247,30 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 }
             }}
             <Show when=move || phone.get() && ui.studio.get() && !busy.get()>
-                <div class="page">
+                // under an open place it waits as it is, scrolled where it was
+                <div class="under" inert=move || open.get()>
                     <Section core=core ui=ui />
                 </div>
             </Show>
         </div>
-        <Show when=move || !sheet_side.get()>
-            <Scrim open=Signal::derive(move || open.get() && !matches!(ui.place.get(), Some(Place::House(..)))) on_close=move |()| ui.close() />
-        </Show>
         {move || {
-            let place = ui.place.get();
-            let side = sheet_side.get();
-            let Some(place) = place else {
-                return view! { <Sheet open=false title="" on_close=move |()| ui.close() side=side end=true>""</Sheet> }.into_any();
+            let Some(place) = ui.place.get() else {
+                return view! { <Sheet open=false title="" on_close=move |()| ui.close() side=sheet_side.get() end=true>""</Sheet> }.into_any();
             };
             let heading = Signal::derive({
                 let place = place.clone();
                 move || title(core, &place)
             });
-            let body = match place.clone() {
-                Place::Gebiet(g) => view! { <GebietSheet core=core ui=ui gebiet=g /> }.into_any(),
-                Place::Lauf(l) => view! { <crate::screens::lauf::LaufSheet core=core ui=ui lauf=l /> }.into_any(),
-                Place::House(g, k) => view! { <HouseSheet core=core ui=ui gebiet=g key=k /> }.into_any(),
-                Place::Settings => view! { <Settings core=core ui=ui /> }.into_any(),
-                Place::Help => view! { <Help /> }.into_any(),
-                Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
-                Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
-                Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
-                Place::Invite => view! { <crate::screens::access::InviteSheet core=core ui=ui /> }.into_any(),
-                Place::SaveDrawing => view! { <SaveDrawing core=core ui=ui /> }.into_any(),
-                Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
-            };
-            let back = match place {
-                Place::Help | Place::Diagnose => Some(Callback::new(move |()| ui.show(Place::Settings))),
-                Place::StartLauf(g) | Place::Notes(g) => Some(Callback::new(move |()| ui.show(Place::Gebiet(g.clone())))),
-                _ => None,
-            };
-            match back {
-                Some(back) => view! { <Sheet open=true title=heading on_close=move |()| ui.close() on_back=back side=side end=true>{body}</Sheet> }.into_any(),
-                None => view! { <Sheet open=true title=heading on_close=move |()| ui.close() side=side end=true>{body}</Sheet> }.into_any(),
+            let side = sheet_side.get();
+            // a house is looked at on the map: a sheet leaves it in view. Everything else has the whole screen of a phone
+            if !side && !matches!(place, Place::House(..)) {
+                return view! { <Page title=heading on_back=move |()| ui.back()>{body(core, ui, place)}</Page> }.into_any();
+            }
+            let body = body(core, ui, place);
+            if ui.trail.with(Vec::is_empty) {
+                view! { <Sheet open=true title=heading on_close=move |()| ui.close() side=side end=true>{body}</Sheet> }.into_any()
+            } else {
+                view! { <Sheet open=true title=heading on_close=move |()| ui.close() on_back=move |()| ui.back() side=side end=true>{body}</Sheet> }.into_any()
             }
         }}
         <Snackbar snack=ui.snack />

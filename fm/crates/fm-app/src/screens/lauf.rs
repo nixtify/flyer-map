@@ -2,11 +2,7 @@
 //! run it changes how many are counted and who may join, hands on a link to join (an invitation as a guest), and ends it.
 //! Every offer is a hint from the rights; what happens is the server's to decide.
 use crate::{
-    app::{
-        actions,
-        rights::may_manage_people,
-        state::{Place, Ui},
-    },
+    app::{actions, rights::may_manage_people, state::Ui},
     core::Core,
     model::{lauf, overview, words},
     screens::gebiet::act,
@@ -226,8 +222,8 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                             <Button label="Auf der Karte" tone=Tone::Tonal icon=IconName::MapPin on_click={
                                 let g = g2.clone();
                                 move |()| {
+                                    ui.to_map();
                                     actions::show_gebiet(core, ui, &g);
-                                    ui.show(Place::Gebiet(g.clone()));
                                 }
                             } />
                             <Show when=move || s.may_link && s.join == Join::Link>

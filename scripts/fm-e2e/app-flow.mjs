@@ -103,7 +103,7 @@ ok(true, 'signed in and in the Aktion');
 await lea.page.locator('.panel .list-item:has-text("Nordstadt")').click();
 await lea.page.getByText('Hier verteilen').click();
 await lea.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 15000 }).catch(async (e) => {
-  console.log('  state:', JSON.stringify(await lea.page.evaluate(() => ({ houses: window.__fmMap?.querySourceFeatures('fm-houses').length, dots: window.__fmMap?.querySourceFeatures('fm-dots').length, zoom: window.__fmMap?.getZoom(), sheet: document.querySelector('.sheet.open h2')?.textContent, bar: !!document.querySelector('.workbar[role=region]') }))));
+  console.log('  state:', JSON.stringify(await lea.page.evaluate(() => ({ houses: window.__fmMap?.querySourceFeatures('fm-houses').length, dots: window.__fmMap?.querySourceFeatures('fm-dots').length, zoom: window.__fmMap?.getZoom(), sheet: document.querySelector(':is(.sheet.open, .shell ~ .page) h2')?.textContent, bar: !!document.querySelector('.workbar[role=region]') }))));
   throw e;
 });
 ok(lea.street.asked === 1, `the houses came from KV, and are drawn while the street map does not answer (asked ${lea.street.asked}×)`);
@@ -283,11 +283,11 @@ await mio.page.waitForTimeout(300);
 // renaming the Aktion, from the settings (FEATURES.md P3), and back
 const renameTo = async (name) => {
   await lea.page.getByRole('button', { name: 'Einstellungen' }).first().click();
-  await lea.page.locator('.sheet.open ul[aria-label="Aktion"]').getByRole('button').click();
+  await lea.page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Aktion"]').getByRole('button').click();
   await lea.page.locator('.dialog.open input').fill(name);
   await lea.page.locator('.dialog.open').getByRole('button', { name: 'Speichern' }).click();
   await sleep(800);
-  const shown = await lea.page.locator('.sheet.open ul[aria-label="Aktion"] .list-support').textContent();
+  const shown = await lea.page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Aktion"] .list-support').textContent();
   await lea.page.keyboard.press('Escape');
   return shown;
 };
@@ -443,9 +443,9 @@ await mio.page.getByRole('button', { name: 'Fertig' }).click();
 await mio.page.locator('.bench').waitFor({ state: 'detached' });
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
-await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
-await mio.page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
-await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
+await mio.page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf starten' }).click();
+await mio.page.locator(':is(.sheet.open, .shell ~ .page) .title-s:has-text("Wer darf mitmachen?")').waitFor();
+await mio.page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf starten' }).click();
 await mio.page.waitForSelector('.bench');
 await mio.page.reload();
 await mio.page.getByRole('button', { name: /Weiter in Frühjahr/ }).click({ timeout: 20000 });

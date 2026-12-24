@@ -259,6 +259,17 @@ liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschrieb
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
 
+## 5b. Oberfläche: ein neuer Bereich
+
+- **Ein Bereich ist ein `Place`** (`fm-app/src/app/state.rs`) mit je einer Zeile in `title` und `body` (`screens/shell.rs`), eigenen Dateien
+  unter `screens/<bereich>/`, eigenen Texten in `i18n/` und, wenn nötig, eigenem CSS. Was ohne Bildschirm zu rechnen ist, steht in `model/`.
+- **Rahmen, Titel und Zurück kommen vom Gerüst**: am Handy `ui::Page` über den ganzen Bildschirm, am Desktop die Spalte rechts. Nur ein Haus
+  ist auch am Handy ein Blatt, weil man es auf der Karte ansieht. Der Inhalt ist ein `<div class="stack">` ohne eigenen Rahmen.
+- **Der Weg** steht in `Ui::trail`: `ui.show(…)` öffnet, `ui.back()` geht einen Schritt zurück, `ui.close()` schließt den Bereich,
+  `ui.to_map()` räumt auch die Liste weg, wenn es auf der Karte weitergeht. Ein Bereich baut keinen eigenen Zurück-Knopf.
+- **Aktionen sind `ui::Acts`**, irgendwo im Inhalt geschrieben, immer unten rechts zu sehen: höchstens drei, die letzte ist gefüllt und die
+  Hauptaktion, Löschen (`danger`) steht nie an letzter Stelle. Was jemand nicht darf, fehlt.
+
 ## 6. Crates und Ringe
 
 Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.

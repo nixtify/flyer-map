@@ -4,7 +4,6 @@
 gebiete-durchsuchen = { $liste } durchsuchen
 gebiete-filter-leeren = Filter leeren
 gebiete-liste-schliessen = Liste schließen
-gebiete-zur-karte = Zur Karte
 gebiete-ohne-gruppe = Ohne Gruppe und Abholen
 # $haeuser (String) - aus allgemein-haeuser
 # $prozent (Number) - 0 bis 100

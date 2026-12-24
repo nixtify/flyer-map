@@ -137,6 +137,8 @@ pub struct Ui {
     /// How the tools take streets and houses (P10).
     pub marking: RwSignal<super::marking::Marking>,
     pub place: RwSignal<Option<Place>>,
+    /// The places that led to the open one, the nearest last: the way back goes through them one by one.
+    pub trail: RwSignal<Vec<Place>>,
     /// The points of a Gebiet being drawn.
     pub drawing: RwSignal<Option<Vec<[f64; 2]>>>,
     /// The drawing is a new outline of this Gebiet (P4), not a new Gebiet.
@@ -196,6 +198,7 @@ impl Ui {
             paint: RwSignal::new(Status::Completed),
             marking: RwSignal::new(super::marking::Marking::kept()),
             place: RwSignal::new(None),
+            trail: RwSignal::new(Vec::new()),
             drawing: RwSignal::new(None),
             reshaping: RwSignal::new(None),
             part_of: RwSignal::new(None),
@@ -258,6 +261,7 @@ impl Ui {
         // the kind of place only (never which Gebiet or house), as a step of the report
         let kind = format!("{place:?}");
         fm_diag::breadcrumb(&format!("open.{}", kind.split(['(', ' ', '{']).next().unwrap_or("").to_lowercase()), None);
+        self.trail.update(|t| step(t, self.place.get_untracked(), &place));
         self.place.set(Some(place));
     }
 
@@ -268,16 +272,75 @@ impl Ui {
         }
     }
 
+    /// One step back: to the place that led here, or out of the last one.
+    pub fn back(self) {
+        match self.trail.try_update(Vec::pop).flatten() {
+            Some(place) => {
+                fm_diag::breadcrumb("back", None);
+                self.selected.set(None);
+                self.place.set(Some(place));
+            }
+            None => self.close(),
+        }
+    }
+
     pub fn close(self) {
         fm_diag::breadcrumb("close", None);
+        self.trail.set(Vec::new());
         self.place.set(None);
         self.selected.set(None);
+    }
+
+    /// A sheet leaves the map in view beside or above it: on a phone only the one of a house, everything else is a page over it.
+    pub fn sheet_open(self) -> bool {
+        self.place.with_untracked(|p| matches!((p, self.form.get_untracked()), (Some(Place::House(..)), _) | (Some(_), Form::Desktop)))
+    }
+
+    /// To the map: on a phone everything lies over it.
+    pub fn to_map(self) {
+        self.close();
+        if self.form.get_untracked() == Form::Phone {
+            self.studio.set(false);
+        }
+    }
+}
+
+/// The way back when `next` opens over `now`. A place that is on the way already is gone back to, so two places that lead to each other do not
+/// make it longer and longer; one house after the other is a look around on the map, not a way.
+fn step(trail: &mut Vec<Place>, now: Option<Place>, next: &Place) {
+    if let Some(at) = trail.iter().position(|p| p == next) {
+        trail.truncate(at);
+    } else if let Some(now) = now.filter(|now| now != next && !matches!((now, next), (Place::House(..), Place::House(..)))) {
+        trail.push(now);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Form;
+    use super::{step, Form, Place};
+    use fm_domain::{GebietId, Key, LaufId};
+
+    #[test]
+    fn the_way_back_is_the_way_here() {
+        let (gebiet, lauf) = (Place::Gebiet(GebietId::new("g")), Place::Lauf(LaufId::new("l")));
+        let mut trail = Vec::new();
+        step(&mut trail, None, &gebiet);
+        assert!(trail.is_empty(), "from the map: back is the map");
+        step(&mut trail, Some(gebiet.clone()), &gebiet);
+        assert!(trail.is_empty(), "the same place again is no step");
+        step(&mut trail, Some(gebiet.clone()), &lauf);
+        assert_eq!(trail, vec![gebiet.clone()]);
+        step(&mut trail, Some(lauf.clone()), &gebiet);
+        assert!(trail.is_empty(), "to where one came from is a step back, not a longer way");
+    }
+
+    #[test]
+    fn houses_in_a_row_are_no_way() {
+        let house = |k: &str| Place::House(GebietId::new("g"), Key::new(k));
+        let mut trail = Vec::new();
+        step(&mut trail, Some(house("a")), &house("b"));
+        assert!(trail.is_empty());
+    }
 
     #[test]
     fn two_forms_by_width() {

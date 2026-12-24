@@ -17,3 +17,4 @@ allgemein-personen = { $n ->
     [one] { $n } person
    *[other] { $n } people
 }
+allgemein-aktionen = Actions

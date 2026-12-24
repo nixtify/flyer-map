@@ -302,8 +302,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             return;
         }
         // keep what is shown clear of the bars, the rail, the list panel and a sheet
-        let (form, list, sheet, busy) =
-            (ui.form.get_untracked(), ui.studio.get_untracked(), ui.place.with_untracked(Option::is_some), ui.working.with_untracked(Option::is_some));
+        let (form, list, sheet, busy) = (ui.form.get_untracked(), ui.studio.get_untracked(), ui.sheet_open(), ui.working.with_untracked(Option::is_some));
         let (left, right, bottom) = match form {
             crate::app::state::Form::Phone => (
                 16.0,
