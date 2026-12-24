@@ -16,8 +16,6 @@ pub enum Capability {
     ManageGroup,
     /// Open, change and finish Läufe.
     StartRun,
-    /// Put marks right outside every Lauf (Sonderänderung).
-    Sonderaenderung,
     /// Take over a Gebiet to collect in.
     Collect,
     /// Rename, archive or delete the Aktion; map data.
@@ -32,19 +30,26 @@ pub enum Capability {
     SetMarkers,
     /// See where the others are who share it.
     SeeLocations,
+    /// Say how many are out with a Lauf.
+    CountPersons,
+    /// Let guests into a Lauf (with the right to start one there).
+    LetIn,
+    /// Put the people and times of a Lauf right after it has ended.
+    EditEnded,
+    /// Put marks right outside every Lauf (Sonderänderung).
+    Sonderaenderung,
 }
 
 use Capability::*;
 
 impl Capability {
-    pub const ALL: [Capability; 14] = [
+    pub const ALL: [Capability; 17] = [
         Read,
         Mark,
         Annotate,
         DrawArea,
         ManageGroup,
         StartRun,
-        Sonderaenderung,
         Collect,
         ManageAktion,
         ManagePeople,
@@ -52,7 +57,14 @@ impl Capability {
         WriteMessages,
         SetMarkers,
         SeeLocations,
+        CountPersons,
+        LetIn,
+        EditEnded,
+        Sonderaenderung,
     ];
+
+    /// What the lead of a Gruppe switches on and off for its Members. None of them lets anybody see more.
+    pub const OF_A_TEAM: [Capability; 7] = [Mark, Annotate, StartRun, CountPersons, LetIn, EditEnded, Sonderaenderung];
 
     /// The name it is stored and sent under.
     pub fn as_str(self) -> &'static str {
@@ -63,7 +75,6 @@ impl Capability {
             DrawArea => "draw-area",
             ManageGroup => "manage-group",
             StartRun => "start-run",
-            Sonderaenderung => "sonderaenderung",
             Collect => "collect",
             ManageAktion => "manage-aktion",
             ManagePeople => "manage-people",
@@ -71,6 +82,10 @@ impl Capability {
             WriteMessages => "write-messages",
             SetMarkers => "set-markers",
             SeeLocations => "see-locations",
+            CountPersons => "count-persons",
+            LetIn => "let-in",
+            EditEnded => "edit-ended",
+            Sonderaenderung => "sonderaenderung",
         }
     }
 
@@ -127,17 +142,36 @@ impl Role {
                 DrawArea,
                 ManageGroup,
                 StartRun,
-                Sonderaenderung,
                 Collect,
                 ManageAktion,
                 ManagePeople,
                 WriteMessages,
                 SetMarkers,
                 SeeLocations,
+                CountPersons,
+                LetIn,
+                EditEnded,
+                Sonderaenderung,
             ],
-            Role::Lead => &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Sonderaenderung, ManagePeople, WriteMessages, SetMarkers, SeeLocations],
-            // members start their own Läufe (owner, 2026-11-29): a Lauf is the work of the group, not of its lead
-            Role::Member => &[Read, Mark, Annotate, StartRun, WriteMessages, SetMarkers, SeeLocations],
+            Role::Lead => &[
+                Read,
+                Mark,
+                Annotate,
+                DrawArea,
+                ManageGroup,
+                StartRun,
+                ManagePeople,
+                WriteMessages,
+                SetMarkers,
+                SeeLocations,
+                CountPersons,
+                LetIn,
+                EditEnded,
+                Sonderaenderung,
+            ],
+            // members start their own Läufe (owner, 2026-11-29): a Lauf is the work of the group, not of its lead. What the lead of their Gruppe has
+            // switched differently comes on top ([`crate::Grant::switched`]).
+            Role::Member => &[Read, Mark, Annotate, StartRun, WriteMessages, SetMarkers, SeeLocations, CountPersons, LetIn],
             Role::Helper => &[Read, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations],
             Role::Viewer => &[Read],
             Role::Guest => &[Read, Mark, Annotate, WriteMessages, SetMarkers, SeeLocations],

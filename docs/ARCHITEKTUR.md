@@ -142,11 +142,18 @@ Gerät (Browser)                                       Cloudflare
   eine Person. Weitergeben entscheidet `hand_out`: keine Fähigkeit, die der Gebende dort nicht hat (auch keine, die erst aus dem Übernehmen folgt), keine Aufgabe, in der er nicht arbeitet, nicht länger
   als sein eigenes Recht. Eine Einladung wird beim Einlösen noch einmal daran gemessen, was ihr Ersteller dann vergeben darf. Ein Inhaber ist ohne Ende
   und ohne Abzug, und der letzte kann nicht entfernt werden (geprüft in derselben SQL-Anweisung).
+- **Schalter je Team** (`Gruppe.schalter`, `rights_team.rs`): Die Teamleitung ändert für ihre Mitglieder den Standard der Rolle: Markieren, Notizen,
+  Läufe starten, Personenzahl, Gäste einladen (alle an) und einen beendeten Lauf berichtigen (aus). Gespeichert ist nur, was abweicht. Kein Recht wird
+  dafür umgeschrieben, es folgt aus dem Zustand und gilt sofort, auch für später Beigetretene. `plus` und `minus` einer Person gehen vor. Kein Schalter ändert, was
+  jemand sieht. Einschalten kann nur, wer es dort selbst darf. Das Verzeichnis kennt die Schalter nicht, also gibt ein Mitglied, das Personen verwaltet, eine
+  dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende
+  eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
+  Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
 - **Gast eines Laufs**: ein Recht am Ort „Lauf“. Es gilt, solange der Lauf läuft, dort wo der Lauf ist, und nur in dessen
   Aufgabe; das folgt aus dem Zustand (`rights::effective`), niemand muss es beenden. Endet der Lauf, trennt der Akteur den Gast im selben Takt.
   Geht der Lauf weiter, gilt es wieder. Ein Recht als Gast wird nie für mehr als 24 Stunden vergeben, auch nicht auf Wunsch (`GUEST_MS`).
   In einen anderen Lauf im selben Gebiet kommt ein Gast nicht. Ein Gast sieht das Gebiet des Laufs und die Personen darin, sonst nichts der Aktion.
-  Hereinlassen darf, wer dort Läufe starten und in diesem Lauf sein darf. Den Lauf kennt nur der Akteur, also fragt das Verzeichnis ihn beim
+  Hereinlassen darf, wer dort Läufe starten, Gäste einladen und in diesem Lauf sein darf. Den Lauf kennt nur der Akteur, also fragt das Verzeichnis ihn beim
   Erstellen und beim Einlösen (`judge::guest`); der Gast bekommt nichts, was dem Einladenden dort fehlt.
 - **Wer einen Lauf sieht** (`Join`, `Ctx::sees_lauf`): solange er läuft bei „privat“ nur wer ihn begonnen hat, wer hereingelassen wurde und wer die Aktion
   leitet, bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in

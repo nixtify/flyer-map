@@ -9,14 +9,13 @@ const VERTEILEN: Aufgabe = Aufgabe::Verteilen;
 const EINSAMMELN: Aufgabe = Aufgabe::Einsammeln;
 
 /// One letter for each action that asks for a capability.
-const LETTERS: [(char, Action); 14] = [
+const LETTERS: [(char, Action); 17] = [
     ('r', Action::Read),
     ('m', Action::Mark),
     ('a', Action::Annotate),
     ('d', Action::DrawArea),
     ('g', Action::ManageGroup),
     ('l', Action::StartRun),
-    ('z', Action::Sonderaenderung),
     ('c', Action::Collect),
     ('A', Action::ManageAktion),
     ('P', Action::ManagePeople),
@@ -24,18 +23,22 @@ const LETTERS: [(char, Action); 14] = [
     ('w', Action::WriteMessages),
     ('k', Action::SetMarkers),
     ('o', Action::SeeLocations),
+    ('n', Action::CountPersons),
+    ('i', Action::LetIn),
+    ('e', Action::EditEnded),
+    ('z', Action::Sonderaenderung),
 ];
 
 /// Role, place, what is allowed on a Gebiet there where it is distributed, and where it is collected.
 fn table() -> Vec<(Role, Scope, &'static str, &'static str)> {
     let (aktion, gruppe, gebiet) = (at_aktion("a1"), at_gruppe("a1", "g1"), at_gebiet("a1", "x1"));
     vec![
-        (Role::Owner, at_org(), "rmadglzcAPSwko", "rmadglzcAPSwko"),
-        (Role::Admin, at_org(), "rmadglzcAPwko", "rmadglzcAPwko"),
-        (Role::Admin, aktion.clone(), "rmadglzcAPwko", "rmadglzcAPwko"),
-        (Role::Lead, gruppe.clone(), "rmadglzPwko", "rmadglzPwko"),
-        (Role::Member, gruppe.clone(), "rmalwko", "rmalwko"),
-        (Role::Member, gebiet.clone(), "rmalwko", ""),
+        (Role::Owner, at_org(), "rmadglcAPSwkoniez", "rmadglcAPSwkoniez"),
+        (Role::Admin, at_org(), "rmadglcAPwkoniez", "rmadglcAPwkoniez"),
+        (Role::Admin, aktion.clone(), "rmadglcAPwkoniez", "rmadglcAPwkoniez"),
+        (Role::Lead, gruppe.clone(), "rmadglPwkoniez", "rmadglPwkoniez"),
+        (Role::Member, gruppe.clone(), "rmalwkoni", "rmalwkoni"),
+        (Role::Member, gebiet.clone(), "rmalwkoni", ""),
         (Role::Helper, aktion.clone(), "", "rc"),
         (Role::Helper, gebiet.clone(), "", "rmacwko"),
         (Role::Viewer, at_org(), "r", "r"),

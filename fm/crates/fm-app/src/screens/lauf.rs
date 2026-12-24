@@ -34,6 +34,7 @@ struct Seen {
     /// The marks of the Gebiet are on the device (else who did how much is not known yet).
     held: bool,
     may_run: bool,
+    may_count: bool,
     may_join: bool,
     may_link: bool,
     /// The server knows the Lauf is open by link, so it will make one.
@@ -90,6 +91,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             join: l.join,
             who,
             held,
+            may_count: active && !l.sonder && i.device.may_in(Action::CountPersons, &l.blatt, now),
             may_run: active && !l.sonder && i.device.may_in(Action::StartRun, &l.blatt, now),
             may_join: active && i.device.may_join(id, now),
             may_resume: !active
@@ -196,7 +198,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                         }
                         .into_any()
                     }}
-                    <Show when=move || s.may_run>
+                    <Show when=move || s.may_count>
                         <div class="row">
                             <span class="label grow">"Personen gezählt"</span>
                             <IconButton icon=IconName::Minus label="Eine Person weniger" tone=Tone::Tonal disabled=persons <= 1 on_click={
@@ -209,6 +211,8 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                                 move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None, paused: None, at: None }, "")
                             } />
                         </div>
+                    </Show>
+                    <Show when=move || s.may_run>
                         <Choice
                             label="Wer darf mitmachen"
                             tonal=true

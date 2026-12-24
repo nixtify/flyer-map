@@ -7,8 +7,9 @@ use crate::{
     key::Key,
     note::{Flag, Pin},
 };
-use fm_rights::{Aufgabe, GebietId, GruppeId};
+use fm_rights::{Aufgabe, Capability, GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// A closed ring of `[longitude, latitude]` points, like GeoJSON: the first point is repeated at the end.
 pub type Ring = Vec<[f64; 2]>;
@@ -22,6 +23,9 @@ pub struct Gruppe {
     /// How many people it has, as its lead says: not everybody has a device or an account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u16>,
+    /// What its Members may do or not, where that differs from the standard of the role (of [`Capability::OF_A_TEAM`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub schalter: BTreeMap<Capability, bool>,
     pub rev: u64,
 }
 

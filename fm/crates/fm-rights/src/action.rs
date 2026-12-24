@@ -15,7 +15,6 @@ pub enum Action {
     DrawArea,
     ManageGroup,
     StartRun,
-    Sonderaenderung,
     Collect,
     ManageAktion,
     ManagePeople,
@@ -23,9 +22,17 @@ pub enum Action {
     WriteMessages,
     SetMarkers,
     SeeLocations,
+    CountPersons,
+    LetIn,
+    EditEnded,
+    Sonderaenderung,
 }
 
 impl Action {
+    /// What the switches of a Gruppe are about, in the order of [`Capability::OF_A_TEAM`].
+    pub const OF_A_TEAM: [Action; 7] =
+        [Action::Mark, Action::Annotate, Action::StartRun, Action::CountPersons, Action::LetIn, Action::EditEnded, Action::Sonderaenderung];
+
     /// The capability that must be held at the resource. `Enter`, `Overview` and `Outline` are answered from any grant in the Aktion.
     pub fn capability(self) -> Option<Capability> {
         Some(match self {
@@ -36,7 +43,6 @@ impl Action {
             Action::DrawArea => Capability::DrawArea,
             Action::ManageGroup => Capability::ManageGroup,
             Action::StartRun => Capability::StartRun,
-            Action::Sonderaenderung => Capability::Sonderaenderung,
             Action::Collect => Capability::Collect,
             Action::ManageAktion => Capability::ManageAktion,
             Action::ManagePeople => Capability::ManagePeople,
@@ -44,6 +50,10 @@ impl Action {
             Action::WriteMessages => Capability::WriteMessages,
             Action::SetMarkers => Capability::SetMarkers,
             Action::SeeLocations => Capability::SeeLocations,
+            Action::CountPersons => Capability::CountPersons,
+            Action::LetIn => Capability::LetIn,
+            Action::EditEnded => Capability::EditEnded,
+            Action::Sonderaenderung => Capability::Sonderaenderung,
         })
     }
 }

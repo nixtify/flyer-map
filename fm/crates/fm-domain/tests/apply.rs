@@ -166,7 +166,7 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
     world.apply(&Event::GebietSet { gebiet: area("g", 4, "back?"), moved: false });
     assert!(world.gebiet(&gebiet("g")).is_none() && world.gebiete[&gebiet("g")].value.rev == 4, "the id of a deleted Gebiet is never alive again");
 
-    let gruppe = Gruppe { id: GruppeId::new("nord"), name: "Nord".into(), color: 3, size: None, rev: 1 };
+    let gruppe = Gruppe { id: GruppeId::new("nord"), name: "Nord".into(), color: 3, size: None, schalter: Default::default(), rev: 1 };
     world.apply(&Event::GruppeSet { gruppe: gruppe.clone() });
     world.apply(&Event::GruppeRemoved { id: gruppe.id.clone(), rev: 1 });
     world.apply(&Event::GruppeRemoved { id: GruppeId::new("never-seen"), rev: 9 });

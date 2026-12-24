@@ -172,6 +172,7 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
                 name: n,
                 color: color.get_untracked(),
                 size: None,
+                schalter: None,
                 base_rev: 0,
             },
         };

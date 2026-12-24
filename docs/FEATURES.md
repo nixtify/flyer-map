@@ -53,7 +53,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - Uhr mit Pausen, Personenzahl über die Zeit, Zeiten nachträglich berichtigen, mehrere Läufe zugleich in einem Gebiet. Kern, Server und
   Gerät; Pause und Berichtigen bekommen ihre Knöpfe mit der neuen Oberfläche.
 - Verteilt wird nur in einem Lauf. Wer außerhalb etwas berichtigen muss, beginnt am Marker eine Sonderänderung: nur für diese Person, von „Fertig“
-  beendet, unter eigenem Namen bei den Läufen, ohne Personen und Laufzeit. Organisation und Leitung dürfen es, sonst niemand.
+  beendet, unter eigenem Namen bei den Läufen, ohne Personen und Laufzeit. Organisation und Leitung dürfen es, Mitglieder nur, wenn die Leitung es für ihr Team einschaltet.
 - B11 Läufe erscheinen ohne Neuladen. B15: Listen zeigen nachkommende Zahlen.
 
 **Team und Zugang**
@@ -61,6 +61,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   erscheinen sofort.
 - P7 Aktivität: je Person „heute N Häuser“ und wann zuletzt, die letzten Änderungen.
 - Anmelden mit Passwort oder Passkey; Beitreten per Code oder Link (`#code=…`).
+- W7a Schalter je Team: die Teamleitung stellt ein, was Mitglieder dürfen (Markieren, Notizen, Läufe starten, Personenzahl, Gäste einladen, beendete
+  Läufe berichtigen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
 
 **Notizen und Abholen**
 - P8 Hinweise am Haus als Schalter und Notiz, Ring auf der Karte; alle Hinweise eines Gebiets als Liste mit Filter; „Nochmal“ zum Abhaken;

@@ -77,7 +77,12 @@ pub(crate) fn put(local: &mut Local, principal: &str, body: Body, now: u64) {
 
 pub(crate) fn furnish(local: &mut Local, now: u64) {
     for (id, name, color) in [("nord", "Nord", 0u8), ("sued", "Süd", 1u8)] {
-        put(local, "p-kim", Body::Gruppe { gruppe: GruppeIn { id: GruppeId::new(id), name: name.into(), color, size: None, base_rev: 0 } }, now);
+        put(
+            local,
+            "p-kim",
+            Body::Gruppe { gruppe: GruppeIn { id: GruppeId::new(id), name: name.into(), color, size: None, schalter: None, base_rev: 0 } },
+            now,
+        );
     }
     for plan in &PLANS {
         let gebiet = GebietIn {
