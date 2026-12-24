@@ -4,17 +4,18 @@ use crate::{
     journal::{log_key, sheet_key, Journal},
     record::Beat,
 };
-use fm_domain::{block::Part, BlattId, Caller, Ctx, Entry, Reason, World};
+use fm_domain::{block::Part, BlattId, Caller, Ctx, Entry, Event, Reason, World};
 use fm_protocol::{Catchup, SheetPage, Snapshot, MAX_PAGE_ENTRIES, SIGHT};
 use fm_rights::Action;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A sheet as it goes to a device: the stored parts, byte for byte, and the entries about it that came after they were stored. The
-/// server neither reads nor rewrites the parts to send them.
+/// server neither reads nor rewrites the parts to send them, but for those with notes in them, to somebody who may not read these.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SheetBytes {
     pub blatt: BlattId,
     pub head: u64,
+    pub notes: bool,
     pub parts: Vec<Vec<u8>>,
     pub tail: Vec<Entry>,
 }
@@ -22,7 +23,7 @@ pub struct SheetBytes {
 impl SheetBytes {
     /// The JSON of a `fm_protocol::SheetPage`, put together around the parts as they are.
     pub fn to_json(&self) -> Vec<u8> {
-        let mut out = format!("{{\"gebiet\":{},\"head\":{},\"parts\":[", json(&self.blatt), self.head).into_bytes();
+        let mut out = format!("{{\"gebiet\":{},\"head\":{},\"notes\":{},\"parts\":[", json(&self.blatt), self.head, self.notes).into_bytes();
         for (i, part) in self.parts.iter().enumerate() {
             if i > 0 {
                 out.push(b',');
@@ -36,8 +37,19 @@ impl SheetBytes {
     /// The same as a typed page (what a device makes of [`SheetBytes::to_json`]); `None` when a part cannot be read.
     pub fn page(&self) -> Option<SheetPage> {
         let parts = self.parts.iter().map(|bytes| serde_json::from_slice::<Part>(bytes).ok()).collect::<Option<Vec<_>>>()?;
-        Some(SheetPage { blatt: self.blatt.clone(), head: self.head, parts, tail: self.tail.clone() })
+        Some(SheetPage { blatt: self.blatt.clone(), head: self.head, notes: self.notes, parts, tail: self.tail.clone() })
     }
+}
+
+/// The bytes of a stored part as they go to somebody who may not read the notes: the same ones when there are none in it (a text cannot look like this,
+/// its quotes are written with a stroke before them). `None`: this is no part.
+fn without_notes(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    const NONE: &[u8] = b"\"n\":[]";
+    if bytes.windows(NONE.len()).any(|w| w == NONE) {
+        return Some(bytes);
+    }
+    let part: Part = serde_json::from_slice(&bytes).ok()?;
+    serde_json::to_vec(&Part { n: Vec::new(), ..part }).ok()
 }
 
 fn json<T: serde::Serialize>(value: &T) -> String {
@@ -57,8 +69,6 @@ impl<J: Journal> Aktion<J> {
         // (also by a Lauf the caller does not see yet: when it ends they do, and are told nothing of the Gruppe then)
         let named: BTreeSet<_> = world.laeufe.values().filter_map(|l| l.gruppe.as_ref()).collect();
         let overview = cx.overview();
-        // the same question as for the event ([`Ctx::sees`])
-        let reads = |blatt: &BlattId| world.gebiete.get(&blatt.gebiet).is_some_and(|h| cx.may_in(Action::Read, &h.value, blatt));
         let seen = World {
             rahmen: world.rahmen.clone(),
             gruppen: world.gruppen.iter().filter(|(id, h)| overview && (!h.deleted || named.contains(id))).map(|(id, h)| (id.clone(), h.clone())).collect(),
@@ -69,7 +79,7 @@ impl<J: Journal> Aktion<J> {
                 .map(|(id, h)| (id.clone(), h.clone()))
                 .collect(),
             laeufe,
-            fertig: world.fertig.iter().filter(|(blatt, _)| reads(blatt)).map(|(blatt, fertig)| (blatt.clone(), fertig.clone())).collect(),
+            fertig: world.fertig.iter().filter(|(blatt, _)| cx.sees_progress(world, blatt)).map(|(blatt, fertig)| (blatt.clone(), fertig.clone())).collect(),
         };
         let blaetter = seen.gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| blatt);
         let tallies: BTreeMap<_, _> = blaetter.filter(|blatt| cx.sees_progress(world, blatt)).map(|blatt| (blatt.clone(), self.state.tally(&blatt))).collect();
@@ -89,16 +99,17 @@ impl<J: Journal> Aktion<J> {
         self.settled()?;
         let cx = Ctx::new(&self.frame.org, &self.frame.aktion, caller, &self.state.world, now, &self.frame.limits);
         cx.enter()?;
-        let (_, resource) = cx.sheet(&self.state.world, blatt)?;
+        let (held, resource) = cx.sheet(&self.state.world, blatt)?;
         cx.require(Action::Read, &resource)?;
+        let notes = cx.reads_notes(&held.value, blatt);
         let mut parts = Vec::new();
         for part in 0..self.state.parts.get(blatt).copied().unwrap_or(0) {
             if let Some(bytes) = self.journal.get(&sheet_key(blatt, part)).map_err(|f| reason_of(&f))? {
-                parts.push(bytes);
+                parts.push(if notes { bytes } else { without_notes(bytes).ok_or(Reason::Storage)? });
             }
         }
-        let tail = self.state.tail.iter().filter(|e| e.event.sheet() == Some(blatt)).cloned().collect();
-        Ok(SheetBytes { blatt: blatt.clone(), head: self.state.head, parts, tail })
+        let tail = self.state.tail.iter().filter(|e| e.event.sheet() == Some(blatt) && (notes || !matches!(e.event, Event::NoteSet { .. }))).cloned().collect();
+        Ok(SheetBytes { blatt: blatt.clone(), head: self.state.head, notes, parts, tail })
     }
 
     /// The entries after position `since` that the caller may see, at most `limit` of them.

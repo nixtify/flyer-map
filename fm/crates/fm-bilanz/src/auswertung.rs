@@ -1,5 +1,5 @@
 //! What the ended Läufe took and what came of it: sums, with nothing averaged that is not said together with what it rests on.
-use crate::{ended, most_persons};
+use crate::{ended, most_persons, vergessen};
 use fm_domain::{Aufgabe, GebietId, GruppeId, Lauf, LaufTime, World};
 use std::collections::BTreeMap;
 
@@ -11,6 +11,8 @@ pub struct Summe {
     pub laeufe: u32,
     /// In how many of them somebody guessed (a part of) the time afterwards.
     pub geschaetzte: u32,
+    /// How many of them were most likely forgotten ([`vergessen`]): their time is not in `time` and they are not in `basis`.
+    pub vergessene: u32,
     pub time: LaufTime,
     /// Houses that stand completed by them.
     pub houses: u32,
@@ -30,13 +32,17 @@ pub struct Basis {
 
 impl Summe {
     fn add(&mut self, lauf: &Lauf, time: LaufTime, aufgabe: Aufgabe) {
-        let geschaetzt = u32::from(time.geschaetzt > 0);
         self.laeufe += 1;
+        self.houses += lauf.houses;
+        if vergessen(lauf) {
+            self.vergessene += 1;
+            return;
+        }
+        let geschaetzt = u32::from(time.geschaetzt > 0);
         self.geschaetzte += geschaetzt;
         self.time.ran += time.ran;
         self.time.persons += time.persons;
         self.time.geschaetzt += time.geschaetzt;
-        self.houses += lauf.houses;
         // many collect without marking a single house: that says nothing about how fast they were
         let says_nothing = aufgabe == Aufgabe::Einsammeln && lauf.houses == 0;
         if time.persons > 0 && !says_nothing {

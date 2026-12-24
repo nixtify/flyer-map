@@ -3,7 +3,7 @@ use crate::{
     model::{lauf::duration, search},
     text::t,
 };
-use fm_bilanz::{Auswertung, Eintrag, Feed, Progress, Summe, Verlauf, Zeile};
+use fm_bilanz::{Auswertung, Eintrag, Feed, Meldung, Progress, Summe, Verlauf, Zeile};
 use fm_domain::{BlattId, Lauf, LaufId, LaufTime, World};
 
 const HOUR_MS: f64 = 3_600_000.0;
@@ -134,6 +134,7 @@ fn laeufe_line(laeufe: &[&Lauf], moment: &impl Fn(u64) -> Moment) -> String {
 fn feed_row(zeile: &Zeile, haupt: Option<&str>, blatt: BlattId, moment: &impl Fn(u64) -> Moment) -> FeedRow {
     let known = match &zeile.stand {
         Some(p) if zeile.mindestens => Some(t().bilanz_mindestens(stand(p))),
+        _ if zeile.gemeldet.is_some() => Some(t().bilanz_gemeldet()),
         Some(_) => None,
         None if zeile.gebiet.map.is_none() => Some(t().bilanz_karte_fehlt()),
         None => Some(t().bilanz_stand_fehlt()),
@@ -144,7 +145,7 @@ fn feed_row(zeile: &Zeile, haupt: Option<&str>, blatt: BlattId, moment: &impl Fn
         Some(zeile.unterwegs.map_or_else(|| laeufe_line(&zeile.laeufe, moment), |n| t().bilanz_laeuft(t().allgemein_personen(u32::from(n))))),
     ];
     let line = parts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    FeedRow { blatt, name: zeile.gebiet.name.clone(), line, percent: zeile.stand.map(|p| p.percent()) }
+    FeedRow { blatt, name: zeile.gebiet.name.clone(), line, percent: zeile.stand.map(|p| p.percent()).or(zeile.gemeldet.map(|_| 100)) }
 }
 
 /// How far all are together. One Gebiet that is only known to be so far at least makes the sum so too.
@@ -162,7 +163,7 @@ pub fn feed_rows(feed: &Feed, aufgabe: fm_domain::Aufgabe, query: &str, moment: 
     let mut rows = FeedRows::default();
     let mut put = |zeile: &Zeile, haupt: Option<&str>| {
         let Some(blatt) = zeile.gebiet.blatt(aufgabe).filter(|_| search::fits(&zeile.gebiet.name, query)) else { return };
-        let done = zeile.stand.is_some_and(|p| p.percent() == 100);
+        let done = zeile.gemeldet.is_some() || zeile.stand.is_some_and(|p| p.percent() == 100);
         let row = feed_row(zeile, haupt, blatt, &moment);
         if done { &mut rows.done } else { &mut rows.open }.push(row);
     };
@@ -199,23 +200,36 @@ fn plus(percent: u32, houses: u32) -> String {
     t().bilanz_plus(percent)
 }
 
-fn punkt(e: &Eintrag, held: bool, moment: &impl Fn(u64) -> Moment) -> Punkt {
+fn punkt(e: &Eintrag, held: bool, today: Moment, moment: &impl Fn(u64) -> Moment) -> Punkt {
     let begin = moment(e.started_at);
-    let title = if e.under_way { t().bilanz_laeuft_seit(begin.uhrzeit()) } else { t().bilanz_beginn(begin.tag(), begin.uhrzeit()) };
+    let title = if e.under_way { t().bilanz_laeuft_seit(said(begin, today)) } else { t().bilanz_beginn(begin.tag(), begin.uhrzeit()) };
     let houses = e.anteil.done + e.anteil.nope;
+    let time = if e.vergessen { t().bilanz_vergessen() } else { how_long(&e.time) };
     Punkt {
         lauf: Some(e.lauf.clone()),
         under_way: e.under_way,
         title,
-        line: format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), how_long(&e.time)),
+        line: format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), time),
         plus: held.then(|| plus(e.anteil.percent, houses)),
         houses,
     }
 }
 
-/// The timeline, newest first; what no Lauf did stands at its foot. `held`: the marks are on the device, so the shares are known.
-pub fn punkte(verlauf: &Verlauf, held: bool, moment: impl Fn(u64) -> Moment) -> Vec<Punkt> {
-    let mut all: Vec<Punkt> = verlauf.eintraege.iter().rev().map(|e| punkt(e, held, &moment)).collect();
+/// The word that the whole Gebiet is done, with the houses it settled.
+fn meldung(m: &Meldung, held: bool, moment: &impl Fn(u64) -> Moment) -> Punkt {
+    let at = moment(m.at);
+    let geschaetzt = LaufTime { ran: m.geschaetzt, geschaetzt: m.geschaetzt, ..LaufTime::default() };
+    let time = (m.geschaetzt > 0).then(|| how_long(&geschaetzt));
+    let line = [Some(t().bilanz_gemeldet()), time].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let plus = held.then(|| plus(m.anteil.percent, m.anteil.done));
+    Punkt { lauf: None, under_way: false, title: t().bilanz_beginn(at.tag(), at.uhrzeit()), line, plus, houses: m.anteil.done }
+}
+
+/// The timeline, newest first (nothing runs any more in what was said to be done, so that word is the newest); what no Lauf did stands at its foot.
+/// `held`: the marks are on the device, so the shares are known.
+pub fn punkte(verlauf: &Verlauf, held: bool, today: Moment, moment: impl Fn(u64) -> Moment) -> Vec<Punkt> {
+    let laeufe = verlauf.eintraege.iter().rev().map(|e| punkt(e, held, today, &moment));
+    let mut all: Vec<Punkt> = verlauf.meldung.iter().map(|m| meldung(m, held, &moment)).chain(laeufe).collect();
     let rest = verlauf.uebrige.done + verlauf.uebrige.nope;
     if held && rest > 0 {
         let plus = Some(plus(verlauf.uebrige.percent, rest));
@@ -236,7 +250,13 @@ pub struct Vergleich {
 fn vergleich(name: String, summe: &Summe) -> Vergleich {
     let basis = &summe.basis;
     let houses = t().allgemein_haeuser(basis.houses);
-    let line = t().bilanz_basis(houses, t().bilanz_stunden(hours(basis.persons)), t().bilanz_laeufe(basis.laeufe));
+    let counted = t().bilanz_basis(houses, t().bilanz_stunden(hours(basis.persons)), t().bilanz_laeufe(basis.laeufe));
+    let forgotten = (summe.vergessene > 0).then(|| t().bilanz_vergessene(summe.vergessene));
+    let line = match forgotten {
+        Some(forgotten) if basis.laeufe == 0 => forgotten,
+        Some(forgotten) => format!("{counted} · {forgotten}"),
+        None => counted,
+    };
     let pace = summe.houses_per_hour().map(rough);
     Vergleich { name, line, pace: if basis.geschaetzte > 0 { pace.map(|p| t().bilanz_ungefaehr(p)) } else { pace } }
 }

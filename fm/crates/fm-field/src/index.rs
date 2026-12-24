@@ -8,6 +8,14 @@ use std::collections::HashMap;
 /// The side of a grid cell, in metres.
 const CELL: f64 = 60.0;
 
+/// Which street pieces are bare: no house stands along the street between crossings they are part of ("Nur Straßen mit Häusern" leaves
+/// them out).
+pub fn bare(field: &Field) -> Vec<bool> {
+    let housed = field.houses.iter().filter_map(|h| field.streets.get(h.street? as usize));
+    let housed: std::collections::HashSet<&str> = housed.map(|s| s.group().0).collect();
+    field.streets.iter().map(|s| !housed.contains(s.group().0)).collect()
+}
+
 pub struct Index {
     frame: Frame,
     houses: Vec<Metres>,
@@ -20,6 +28,7 @@ pub struct Index {
     /// The streets between crossings: each piece's street, and the pieces of each street in order.
     street_of: Vec<u32>,
     whole: Vec<Vec<u32>>,
+    bare: Vec<bool>,
     graph: crate::route::Graph,
 }
 
@@ -87,7 +96,7 @@ impl Index {
                 w.into_iter().map(|(_, i)| i).collect()
             })
             .collect();
-        Index { frame, houses, streets, house_cells, outline_cells, street_cells, by_street, street_of, whole, graph }
+        Index { frame, houses, streets, house_cells, outline_cells, street_cells, by_street, street_of, whole, bare: bare(field), graph }
     }
 
     fn around<'a>(cells: &'a HashMap<(i32, i32), Vec<u32>>, p: Metres, reach: f64) -> impl Iterator<Item = u32> + 'a {
@@ -177,9 +186,9 @@ impl Index {
         self.street_of.get(piece as usize).and_then(|g| self.whole.get(*g as usize)).map_or(&[], Vec::as_slice)
     }
 
-    /// No house stands along the street between crossings that `piece` is part of ("Nur Straßen mit Häusern" leaves such streets out).
+    /// Is the piece [`bare`]?
     pub fn bare(&self, piece: u32) -> bool {
-        self.whole_street(piece).iter().all(|p| self.houses_of(*p).is_empty())
+        self.bare.get(piece as usize).is_none_or(|b| *b)
     }
 
     /// The street pieces a stroke passes within `reach` metres, in the order it meets them.

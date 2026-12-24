@@ -31,6 +31,9 @@ pub struct SheetPage {
     #[serde(rename = "gebiet")]
     pub blatt: BlattId,
     pub head: u64,
+    /// Whether the notes are in it: the caller may read them.
+    #[serde(default)]
+    pub notes: bool,
     pub parts: Vec<Part>,
     pub tail: Vec<Entry>,
 }

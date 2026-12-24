@@ -239,6 +239,14 @@ for (const [width, height] of SIZES) {
       await page.locator('.bilanz').getByRole('button', { name: 'Auswertung' }).click();
     });
     await step(page, `${tag} auswertung gebiete`, () => page.locator('.bilanz').getByRole('radio', { name: 'Gebiete' }).click());
+    await step(page, `${tag} auswertung einsammeln`, () => page.locator('.bilanz').getByRole('radio', { name: 'Einsammeln' }).click());
+    await step(page, `${tag} verlauf gemeldet`, async () => {
+      await close(page);
+      await fortschritt(page);
+      await page.locator('.bilanz').getByRole('radio', { name: 'Einsammeln' }).click();
+      await page.locator('.bilanz .list-item', { hasText: 'Ost 2' }).click();
+      await page.locator('.zeit-plus').first().waitFor();
+    });
     await close(page);
     await step(page, `${tag} settings`, () => page.getByRole('button', { name: phone ? 'Konto und Einstellungen' : 'Einstellungen' }).first().click());
     await step(page, `${tag} diag Status`, () => page.locator('.sheet.open').getByRole('button', { name: /^Diagnose/ }).first().click());
