@@ -10,6 +10,7 @@ use crate::{
         overview::{self, Progress},
         words,
     },
+    text::t,
     ui::*,
 };
 use fm_domain::{Action, Art, BlattId, Body, GebietId, Join, LaufId};
@@ -32,6 +33,8 @@ struct Seen {
     may_run: bool,
     may_draw: bool,
     may_collect: bool,
+    /// How it got as far as it is, Lauf by Lauf (FEATURES.md W11).
+    may_look_back: bool,
     working: bool,
     /// Its map is pinned (else its houses are not known yet).
     mapped: bool,
@@ -64,6 +67,7 @@ fn seen(core: Core, ui: Ui, g: &GebietId) -> Option<Seen> {
             may_run: i.device.may(Action::StartRun, g, now),
             may_draw: i.device.may(Action::DrawArea, g, now),
             may_collect: i.device.may(Action::Collect, g, now) && world.gebiete.values().all(|h| h.deleted || h.value.parent.as_ref() != Some(g)),
+            may_look_back: crate::app::rights::may_see_progress(&i.device, now),
             working,
             mapped: gebiet.map.is_some(),
         })
@@ -209,6 +213,10 @@ pub fn GebietSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                         </ButtonGroup>
                     </div>
                     <ul class="list" aria-label="Mehr">
+                        {s.may_look_back.then(|| {
+                            let blatt = BlattId::own(&g);
+                            view! { <Row headline=t().bilanz_verlauf() lead=Lead::Icon(IconName::Later) on_click=move |()| ui.show(Place::Verlauf(blatt.clone())) /> }
+                        })}
                         <Row headline="Hinweise" lead=Lead::Icon(IconName::Message) on_click={
                             let g = g.clone();
                             move |()| ui.show(Place::Notes(g.clone()))

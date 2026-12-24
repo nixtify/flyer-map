@@ -188,6 +188,12 @@ impl<'a> Ctx<'a> {
         }
         self.may_in(Action::Read, &held.value, &lauf.blatt) && (lauf.status == LaufStatus::Ended || lauf.join != Join::Privat || self.invited(lauf))
     }
+    /// May the caller be told how far this sheet is? Whoever may read it; and whoever knows the Aktion as a whole, of every Gebiet they know: the number
+    /// is part of how far all are together, like the ended Läufe. Not which houses, and by whom.
+    pub fn sees_progress(&self, world: &World, blatt: &BlattId) -> bool {
+        let Some(g) = world.gebiet(&blatt.gebiet).filter(|g| g.aufgabe(blatt).is_some()) else { return false };
+        self.may_in(Action::Read, g, blatt) || (self.overview() && self.knows(g))
+    }
     /// Does the caller lose sight of something with this event, which they may not see (asked when [`Ctx::sees`] said no)? What their device holds of it
     /// must go.
     pub fn loses(&self, event: &Event) -> bool {

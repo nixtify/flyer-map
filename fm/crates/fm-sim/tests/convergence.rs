@@ -37,7 +37,7 @@ fn run(seed: u64, steps: usize) -> Sim {
             assert_eq!(who.principal, "gero", "{name}: put out for good, and not even a guest");
             continue;
         }
-        let truth = sim.truth(&who);
+        let truth = live(&sim.truth(&who));
         assert_eq!(live(sim.phones[p].device.world()), truth, "{name}: the world");
         let opened: Vec<BlattId> = sim.phones[p].device.opened().into_iter().cloned().collect();
         for g in &opened {

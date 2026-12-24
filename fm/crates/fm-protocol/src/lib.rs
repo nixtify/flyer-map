@@ -15,8 +15,9 @@ pub use view::{Catchup, SheetPage, Snapshot};
 pub const VERSION: u16 = 10;
 /// Counts up when the rules change who sees what. The server says it with everything it cuts to a person: a copy made by older rules lacks things
 /// (or holds too many), and no entry of the log says so. 1: Helpers see every Gebiet they can collect in. 2: ended Läufe are
-/// everybody's to see, private ones only of those who were let in.
-pub const SIGHT: u32 = 2;
+/// everybody's to see, private ones only of those who were let in. 3: also those that ended more than two days ago, and how far
+/// every Gebiet is that a person knows.
+pub const SIGHT: u32 = 3;
 /// Commands in one HTTP push.
 pub const MAX_COMMANDS: usize = 100;
 /// Entries in one catch-up answer.
