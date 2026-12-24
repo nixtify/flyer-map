@@ -106,7 +106,7 @@ pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource)
             let mut seen = false;
             for g in active.iter().filter(|g| touches(&g.scope, &resource.org, aktion)) {
                 seen = true;
-                if resource.aufgabe.is_none_or(|a| g.role.sees_outlines(a, resource.gruppe.is_some()) || (g.role.works_in(a) && covers(&g.scope, resource))) {
+                if resource.aufgabe.is_none_or(|a| g.role.sees_outlines(a, &g.scope, resource.gruppe.is_some())) {
                     return Decision::Allow;
                 }
             }
@@ -116,7 +116,7 @@ pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource)
             let Some(capability) = action.capability() else { return Decision::Deny(Denial::MissingCapability) };
             let mut reason = Denial::OutOfScope;
             for g in active.iter().filter(|g| covers(&g.scope, resource)) {
-                if resource.aufgabe.is_some_and(|a| !g.role.works_in(a)) {
+                if resource.aufgabe.is_some_and(|a| !g.role.works_in(a, &g.scope)) {
                     if reason == Denial::OutOfScope {
                         reason = Denial::WrongAufgabe;
                     }

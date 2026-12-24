@@ -95,8 +95,8 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
     .flatten()
 }
 
-/// A link to join: an invitation as a member of this Gebiet (helpers only collect, `fm_rights::Role::works_in`), handed on by the share
-/// sheet (or copied).
+/// A link to join: an invitation as a member of this Gebiet, handed on by the share sheet (or copied). The guest distributes there, and helpers only
+/// collect (`fm_rights::Role::works_in`).
 fn share_link(core: Core, ui: Ui, gebiet: &GebietId, name: String) {
     let Some(scope) = core.peek(|i| {
         let frame = i.device.aktion();

@@ -69,6 +69,15 @@ fn base_rev(rng: &mut Rng, current: Option<u64>) -> u64 {
     }
 }
 
+/// Given to a Gruppe for collecting, now and then.
+fn sometimes_collected(rng: &mut Rng, world: &World, body: Body) -> Body {
+    if rng.chance(40) {
+        collected_by(body, &team(world, rng.pick(&GRUPPEN)))
+    } else {
+        body
+    }
+}
+
 fn gebiet_body(rng: &mut Rng, world: &World) -> Body {
     let rev_of = |id: &str| world.gebiete.get(&gebiet(id)).map(|h| h.value.rev);
     if rng.chance(55) {
@@ -78,24 +87,22 @@ fn gebiet_body(rng: &mut Rng, world: &World) -> Body {
         let ring = square(if rng.chance(12) { (i as u32 + 1) % 4 } else { i as u32 }, 0);
         let gruppe = rng.chance(85).then(|| team(world, rng.pick(&GRUPPEN)));
         let body = area(&id, Art::Austeilen, gruppe.as_deref(), None, ring, base_rev(rng, rev_of(&id)));
-        if rng.chance(40) {
-            collected_by(body, &team(world, rng.pick(&GRUPPEN)))
-        } else {
-            body
-        }
+        sometimes_collected(rng, world, body)
     } else if rng.chance(25) {
         let id = place(world, "h");
-        area(&id, Art::Abholen, None, None, square(0, 2), base_rev(rng, rev_of(&id)))
+        let body = area(&id, Art::Abholen, None, None, square(0, 2), base_rev(rng, rev_of(&id)));
+        sometimes_collected(rng, world, body)
     } else {
         let i = rng.below(3);
         let id = place(world, SUBS[i]);
         let ring = if rng.chance(10) { inner(1, 2, 0) } else { inner(0, 2, if rng.chance(12) { (i as u32 + 1) % 3 } else { i as u32 }) };
-        area(&id, Art::Abholen, None, Some(&place(world, "h")), ring, base_rev(rng, rev_of(&id)))
+        let body = area(&id, Art::Abholen, None, Some(&place(world, "h")), ring, base_rev(rng, rev_of(&id)));
+        sometimes_collected(rng, world, body)
     }
 }
 
-/// What the people of the small Aktion might send next, sensible or not. `counts` says how many live marks and notes a Gebiet holds in all tasks on some keys
-/// (on all, for `None`): what a device shows before a clean-up, and so what it sends as agreed.
+/// What the people of the small Aktion might send next, sensible or not. `counts` says how many live marks and notes a Gebiet holds in all
+/// tasks on some keys (on all, for `None`): what a device shows before a clean-up, and so what it sends as agreed.
 pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts: &dyn Fn(&str, Option<&[Key]>) -> Counts) -> Body {
     let wall = |rng: &mut Rng| now + rng.below(6_000) as u64 - 3_000;
     match rng.below(100) {

@@ -155,15 +155,15 @@ fn area(id: &str, rev: u64, name: &str) -> Gebiet {
 #[test]
 fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
     let mut world = World::default();
-    assert!(world.apply(&Event::GebietSet { gebiet: area("g", 2, "second") }));
-    world.apply(&Event::GebietSet { gebiet: area("g", 1, "first") });
+    assert!(world.apply(&Event::GebietSet { gebiet: area("g", 2, "second"), moved: false }));
+    world.apply(&Event::GebietSet { gebiet: area("g", 1, "first"), moved: false });
     assert_eq!(world.gebiet(&gebiet("g")).map(|g| g.name.as_str()), Some("second"), "an older revision arriving late changes nothing");
     world.apply(&Event::Collected { gebiet: gebiet("g"), by: "helper".into(), at: 77 });
     assert_eq!(world.gebiet(&gebiet("g")).and_then(|g| g.collected.clone()), Some(Collected { by: "helper".into(), at: 77 }));
     world.apply(&Event::Released { gebiet: gebiet("g") });
     assert_eq!(world.gebiet(&gebiet("g")).and_then(|g| g.collected.clone()), None);
     world.apply(&Event::GebietRemoved { id: gebiet("g"), rev: 3 });
-    world.apply(&Event::GebietSet { gebiet: area("g", 4, "back?") });
+    world.apply(&Event::GebietSet { gebiet: area("g", 4, "back?"), moved: false });
     assert!(world.gebiet(&gebiet("g")).is_none() && world.gebiete[&gebiet("g")].value.rev == 4, "the id of a deleted Gebiet is never alive again");
 
     let gruppe = Gruppe { id: GruppeId::new("nord"), name: "Nord".into(), color: 3, rev: 1 };
@@ -193,7 +193,7 @@ fn the_world_takes_the_later_revision_and_deleted_stays_deleted() {
 fn applying_a_log_twice_is_applying_it_once_and_an_entry_about_a_sheet_not_held_is_skipped() {
     let mut rng = Rng(7);
     let mut entries = history(&mut rng, 60);
-    entries.push(entry(61, "admin", Event::GebietSet { gebiet: area("g", 1, "Mitte") }));
+    entries.push(entry(61, "admin", Event::GebietSet { gebiet: area("g", 1, "Mitte"), moved: false }));
     entries.push(entry(62, "x", set("elsewhere", house(1), Status::Completed, stamp(20_000, "x"))));
     let run = |times: usize| {
         let mut world = World::default();
@@ -235,7 +235,7 @@ fn the_names_on_the_wire_are_these() {
     assert_eq!(serde_json::to_string(&entry(5, "anna", event.clone())).unwrap(), text);
     assert_eq!(serde_json::from_str::<Entry>(text).unwrap().event, event);
     let mut world = World::default();
-    world.apply(&Event::GebietSet { gebiet: area("g", 1, "Mitte") });
+    world.apply(&Event::GebietSet { gebiet: area("g", 1, "Mitte"), moved: false });
     world.apply(&Event::GebietRemoved { id: gebiet("g"), rev: 2 });
     assert_eq!(serde_json::from_str::<World>(&serde_json::to_string(&world).unwrap()).unwrap(), world);
 }

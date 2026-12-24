@@ -154,7 +154,7 @@ impl Rig {
             }
             for g in std::mem::take(&mut self.wants_sheets) {
                 let dos = match self.page(&g) {
-                    Ok(page) => self.device.got_sheet(page),
+                    Ok(page) => self.device.got_sheet(page, self.now),
                     Err(reason) => self.device.refused(Some(&g), &reason),
                 };
                 self.run(dos);

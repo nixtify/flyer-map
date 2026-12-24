@@ -1,6 +1,6 @@
 //! The device's side of one Aktion: its state, and what a person does to it.
 use crate::{
-    pending::{of_world, Overlay},
+    pending::{of_world, Looking, Overlay},
     stored::{StoredBase, StoredOutbox},
     Config,
 };
@@ -9,7 +9,7 @@ use fm_domain::{
     handle,
     judge::{validate, SERVER},
     note::{clean_pin, clean_text, is_note_key, Flag, Pin},
-    BlattId, Body, Caller, Command, CommandId, Counts, Ctx, Entry, Frame, Key, MarkIn, NoteId, NoteIn, Reason, Sheet, Sheets, Status, World,
+    BlattId, Body, Caller, Command, CommandId, Ctx, Entry, Frame, Key, MarkIn, NoteId, NoteIn, Reason, Status, World,
 };
 use fm_protocol::{ClientMsg, Online};
 use fm_rights::Action;
@@ -57,22 +57,6 @@ pub(crate) enum Link {
     Greeted,
     /// The feed runs.
     Live,
-}
-
-/// Sheets that can be read and not written: for judging a command ahead of the server without touching the confirmed copy.
-struct Looking<'a>(&'a BTreeMap<BlattId, Sheet>);
-
-impl Sheets for Looking<'_> {
-    fn get(&self, blatt: &BlattId) -> Option<&Sheet> {
-        self.0.get(blatt)
-    }
-    fn get_mut(&mut self, _: &BlattId) -> Option<&mut Sheet> {
-        None
-    }
-    /// A sheet that is not held counts as empty: how much a deleted Gebiet leaves behind is for the server to say, and the deletion shows at once.
-    fn counts(&self, blatt: &BlattId) -> Option<Counts> {
-        Some(self.0.get(blatt).map(Sheet::counts).unwrap_or_default())
-    }
 }
 
 pub struct Device {

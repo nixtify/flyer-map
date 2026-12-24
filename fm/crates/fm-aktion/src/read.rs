@@ -4,7 +4,7 @@ use crate::{
     journal::{log_key, sheet_key, Journal},
     record::Beat,
 };
-use fm_domain::{block::Part, BlattId, Caller, Ctx, Entry, Held, LaufStatus, Reason, World};
+use fm_domain::{block::Part, BlattId, Caller, Ctx, Entry, Event, Held, LaufStatus, Reason, World};
 use fm_protocol::{Catchup, SheetPage, Snapshot, MAX_PAGE_ENTRIES};
 use fm_rights::Action;
 use std::collections::BTreeMap;
@@ -102,6 +102,7 @@ impl<J: Journal> Aktion<J> {
         }
         let limit = limit.clamp(1, MAX_PAGE_ENTRIES) as usize;
         let (mut entries, mut next, mut full) = (Vec::new(), since, false);
+        let mut lost = false;
         let mut look = |entry: &Entry, entries: &mut Vec<Entry>| {
             if entry.seq <= next || full {
                 return;
@@ -113,6 +114,9 @@ impl<J: Journal> Aktion<J> {
             next = entry.seq;
             if cx.sees(&self.state.world, &entry.event) {
                 entries.push(entry.clone());
+            } else {
+                // it may be gone from the caller's sight with this very change: what the device holds of it must go
+                lost |= matches!(entry.event, Event::GebietSet { moved: true, .. });
             }
         };
         // the beats the saved world includes are read from the log; the ones after it are held
@@ -126,6 +130,9 @@ impl<J: Journal> Aktion<J> {
             }
         }
         self.state.tail.iter().for_each(|e| look(e, &mut entries));
+        if lost {
+            return Ok(resync);
+        }
         Ok(Catchup::Entries { entries, next, head, more: next < head })
     }
 }

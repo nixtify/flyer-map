@@ -3,7 +3,7 @@
 mod rig;
 
 use fm_aktion::Fault;
-use fm_client::Notice;
+use fm_client::{Do, Notice};
 use fm_domain::{Action, Art, Body, Caller, GruppeIn, Reason, Status};
 use fm_protocol::{ClientMsg, ProtocolError, ServerMsg};
 use fm_testkit::*;
@@ -86,7 +86,7 @@ fn a_page_that_arrives_late_is_completed_by_what_came_meanwhile() {
     rig.other(&admin(), marks("a1", vec![mark(house(7), Status::Completed, stamp(rig.now, "adm"))]));
     rig.beat();
     assert_eq!(rig.device.sheet(&blatt("a1")), None, "the entry came over the channel; the sheet is not here yet");
-    let dos = rig.device.got_sheet(page);
+    let dos = rig.device.got_sheet(page, rig.now);
     rig.run(dos);
     assert_eq!(rig.status("a1", 7), Status::Completed, "the page did not hold the entry; it was kept and follows the page");
 }
@@ -104,7 +104,7 @@ fn the_same_entries_again_change_nothing() {
     // the frame with the taking arrives a second time
     entries.truncate(1);
     assert_eq!(entries[0].event.kind(), "collected");
-    let dos = rig.device.frame(ServerMsg::Entries { entries, head: head + 1 }, rig.now);
+    let dos = rig.device.frame(ServerMsg::Entries { from: head, entries, head: head + 1 }, rig.now);
     rig.run(dos);
     assert_eq!(rig.device.world().gebiet(&gebiet("h1")).and_then(|g| g.collected.clone()), None, "an entry it has is skipped: the Gebiet is not taken again");
     assert_eq!(rig.device.cursor(), rig.server.head());
@@ -364,4 +364,87 @@ fn a_device_works_in_both_tasks_of_a_gebiet() {
     rig.beat();
     rig.beat();
     assert_eq!((shown(&rig), rig.device.waiting()), ((Status::Completed, Status::Later), 0), "and once the server has it");
+}
+
+/// A Gebiet that is taken from her Gruppe while her phone is away: she may not even be told, and the device still learns that it holds too much.
+#[test]
+fn a_gebiet_that_left_her_sight_while_she_was_away_is_gone() {
+    let mut rig = Rig::live(anna());
+    let h = |group: Option<&str>, rev| {
+        let body = area("h", Art::Abholen, None, None, square(0, 2), rev);
+        group.map_or(body.clone(), |g| fm_testkit::collected_by(body, g))
+    };
+    rig.other(&admin(), h(Some("nord"), 1));
+    rig.beat();
+    rig.bring();
+    assert!(rig.device.world().gebiet(&gebiet("h")).is_some());
+    rig.drop_connection();
+    rig.other(&admin(), h(None, 2));
+    rig.beat();
+    rig.tick(60_000);
+    rig.bring();
+    assert!(rig.device.is_live() && rig.device.world().gebiet(&gebiet("h")).is_none());
+}
+
+/// The rules of sight changed with an update: the copy an older app stored is made anew once, though nothing in the log says so.
+#[test]
+fn a_copy_made_by_older_rules_of_sight_is_made_anew() {
+    let mut rig = Rig::live(anna());
+    rig.drop_connection();
+    let old = rig.disk.1.as_mut().expect("a stored copy");
+    old.sight = 0;
+    old.world.gebiete.remove(&gebiet("a2"));
+    rig.restart();
+    rig.tick(60_000);
+    rig.bring();
+    assert!(rig.device.is_live() && rig.device.world().gebiet(&gebiet("a2")).is_some());
+    rig.drop_connection();
+    rig.tick(60_000);
+    assert!(!rig.wants_snapshot && rig.device.is_live(), "once");
+}
+
+/// A page read while she might read the Gebiet and overtaken by the news that she no longer may is not kept.
+#[test]
+fn a_page_overtaken_by_the_loss_of_the_gebiet_is_dropped() {
+    let mut rig = Rig::live(anna());
+    let dos = rig.device.open(&blatt("a1"), rig.now);
+    rig.run(dos);
+    let page = rig.page(&blatt("a1")).expect("page");
+    rig.wants_sheets.clear();
+    rig.other(&admin(), area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 1));
+    rig.beat();
+    rig.bring();
+    // asked for by the person before the news was in, answered after it
+    let dos = rig.device.open(&blatt("a1"), rig.now);
+    rig.run(dos);
+    rig.wants_sheets.clear();
+    let dos = rig.device.got_sheet(page, rig.now);
+    rig.run(dos);
+    assert!(rig.device.opened().is_empty(), "{:?}", rig.device.opened());
+}
+
+/// The feed says from where it continues. A device whose copy ends earlier (an older snapshot arrived after newer entries) asks for the rest
+/// instead of stepping over it.
+#[test]
+fn a_gap_in_the_feed_is_asked_for() {
+    let mut rig = Rig::live(anna());
+    let before = rig.device.cursor();
+    let dos = rig.device.frame(ServerMsg::Entries { from: before + 2, entries: vec![], head: before + 3 }, rig.now);
+    assert_eq!(dos, vec![Do::Send(ClientMsg::Subscribe { since: Some(before) })]);
+    assert_eq!(rig.device.cursor(), before, "nothing is skipped");
+}
+
+/// A Gebiet that came to her Gruppe and was deleted while she was away: its Lauf is still told.
+#[test]
+fn a_gebiet_that_came_and_went_while_she_was_away_leaves_its_lauf() {
+    let mut rig = Rig::live(anna());
+    rig.other(&admin(), run_start("l1", "a2"));
+    rig.beat();
+    rig.drop_connection();
+    rig.other(&admin(), area("a2", Art::Austeilen, Some("nord"), None, square(1, 0), 1));
+    rig.other(&admin(), Body::GebietRemove { id: gebiet("a2"), base_rev: 2 });
+    rig.beat();
+    rig.tick(60_000);
+    rig.bring();
+    assert!(rig.device.world().laeufe.contains_key(&fm_domain::LaufId("l1".into())));
 }

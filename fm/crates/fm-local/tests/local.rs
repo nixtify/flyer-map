@@ -48,7 +48,7 @@ impl Pair {
                         Err(r) => next.extend(self.device.refused(None, &r)),
                     },
                     Do::FetchSheet(g) => match self.local.sheet(&g, self.now) {
-                        Ok(p) => next.extend(self.device.got_sheet(p)),
+                        Ok(p) => next.extend(self.device.got_sheet(p, self.now)),
                         Err(r) => next.extend(self.device.refused(Some(&g), &r)),
                     },
                     Do::SaveOutbox | Do::SaveBase | Do::Tell(_) => {}

@@ -212,7 +212,7 @@ impl Remote {
             match net::call("GET", &path, None, false).await {
                 Ok((200, bytes)) => {
                     if let Ok(page) = serde_json::from_slice::<SheetPage>(&bytes) {
-                        core.feed(move |inner, _| inner.device.got_sheet(page));
+                        core.feed(move |inner, at| inner.device.got_sheet(page, at));
                     }
                 }
                 Ok((403, _)) => core.feed(move |inner, _| inner.device.refused(Some(&blatt), &Reason::Forbidden { why: fm_domain::Why::OutOfScope })),

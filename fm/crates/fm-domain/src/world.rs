@@ -49,7 +49,7 @@ impl World {
                     held.deleted = true;
                 }
             }
-            Event::GebietSet { gebiet } => put(&mut self.gebiete, gebiet.id.clone(), gebiet.clone(), |g| g.rev),
+            Event::GebietSet { gebiet, .. } => put(&mut self.gebiete, gebiet.id.clone(), gebiet.clone(), |g| g.rev),
             Event::GebietRemoved { id, rev } => {
                 if let Some(held) = self.gebiete.get_mut(id).filter(|h| h.value.rev <= *rev) {
                     held.value.rev = *rev;

@@ -25,13 +25,16 @@ fn check_zuteilung(world: &World, cx: &Ctx, gebiet: &Gebiet, aufgabe: Aufgabe) -
     world.gruppe(gruppe).map(|_| ()).ok_or(Reason::BadParent)
 }
 
-/// Only Abholen has a main area. Returns it.
-fn main_area<'w>(world: &'w World, art: Art, parent: Option<&GebietId>) -> Result<Option<&'w Gebiet>, Reason> {
+/// Only Abholen has a main area. Returns it. Parts are drawn by who may draw the main area: they decide whether it can still be deleted or taken over
+/// as a whole. One the caller may not know of is answered like one that is not there.
+fn main_area<'w>(world: &'w World, cx: &Ctx, art: Art, parent: Option<&GebietId>) -> Result<Option<&'w Gebiet>, Reason> {
     let Some(id) = parent else { return Ok(None) };
     validate::id(id.as_str())?;
     if art != Art::Abholen {
         return Err(Reason::WrongArt);
     }
+    let Ok(held) = cx.visible(world, id) else { return Err(Reason::BadParent) };
+    cx.require(Action::DrawArea, &cx.gebiet_resource(&held.value))?;
     // a main area that is there, not itself a sub-area, and not taken over (adding parts to it would change what the Helper took)
     match world.gebiet(id) {
         Some(main) if main.art == Art::Abholen && main.parent.is_none() => {
@@ -98,7 +101,8 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GebietIn) -> Result<Judged
     // a new outline may need other cells and holds other houses: its map is made again
     let map = if old.ring == new.ring { old.map.clone() } else { None };
     let gebiet = Gebiet { rev: old.rev + 1, map, collected: old.collected.clone(), ..new };
-    Ok(Judged { rights_moved: !moved.is_empty(), ..Judged::one(Event::GebietSet { gebiet }) })
+    let moved = !moved.is_empty();
+    Ok(Judged { rights_moved: moved, ..Judged::one(Event::GebietSet { gebiet, moved }) })
 }
 
 fn create(world: &World, cx: &Ctx, new: Gebiet) -> Result<Judged, Reason> {
@@ -106,7 +110,7 @@ fn create(world: &World, cx: &Ctx, new: Gebiet) -> Result<Judged, Reason> {
     for aufgabe in Aufgabe::ALL.into_iter().filter(|a| new.zuteilung(*a).is_some()) {
         check_zuteilung(world, cx, &new, aufgabe)?;
     }
-    let main = main_area(world, new.art, new.parent.as_ref())?;
+    let main = main_area(world, cx, new.art, new.parent.as_ref())?;
     if world.gebiete.contains_key(&new.id) {
         return Err(Reason::Exists);
     }
@@ -114,7 +118,7 @@ fn create(world: &World, cx: &Ctx, new: Gebiet) -> Result<Judged, Reason> {
         return Err(Reason::LimitReached { limit: cx.limits.max_gebiete });
     }
     geometry::outline(world, cx, &new.ring, new.art, main, &new.id)?;
-    Ok(Judged::one(Event::GebietSet { gebiet: new }))
+    Ok(Judged::one(Event::GebietSet { gebiet: new, moved: false }))
 }
 
 pub(super) fn remove(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &GebietId, base_rev: u64) -> J<Judged> {
@@ -166,5 +170,5 @@ pub(super) fn pin(world: &World, cx: &Ctx, id: &GebietId, base_rev: u64, map: &M
         return Ok(Judged::unchanged());
     }
     let gebiet = Gebiet { map: Some(map.clone()), rev: gebiet.rev + 1, ..gebiet.clone() };
-    Ok(Judged::one(Event::GebietSet { gebiet }))
+    Ok(Judged::one(Event::GebietSet { gebiet, moved: false }))
 }

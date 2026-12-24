@@ -1,6 +1,7 @@
-//! The edits of this device that the server has not confirmed, as an overlay: for every mark and note they touch, the newest pending edit.
+//! The edits of this device that the server has not confirmed, as an overlay: for every mark and note they touch, the newest pending edit. And what
+//! the pending commands are judged on ahead of the server ([`Looking`]).
 use crate::stored::StoredOutbox;
-use fm_domain::{BlattId, Body, Command, Key, MarkIn, NoteId, NoteIn};
+use fm_domain::{BlattId, Body, Command, Counts, Key, MarkIn, NoteId, NoteIn, Sheet, Sheets};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default)]
@@ -45,4 +46,20 @@ impl Overlay {
 /// Is the command about the world (and not a batch of marks or a note)?
 pub(crate) fn of_world(body: &Body) -> bool {
     !matches!(body, Body::Marks { .. } | Body::Note { .. })
+}
+
+/// Sheets that can be read and not written: for judging a command ahead of the server without touching the confirmed copy.
+pub(crate) struct Looking<'a>(pub &'a BTreeMap<BlattId, Sheet>);
+
+impl Sheets for Looking<'_> {
+    fn get(&self, blatt: &BlattId) -> Option<&Sheet> {
+        self.0.get(blatt)
+    }
+    fn get_mut(&mut self, _: &BlattId) -> Option<&mut Sheet> {
+        None
+    }
+    /// A sheet that is not held counts as empty: how much a deleted Gebiet leaves behind is for the server to say, and the deletion shows at once.
+    fn counts(&self, blatt: &BlattId) -> Option<Counts> {
+        Some(self.0.get(blatt).map(Sheet::counts).unwrap_or_default())
+    }
 }

@@ -63,6 +63,10 @@ pub enum Event {
     },
     GebietSet {
         gebiet: Gebiet,
+        /// It was given to another Gruppe with this (for either task): somebody who knew of it may no longer. Whoever may not be told of this
+        /// event cannot know whether they are one of them, and starts over.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        moved: bool,
     },
     GebietRemoved {
         id: GebietId,
@@ -121,7 +125,7 @@ impl Event {
     pub fn gebiet(&self) -> Option<&GebietId> {
         match self {
             Event::Collected { gebiet, .. } | Event::Released { gebiet } => Some(gebiet),
-            Event::GebietSet { gebiet } => Some(&gebiet.id),
+            Event::GebietSet { gebiet, .. } => Some(&gebiet.id),
             Event::GebietRemoved { id, .. } => Some(id),
             Event::LaufSet { lauf } | Event::LaufEnded { lauf } => Some(&lauf.blatt.gebiet),
             Event::GruppeSet { .. } | Event::GruppeRemoved { .. } => None,

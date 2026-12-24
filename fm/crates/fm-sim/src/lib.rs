@@ -254,7 +254,7 @@ impl Sim {
         let dos = match arrival {
             Arrival::Snapshot(Ok(snapshot)) => device.got_snapshot(snapshot, now),
             Arrival::Snapshot(Err(reason)) => device.refused(None, &reason),
-            Arrival::Sheet(_, Ok(page)) => device.got_sheet(page),
+            Arrival::Sheet(_, Ok(page)) => device.got_sheet(page, now),
             Arrival::Sheet(g, Err(reason)) => device.refused(Some(&g), &reason),
         };
         self.perform(p, dos);

@@ -68,10 +68,16 @@ fn a_gruppe_collects_where_the_gebiet_is_given_to_it() {
     assert!(decide(&me, NOW, Action::Mark, &collect("x1", "nord")).is_allowed());
     assert_eq!(decide(&me, NOW, Action::Read, &collect("x1", "sued")), Decision::Deny(Denial::OutOfScope));
     assert!(decide(&me, NOW, Action::Outline, &collect("x1", "sued")).is_allowed(), "the outlines of what Gruppen work in are known to all of them");
-    // whoever is invited into one Gebiet sees that one, whoever collects there
-    let guest = set(vec![Grant::new(Role::Member, at_gebiet("a1", "h1"))]);
-    assert!(decide(&guest, NOW, Action::Outline, &abhol("a1", "h1")).is_allowed());
-    assert!(!decide(&guest, NOW, Action::Outline, &abhol("a1", "h2")).is_allowed());
+}
+
+/// The link of a Lauf invites as a Member of its Gebiet: to distribute there, not to read or change what is collected.
+#[test]
+fn a_guest_of_one_gebiet_only_distributes() {
+    let guest = set(vec![Grant::new(Role::Member, at_gebiet("a1", "x1"))]);
+    assert!(decide(&guest, NOW, Action::Mark, &verteil("a1", "x1", "nord")).is_allowed());
+    for action in [Action::Read, Action::Mark, Action::Annotate, Action::StartRun] {
+        assert_eq!(decide(&guest, NOW, action, &abhol("a1", "x1")), Decision::Deny(Denial::WrongAufgabe), "{action:?}");
+    }
 }
 
 #[test]
@@ -229,7 +235,7 @@ fn nobody_works_in_the_wrong_task() {
         for action in [Action::Mark, Action::Annotate, Action::DrawArea, Action::Collect, Action::Read] {
             if decide(&set(vec![g.clone()]), 0, action, &res).is_allowed() {
                 if let Some(aufgabe) = res.aufgabe {
-                    assert!(g.role.works_in(aufgabe), "{:?} allowed {action:?} in {aufgabe:?}", g.role);
+                    assert!(g.role.works_in(aufgabe, &g.scope), "{:?} allowed {action:?} in {aufgabe:?}", g.role);
                 }
             }
         }

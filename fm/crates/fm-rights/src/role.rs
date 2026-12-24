@@ -85,16 +85,22 @@ impl Role {
         }
     }
 
-    /// Which tasks the role works in: a Helper only collects, everybody else does what their Gruppe or the Aktion is given.
-    pub fn works_in(self, aufgabe: crate::Aufgabe) -> bool {
-        self != Role::Helper || aufgabe == crate::Aufgabe::Einsammeln
+    /// Which tasks the role works in at a scope. A Helper only collects. A Member invited into a single Gebiet (by the link of a Lauf) only
+    /// distributes: the grant does not name a task, and collecting there is somebody else's. Everybody else does what their Gruppe or the Aktion
+    /// is given.
+    pub fn works_in(self, aufgabe: crate::Aufgabe, scope: &crate::Scope) -> bool {
+        match (self, scope) {
+            (Role::Helper, _) => aufgabe == crate::Aufgabe::Einsammeln,
+            (Role::Member, crate::Scope::Gebiet { .. }) => aufgabe == crate::Aufgabe::Verteilen,
+            _ => true,
+        }
     }
 
     /// Whose outlines the role sees all over the Aktion, not only where it works. What no Gruppe collects in is left to the Helpers: it does not
     /// concern the Gruppen.
-    pub fn sees_outlines(self, aufgabe: crate::Aufgabe, given: bool) -> bool {
+    pub fn sees_outlines(self, aufgabe: crate::Aufgabe, scope: &crate::Scope, given: bool) -> bool {
         let left_to_helpers = aufgabe == crate::Aufgabe::Einsammeln && !given;
-        self.works_in(aufgabe) && !(left_to_helpers && matches!(self, Role::Lead | Role::Member))
+        self.works_in(aufgabe, scope) && !(left_to_helpers && matches!(self, Role::Lead | Role::Member))
     }
 
     /// Does the role make sense at this scope? (An Owner is for the Organisation, a Lead for a Gruppe, and so on.)

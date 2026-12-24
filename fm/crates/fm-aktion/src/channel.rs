@@ -159,12 +159,15 @@ impl Channel {
                 conn.sight = aktion.sight(&conn.caller, now);
                 let mut out = vec![Out::Store(id, conn.state())];
                 let (mut from, mut starts_over) = (since.unwrap_or(aktion.head()), false);
+                let mut told = from;
                 // everything the device missed, in pages; a device too far behind starts over
                 loop {
                     match aktion.catchup(&conn.caller, from, MAX_PAGE_ENTRIES, now) {
                         Ok(Catchup::Entries { entries, next, head, more }) => {
                             if !entries.is_empty() || !more {
-                                out.push(Out::Send(id, ServerMsg::Entries { entries, head: if more { next } else { head } }));
+                                let upto = if more { next } else { head };
+                                out.push(Out::Send(id, ServerMsg::Entries { from: told, entries, head: upto }));
+                                told = upto;
                             }
                             if !more {
                                 break;
@@ -224,6 +227,7 @@ impl Channel {
                 out.push(Out::Send(id, ServerMsg::Answers { answers, head: done.head }));
             }
         }
+        let from = done.entries.first().map_or(done.head, |e| e.seq - 1);
         let touched: BTreeSet<&BlattId> = done.entries.iter().filter_map(|e| e.event.sheet()).collect();
         let tallies: BTreeMap<BlattId, Tally> = touched.into_iter().map(|g| (g.clone(), aktion.tally(g))).collect();
         for (id, conn) in self.conns.iter_mut().filter(|(_, c)| c.subscribed) {
@@ -241,7 +245,7 @@ impl Channel {
             let cx = aktion.ctx(&conn.caller, now);
             let entries: Vec<_> = done.entries.iter().filter(|e| cx.sees(aktion.world(), &e.event)).cloned().collect();
             if !done.entries.is_empty() {
-                out.push(Out::Send(*id, ServerMsg::Entries { entries, head: done.head }));
+                out.push(Out::Send(*id, ServerMsg::Entries { from, entries, head: done.head }));
             }
             let seen: BTreeMap<BlattId, Tally> = tallies.iter().filter(|(g, _)| conn.sight.get(*g) == Some(&true)).map(|(g, t)| (g.clone(), *t)).collect();
             if !seen.is_empty() {

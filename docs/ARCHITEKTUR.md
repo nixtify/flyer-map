@@ -94,7 +94,8 @@ Gerät (Browser)                                       Cloudflare
 - **Welt**: `judge(welt, zugriff, befehl) -> Ereignisse | Grund` und `apply(welt, ereignis)` sind rein und auf beiden Seiten derselbe Code.
 - **Markierungen und Notizen**: jede ist ein Register „neuester Stempel gewinnt“ (HLC: Zeit, Zähler, Gerät), gesammelt je Gebiet
   und Aufgabe in einem Blatt. Das Blatt der Aufgabe, für die ein Gebiet gezeichnet ist, heißt wie das Gebiet, das zweite trägt den Zusatz
-  `!e` (`BlattId`). So überschreiben sich Verteilen und Einsammeln nie. Ein Entfernen bekommt je Eintrag den Stempel, der genau ihn schlägt.
+  `!e` (`BlattId`). So überschreiben sich Verteilen und Einsammeln nie. Aufräumen und Umziehen
+  gelten dagegen dem Gebiet und damit beiden Blättern, die genannte Zahl zählt beide. Ein Entfernen bekommt je Eintrag den Stempel, der genau ihn schlägt.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
@@ -127,6 +128,10 @@ Gerät (Browser)                                       Cloudflare
   Takt gibt der Server beim Verbinden vor. Die Farbe auf dem eigenen Gerät wartet nie darauf. Lesen wartet nicht auf den Takt: ein offener
   Takt wird bei einer Leseanfrage sofort gespeichert.
 - **Aufholen** ab Nummer `n`; liegt `n` hinter der verdichteten Stelle, kommt ein billiges `Resync` (Welt und Blätter der sichtbaren Gebiete).
+  Jede Lieferung nennt die Nummer, ab der sie gilt. Endet die Kopie davor, fragt das Gerät nach, statt eine Lücke zu überspringen.
+- **Was jemand nicht mehr sehen darf, verschwindet**: ging ein Gebiet inzwischen an eine andere Gruppe (`moved`) und darf das Gerät das Ereignis nicht
+  mehr erfahren, kommt ebenfalls `Resync`. Ändern sich die Regeln der Sicht mit einer neuen Version, zählt `SIGHT` hoch, und jedes Gerät holt
+  seine Kopie einmal neu.
 - **Rechtewechsel**: jedes Gerät, dessen Sicht sich ändert, startet neu; Rechte, die sich in Abwesenheit geändert haben, sagt der Server beim
   Verbinden.
 - **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.

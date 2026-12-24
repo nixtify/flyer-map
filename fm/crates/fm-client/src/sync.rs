@@ -1,5 +1,8 @@
 //! The device's side of the channel: connecting, the feed, sending on the beat, catching up, starting over.
-use crate::device::{Device, Do, Link, Notice};
+use crate::{
+    device::{Device, Do, Link, Notice},
+    stored::SIGHT,
+};
 use fm_domain::{apply, Body, Command, CommandId, Entry, Event, Reason, Sheet, Verdict};
 use fm_protocol::{ClientMsg, ProtocolError, ServerMsg, SheetPage, Snapshot, MAX_COMMANDS};
 use fm_rights::Action;
@@ -114,14 +117,22 @@ impl Device {
                 self.pace_ms = pace_ms;
                 self.last_slot = server_now / u64::from(pace_ms.max(1));
                 // a device that has nothing, or is behind what is kept, or ahead of what ever was, starts from a snapshot
-                if self.fresh || self.base.stale || self.base.cursor < floor || self.base.cursor > head {
+                if self.fresh || self.base.stale || self.base.sight != SIGHT || self.base.cursor < floor || self.base.cursor > head {
                     return self.ask_snapshot(now);
                 }
                 self.link = Link::Live;
                 self.resend = !self.out.inflight.is_empty();
                 self.subscribe()
             }
-            ServerMsg::Entries { entries, head } => self.entries(entries, head, now),
+            ServerMsg::Entries { from, .. } if from > self.base.cursor => {
+                // a gap (while a snapshot is awaited the feed starts from that anyway)
+                if self.link == Link::Live {
+                    self.subscribe()
+                } else {
+                    Vec::new()
+                }
+            }
+            ServerMsg::Entries { entries, head, .. } => self.entries(entries, head, now),
             ServerMsg::Answers { answers, head } => {
                 let mut out = vec![Do::SaveOutbox];
                 for answer in answers {
@@ -217,18 +228,28 @@ impl Device {
             self.look_ahead(now);
             // what the person may read changed (a Gebiet went to another Gruppe): the device holds too much or was told too little, and
             // starts over. The server says so too, but that word is lost with a connection; this is not.
-            if self.readable(now) != could_read {
+            if self.readable(now) != could_read || self.base.sheets.keys().any(|b| self.unreadable(b, now)) {
                 out.extend(self.ask_snapshot(now));
             }
         }
         out
     }
 
-    /// The sheets of the confirmed world the person may read.
+    /// The sheets of the confirmed world the person may read. Deleted Gebiete count too: one that came to the person's Gruppe and was deleted while
+    /// the device was away still brings the Läufe it had.
     fn readable(&self, now: u64) -> std::collections::BTreeSet<fm_domain::BlattId> {
         let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, &self.base.world, self.server_time(now), &self.frame.limits);
-        let live = self.base.world.gebiete.values().filter(|h| !h.deleted).map(|h| &h.value);
-        live.flat_map(|g| g.blaetter().into_iter().map(move |(_, blatt)| (g, blatt))).filter(|(g, b)| cx.may_in(Action::Read, g, b)).map(|(_, b)| b).collect()
+        let gebiete = self.base.world.gebiete.values().map(|h| &h.value);
+        gebiete
+            .flat_map(|g| g.blaetter().into_iter().map(move |(_, blatt)| (g, blatt)))
+            .filter(|(g, b)| cx.may_in(Action::Read, g, b))
+            .map(|(_, b)| b)
+            .collect()
+    }
+
+    /// Whether the confirmed world has the Gebiet and does not let the person read this sheet of it.
+    fn unreadable(&self, blatt: &fm_domain::BlattId, now: u64) -> bool {
+        self.base.world.gebiete.contains_key(&blatt.gebiet) && !self.readable(now).contains(blatt)
     }
 
     /// The snapshot the device asked for: the world as the server shows it now. Sheets that are held are fetched again (what the person may
@@ -237,7 +258,7 @@ impl Device {
         self.asked.remove(&None);
         self.offset = snapshot.server_now as i64 - now as i64;
         (self.base.world, self.base.cursor, self.base.tallies, self.fresh) = (snapshot.world, snapshot.head, snapshot.tallies, false);
-        self.base.stale = false;
+        (self.base.stale, self.base.sight) = (false, SIGHT);
         self.look_ahead(now);
         let cx = self.ctx(now);
         let readable = |b: &fm_domain::BlattId| self.base.world.gebiet(&b.gebiet).is_some_and(|gebiet| cx.may_in(Action::Read, gebiet, b));
@@ -263,7 +284,7 @@ impl Device {
 
     /// The sheet the device asked for. The entries about it that came while it was fetched follow it, as far as the page did not
     /// already hold them.
-    pub fn got_sheet(&mut self, page: SheetPage) -> Vec<Do> {
+    pub fn got_sheet(&mut self, page: SheetPage, now: u64) -> Vec<Do> {
         let Some(kept) = self.opening.remove(&page.blatt) else { return Vec::new() };
         let (blatt, head) = (page.blatt.clone(), page.head);
         let mut sheet = Sheet::default();
@@ -273,6 +294,10 @@ impl Device {
             return Vec::new();
         }
         self.asked.remove(&Some(blatt.clone()));
+        // fetched while the person might read it, and overtaken by the news that they no longer may
+        if self.base.cursor >= head && self.unreadable(&blatt, now) {
+            return Vec::new();
+        }
         for entry in kept.iter().filter(|e| e.seq > head) {
             sheet.apply(&entry.by, &entry.event);
         }

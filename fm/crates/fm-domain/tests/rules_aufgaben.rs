@@ -63,6 +63,19 @@ fn giving_the_collecting_to_a_gruppe_needs_the_right_to_draw_on_both_sides() {
     assert_eq!(b.no(&lead(), collected_by(area("s2", Art::Abholen, None, None, square(6, 5), 0), "sued")), forbidden(Why::OutOfScope));
 }
 
+/// Parts of a main area decide whether it can be deleted or taken over: only who may draw the main area draws them.
+#[test]
+fn a_lead_draws_parts_only_in_a_main_area_of_the_own_gruppe() {
+    let mut b = Bench::furnished();
+    let part = |id: &str, main: &str, n: u32| collected_by(area(id, Art::Abholen, None, Some(main), inner(0, 2, n), 0), "nord");
+    assert_eq!(b.no(&lead(), part("t1", "h", 2)), Reason::BadParent, "h is left to the Helpers: she does not know of it");
+    assert_eq!(b.no(&lead(), part("t1", "nix", 2)), Reason::BadParent, "and hears the same as for one that is not there");
+    b.ok(&admin(), collected_by(area("h", Art::Abholen, None, None, square(0, 2), 1), "sued"));
+    assert_eq!(b.no(&lead(), part("t1", "h", 2)), forbidden(Why::OutOfScope), "another Gruppe's: she sees it and draws nothing in it");
+    b.ok(&admin(), collected_by(area("h", Art::Abholen, None, None, square(0, 2), 2), "nord"));
+    assert_eq!(b.ok(&lead(), part("t1", "h", 2)), (1, 0));
+}
+
 #[test]
 fn a_helper_collects_where_no_gruppe_does() {
     let mut b = Bench::furnished();
