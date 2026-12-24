@@ -2260,11 +2260,24 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.waitForTimeout(300);
   ok(await page.locator('.dialog.open').count() === 0 && await page.locator('.under .page').count() === 1, 'frame: Escape closes the dialog, the page stays');
   ok(await page.evaluate(() => document.activeElement.textContent.includes('Neue Gruppe') || document.activeElement.getAttribute('aria-label') === 'Neue Gruppe'), `frame: and the keyboard is on the button again (${await focused()})`);
+  // answered with a button, an Escape right after it is for the page already
+  await page.getByRole('button', { name: 'Neue Gruppe' }).click();
+  await page.waitForTimeout(300);
+  await page.evaluate(async () => {
+    const dialog = document.querySelector('.dialog.open');
+    [...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('Abbrechen')).click();
+    await new Promise((r) => setTimeout(r));
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  await page.waitForTimeout(300);
+  ok(await page.locator('.page').count() === 0, 'frame: an Escape right after an answered question goes to the page');
   // a place starts at its top, however far down the one before was; back is where one left it
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
   await page.locator('.shell ~ .page').waitFor();
+  // so low that the next place can be scrolled too
+  await page.setViewportSize({ width: 390, height: 480 });
   const down = () => page.evaluate(() => Math.round(document.querySelector('.shell ~ .page .page-scroll').scrollTop));
   await page.evaluate(() => { document.querySelector('.shell ~ .page .page-scroll').scrollTop = 300; });
   const left = await down();

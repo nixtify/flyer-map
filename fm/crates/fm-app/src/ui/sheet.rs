@@ -131,7 +131,8 @@ pub fn Dialog(
             aria-label=move || title.get()
             inert=move || !open.get()
             on:keydown=move |e: ev::KeyboardEvent| {
-                if e.key() == "Escape" {
+                // just answered, it holds the keyboard a moment longer: that Escape is for what lies under it
+                if e.key() == "Escape" && open.get_untracked() {
                     e.stop_propagation();
                     on_close.run(())
                 }
