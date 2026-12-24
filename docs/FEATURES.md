@@ -116,15 +116,17 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   auf denen er aufbaut, nicht alle offenen zusammen.
 - W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig am Server: annehmen, Liste für die Leitung, abhaken
   (`/v6/meldungen`). Fertig auf dem Gerät: das Log (P1). Es fehlen: Senden ohne Netz und die Ansichten.
-- W11 Statistik: Fortschritts-Feed, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung, CSV. Die Berechnungen stehen in `fm-bilanz`. Es fehlen
-  die Ansichten, dazu Kilometer und Fläche, „Gebiet fertig“, die Karte mit einer Farbe je Lauf und der genaue Stand eines
-  Sammelgebiets: Häuser, die in ihm und in einem Teilgebiet erledigt sind, lassen sich nicht unterscheiden, gezählt wird der höhere Stand.
+- W11 Statistik: Fortschritt aller Gebiete mit ihren beendeten Läufen, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung (Personenstunden, Häuser je
+  Personenstunde je Gruppe und Gebiet, Personen je Lauf), CSV. Gerechnet wird in `fm-bilanz`. Beendete Läufe bleiben für immer im Schnappschuss. Es fehlen
+  Kilometer und Fläche, „Gebiet fertig“, die Karte mit einer Farbe je Lauf, am PC Liste und Verlauf nebeneinander und der genaue Stand
+  eines Sammelgebiets: Häuser, die in ihm und in einem Teilgebiet erledigt sind, lassen sich nicht unterscheiden. Gezählt wird der höhere Stand, der Fortschritt
+  sagt dann „mindestens“, und die Zeitleiste kennt nur die Häuser des Gebiets selbst.
 
 ## O. Offen in Version 8
 
 - B6 Werkbank ruckelt beim Auf- und Zuklappen: im Browser nicht nachgestellt; auf dem Telefon mit Diagnose → Karte (fps) messen.
 - U8 Abstände und Eingabefelder in Formularen: teilweise; einzelne Blätter fehlen noch in `design-check.mjs`.
-- Erste Einrichtung ohne Skript: die erste Organisation entsteht heute nur mit dem Einrichtungsschlüssel über die API.
+- Erste Einrichtung in der App: gebaut (`docs/ARCHITEKTUR.md` §4.6). Offen: auf einem echten Telefon und gegen das echte Cloudflare bestätigen.
 - Fortschrittszeile „Karte wird gemacht“ (Overpass, Server nacheinander) auf einem echten Telefon bestätigen.
 - Live-Verbindung riss laut einem Bericht siebenmal ab (Code 1006) und kam erst nach gut sechs Minuten wieder; Ursache ungeklärt.
 - P5 Wie oft eine Einladung benutzt werden darf, kann der Server ändern, die App bietet es noch nicht an.

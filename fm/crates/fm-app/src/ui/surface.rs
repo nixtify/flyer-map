@@ -1,9 +1,10 @@
 //! Rows, chips and the small signs on them (style/20-surface.css). Cards are plain elements with the class `card`.
 use super::icon::{Icon, IconName};
+use crate::text::t;
 use leptos::prelude::*;
 
 /// What stands in front of a row.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Lead {
     #[default]
     None,
@@ -59,6 +60,25 @@ pub fn List(#[prop(optional, into)] heading: Option<Signal<String>>, children: C
     view! {
         {heading.map(|h| view! { <h3 class="list-heading">{move || h.get()}</h3> })}
         <ul class="list">{children()}</ul>
+    }
+}
+
+/// So many rows of a long list are drawn at once; an old phone takes its time for a thousand.
+pub const ROWS: usize = 60;
+
+/// The button under a long list that draws the next [`ROWS`] of `total`; nothing when all are there.
+#[component]
+pub fn More(#[prop(into)] total: Signal<usize>, shown: RwSignal<usize>) -> impl IntoView {
+    let hidden = Memo::new(move |_| total.get().saturating_sub(shown.get()));
+    view! {
+        <Show when=move || hidden.get() != 0>
+            <super::Button
+                label=Signal::derive(move || t().allgemein_weitere(hidden.get() as u32))
+                tone=super::Tone::Text
+                block=true
+                on_click=move |()| shown.update(|n| *n += ROWS)
+            />
+        </Show>
     }
 }
 

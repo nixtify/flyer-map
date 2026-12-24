@@ -3,6 +3,7 @@
 //! and details in a column at the end. One sheet at a time, at the object it is about.
 use super::{
     bench::{Bench, DrawBench},
+    bilanz::{Auswertung, Fortschritt, Zeitleiste},
     controls::Rail,
     credit::Credit,
     forms::{SaveDrawing, StartLauf},
@@ -62,6 +63,11 @@ fn title(core: Core, place: &Place) -> String {
         }
         Place::Invite => t().allgemein_einladen(),
         Place::SaveDrawing => t().navigation_neues_gebiet(),
+        Place::Fortschritt => t().bilanz_fortschritt(),
+        Place::Verlauf(blatt) => {
+            core.read(|i| i.device.world().gebiet(&blatt.gebiet).map(|g| g.name.clone())).flatten().unwrap_or_else(|| t().bilanz_verlauf())
+        }
+        Place::Auswertung => t().bilanz_auswertung(),
     }
 }
 
@@ -266,9 +272,13 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 Place::Invite => view! { <crate::screens::access::InviteSheet core=core ui=ui /> }.into_any(),
                 Place::SaveDrawing => view! { <SaveDrawing core=core ui=ui /> }.into_any(),
                 Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
+                Place::Fortschritt => view! { <Fortschritt core=core ui=ui /> }.into_any(),
+                Place::Verlauf(blatt) => view! { <Zeitleiste core=core ui=ui blatt=blatt /> }.into_any(),
+                Place::Auswertung => view! { <Auswertung core=core /> }.into_any(),
             };
             let back = match place {
                 Place::Help | Place::Diagnose => Some(Callback::new(move |()| ui.show(Place::Settings))),
+                Place::Auswertung | Place::Verlauf(_) | Place::Lauf(_) if ui.trail.with_untracked(|t| !t.is_empty()) => Some(Callback::new(move |()| ui.back())),
                 Place::StartLauf(g) | Place::Notes(g) => Some(Callback::new(move |()| ui.show(Place::Gebiet(g.clone())))),
                 _ => None,
             };

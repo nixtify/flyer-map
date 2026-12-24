@@ -113,7 +113,9 @@ ok(!entries(mio.inbox).some((e) => e.event.gebiet === 'a1!e'), 'nor hears of it'
 
 // 4. pieces of map in Workers KV: named by their bytes, written by who may draw, read by anyone who can name them. The edge checks the name
 //    and the head of a piece, not the whole of it (10 ms of CPU); a device reads a piece whole when it loads it.
-const piece = Buffer.from(JSON.stringify({ v: 1, cell: { x: 433, y: 2560 }, engine: 'e2e', streets: [], houses: [] }));
+const jsonPiece = Buffer.from(JSON.stringify({ v: 1, cell: { x: 433, y: 2560 }, engine: 'e2e', streets: [], houses: [] }));
+// the same in the format of today: head, engine, cell (433, 2560 as varints of twice the number), no names, no streets, no houses
+const piece = Buffer.from([...Buffer.from('FMK'), 2, 3, ...Buffer.from('e2e'), 0xe2, 0x06, 0x80, 0x28, 0, 0, 0]);
 const name = createHash('sha256').update(piece).digest('hex');
 is((await call('PUT', `/v7/pieces/${name}`, { raw: piece, cookie: member })).status, 403, 'a member uploads no map');
 is((await call('PUT', `/v7/pieces/${name}`, { raw: piece })).status, 401, 'nor does nobody');
@@ -127,6 +129,10 @@ is((await call('PUT', `/v7/pieces/${name}`, { raw: piece, cookie: owner })).stat
 is((await call('PUT', `/v7/pieces/${name}`, { raw: piece, cookie: owner })).status, 200, 'the same again writes nothing');
 const got = await call('GET', `/v7/pieces/${name}`);
 is(got.headers.get('x-content-type-options'), 'nosniff', 'and is never taken for anything but data');
+is(got.headers.get('content-type'), 'application/octet-stream', 'bytes');
+const jsonName = createHash('sha256').update(jsonPiece).digest('hex');
+is((await call('PUT', `/v7/pieces/${jsonName}`, { raw: jsonPiece, cookie: owner })).status, 201, 'a device without the update still uploads the old format');
+is((await call('GET', `/v7/pieces/${jsonName}`)).headers.get('content-type'), 'application/json', 'which the network packs on its way');
 // too much is not read to the end, whether the request says how much it brings or not
 const much = Buffer.alloc(9 * 1024 * 1024, 32);
 // (one byte too many: wrangler's own proxy trips over an answer while it is still sending)

@@ -9,7 +9,7 @@ use crate::{
 use fm_host::db::Db;
 use fm_identity::Role;
 
-/// A piece is never larger than this (a dense cell is about 2 MB).
+/// A piece is never larger than this (a dense cell is a few hundred kB).
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 pub const PER_PERSON: u32 = 200;
 pub const PER_ORGANISATION: u32 = 400;

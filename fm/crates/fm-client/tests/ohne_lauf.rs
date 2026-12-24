@@ -166,3 +166,59 @@ fn an_update_loses_no_mark_made_without_a_lauf() {
         assert_eq!(own, expected);
     }
 }
+
+/// An app of before left these marks without a Lauf; it is updated, started again and brings them.
+fn updated(who: fm_domain::Caller, ages: [u64; 2], before: impl FnOnce(&mut Rig)) -> Rig {
+    let mut rig = Rig::live(who);
+    rig.open("a1");
+    rig.drop_connection();
+    before(&mut rig);
+    let bare = |n: usize, age| mark(house(n), Status::Completed, stamp(rig.now - age, "dev"));
+    let sent = Body::Marks { blatt: blatt("a1"), marks: vec![bare(1, ages[0]), in_lauf("da-a1", bare(3, ages[0]))] };
+    let gathered = bare(2, ages[1]);
+    rig.disk.0.inflight.push(command("old", sent));
+    rig.disk.0.marks.entry(blatt("a1")).or_default().insert(house(2), gathered);
+    rig.restart();
+    rig.open("a1");
+    rig.tick(0);
+    rig.bring();
+    for _ in 0..3 {
+        rig.tick(PACE);
+        rig.beat();
+    }
+    rig
+}
+fn arrived(rig: &mut Rig) {
+    assert_eq!([1, 2, 3].map(|n| rig.stored("a1", n)), [Some(Status::Completed); 3], "{:?}", rig.told);
+    assert!(rig.told.is_empty() && rig.device.waiting() == 0, "{:?}", rig.told);
+}
+
+#[test]
+fn whoever_may_begin_no_lauf_brings_old_marks_in_one_of_the_others() {
+    let mut who = anna();
+    who.access.grants[0].minus.push(Capability::StartRun);
+    let mut rig = updated(who, [120_000, 60_000], |_| {});
+    arrived(&mut rig);
+    assert!(rig.server.world().laeufe.values().all(|l| l.by != "anna"));
+}
+
+/// The server ends a Lauf of so long ago by itself; to end it once more would be told as a refusal.
+#[test]
+fn marks_older_than_a_day_arrive_without_a_notice() {
+    const DAY: u64 = 24 * 60 * 60_000;
+    let mut rig = updated(anna(), [3 * DAY, 2 * DAY], |_| {});
+    arrived(&mut rig);
+    let own: Vec<_> = rig.server.world().laeufe.values().filter(|l| l.by == "anna").map(|l| l.status).collect();
+    assert_eq!(own, [LaufStatus::Ended]);
+}
+
+/// The server had the command already, only its answer was lost: what is left of it does not come under the id of the whole.
+#[test]
+fn a_command_that_was_split_is_no_mistake() {
+    let mut rig = updated(anna(), [120_000, 60_000], |rig| {
+        let whole = Body::Marks { blatt: blatt("a1"), marks: vec![in_lauf("da-a1", mark(house(9), Status::Completed, stamp(rig.now, "dev")))] };
+        rig.server.submit(0, &anna(), command("old", whole), rig.now);
+        rig.server.commit();
+    });
+    arrived(&mut rig);
+}

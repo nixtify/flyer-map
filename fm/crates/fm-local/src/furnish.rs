@@ -1,6 +1,6 @@
 //! The try-out Aktion as it is when the app opens: two Gruppen, Gebiete in the made-up town, work already done, a Lauf under way. Everything
 //! is put in through the server's own front door (`submit`), as the people of the Aktion would have, so the rules have judged all of it.
-use crate::{others::Other, people::caller_of, Local};
+use crate::{history, others::Other, people::caller_of, Local};
 use fm_domain::{
     clock::{encode_clock, ClockState},
     Art, BlattId, Body, Command, GebietId, GebietIn, GruppeId, GruppeIn, Join, Key, LaufId, LaufIn, MarkIn, Status,
@@ -75,6 +75,38 @@ pub(crate) fn put(local: &mut Local, principal: &str, body: Body, now: u64) {
     local.server.submit(0, &caller, Command { cid, body }, now);
 }
 
+/// What is done in a planned Gebiet: the number of the house in its field, its key and its status.
+pub(crate) struct Done {
+    pub plan: &'static Plan,
+    pub houses: Vec<(usize, Key, Status)>,
+}
+
+fn worked(local: &mut Local, plan: &'static Plan) -> Done {
+    let field = field_of(local, plan);
+    let mut houses = Vec::new();
+    for (n, house) in field.houses.into_iter().enumerate() {
+        if local.roll(100) >= plan.done {
+            continue;
+        }
+        let status = match local.roll(20) {
+            0 => Status::Later,
+            1 => Status::NotDeliverable,
+            _ => Status::Completed,
+        };
+        houses.push((n, house.key, status));
+    }
+    Done { plan, houses }
+}
+
+/// Who works in a planned Gebiet; the Lead comes last.
+pub(crate) fn workers_of(plan: &Plan) -> &'static [&'static str] {
+    if plan.gruppe == Some("nord") {
+        &["p-anna", "p-mio", "p-lea"]
+    } else {
+        &["p-ben", "p-suse"]
+    }
+}
+
 pub(crate) fn furnish(local: &mut Local, now: u64) {
     for (id, name, color) in [("nord", "Nord", 0u8), ("sued", "Süd", 1u8)] {
         put(
@@ -100,36 +132,31 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
     let done = local.server.commit();
     debug_assert!(done.answers.iter().all(|(_, a)| a.verdict.is_accepted()), "the Gebiete are drawn by the rules: {:?}", done.answers);
     pin_maps(local, now);
+    let mut done: Vec<Done> = PLANS.iter().filter(|p| p.done > 0).map(|plan| worked(local, plan)).collect();
+    // the Läufe of the last days come first: the log is in the order of what happened
+    for of in &mut done {
+        history::go_out(local, of, now);
+    }
     // a Lauf under way in the Nordstadt, opened by its Lead
     let began = now - 50 * 60 * 1000;
     let lauf = LaufId::new("lauf-nordstadt");
     let blatt = BlattId::own(&GebietId::new("nordstadt"));
     let run = LaufIn { id: lauf.clone(), blatt, persons: 3, join: Join::Team, sonder: false, at: Some(began) };
     put(local, "p-lea", Body::RunStart { run }, now);
-    // the work so far: in the last hours, by the people of the Gruppe
-    for plan in PLANS.iter().filter(|p| p.done > 0) {
-        let field = field_of(local, plan);
-        let workers: &[&str] = if plan.gruppe == Some("nord") { &["p-anna", "p-mio", "p-lea"] } else { &["p-ben", "p-suse"] };
+    // the rest of the work: in the last hours, by the people of the Gruppe
+    for of in done {
+        let workers = workers_of(of.plan);
         let mut marks: Vec<(usize, MarkIn)> = Vec::new();
-        for (n, house) in field.houses.iter().enumerate() {
-            let roll = local.roll(100);
-            if roll >= plan.done {
-                continue;
-            }
-            let status = match local.roll(20) {
-                0 => Status::Later,
-                1 => Status::NotDeliverable,
-                _ => Status::Completed,
-            };
+        for (n, key, status) in of.houses {
             let who = n % workers.len();
             let wall = now - 3 * 60 * 60 * 1000 + n as u64 * 9_000;
-            let in_it = plan.id == "nordstadt" && wall >= began;
-            marks.push((who, MarkIn { key: house.key.clone(), status, op: stamp(workers[who], wall, 0), lauf: in_it.then(|| lauf.clone()), nachtrag: false }));
+            let in_it = of.plan.id == "nordstadt" && wall >= began;
+            marks.push((who, MarkIn { key, status, op: stamp(workers[who], wall, 0), lauf: in_it.then(|| lauf.clone()), nachtrag: false }));
         }
         for (w, worker) in workers.iter().enumerate() {
             let mine: Vec<MarkIn> = marks.iter().filter(|(who, _)| *who == w).map(|(_, m)| m.clone()).collect();
             for chunk in mine.chunks(fm_domain::limits::MAX_MARKS) {
-                put(local, worker, Body::Marks { blatt: BlattId::own(&GebietId::new(plan.id)), marks: chunk.to_vec() }, now);
+                put(local, worker, Body::Marks { blatt: BlattId::own(&GebietId::new(of.plan.id)), marks: chunk.to_vec() }, now);
             }
         }
     }

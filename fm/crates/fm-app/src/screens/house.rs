@@ -9,7 +9,7 @@ use crate::{
     text::t,
     ui::*,
 };
-use fm_domain::{note::Flag, Action, BlattId, GebietId, Key, NoteId, Notiz, Status};
+use fm_domain::{note::Flag, Action, Aufgabe, BlattId, GebietId, Key, NoteId, Notiz, Status};
 use leptos::prelude::*;
 
 use crate::screens::notes::flag_icon;
@@ -26,7 +26,13 @@ pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoVi
     let (g, home) = (gebiet.clone(), StoredValue::new(gebiet.clone()));
     let starts = Memo::new(move |_| core.read(|i| i.device.may_in(Action::StartRun, &BlattId::own(&g), crate::core::now())).unwrap_or(false));
     let g = gebiet.clone();
-    let right = Memo::new(move |_| core.read(|i| i.device.may(Action::Mark, &g, crate::core::now())).unwrap_or(false));
+    let right = Memo::new(move |_| {
+        core.read(|i| {
+            let waits = |own: Aufgabe| own == Aufgabe::Verteilen && i.device.world().rahmen.runs(own);
+            i.device.world().gebiet(&g).is_some_and(|x| waits(x.own())) && i.device.may(Action::Mark, &g, crate::core::now())
+        })
+        .unwrap_or(false)
+    });
     let (g, k2) = (gebiet.clone(), key.clone());
     let notes = Memo::new(move |_| {
         core.read(|i| {
