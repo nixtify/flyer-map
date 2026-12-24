@@ -111,9 +111,8 @@ async fn from_source(cell: CellId, part: u32, report: &impl Fn(u32, crate::model
     super::derive::sealed(Some(&bytes), cell).await.map_err(|_| Reason::BadValue)
 }
 
-/// Make the map of a Gebiet on the real server: the raw data of each cell from the source, derived here, uploaded to R2 by name, pinned.
-/// The raw data comes from the map source (ARCHITEKTUR.md §5: the device asks it, never the edge; several servers, see `source`). `report` hears
-/// each step of each part.
+/// Make the map of a Gebiet on the real server: the piece of each cell, prepared or else made here from the raw data of the map source, is
+/// uploaded by its name and pinned (ARCHITEKTUR.md §5; the device asks the map source, never the edge). `report` hears each step of each part.
 pub async fn prepare_remote(
     core: Core,
     gebiet: GebietId,
