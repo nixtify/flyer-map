@@ -180,6 +180,7 @@ impl Sim {
 
     /// The connection of a phone is gone. `lost`: with everything that was on the way.
     fn hang_up(&mut self, p: usize, lost: bool) {
+        self.look(p);
         let now = self.clock(p);
         let Some(id) = self.phones[p].conn.take() else { return };
         self.channel.disconnect(id);
@@ -227,7 +228,7 @@ impl Sim {
                 }
                 Do::Send(msg) => {
                     let edits = matches!(msg, fm_protocol::ClientMsg::Commands { .. });
-                    assert!(!edits || self.phones[p].device.leads(), "only the tab that leads sends edits");
+                    assert!(!edits || self.leads(p), "only the tab that leads sends edits");
                     if self.phones[p].conn.is_some() {
                         self.phones[p].up.push_back(msg);
                     }

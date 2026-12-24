@@ -12,6 +12,9 @@ impl Device {
             return Vec::new();
         }
         self.out.lauf = lauf.clone();
+        if !self.leads() {
+            self.wish = Some(lauf.clone());
+        }
         let mut out = vec![Do::SaveOutbox];
         if self.link == Link::Live && self.leads() {
             out.push(Do::Send(ClientMsg::Presence { lauf }));

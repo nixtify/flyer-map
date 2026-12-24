@@ -4,7 +4,7 @@
 //! outbox and removes the note. A leader that leaves notes lying (the browser froze its tab) is relieved. Who leads is for the host to settle,
 //! with a lock only one tab can hold.
 use crate::{
-    device::{Device, Do, Link},
+    device::{Device, Do, Door, Link},
     stored::StoredOutbox,
 };
 use fm_domain::{clock::decode_clock, Body, Command, CommandId, OpId};
@@ -120,13 +120,16 @@ impl Device {
         self.theirs.is_none()
     }
 
-    /// From now on another tab leads; `stored` is the outbox it keeps. What only this tab knows of is still to be handed to it.
-    pub fn step_back(&mut self, stored: StoredOutbox, now: u64) -> Vec<Do> {
+    /// From now on another tab leads. `kept` is the outbox as this tab last stored it, which is what the other one took over: only what is not in it is
+    /// still to be handed on. `stored` is the outbox as it is on the device now. (A tab that was asleep hears late, and much may have happened since.)
+    pub fn step_back(&mut self, kept: StoredOutbox, stored: StoredOutbox, now: u64) -> Vec<Do> {
         self.resend = false;
-        self.theirs = Some(stored.clone());
-        self.mirror(stored, now);
+        self.wish = (self.out.lauf != kept.lauf).then(|| self.out.lauf.clone());
+        self.theirs = Some(kept);
         // the leader says where the person is
-        if self.link == Link::Live && self.out.lauf.is_some() {
+        let quiet = self.link == Link::Live && self.out.lauf.is_some();
+        self.mirror(stored, now);
+        if quiet {
             return vec![Do::Send(ClientMsg::Presence { lauf: None })];
         }
         Vec::new()
@@ -134,18 +137,18 @@ impl Device {
 
     /// The leader stored its outbox: show that one, with what it was not told yet.
     pub fn mirror(&mut self, stored: StoredOutbox, now: u64) {
-        let Some(theirs) = self.theirs.replace(stored.clone()) else {
-            self.theirs = None;
+        if self.leads() {
             return;
-        };
-        let (mine, lauf) = (self.out.without(&theirs), (self.out.lauf != theirs.lauf).then(|| self.out.lauf.clone()));
+        }
+        let theirs = self.theirs.replace(stored.clone()).unwrap_or_default();
+        let mine = self.out.without(&theirs);
         // an answered edit stays laid over this copy until this copy has it, too: it may be behind the leader's
         let mut out = stored.keeping(&self.out.settling, self.base.cursor);
         out.settling.retain(|(at, _)| *at > self.base.cursor);
         out.take_in(&mine);
         out.keep_up(&self.out);
-        if let Some(lauf) = lauf {
-            out.lauf = lauf;
+        if let Some(lauf) = &self.wish {
+            out.lauf = lauf.clone();
         }
         self.out = out;
         self.relay();
@@ -155,13 +158,23 @@ impl Device {
     /// This tab leads from now on. `stored` is the outbox as the last leader kept it.
     pub fn lead(&mut self, stored: StoredOutbox, now: u64) -> Vec<Do> {
         self.mirror(stored, now);
-        self.theirs = None;
+        (self.theirs, self.wish) = (None, None);
         self.resend = !self.out.inflight.is_empty();
         let mut out = vec![Do::SaveOutbox];
         if self.link == Link::Live && self.out.lauf.is_some() {
             out.push(Do::Send(ClientMsg::Presence { lauf: self.out.lauf.clone() }));
         }
+        out.extend(self.hand_in_late(now));
         out
+    }
+
+    /// The person was put out and this tab had closed its door: what comes to it now is handed in all the same.
+    fn hand_in_late(&mut self, now: u64) -> Vec<Do> {
+        let put_out = self.door == Door::Shut && self.me.access.grants.is_empty();
+        if put_out && self.out.waiting() > 0 {
+            return self.hand_in(now);
+        }
+        Vec::new()
     }
 
     /// A note lies on the device: what is done in this tab from now on comes after what is in it.
@@ -180,23 +193,23 @@ impl Device {
         self.relay();
         self.look_ahead(now);
         out.push(Do::SaveOutbox);
+        out.extend(self.hand_in_late(now));
         out
     }
 
     /// What the person did here and the leader does not know.
     fn untold(&self) -> Option<Untold> {
         let theirs = self.theirs.as_ref()?;
-        let note = Untold { edits: self.out.without(theirs), lauf: self.out.lauf != theirs.lauf };
+        let note = Untold { edits: self.out.without(theirs), lauf: self.wish.is_some() };
         (note.lauf || note.edits.has_edits()).then_some(note)
     }
 
     fn told(&mut self, note: &Untold) {
         if let Some(theirs) = &mut self.theirs {
             theirs.take_in(&note.edits);
-            if note.lauf {
-                theirs.lauf = note.edits.lauf.clone();
-            }
         }
+        // (they may have changed their mind since the note was left)
+        self.wish.take_if(|lauf| note.lauf && *lauf == note.edits.lauf);
     }
 }
 

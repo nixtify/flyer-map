@@ -115,7 +115,7 @@ impl Device {
         self.hand_in(now)
     }
 
-    fn hand_in(&mut self, now: u64) -> Vec<Do> {
+    pub(crate) fn hand_in(&mut self, now: u64) -> Vec<Do> {
         // (another tab does that)
         if !self.leads() {
             self.door = Door::Shut;

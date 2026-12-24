@@ -76,9 +76,9 @@ pub fn back_out(core: Core, ui: Ui) {
 pub fn stop_working(core: Core, ui: Ui) {
     if let Some(g) = ui.working.get_untracked() {
         core.close(&g);
+        // done here: no longer out with a Lauf (who only looks on in a second tab stays out in the first)
+        core.join_lauf(None);
     }
-    // done here: no longer out with a Lauf
-    core.join_lauf(None);
     ui.working.set(None);
     ui.walk.set(Vec::new());
     ui.pick(None);

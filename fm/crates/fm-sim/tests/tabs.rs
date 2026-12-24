@@ -15,6 +15,8 @@ fn run(seed: u64, steps: usize) -> Sim {
     }
     truth::check(&mut sim, seed);
     for (first, second) in [(1, 2), (4, 5), (6, 7)] {
+        let out_with = |p: usize| sim.phones[p].device.outbox().lauf.clone();
+        assert_eq!(out_with(first), out_with(second), "seed {seed}: where the person is");
         assert_ne!(sim.phones[first].device.leads(), sim.phones[second].device.leads(), "seed {seed}: one of the two tabs leads");
     }
     sim
@@ -31,7 +33,7 @@ fn two_tabs_lose_nothing_and_show_the_same() {
         made.iter_mut().zip(&sim.phones).for_each(|(sum, p)| *sum += p.made.len());
     }
     assert!(made.iter().all(|n| *n >= 10), "marks that stand, per tab: {made:?}");
-    for what in ["tabs reopened", "tabs frozen", "leaders relieved", "notes taken", "rights changed"] {
+    for what in ["tabs reopened", "tabs frozen", "leaders relieved", "tabs that heard late", "notes taken", "rights changed"] {
         assert!(seen.get(what).copied().unwrap_or(0) >= 20, "{what} happened often enough: {seen:?}");
     }
 }

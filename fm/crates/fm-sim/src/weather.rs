@@ -7,7 +7,7 @@ use fm_protocol::ClientFrame;
 impl Sim {
     /// The app is killed and started again: what is on the disk is all it has.
     pub(crate) fn crash(&mut self, p: usize) {
-        if self.phones[p].device.leads() {
+        if self.leads(p) {
             assert_eq!(&self.phones[p].disk_out, self.phones[p].device.outbox(), "every change of the outbox was said, so it is on the disk");
         }
         self.hang_up(p, true);
@@ -42,7 +42,9 @@ impl Sim {
     /// A phone for which `ready` holds, if there is one.
     pub(crate) fn any(&mut self, ready: impl Fn(&Phone) -> bool) -> Option<usize> {
         let able: Vec<usize> = (0..self.phones.len()).filter(|p| !self.phones[*p].frozen() && ready(&self.phones[*p])).collect();
-        (!able.is_empty()).then(|| *self.rng.pick(&able))
+        let p = (!able.is_empty()).then(|| *self.rng.pick(&able))?;
+        self.look(p);
+        Some(p)
     }
 
     /// One thing happens. Most of the time the system works; now and then something breaks.
@@ -118,6 +120,7 @@ impl Sim {
             }
             self.commit();
             for p in 0..self.phones.len() {
+                self.look(p);
                 while let Some(msg) = self.phones[p].down.pop_front() {
                     let now = self.clock(p);
                     let dos = self.phones[p].device.frame(msg, now);

@@ -113,7 +113,7 @@ fn write_base() {
         let guard = i.try_borrow().ok()?;
         match guard.as_ref()? {
             // (a tab that no longer leads writes nothing)
-            Inner { server: Server::Remote(r), device, .. } if device.leads() => {
+            Inner { server: Server::Remote(r), device, .. } if r.may_write(device) => {
                 Some((r.key("base"), r.key("stale"), serde_json::to_string(device.base()).ok()?, device.base().stale, device.base().cursor))
             }
             _ => None,
@@ -153,12 +153,12 @@ fn write_base() {
         INNER.with(|i| {
             if let Ok(mut guard) = i.try_borrow_mut() {
                 if let Some(Inner { server: Server::Remote(r), device, .. }) = guard.as_mut() {
-                    if r.key("base") == key && device.leads() {
+                    if r.key("base") == key && r.may_write(device) {
                         r.stored_cursor = cursor;
-                        if r.stored_settling.iter().any(|(at, _)| *at <= cursor) {
-                            let out = device.outbox().keeping(&r.stored_settling, r.stored_cursor);
+                        if r.stored.settling.iter().any(|(at, _)| *at <= cursor) {
+                            let out = device.outbox().keeping(&r.stored.settling, r.stored_cursor);
                             if keep_outbox(&r.key("out"), &serde_json::to_string(&out).unwrap_or_default()).is_ok() {
-                                r.stored_settling = out.settling;
+                                r.stored = out;
                             }
                         }
                     }

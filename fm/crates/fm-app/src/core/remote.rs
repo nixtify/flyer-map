@@ -33,10 +33,10 @@ pub struct Remote {
     /// Who holds which grant, and the directory's id of it (to end it).
     pub grant_ids: Vec<(String, fm_rights::Grant, String)>,
     pub codes: HashMap<String, String>,
-    /// How far the copy stored on this device reaches, and the answered edits the stored outbox holds for it
+    /// How far the copy stored on this device reaches, and the outbox as this tab last stored it: with the answered edits it holds for the copy
     /// ([`StoredOutbox::keeping`]).
     pub stored_cursor: u64,
-    pub stored_settling: Vec<(u64, fm_domain::Command)>,
+    pub stored: StoredOutbox,
     /// This tab among the others of this browser; `None` where they cannot be told apart.
     pub(super) seat: Option<super::tabs::Seat>,
 }
@@ -79,7 +79,7 @@ impl Remote {
             grant_ids: Vec::new(),
             codes: HashMap::new(),
             stored_cursor: 0,
-            stored_settling: Vec::new(),
+            stored: StoredOutbox::default(),
             seat: None,
         }
     }
@@ -294,10 +294,10 @@ pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::
         Do::SaveBase if !device.leads() => {}
         Do::SaveOutbox => {
             // nothing leaves the stored outbox before the stored copy holds it
-            let out = device.outbox().keeping(&remote.stored_settling, remote.stored_cursor);
+            let out = device.outbox().keeping(&remote.stored.settling, remote.stored_cursor);
             let json = serde_json::to_string(&out).unwrap_or_default();
             if store::keep_outbox(&remote.key("out"), &json).is_ok() {
-                remote.stored_settling = out.settling;
+                remote.stored = out;
             } else {
                 return no_room();
             }

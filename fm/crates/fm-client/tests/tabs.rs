@@ -12,7 +12,7 @@ fn follower(first: &Rig) -> Rig {
     let mut rig = Rig::live(anna());
     rig.device = fm_client::Device::new(rig::frame(), anna(), "tab2", Default::default(), Some(first.device.base().clone()), None, rig.now);
     rig.conn = None;
-    rig.device.step_back(first.disk.0.clone(), rig.now);
+    rig.device.step_back(first.disk.0.clone(), first.disk.0.clone(), rig.now);
     rig.tick(0);
     rig.sent.clear();
     rig
@@ -131,7 +131,7 @@ fn what_was_sent_and_not_answered_is_sent_again_by_the_next_leader() {
     second.mark("a1", 2, Status::Completed);
     second.tick(PACE);
     second.beat();
-    second.device.step_back(first.disk.0.clone(), second.now);
+    second.device.step_back(second.disk.0.clone(), first.disk.0.clone(), second.now);
     first.mark("a1", 1, Status::Completed);
     first.hold = true;
     first.tick(PACE);
@@ -144,4 +144,69 @@ fn what_was_sent_and_not_answered_is_sent_again_by_the_next_leader() {
         second.sent.iter().filter(|m| matches!(m, fm_protocol::ClientMsg::Commands { commands } if commands[..] == first.device.outbox().inflight[..])).count(),
         1
     );
+}
+
+/// The browser puts the leader to sleep; in the tab that relieves it the person goes out, or comes back. The first one hears of it when it wakes, long after:
+/// where the person is now stands, for nobody did anything in the tab that slept. What was sent there and answered here is not told again either.
+#[test]
+fn a_tab_that_slept_has_nothing_to_say_about_what_happened_meanwhile() {
+    let (l1, lauf) = (Some(fm_domain::LaufId::new("l1")), |rig: &Rig| rig.device.outbox().lauf.clone());
+    for (slept_with, now_with) in [(None, l1.clone()), (l1.clone(), None)] {
+        let mut first = Rig::live(anna());
+        first.mark("a1", 1, Status::Completed);
+        let dos = first.device.join(slept_with);
+        first.run(dos);
+        let mut second = follower(&first);
+        let dos = second.device.lead(first.disk.0.clone(), second.now);
+        second.run(dos);
+        let dos = second.device.join(now_with.clone());
+        second.run(dos);
+        second.bring();
+        second.tick(PACE);
+        second.beat();
+        assert_eq!(second.device.waiting(), 0, "the mark is at the server");
+        let dos = first.device.step_back(first.disk.0.clone(), second.disk.0.clone(), first.now);
+        first.run(dos);
+        assert_eq!(lauf(&first), now_with, "it shows what is so now");
+        assert_eq!(Errands::default().hand_over(&first.device, first.now), None, "and has nothing to tell");
+    }
+}
+
+/// Out with a Lauf and back again before the leader took the first note: the second one says so.
+#[test]
+fn who_changes_their_mind_before_the_note_is_taken_is_heard() {
+    let mut first = Rig::live(anna());
+    let mut second = follower(&first);
+    let mut errands = Errands::default();
+    let mut notes = Vec::new();
+    for lauf in [Some(fm_domain::LaufId::new("l1")), None] {
+        second.device.join(lauf);
+        notes.push(left(errands.hand_over(&second.device, second.now)));
+    }
+    for (n, note) in notes {
+        let dos = first.device.take(&note, first.now);
+        first.run(dos);
+        second.device.mirror(first.disk.0.clone(), second.now);
+        assert_eq!(second.device.outbox().lauf, None, "it shows what the person did last");
+        errands.taken(&mut second.device, n);
+    }
+    assert_eq!((first.device.outbox().lauf.clone(), errands.hand_over(&second.device, second.now)), (None, None));
+}
+
+/// The leader closes while it hands in the last edits of a person who was put out: the other tab, whose door is shut already, does it.
+#[test]
+fn the_last_edits_are_handed_in_by_the_tab_that_is_left() {
+    let mut first = Rig::live(anna());
+    let mut second = follower(&first);
+    first.drop_connection();
+    first.mark("a1", 1, Status::Completed);
+    second.device.mirror(first.disk.0.clone(), second.now);
+    second.device.frame(fm_protocol::ServerMsg::Error { code: fm_protocol::ProtocolError::Forbidden }, second.now);
+    let no = fm_domain::Reason::Forbidden { why: fm_domain::Why::NoGrant };
+    let dos = second.device.refused(None, &no, second.now);
+    second.run(dos);
+    assert!(second.device.is_shut() && second.pushes.is_empty());
+    let dos = second.device.lead(first.disk.0.clone(), second.now);
+    second.run(dos);
+    assert_eq!(second.pushes.len(), 1);
 }

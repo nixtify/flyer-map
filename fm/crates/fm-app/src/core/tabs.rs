@@ -134,8 +134,19 @@ impl Remote {
 
     /// The notes on the device, by key.
     pub(super) fn notes(&self) -> Vec<(String, Untold)> {
-        let notes = store::with_prefix(&format!("{}/", self.key("note")));
+        let mut notes = store::with_prefix(&format!("{}/", self.key("note")));
+        // each tab's in the order it left them (the browser gives them in any)
+        notes.sort_by_key(|(key, _)| {
+            let (node, n) = key.rsplit_once('-').unwrap_or((key, "0"));
+            (node.to_string(), n.parse::<u64>().unwrap_or(0))
+        });
         notes.into_iter().filter_map(|(key, text)| Some((key, serde_json::from_str(&text).ok()?))).collect()
+    }
+
+    /// Does this tab still lead, as far as the device says? It may have been frozen and relieved without hearing of it.
+    pub(super) fn may_write(&self, device: &fm_client::Device) -> bool {
+        let signed = self.seat.as_ref().filter(|seat| seat.signed);
+        device.leads() && signed.is_none_or(|seat| store::read_small(&self.key("who")).as_ref() == Some(&seat.node))
     }
 
     /// The other tabs are told what the server refused: the person may be looking at one of them.
@@ -152,15 +163,15 @@ impl Remote {
     }
 }
 
-/// Before anything happens to the device: does this tab still lead? It may have been frozen and relieved without hearing of it. `None`: what the
+/// Before anything happens to the device: a tab that no longer leads steps back. `None`: what the
 /// person kept here was taken off the device (they signed out in another tab).
 pub(super) fn look(inner: &mut Inner, at: u64) -> Option<Vec<Do>> {
     let Inner { server: Server::Remote(r), device, .. } = inner else { return Some(Vec::new()) };
-    let Some(seat) = r.seat.as_ref().filter(|seat| seat.signed && device.leads()) else { return Some(Vec::new()) };
-    if store::read_small(&r.key("who"))? == seat.node {
+    if !device.leads() || r.may_write(device) {
         return Some(Vec::new());
     }
-    Some(device.step_back(r.stored_outbox().unwrap_or_default(), at))
+    store::read_small(&r.key("who"))?;
+    Some(device.step_back(r.stored.clone(), r.stored_outbox().unwrap_or_default(), at))
 }
 
 /// Time passes for a tab that does not lead.
@@ -180,7 +191,7 @@ impl Core {
             let (who, stored) = (r.key("who"), r.stored_outbox().unwrap_or_default());
             let Some(seat) = r.seat.as_mut().filter(|seat| seat.ask.granted.get()) else { return ((), Vec::new()) };
             seat.signed = store::put_small(&who, &seat.node);
-            r.stored_settling = stored.settling.clone();
+            r.stored = stored.clone();
             let mut dos = device.lead(stored, at);
             dos.push(Do::SaveBase);
             ((), dos)
@@ -198,7 +209,7 @@ impl Core {
             if let Some(ask) = ask(self, name, false) {
                 seat.ask = ask;
             }
-            ((), if device.leads() { device.step_back(stored, at) } else { Vec::new() })
+            ((), if device.leads() { device.step_back(r.stored.clone(), stored, at) } else { Vec::new() })
         });
     }
 

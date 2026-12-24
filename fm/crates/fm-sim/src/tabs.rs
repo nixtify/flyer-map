@@ -13,6 +13,8 @@ pub(crate) struct Tab {
     stored: VecDeque<StoredOutbox>,
     heard: VecDeque<Heard>,
     frozen: bool,
+    /// The other one took the lead, and this one has not looked since.
+    relieved: bool,
 }
 
 type Note = (String, u64);
@@ -36,13 +38,18 @@ impl Phone {
 impl Sim {
     /// `q` is not a phone of its own but another tab on phone `p`, opened after it.
     pub fn share(&mut self, p: usize, q: usize) {
-        let tab = |other| Tab { other, errands: Errands::default(), stored: VecDeque::new(), heard: VecDeque::new(), frozen: false };
+        let tab = |other| Tab { other, errands: Errands::default(), stored: VecDeque::new(), heard: VecDeque::new(), frozen: false, relieved: false };
         self.phones[p].tabs = Some(tab(q));
         self.phones[q].tabs = Some(tab(p));
         self.phones[q].skew = self.phones[p].skew;
         let now = self.clock(q);
         let stored = self.phones[p].disk_out.clone();
-        self.phones[q].device.step_back(stored, now);
+        self.phones[q].device.step_back(stored.clone(), stored, now);
+    }
+
+    /// Does this tab lead, whether or not it heard that it no longer does?
+    pub(crate) fn leads(&self, p: usize) -> bool {
+        self.phones[p].device.leads() && !self.phones[p].tabs.as_ref().is_some_and(|tab| tab.relieved)
     }
 
     fn tab(&mut self, p: usize) -> &mut Tab {
@@ -71,6 +78,7 @@ impl Sim {
         if !self.phones[p].device.leads() {
             return self.errand(p, |errands, device, now| errands.hand_over(device, now));
         }
+        assert!(self.leads(p), "a tab that was relieved stores nothing any more");
         let out = self.phones[p].device.outbox().clone();
         self.browser(p).for_each(|phone| phone.disk_out = out.clone());
         if let Some(other) = self.phones[p].tabs.as_ref().map(|t| t.other) {
@@ -99,14 +107,13 @@ impl Sim {
         }
     }
 
-    /// The lock goes to this tab. The other one hears of it when it runs next: a tab looks who leads before it does anything.
+    /// The lock goes to this tab. The other one hears of it when it runs next ([`Sim::look`]).
     fn lead(&mut self, p: usize) {
+        self.look(p);
         let now = self.clock(p);
         let other = self.tab(p).other;
         if self.phones[other].device.leads() {
-            let stored = self.phones[other].disk_out.clone();
-            let dos = self.phones[other].device.step_back(stored, now);
-            self.perform(other, dos);
+            self.tab(other).relieved = true;
         }
         let stored = self.phones[p].disk_out.clone();
         let dos = self.phones[p].device.lead(stored, now);
@@ -114,6 +121,19 @@ impl Sim {
         for id in self.phones[p].disk_notes.keys().cloned().collect::<Vec<_>>() {
             self.take_note(p, &id);
         }
+    }
+
+    /// Before a tab does anything it looks whether it still leads. What it last stored is what the other one took over.
+    pub(crate) fn look(&mut self, p: usize) {
+        if !self.phones[p].tabs.as_mut().is_some_and(|tab| std::mem::take(&mut tab.relieved)) {
+            return;
+        }
+        let now = self.clock(p);
+        let phone = &mut self.phones[p];
+        let kept = phone.device.outbox().clone();
+        let dos = phone.device.step_back(kept, phone.disk_out.clone(), now);
+        self.perform(p, dos);
+        self.count("tabs that heard late");
     }
 
     /// The leader takes a note, unless it is gone already.
@@ -138,17 +158,17 @@ impl Sim {
         let Some(tab) = self.phones[p].tabs.as_mut() else { return };
         let other = tab.other;
         // (a new device leads until it is told otherwise)
-        (tab.errands, tab.frozen) = (Errands::default(), false);
+        (tab.errands, tab.frozen, tab.relieved) = (Errands::default(), false, false);
         tab.stored.clear();
         tab.heard.clear();
-        if !self.phones[other].device.leads() {
+        if !self.leads(other) {
             self.tab(other).frozen = false;
             self.lead(other);
         } else {
             let now = self.clock(p);
             let stored = self.phones[p].disk_out.clone();
             let phone = &mut self.phones[p];
-            phone.device.step_back(stored, now);
+            phone.device.step_back(stored.clone(), stored, now);
             phone.disk_notes.values().for_each(|note| phone.device.heed(note));
         }
         self.count("tabs reopened");
@@ -177,6 +197,7 @@ impl Sim {
             }
             return true;
         }
+        self.look(p);
         match self.rng.below(100) {
             0..=24 => self.hear(p),
             25..=44 => self.errand(p, |errands, device, now| errands.tick(device, true, now)),
@@ -196,6 +217,7 @@ impl Sim {
             return;
         }
         self.tab(p).frozen = false;
+        self.look(p);
         while !(self.tab(p).stored.is_empty() && self.tab(p).heard.is_empty()) {
             self.hear(p);
         }
