@@ -1,5 +1,5 @@
-//! The app once it runs, in the layout of its screen (`Form`): a phone or tablet has the map, the search bar on top as the way to every
-//! place (each a page of its own, FEATURES.md N) and one button at the bottom; a desktop a navigation rail, a list panel that stays, the map,
+//! The app once it runs, in the layout of its screen (`Form`): a phone or tablet has the map, the search bar on top, at the bottom the tiles as the
+//! way to every place (each a page of its own, FEATURES.md N) and what can be done on the map; a desktop a navigation rail, a list panel that stays, the map,
 //! and details in a column at the end. One sheet at a time, at the object it is about.
 use super::{
     bench::{Bench, DrawBench},
@@ -21,6 +21,7 @@ use crate::{
     },
     core::{snack_of, Core, Heard},
     map::MapView,
+    model::uhr,
     text::t,
     ui::*,
 };
@@ -88,7 +89,17 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         ui.show(Place::Diagnose);
     }
     // the device's clock: it sends on its beat, and the try-out server stores on its own
-    let pulse = set_interval_with_handle(move || core.pulse(), std::time::Duration::from_millis(250)).ok();
+    let pulse = set_interval_with_handle(
+        move || {
+            core.pulse();
+            let second = core.peek(|i| uhr::seconds(&i.device, crate::core::now())).flatten();
+            if ui.second.get_untracked() != second {
+                ui.second.set(second);
+            }
+        },
+        std::time::Duration::from_millis(250),
+    )
+    .ok();
     on_cleanup(move || {
         if let Some(h) = pulse {
             h.clear();
@@ -138,6 +149,8 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             if ui.searching.get_untracked() {
                 ui.searching.set(false);
                 ui.search.set(String::new());
+            } else if ui.menu.get_untracked() {
+                ui.menu.set(false);
             } else if ui.choosing.get_untracked() {
                 ui.choosing.set(false);
             } else if ui.picker.with_untracked(Option::is_some) {
@@ -211,7 +224,12 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     let open = Signal::derive(move || ui.place.with(Option::is_some));
     let sheet_side = Signal::derive(move || ui.wide.get());
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
-    let busy = Signal::derive(move || ui.working.with(Option::is_some) || ui.drawing.with(Option::is_some));
+    // the tiles fold as soon as something else has the screen, whoever opened it
+    Effect::new(move |_| {
+        if ui.elsewhere() {
+            ui.menu.set(false);
+        }
+    });
     view! {
         <div
             // each class switched by itself: a `class=` that changes with the layout would wipe out the others
@@ -246,7 +264,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                     view! { <Marker core=core ui=ui /> }.into_any()
                 }
             }}
-            <Show when=move || phone.get() && ui.studio.get() && !busy.get()>
+            <Show when=move || phone.get() && ui.studio.get() && !ui.busy()>
                 // under an open place it waits as it is, scrolled where it was
                 <div class="under" inert=move || open.get()>
                     <Section core=core ui=ui />

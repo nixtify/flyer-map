@@ -42,6 +42,8 @@ await context.route('https://tiles.openfreemap.org/**', (r) => r.abort());
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
+/** To a place by its tile, out of the menu at the bottom left. */
+const tile = async (page, name) => { await page.getByRole('button', { name: 'Menü', exact: true }).click(); await page.locator('.menu-tiles.open .tile', { hasText: name }).click(); };
 const build = () => page.evaluate(() => document.querySelector('meta[name=build]')?.content);
 /** The person comes back to the app: it looks for a newer build. */
 const comeBack = () => page.evaluate(() => dispatchEvent(new Event('visibilitychange')));
@@ -55,7 +57,7 @@ const within = async (what, test, ms = 20000) => {
 };
 const inAktion = () => page.evaluate(() => !!document.querySelector('.shell') && !!window.__fmMap);
 const work = async () => {
-  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+  await tile(page, 'Gebiete');
   await page.locator('.page .list-item:has-text("Nordstadt")').click();
   await page.getByText('Hier verteilen').click();
   await page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20);

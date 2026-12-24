@@ -1,9 +1,14 @@
 //! What the screens show, worked out from the state: pure functions, tested without a browser.
 pub mod activity;
+pub mod kacheln;
 pub mod lauf;
 pub mod making;
 pub mod overview;
+#[cfg(test)]
+pub mod probe;
 pub mod search;
+pub mod stand;
 pub mod template;
+pub mod uhr;
 pub mod update;
 pub mod words;

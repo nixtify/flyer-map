@@ -1,6 +1,7 @@
 ### suche.ftl
 
 suche-feld = Search or command
+suche-feld-kurz = Search
 suche-schliessen = Close search
 suche-person = Person
 suche-neues-gebiet = Draw a new area

@@ -9,6 +9,7 @@ pub mod page;
 pub mod sheet;
 pub mod surface;
 pub mod theme;
+pub mod tile;
 
 pub use button::{Button, ButtonGroup, Choice, IconButton, Size, Tone, Width};
 pub use fab::{Fab, FabChoice, FabMenu, FabSize, FabTone, Toolbar, ToolbarKind, ToolbarSep};
@@ -20,3 +21,4 @@ pub use page::{Act, Acts, Page};
 pub use sheet::{Dialog, Menu, MenuItem, Note, Scrim, Sheet, Snack, Snackbar};
 pub use surface::{Avatar, Chip, Lead, List, Row};
 pub use theme::Theme;
+pub use tile::{Tile, Tiles};

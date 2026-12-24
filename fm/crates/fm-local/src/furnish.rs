@@ -3,7 +3,7 @@
 use crate::{others::Other, people::caller_of, Local};
 use fm_domain::{
     clock::{encode_clock, ClockState},
-    Art, BlattId, Body, Command, GebietId, GebietIn, GruppeId, GruppeIn, Join, Key, LaufId, LaufIn, MarkIn, Status,
+    Art, BlattId, Body, Command, GebietId, GebietIn, GruppeId, GruppeIn, Join, Key, LaufId, LaufIn, MarkIn, RahmenIn, Status,
 };
 use fm_field::Field;
 use fm_maps::made_up;
@@ -75,7 +75,13 @@ pub(crate) fn put(local: &mut Local, principal: &str, body: Body, now: u64) {
     local.server.submit(0, &caller, Command { cid, body }, now);
 }
 
+/// The try-out Aktion began this long ago and ends this long from now.
+const BEGAN_MS: u64 = 9 * 24 * 60 * 60 * 1000;
+const LEFT_MS: u64 = 5 * 24 * 60 * 60 * 1000;
+
 pub(crate) fn furnish(local: &mut Local, now: u64) {
+    let rahmen = RahmenIn { von: Some(now - BEGAN_MS), bis: Some(now + LEFT_MS), ..RahmenIn::of(&local.server.world().rahmen) };
+    put(local, "p-kim", Body::Rahmen { rahmen }, now);
     for (id, name, color) in [("nord", "Nord", 0u8), ("sued", "Süd", 1u8)] {
         put(local, "p-kim", Body::Gruppe { gruppe: GruppeIn { id: GruppeId::new(id), name: name.into(), color, size: None, base_rev: 0 } }, now);
     }

@@ -75,6 +75,8 @@ async function device(width, height, kept = {}) {
   await page.waitForSelector('#splash', { state: 'detached' });
   return { context, page, street };
 }
+/** To a place of a phone by its tile, out of the menu at the bottom left. */
+const tile = async (page, name) => { await page.getByRole('button', { name: 'Menü', exact: true }).click(); await page.locator('.menu-tiles.open .tile', { hasText: name }).click(); };
 // where the map comes from, as a person sees it: every name nothing lies on, not even at its edge, with the page it leads to
 const credits = (page) => page.evaluate(() => [...document.querySelectorAll('.credit a')].filter((a) => {
   const r = a.getBoundingClientRect();
@@ -177,7 +179,7 @@ await mio.page.waitForSelector('.shell.phone');
 // once Mio is in the Aktion, Lea's open list shows him without a reload (B9: someone who joined by invitation was missing)
 const joined = await lea.page.waitForFunction(() => [...document.querySelectorAll('.panel .list-headline')].some((h) => h.textContent.startsWith('Mio')), null, { timeout: 30000 }).then(() => true, () => false);
 ok(joined, `who joins by invitation shows in the open list of people (${(await lea.page.locator('.panel .list-headline').allTextContents()).join(', ')})`);
-await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+await tile(mio.page, 'Gebiete');
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
 await mio.page.getByText('Hier verteilen').click();
 await mio.page.waitForFunction((k) => window.__fmMap?.getFeatureState({ source: 'fm-houses', id: k }).s === 1, target.key, { timeout: 15000 }).catch(async (e) => {
@@ -189,6 +191,17 @@ ok(true, 'the member sees the mark of the other device');
 ok(mio.street.asked === 0, `with the street map switched off its server is not asked (asked ${mio.street.asked}×)`);
 const own = await credits(mio.page);
 ok(own.length === 1 && own[0] === OSM, `and OpenStreetMap is still named: our streets and houses come from it (${own.join(', ')})`);
+
+// at rest the two corners stand at the bottom: the line under them is free there too, also with the menu open
+await mio.page.getByRole('button', { name: 'Fertig' }).click();
+await mio.page.getByRole('button', { name: 'Menü', exact: true }).click();
+await mio.page.waitForTimeout(600);
+ok((await credits(mio.page)).includes(OSM), 'and stands free under the open menu');
+await mio.page.keyboard.press('Escape');
+await tile(mio.page, 'Gebiete');
+await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
+await mio.page.getByText('Hier verteilen').click();
+await mio.page.waitForFunction((k) => window.__fmMap?.getFeatureState({ source: 'fm-houses', id: k }).s === 1, target.key, { timeout: 15000 });
 
 // 3. Mio offline: marks are kept on the phone and go out when it is back
 await mio.context.setOffline(true);
@@ -237,7 +250,7 @@ ok(where2.idb === 1 && where2.local === 0, `the copy of the Aktion is kept in In
 await mio.page.locator('.start .list-item:has-text("Frühjahr")').waitFor();
 await mio.context.setOffline(true);
 await mio.page.locator('.start .list-item:has-text("Frühjahr")').click();
-await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+await tile(mio.page, 'Gebiete');
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
 await mio.page.getByText('Hier verteilen').click();
 await mio.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 15000 });
@@ -257,16 +270,21 @@ const last = await mio.page.evaluate(() => JSON.parse(localStorage.getItem('fm7/
 ok(last?.aktion?.name === 'Frühjahr', 'the device remembers the Aktion to go on in without network');
 // a Lauf started elsewhere shows on the phone without a reload, and goes when it ends (FEATURES.md B11: Läufe came late or after a reload)
 const lauf = { id: `lauf-${Date.now().toString(36)}`, gebiet: 'nordstadt', persons: 2, join: 'team' };
+await mio.page.locator('.bench-ring').click();
 const started = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'run-start', run: lauf })] } });
 ok(started.json.answers?.[0]?.verdict?.t === 'accepted', 'a Lauf is started on another device');
-const shown = await mio.page.waitForFunction(() => !!document.querySelector('.top .searchbar .live-pill'), null, { timeout: 20000 }).then(() => true, () => false);
-ok(shown, 'the phone shows somebody out at once (the dot in the bar), without a reload');
+const running = mio.page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf ansehen' });
+const shown = await running.waitFor({ timeout: 20000 }).then(() => true, () => false);
+ok(shown, 'the open page of the Gebiet shows the Lauf at once, without a reload');
 await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'run-end', id: lauf.id })] } });
-const gone = await mio.page.waitForFunction(() => !document.querySelector('.top .searchbar .live-pill'), null, { timeout: 20000 }).then(() => true, () => false);
-ok(gone, 'and nobody once it has ended');
+const gone = await running.waitFor({ state: 'detached', timeout: 20000 }).then(() => true, () => false);
+ok(gone, 'and not once it has ended');
+await mio.page.keyboard.press('Escape');
 // the diagnostics of a real Aktion (FEATURES.md P1): "Jetzt abgleichen" opens the live channel anew; the network part times each route as a
 // template, with no id of the Aktion in it
-await mio.page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
+// (by the command: he goes on marking, and what a device holds without network is the Gebiet that was open)
+await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+await mio.page.locator('.search-results').getByRole('button', { name: 'Einstellungen' }).click();
 await mio.page.getByRole('button', { name: 'Jetzt abgleichen' }).click();
 await mio.page.waitForTimeout(1500);
 await mio.page.getByRole('button', { name: 'Diagnose' }).click();
@@ -419,7 +437,7 @@ await mio.page.reload();
 await mio.page.waitForSelector('#splash', { state: 'detached', timeout: 20000 });
 await mio.page.getByRole('button', { name: /Weiter in Frühjahr/ }).click({ timeout: 20000 });
 ok(true, 'without a server the app starts from the device and offers to go on in the last Aktion');
-await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+await tile(mio.page, 'Gebiete');
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
 await mio.page.getByText('Hier verteilen').click();
 await mio.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 20000 });
@@ -441,7 +459,7 @@ ok(waiting, 'a mark made without a server is shown and kept in the outbox');
 // a Lauf begun without a server, and the app is closed in between: its person is where they were, marking in it (Lauf and place are on the device)
 await mio.page.getByRole('button', { name: 'Fertig' }).click();
 await mio.page.locator('.bench').waitFor({ state: 'detached' });
-await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+await tile(mio.page, 'Gebiete');
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
 await mio.page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf starten' }).click();
 await mio.page.locator(':is(.sheet.open, .shell ~ .page) .title-s:has-text("Wer darf mitmachen?")').waitFor();

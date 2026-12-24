@@ -1,7 +1,7 @@
 //! What to offer: hints from the person's rights, for showing or hiding a control. The server decides; these only keep the screen honest.
 use fm_client::Device;
 use fm_domain::Action;
-use fm_rights::{decide, Capability, Resource};
+use fm_rights::{decide, Capability, Resource, Role};
 
 /// May the person draw a Gebiet somewhere (anywhere, or in the own Gruppe)?
 pub fn may_draw(device: &Device, now: u64) -> bool {
@@ -18,4 +18,9 @@ pub fn may_run_aktion(device: &Device, now: u64) -> bool {
 /// May the person hand out rights (invite, take away)?
 pub fn may_manage_people(device: &Device, now: u64) -> bool {
     device.me().access.active(now).any(|g| g.has(Capability::ManagePeople) && !g.role.may_hand_out().is_empty())
+}
+
+/// Does the person run the Aktion or belong to a Gruppe? (A Helper, a Viewer and a guest work or look on their own.)
+pub fn in_a_team(device: &Device, now: u64) -> bool {
+    device.me().access.active(now).any(|g| matches!(g.role, Role::Owner | Role::Admin | Role::Lead | Role::Member))
 }

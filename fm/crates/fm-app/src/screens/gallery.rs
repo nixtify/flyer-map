@@ -234,6 +234,16 @@ pub fn Gallery() -> impl IntoView {
                 />
             </Part>
 
+            <Part title="Kacheln">
+                <Tiles>
+                    <Tile icon=IconName::Flag label="Läufe" value=Some("12:34".to_string()) on_click=noop />
+                    <Tile icon=IconName::MapPin label="Gebiete" value=Some("62 %".to_string()) on_click=noop />
+                    <Tile icon=IconName::Users label="Team" value=Some("8".to_string()) on_click=noop />
+                    <Tile icon=IconName::Help label="Hilfe" on_click=noop />
+                    <Tile icon=IconName::Settings label="Einstellungen" on_click=noop />
+                </Tiles>
+            </Part>
+
             <Part title="Rückmeldung">
                 <Progress value=done label="Fortschritt" meter=Meter::Done thick=true />
                 <Progress value=Signal::stored(28u32) label="Hochladen" />

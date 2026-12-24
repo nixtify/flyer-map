@@ -30,8 +30,8 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Akteur | Der Server einer Aktion: ein Durable Object mit eigenem SQLite (`fm-aktion` im Wirt `fm-edge`). |
 | Rand, Verzeichnis | Der zustandslose Worker vorn; das Verzeichnis (D1) kennt Personen, Sitzungen, Einladungen, Grants. |
 | Werkbank | Die eine Leiste unten im Arbeitsmodus (Fortschritt, Status, Werkzeug, Zurück, Fertig), klappt an Ort und Stelle auf. |
-| Marker | Der eine Knopf unten außerhalb des Arbeitsmodus: wählt Gebiet und Lauf, wird dann zur Werkbank. |
-| Startfeld | Was die leere Suchleiste auf Telefon und Tablet aufklappt: Orte, laufende Läufe, eigene Gebiete. |
+| Marker | Der Knopf „Markieren“ unten rechts außerhalb des Arbeitsmodus: wählt Gebiet und Lauf, wird dann zur Werkbank. |
+| Kachelmenü | Die Orte der App auf Telefon und Tablet, aus dem Knopf unten links. Eine neue Kachel ist ein Eintrag in `fm-app/src/model/kacheln.rs`. |
 | Ausprobieren, Probe-Aktion | Eine Aktion ganz im Gerät (`fm-local`) mit erfundener Stadt und erfundenen Personen; ohne Server. |
 
 ## 1. Ziel und Rahmen

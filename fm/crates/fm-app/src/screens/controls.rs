@@ -1,16 +1,50 @@
-//! The controls over the map: the rail at the side (zoom, where I am, north when turned). The bottom has the marker button (`marker.rs`)
-//! or, while working or drawing, the bench (`bench/`).
+//! The controls over the map: the rail at the side (zoom, all Gebiete, north when turned) and where I am, which on a phone stands in the corner
+//! at the bottom (`marker/corner.rs`).
 use crate::{
-    app::state::{Camera, Locate, Ui},
+    app::{
+        locate,
+        state::{Camera, Form, Locate, Ui},
+    },
     text::t,
     ui::*,
 };
 use leptos::prelude::*;
 
-/// The buttons of the map, right under the search: closer, farther, where I am; the compass only while the map is turned (FEATURES.md N6).
-/// Showing every Gebiet is a command of the search (t().karte_alle_gebiete()).
+/// The button for the own position, wherever it stands: what it shows and does.
+#[derive(Clone, Copy)]
+pub struct Here {
+    ui: Ui,
+    pub icon: Signal<IconName>,
+    pub label: Signal<String>,
+    pub on: Signal<bool>,
+}
+
+impl Here {
+    pub fn new(ui: Ui) -> Here {
+        Here {
+            ui,
+            icon: Signal::derive(move || if ui.locate.get() == Locate::Following { IconName::Located } else { IconName::Locate }),
+            label: Signal::derive(move || match ui.locate.get() {
+                Locate::Off => t().karte_standort(),
+                Locate::Seeking => t().karte_standort_suche(),
+                Locate::Shown => t().karte_standort_hin(),
+                Locate::Following => t().karte_standort_aus(),
+            }),
+            on: Signal::derive(move || matches!(ui.locate.get(), Locate::Following | Locate::Seeking)),
+        }
+    }
+
+    pub fn tap(self) {
+        locate::tap(self.ui);
+    }
+}
+
+/// The buttons of the map, right under the search: closer, farther, every Gebiet; the compass only while the map is turned (FEATURES.md N6).
 #[component]
 pub fn Rail(core: crate::core::Core, ui: Ui) -> impl IntoView {
+    let here = Here::new(ui);
+    // a phone has it in the corner at the bottom, unless the bench is there
+    let with_here = move || ui.form.get() == Form::Desktop || ui.busy();
     view! {
         <div class="rail">
             <Toolbar kind=ToolbarKind::Upright label=t().karte_knoepfe()>
@@ -20,19 +54,9 @@ pub fn Rail(core: crate::core::Core, ui: Ui) -> impl IntoView {
                 <ToolbarSep />
                 // every Gebiet in view (owner, 2026-11-29: the focus over all of them is wanted back on the map)
                 <IconButton icon=IconName::Fit label=t().karte_alle_gebiete() on_click=move |()| crate::screens::topbar::run_cmd(core, ui, crate::model::search::Cmd::ShowAll) />
-                <IconButton
-                    icon=Signal::derive(move || if ui.locate.get() == Locate::Following { IconName::Located } else { IconName::Locate })
-                    label=Signal::derive(move || {
-                        match ui.locate.get() {
-                            Locate::Off => t().karte_standort(),
-                            Locate::Seeking => t().karte_standort_suche(),
-                            Locate::Shown => t().karte_standort_hin(),
-                            Locate::Following => t().karte_standort_aus(),
-                        }
-                    })
-                    pressed=Signal::derive(move || matches!(ui.locate.get(), Locate::Following | Locate::Seeking))
-                    on_click=move |()| crate::app::locate::tap(ui)
-                />
+                <Show when=with_here>
+                    <IconButton icon=here.icon label=here.label pressed=here.on on_click=move |()| here.tap() />
+                </Show>
                 <Show when=move || ui.rotated.get()>
                     <IconButton icon=IconName::Compass label=t().karte_norden() on_click=move |()| ui.camera.set(Some(Camera::North)) />
                 </Show>

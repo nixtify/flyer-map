@@ -110,6 +110,7 @@ impl Waiting {
                 || (ui.studio.get_untracked() && ui.form.get_untracked() == Form::Phone)
                 || ui.searching.get_untracked()
                 || ui.choosing.get_untracked()
+                || ui.menu.get_untracked()
                 || ui.locate.get_untracked() != Locate::Off
                 // the browser asks something of its own (a passkey), or another window is in front
                 || !document().has_focus().unwrap_or(true),
