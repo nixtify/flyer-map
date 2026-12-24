@@ -12,7 +12,9 @@ const IDLE_FEEDS = 0, IDLE_SCRIPT = 2;
 /** A mark: only the houses' colours change, no source is fed again; script time at four times slower (ms, median), the
  * try-out server's own work included. Measured 80; it was 413 when every tick of the clock and every mark drew all Gebiete anew. */
 const MARK_FEEDS = 0, MARK_MS = 200;
-const IDLE_S = 10, MARKS = 8;
+/** While a finger draws with Wischen or Lasso, the stroke is on a canvas of its own: the map's ink layer is not fed (it was, with every step). */
+const STROKE_INK_FEEDS = 0;
+const IDLE_S = 10, MARKS = 8, STEPS = 60;
 
 const { open, close } = await launch();
 const { page, cdp, errors, startMs } = await open('Leitung der Aktion', '?debug&stadt');
@@ -96,10 +98,37 @@ await page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-h
 await page.waitForTimeout(500);
 assert.equal(await page.evaluate(() => JSON.parse(window.__fmDiag()).histograms['map.tap_ms'].count), MARKS, 'a colour that did not come from a tap is not timed');
 
+/** Draw STEPS steps around the middle of the map with one tool; what the map was fed and what the scripts took until the finger is lifted. */
+async function stroke(tool) {
+  await page.locator('.bench-tool').click();
+  await page.getByRole('radio', { name: tool }).click();
+  await page.waitForTimeout(800);
+  const [x, y] = await page.evaluate(() => { const c = window.__fmMap.getCanvas().getBoundingClientRect(); return [c.x + c.width / 2, c.y + c.height / 2]; });
+  const at = (i) => [x + 90 * Math.cos((i / STEPS) * 2 * Math.PI), y + 90 * Math.sin((i / STEPS) * 2 * Math.PI)];
+  await page.mouse.move(...at(0));
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  await feeds();
+  const a = await metrics();
+  for (let i = 1; i < STEPS; i++) await page.mouse.move(...at(i));
+  await page.waitForTimeout(300);
+  const b = await metrics();
+  const out = { feeds: await feeds(), ms: Math.round((b.TaskDuration - a.TaskDuration) * 1000) };
+  // else a tool that no longer takes hold would pass as one that costs nothing
+  const drawn = await page.evaluate(() => { const c = document.querySelector('canvas.fm-ink'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v > 0); });
+  assert.ok(drawn, `${tool}: the stroke is on its canvas`);
+  await page.mouse.up();
+  await page.waitForTimeout(3200);
+  console.log(`${tool}, ${STEPS} steps with the finger down: map fed ${sum(out.feeds)} times ${JSON.stringify(out.feeds)}, main thread ${out.ms} ms`);
+  return out;
+}
+await page.keyboard.press('Escape');
+const strokes = { Lasso: await stroke('Lasso'), Wischen: await stroke('Wischen') };
+
 await cdp.send('HeapProfiler.collectGarbage');
 const heapMb = +((await metrics()).JSHeapUsedSize / 1048576).toFixed(0);
 console.log(`start ${startMs.toFixed(0)} ms (the city is made in it: not the start of a real Aktion), JavaScript memory ${heapMb} MB`);
-if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ overview, working, mark, startMs: Math.round(startMs), heapMb }, null, 1));
+if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ overview, working, mark, strokes, startMs: Math.round(startMs), heapMb }, null, 1));
 await close();
 
 assert.equal(errors.length, 0, errors.join(' | '));
@@ -109,3 +138,6 @@ for (const [what, i] of [['whole city', overview], ['a Gebiet open', working]]) 
 }
 assert.ok(sum(markFeeds) <= MARK_FEEDS, `the map was fed ${sum(markFeeds)} times for ${MARKS} marks`);
 assert.ok(mark.ms <= MARK_MS, `a mark took ${mark.ms} ms of script, more than ${MARK_MS} ms`);
+for (const [tool, out] of Object.entries(strokes)) {
+  assert.ok((out.feeds['fm-ink'] ?? 0) <= STROKE_INK_FEEDS, `${tool}: the ink layer was fed ${out.feeds['fm-ink']} times during one stroke`);
+}

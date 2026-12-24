@@ -14,13 +14,14 @@ Fall festlegen (Gerät, Zahl der Gebiete und Häuser, Handgriff) und eine Zahl d
 | Was | Womit |
 | --- | --- |
 | Antippen bis Farbe, Blockaden | `node scripts/fm-e2e/measure.mjs`, mit `PROFILE=1` das Profil |
-| Echtes Telefon | Bericht aus Einstellungen → Diagnose (Skill `diagnose-auswerten`): fps, langsamstes Bild, Engine-Zeiten |
+| Große Stadt (100 Gebiete, rund 40.000 Häuser), CPU viermal gebremst | `node scripts/fm-e2e/measure-city.mjs`, läuft bei Pull Requests mit Änderungen an der App mit |
+| Volle Stadt auf der Karte, Eckpunkte und Rechenzeit | `node scripts/fm-e2e/measure-map.mjs`, läuft dort ebenfalls mit |
+| Echtes Telefon | Bericht aus Einstellungen → Diagnose (Skill `diagnose-auswerten`), Anleitung in `docs/FEATURES.md` Abschnitt I: Bilder beim Bewegen, Antippen bis Farbe, Neuaufbauten der Karte |
 | Zeilen je Takt und Aufwachen | Tests in `fm-aktion/tests/`, sie halten die Zahlen fest |
 | Tageslimits | `docs/ARCHITEKTUR.md` §5a; vor einer Entscheidung die aktuelle Cloudflare-Doku prüfen |
 
-Die Probe-Aktion ist klein. Für „große Stadt markiert“ zuerst einen Fall mit entsprechend vielen Gebieten und Häusern bauen, der
-wiederholbar bleibt. Mehrere Läufe, Median und schlechtester Wert. Headless-Chromium zeichnet WebGL in Software: Bildraten von dort sagen
-nichts über ein Telefon.
+Die Probe-Aktion ist klein; die große Stadt gibt es mit `?stadt`. Mehrere Läufe, Median und schlechtester Wert.
+Headless-Chromium zeichnet WebGL in Software: Bildraten von dort sagen nichts über ein Telefon.
 
 ## 2. Was schon bekannt ist
 

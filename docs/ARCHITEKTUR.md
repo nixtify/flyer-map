@@ -174,6 +174,10 @@ Gerät (Browser)                                       Cloudflare
 - **Speichern**: der Ausgang sofort in `localStorage`; die Kopie gesammelt in IndexedDB (höchstens einmal je Sekunde, sofort beim
   Verlassen). Regel `StoredOutbox::keeping`: der gespeicherte Ausgang gibt keine quittierte Änderung her, bevor die gespeicherte Kopie sie
   hält. Ein Abbruch an beliebiger Stelle kostet nichts, was als gespeichert gezeigt wurde.
+- **Log** (`fm-diag/src/kept.rs`, `fm-app/src/diag/kept.rs`): alle 20 Sekunden und beim Weglegen der App geht Neues als Stück aus Zeilen nach IndexedDB,
+  höchstens 1 MB und sieben Tage. Was der Schlüssel eines Stücks sagt (Seite, Nummer, Zeit, Größe), genügt zum Aufräumen. Weil IndexedDB beim
+  Neuladen nicht mehr fertig wird, liegen Warnungen sofort und beim Weglegen alles Ungeschriebene (die neuesten 200 Zeilen) in `localStorage`, bis IndexedDB
+  den Empfang bestätigt.
 - **Ein Schreiber je Gerät**: der Stempel enthält die Geräte-Id; zwei Tabs mit derselben Id würden gleiche Stempel für verschiedene
   Änderungen erzeugen. Eine Sperre dagegen (Web Lock, „hier übernehmen“) ist noch nicht gebaut (`docs/FEATURES.md`, Abschnitt I).
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
@@ -254,6 +258,8 @@ Gerät (Browser)                                       Cloudflare
 - Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.
 - **Die Straßenkarte im Hintergrund ist Gast** (OpenFreeMap, `fm-app/src/map/basemap.rs`): die eigene Karte steht zuerst und kommt ohne sie
   aus. Antwortet der fremde Server, wird sie daruntergelegt, sonst wird weiter gefragt.
+- **Die Karte nennt ihre Quellen** (`fm-app/src/screens/credit.rs`): Die Lizenz von OpenStreetMap verlangt Namen und Link auf der Karte, auch wenn
+  nur unsere eigenen Häuser und Straßen zu sehen sind. Jede weitere Kartenquelle kommt in dieselbe Zeile.
 - **Quelle austauschbar**: heute Overpass vom Gerät; später ein vorab verarbeiteter Länderauszug, ohne dass sich am Rest etwas ändert.
 
 ## 5a. Die Grenzen des kostenlosen Cloudflare-Tarifs
@@ -289,7 +295,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 0 | `fm-protocol` | Befehle, Ereignisse, Antworten, Rahmen, Seiten |
 | 0 | `fm-area` | Gebiete zeichnen: Einrasten, verbundenes Zeichnen, Teilen, Prüfen |
 | 0 | `fm-field` | Häuser und Straßenstücke eines Gebiets; was ein Werkzeug trifft; Weg entlang der Straßen |
-| 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen |
+| 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen, Log über die Seite hinaus |
 | 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
 | 1 | `fm-aktion` | der Akteur: Takte, Log, Blätter, Sichern, Live-Kanal; über `Journal` |
 | 1 | `fm-client` | das Gerät: Kopie, Ausgang, Sync, Speicherplan |

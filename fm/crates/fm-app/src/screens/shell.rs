@@ -4,6 +4,7 @@
 use super::{
     bench::{Bench, DrawBench},
     controls::Rail,
+    credit::Credit,
     forms::{SaveDrawing, StartLauf},
     gebiet::GebietSheet,
     house::HouseSheet,
@@ -196,7 +197,10 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     let busy = Signal::derive(move || ui.working.with(Option::is_some) || ui.drawing.with(Option::is_some));
     view! {
         <div
-            class=move || format!("shell {}", ui.form.get().class())
+            // each class switched by itself: a `class=` that changes with the layout would wipe out the others
+            class="shell"
+            class:phone=phone
+            class:desktop=move || !phone.get()
             class:with-list=move || ui.studio.get() && !phone.get()
             class:with-sheet=move || open.get() && !phone.get()
             class:working=move || ui.working.with(Option::is_some)
@@ -215,6 +219,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             </Show>
             <TopBar core=core ui=ui />
             <Rail core=core ui=ui />
+            <Credit core=core ui=ui />
             {move || {
                 if ui.drawing.with(Option::is_some) {
                     view! { <DrawBench core=core ui=ui /> }.into_any()
