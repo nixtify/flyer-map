@@ -74,6 +74,8 @@ pub enum Place {
     House(GebietId, Key),
     Settings,
     Help,
+    /// How to put the app on the device, for each kind of device.
+    Install,
     /// What the app knows about itself (FEATURES.md P1, as v5).
     Diagnose,
     /// Invite someone: role, place, then the code (P5; a window of its own, design manifest §3).

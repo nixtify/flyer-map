@@ -1,0 +1,9 @@
+/* The help (src/screens/help.rs) and the way to install the app (src/screens/install.rs). */
+/* a sheet that keeps its height: the field that is typed into and the choice that is tapped stay where they are while the content changes */
+.phone ~ .sheet .steady { flex: none; min-height: 70dvh; }
+/* steps in their order, each with the sign to look for */
+.steps { display: flex; flex-direction: column; gap: 1rem; margin: 0; list-style: none; }
+.step { display: flex; align-items: flex-start; gap: 1rem; }
+.step-text { min-width: 0; flex: 1 1 auto; min-height: 2.5rem; display: flex; flex-direction: column; justify-content: center; }
+.step-title { font: var(--type-body-l); }
+.step-line { font: var(--type-body); color: var(--on-surface-variant); }

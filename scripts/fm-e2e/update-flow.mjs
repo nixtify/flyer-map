@@ -126,6 +126,33 @@ await within('the next build by itself', async () => await build() === 'C', 3000
 await within('the Aktion again', inAktion);
 ok(!(await offered.isVisible()), 'with nobody at work the app changes by itself and says nothing');
 
+// 5b. looked for by hand, in the settings: the newest is said to be the newest, without a server it says so, a build that does not arrive whole too,
+// and a newer one is offered at once although the settings are open
+const settings = async () => { await page.getByRole('button', { name: 'Konto und Einstellungen' }).click(); await page.locator('.sheet.open').waitFor(); };
+const search = () => page.locator('.sheet.open').getByRole('button', { name: 'Nach Updates suchen' }).click();
+const says = (words) => page.getByText(words, { exact: true }).first().isVisible();
+await settings();
+await search();
+await within('"Die App ist aktuell"', () => says('Die App ist aktuell'));
+ok(!(await offered.isVisible()), 'the newest build is said to be the newest');
+host.state.broken = 'sw.js';
+await search();
+await within('the word about no connection', () => says('Keine Verbindung. Versuch es später noch einmal.'));
+ok(true, 'without a server the search by hand says that it cannot');
+host.state.broken = null;
+host.publish('C2', (dir) => appendFileSync(join(dir, 'app.css'), '\n/* C2 */\n'));
+host.state.broken = 'app.css';
+await search();
+await within('the word about a build that is not whole', () => says('Die neue Version kam nicht vollständig an. Versuch es später noch einmal.'));
+ok(!(await waiting()), 'a build that does not arrive whole is not offered to who looked for it');
+host.state.broken = null;
+await search();
+await within('the offer', () => offered.isVisible());
+ok(await build() === 'C', 'who looked for a newer build is offered it at once and changes when it suits');
+await offered.getByRole('button', { name: 'Jetzt aktualisieren' }).click();
+await within('C2', async () => await build() === 'C2' && await inAktion());
+ok(true, 'and it changes on their tap');
+
 // 6. two builds shortly after one another: the first takes over while the second is still loading, and the second is whole all the same
 const files = () => page.evaluate(async () => Promise.all((await caches.keys()).filter((k) => k.startsWith('fm-app-')).map(async (k) => (await (await caches.open(k)).keys()).length)));
 const whole = Math.max(...await files());

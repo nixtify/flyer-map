@@ -6,10 +6,12 @@ use super::{
     controls::Rail,
     forms::{SaveDrawing, StartLauf},
     gebiet::GebietSheet,
+    help::Help,
     house::HouseSheet,
+    install::Install,
     marker::Marker,
     nav::NavRail,
-    settings::{Help, Settings},
+    settings::Settings,
     studio::Section,
     topbar::TopBar,
 };
@@ -48,6 +50,7 @@ fn title(core: Core, place: &Place) -> String {
             .unwrap_or_else(|| t().navigation_lauf()),
         Place::Settings => t().navigation_einstellungen(),
         Place::Help => t().navigation_hilfe(),
+        Place::Install => t().installieren_titel(),
         Place::Diagnose => t().navigation_diagnose(),
         Place::Notes(_) => t().navigation_hinweise(),
         Place::Gruppe(g) => {
@@ -248,7 +251,8 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 Place::Lauf(l) => view! { <crate::screens::lauf::LaufSheet core=core ui=ui lauf=l /> }.into_any(),
                 Place::House(g, k) => view! { <HouseSheet core=core ui=ui gebiet=g key=k /> }.into_any(),
                 Place::Settings => view! { <Settings core=core ui=ui /> }.into_any(),
-                Place::Help => view! { <Help /> }.into_any(),
+                Place::Help => view! { <Help core=core ui=ui /> }.into_any(),
+                Place::Install => view! { <Install /> }.into_any(),
                 Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
                 Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
                 Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
@@ -258,6 +262,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             };
             let back = match place {
                 Place::Help | Place::Diagnose => Some(Callback::new(move |()| ui.show(Place::Settings))),
+                Place::Install => Some(Callback::new(move |()| ui.show(Place::Help))),
                 Place::StartLauf(g) | Place::Notes(g) => Some(Callback::new(move |()| ui.show(Place::Gebiet(g.clone())))),
                 _ => None,
             };

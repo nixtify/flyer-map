@@ -7,11 +7,13 @@ use crate::{
         update::{next, Moment, Next},
         words,
     },
-    platform::worker,
+    platform::worker::{self, Looked},
+    text::t,
     ui::Snack,
 };
 use leptos::prelude::*;
 use std::time::Duration;
+use wasm_bindgen::JsCast;
 
 const LOOK: Duration = Duration::from_secs(600);
 /// While one waits: is this a good moment?
@@ -21,7 +23,7 @@ const RESUME: &str = "fm-resume";
 
 /// What is known about the version that waits.
 #[derive(Clone, Copy)]
-struct Waiting {
+pub struct Updates {
     core: Core,
     ui: Ui,
     /// One is there.
@@ -30,6 +32,8 @@ struct Waiting {
     taken: StoredValue<bool>,
     /// The person asked for it: no better moment is waited for.
     wanted: StoredValue<bool>,
+    /// The person looked for it by hand: it is offered as soon as it is there.
+    asked: StoredValue<bool>,
     /// The person was told, since the app was last brought to the front.
     told: StoredValue<bool>,
     touched: StoredValue<f64>,
@@ -37,13 +41,16 @@ struct Waiting {
 
 pub fn watch(core: Core, ui: Ui) {
     let new = StoredValue::new;
-    let w = Waiting { core, ui, there: new(false), taken: new(false), wanted: new(false), told: new(false), touched: StoredValue::new(f64::NEG_INFINITY) };
+    let touched = StoredValue::new(f64::NEG_INFINITY);
+    let w = Updates { core, ui, there: new(false), taken: new(false), wanted: new(false), asked: new(false), told: new(false), touched };
+    provide_context(w);
     worker::watch(
         move || w.arrived(),
         move || {
             w.taken.set_value(true);
             w.arrived();
         },
+        move || w.dropped(),
     );
     // from here on the app decides; before, `index.html` lets a waiting build take over at once
     let _ = js_sys::Reflect::set(&window(), &"fmUpdates".into(), &true.into());
@@ -67,7 +74,7 @@ pub fn watch(core: Core, ui: Ui) {
     );
 }
 
-impl Waiting {
+impl Updates {
     fn arrived(self) {
         if !self.there.get_value() {
             self.there.set_value(true);
@@ -75,6 +82,35 @@ impl Waiting {
             set_interval(move || self.settle(), TRY);
         }
         self.settle();
+    }
+
+    /// It did not arrive whole. The next look tries again; only who asked for it is told.
+    fn dropped(self) {
+        if !self.there.get_value() && self.asked.get_value() {
+            self.asked.set_value(false);
+            self.ui.say(t().update_abgebrochen());
+        }
+    }
+
+    /// Look because the person asks: they hear what came of it, and what is there or on its way is offered instead of waiting for a moment
+    /// in which nobody notices.
+    pub async fn look_now(self) {
+        let looked = worker::look_now().await;
+        if looked == Looked::Waiting {
+            self.there.set_value(true);
+        }
+        let coming = looked == Looked::Coming;
+        self.asked.set_value(coming || self.there.get_value());
+        self.told.set_value(false);
+        if coming {
+            self.ui.note(t().update_laedt());
+        } else if self.there.get_value() {
+            self.settle();
+        } else if looked == Looked::Newest {
+            self.ui.note(t().update_aktuell());
+        } else {
+            self.ui.say(t().update_kein_netz());
+        }
     }
 
     fn settle(self) {
@@ -105,6 +141,7 @@ impl Waiting {
         Moment {
             unsaved: writing() || !store::outbox_safe(),
             wanted: self.wanted.get_value(),
+            asked: self.asked.get_value(),
             at_work: marking || drawing || out || making || kept_on_device() == Some(false),
             reading: ui.place.with_untracked(Option::is_some)
                 || (ui.studio.get_untracked() && ui.form.get_untracked() == Form::Phone)
@@ -131,14 +168,16 @@ impl Waiting {
     }
 }
 
-/// Something typed that a new start would lose: a field in use or filled, or an open dialog.
+/// Something typed that a new start would lose: a field in use or filled, or an open dialog. A colour always has a value, and what stands in a
+/// closed dialog was let go.
 fn writing() -> bool {
     let found = |css: &str| document().query_selector(css).ok().flatten().is_some();
     found("input:focus, textarea:focus, .dialog.open") || {
-        let fields = document().query_selector_all("input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea").ok();
+        let fields = document().query_selector_all("input:not([type=checkbox], [type=radio], [type=range], [type=color]), textarea").ok();
         fields.is_some_and(|all| {
             (0..all.length())
                 .filter_map(|i| all.get(i))
+                .filter(|n| n.dyn_ref::<web_sys::Element>().is_some_and(|e| matches!(e.closest(".dialog:not(.open)"), Ok(None))))
                 .any(|n| js_sys::Reflect::get(&n, &"value".into()).ok().and_then(|v| v.as_string()).is_some_and(|v| !v.trim().is_empty()))
         })
     }
