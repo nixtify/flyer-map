@@ -145,7 +145,7 @@ fn the_hello_says_what_the_person_may_do_now() {
     rig.tick(60_000);
     assert!(rig.wants_snapshot, "other rights: nothing held is known to be hers to see");
     rig.bring();
-    assert!(!rig.device.may(Action::Mark, &gebiet("a1"), rig.now) && rig.device.mark(&blatt("a1"), &house(1), Status::Completed, rig.now).is_err());
+    assert!(!rig.device.may(Action::Mark, &gebiet("a1"), rig.now) && rig.device.mark(&blatt("a1"), &[house(1)], Status::Completed, rig.now).is_err());
     // and then she was removed altogether
     rig.drop_connection();
     rig.who = stranger();

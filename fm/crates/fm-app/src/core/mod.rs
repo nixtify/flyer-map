@@ -198,15 +198,9 @@ impl Core {
 
     pub fn mark(self, gebiet: &GebietId, keys: &[Key], status: Status) -> Result<(), Reason> {
         let blatt = BlattId::own(gebiet);
-        self.change(|inner, at| {
-            let mut dos = Vec::new();
-            for key in keys {
-                match inner.device.mark(&blatt, key, status, at) {
-                    Ok(more) => dos.extend(more),
-                    Err(reason) => return (Err(reason), dos),
-                }
-            }
-            (Ok(()), dos)
+        self.change(|inner, at| match inner.device.mark(&blatt, keys, status, at) {
+            Ok(dos) => (Ok(()), dos),
+            Err(reason) => (Err(reason), Vec::new()),
         })
         .unwrap_or(Err(Reason::NotFound))
     }
