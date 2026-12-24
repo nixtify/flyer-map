@@ -228,6 +228,8 @@ Gerät (Browser)                                       Cloudflare
 - Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.
 - **Die Straßenkarte im Hintergrund ist Gast** (OpenFreeMap, `fm-app/src/map/basemap.rs`): die eigene Karte steht zuerst und kommt ohne sie
   aus. Antwortet der fremde Server, wird sie daruntergelegt, sonst wird weiter gefragt.
+- **Die Karte nennt ihre Quellen** (`fm-app/src/screens/credit.rs`): Die Lizenz von OpenStreetMap verlangt Namen und Link auf der Karte, auch wenn
+  nur unsere eigenen Häuser und Straßen zu sehen sind. Jede weitere Kartenquelle kommt in dieselbe Zeile.
 - **Quelle austauschbar**: heute Overpass vom Gerät; später ein vorab verarbeiteter Länderauszug, ohne dass sich am Rest etwas ändert.
 
 ## 5a. Die Grenzen des kostenlosen Cloudflare-Tarifs
