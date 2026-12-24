@@ -11,12 +11,14 @@ on:
 permissions:
   contents: read
 
+# another title or text changes nothing that is checked: such an event runs nothing, in a group of its own (it must not stop a real run)
 concurrency:
-  group: pruefen-${{ github.ref }}
+  group: pruefen-${{ github.ref }}-${{ github.event.action == 'edited' && github.event.changes.base == null && github.run_id || 'lauf' }}
   cancel-in-progress: true
 
 jobs:
   rust:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -28,10 +30,15 @@ jobs:
             ~/.cargo/git
             fm/target
           key: pruefen-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock', 'fm/rust-toolchain.toml') }}
+          # a pull request sees its own caches and those of main: there only deploy.yml leaves one
+          restore-keys: |
+            pruefen-${{ runner.os }}-
+            deploy-${{ runner.os }}-
       - run: node --test '.claude/hooks/*.test.mjs'
       - run: scripts/rs-check.sh
 
   browser:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -42,7 +49,8 @@ jobs:
       - name: Does the change reach the app?
         id: change
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qvE '^(docs|\.claude)/|\.md$'; then
+          files="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! grep -qvE '^(docs|\.claude)/|\.md$' <<< "$files"; then
             echo "Nur Dokumente geändert: keine Browser-Prüfung nötig." >> "$GITHUB_STEP_SUMMARY"
           else echo "app=yes" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-node@v4
@@ -58,7 +66,9 @@ jobs:
             ~/.cargo/git
             fm/target
           key: browser-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock', 'fm/rust-toolchain.toml') }}
-          restore-keys: browser-${{ runner.os }}-
+          restore-keys: |
+            browser-${{ runner.os }}-
+            deploy-${{ runner.os }}-
       - name: Tools
         if: steps.change.outputs.app
         # Playwright stands beside the repository, not in it: only the checks need it

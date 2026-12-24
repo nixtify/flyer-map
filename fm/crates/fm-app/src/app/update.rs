@@ -45,6 +45,8 @@ pub fn watch(core: Core, ui: Ui) {
             w.arrived();
         },
     );
+    // from here on the app decides; before, `index.html` lets a waiting build take over at once
+    let _ = js_sys::Reflect::set(&window(), &"fmUpdates".into(), &true.into());
     for event in ["pointerdown", "keydown"] {
         let _ = window_event_listener_untyped(event, move |_| w.touched.set_value(crate::diag::now()));
     }
@@ -80,14 +82,13 @@ impl Waiting {
             return;
         }
         match next(self.moment()) {
-            _ if self.wanted.get_value() => self.switch(),
             Next::Switch => self.switch(),
             Next::Offer if !self.told.get_value() && !document().hidden() => {
                 self.told.set_value(true);
                 let text = if kept_on_device() == Some(false) { words::UPDATE_ENDS_TRYOUT } else { words::UPDATE_THERE };
                 let now = move |()| {
                     self.wanted.set_value(true);
-                    self.switch();
+                    self.settle();
                 };
                 self.ui.snack.set(Some(Snack { text: text.into(), action: Some((words::UPDATE_NOW, Callback::new(now))) }));
             }
@@ -102,12 +103,16 @@ impl Waiting {
         let out = self.core.peek(|i| i.device.lauf().is_some()).unwrap_or(false);
         let making = self.core.making.with_untracked(|m| m.values().any(|x| !x.failed()));
         Moment {
-            at_work: marking || drawing || out || making || writing() || !store::outbox_safe() || kept_on_device() == Some(false),
+            unsaved: writing() || !store::outbox_safe(),
+            wanted: self.wanted.get_value(),
+            at_work: marking || drawing || out || making || kept_on_device() == Some(false),
             reading: ui.place.with_untracked(Option::is_some)
                 || (ui.studio.get_untracked() && ui.form.get_untracked() == Form::Phone)
                 || ui.searching.get_untracked()
                 || ui.choosing.get_untracked()
-                || ui.locate.get_untracked() != Locate::Off,
+                || ui.locate.get_untracked() != Locate::Off
+                // the browser asks something of its own (a passkey), or another window is in front
+                || !document().has_focus().unwrap_or(true),
             hidden: document().hidden(),
             untouched_ms: crate::diag::now() - self.touched.get_value(),
         }

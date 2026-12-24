@@ -126,14 +126,30 @@ await within('the next build by itself', async () => await build() === 'C', 3000
 await within('the Aktion again', inAktion);
 ok(!(await offered.isVisible()), 'with nobody at work the app changes by itself and says nothing');
 
-// 6. a build that cannot start is not the end: the next one takes over without the app
-host.publish('D', (dir) => writeFileSync(join(dir, 'fm_app.js'), 'throw new Error("damaged on purpose"); export default 0;'));
+// 6. two builds shortly after one another: the first takes over while the second is still loading, and the second is whole all the same
+const files = () => page.evaluate(async () => Promise.all((await caches.keys()).filter((k) => k.startsWith('fm-app-')).map(async (k) => (await (await caches.open(k)).keys()).length)));
+const whole = Math.max(...await files());
+await work();
+host.publish('D');
 await comeBack();
-await within('the damaged build', async () => await build() === 'D', 30000);
-errors.length = 0;
-host.publish('E');
+await within('the offer of D', () => offered.isVisible());
+host.publish('E', (dir) => appendFileSync(join(dir, 'app.css'), '\n/* E */\n'));
+const release = host.hold('app.css');
+await comeBack();
+await within('E to load', async () => host.state.served.includes('app.css'));
+await offered.getByRole('button', { name: 'Jetzt aktualisieren' }).click();
+await within('D', async () => await build() === 'D' && await inAktion());
+release();
+await within('E', async () => await build() === 'E' && await inAktion(), 30000);
+ok((await files()).join() === String(whole), `the build that was loading while another took over is whole on the device (${await files()} of ${whole} files)`);
+
+// 7. a build that cannot start is not the end: the next one takes over without the app
+host.publish('F', (dir) => writeFileSync(join(dir, 'fm_app.js'), 'throw new Error("damaged on purpose"); export default 0;'));
+await comeBack();
+await within('the damaged build', async () => await build() === 'F', 30000);
+host.publish('G');
 await page.reload();
-await within('the repaired build', async () => await build() === 'E' && await page.evaluate(() => !document.getElementById('splash')), 30000);
+await within('the repaired build', async () => await build() === 'G' && await page.evaluate(() => !document.getElementById('splash')), 30000);
 ok(true, 'after a build that cannot start the next one takes over at once');
 
 assert.equal(errors.filter((e) => !e.includes('damaged on purpose')).length, 0, errors.join(' | '));

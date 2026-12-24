@@ -7,8 +7,11 @@ pub const QUIET_MS: f64 = 10_000.0;
 /// What is going on at the moment the new version waits.
 #[derive(Clone, Copy, Debug)]
 pub struct Moment {
-    /// Marking, drawing, writing, out in a Lauf, a map being made, edits only in memory, or the try-out (it would start over): only the
-    /// person can say when.
+    /// Something would be lost: words being typed, or edits the device could not store. Nothing changes the version then, not even a tap.
+    pub unsaved: bool,
+    /// The person asked for it.
+    pub wanted: bool,
+    /// Marking, drawing, out in a Lauf, a map being made, or the try-out (it would start over): only the person can say when.
     pub at_work: bool,
     /// Something is open that a new start would close: a sheet, a list, the search, the own position.
     pub reading: bool,
@@ -29,7 +32,11 @@ pub enum Next {
 }
 
 pub fn next(m: Moment) -> Next {
-    if m.at_work {
+    if m.unsaved {
+        Next::Wait
+    } else if m.wanted {
+        Next::Switch
+    } else if m.at_work {
         Next::Offer
     } else if m.hidden || (!m.reading && m.untouched_ms >= QUIET_MS) {
         Next::Switch
@@ -42,12 +49,19 @@ pub fn next(m: Moment) -> Next {
 mod tests {
     use super::*;
 
-    const IDLE: Moment = Moment { at_work: false, reading: false, hidden: false, untouched_ms: f64::INFINITY };
+    const IDLE: Moment = Moment { unsaved: false, wanted: false, at_work: false, reading: false, hidden: false, untouched_ms: f64::INFINITY };
 
     #[test]
     fn work_is_never_interrupted_not_even_out_of_sight() {
         assert_eq!(next(Moment { at_work: true, ..IDLE }), Next::Offer);
         assert_eq!(next(Moment { at_work: true, hidden: true, ..IDLE }), Next::Offer);
+    }
+
+    #[test]
+    fn a_tap_changes_it_in_the_middle_of_work_but_never_at_the_price_of_an_edit() {
+        assert_eq!(next(Moment { wanted: true, at_work: true, reading: true, untouched_ms: 0.0, ..IDLE }), Next::Switch);
+        assert_eq!(next(Moment { wanted: true, unsaved: true, ..IDLE }), Next::Wait);
+        assert_eq!(next(Moment { unsaved: true, at_work: true, hidden: true, ..IDLE }), Next::Wait);
     }
 
     #[test]

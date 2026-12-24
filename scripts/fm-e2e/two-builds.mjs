@@ -1,5 +1,6 @@
 // Stands in front of the local server and serves the app itself, so that a check can publish a newer build while a phone is using the old
-// one: `publish` puts a build there, `down` cuts the way to the server (the app's files still come), `broken` names a file that does not come.
+// one: `publish` puts a build there, `down` cuts the way to the server (the app's files still come), `broken` names a file
+// that does not come, `hold` one that takes its time.
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
@@ -14,7 +15,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 export async function twoBuilds(upstream) {
   const { hostname, port } = new URL(upstream);
   const work = mkdtempSync(join(tmpdir(), 'fm-builds-'));
-  const state = { build: null, down: false, broken: null, served: [] };
+  const state = { build: null, down: false, broken: null, held: null, served: [] };
   const sockets = new Set();
   // the server knows its own address only: requests carry it instead of this one
   const outgoing = (headers) => ({ ...headers, host: `${hostname}:${port}`, ...(headers.origin ? { origin: upstream } : {}) });
@@ -31,7 +32,7 @@ export async function twoBuilds(upstream) {
     state.served = [];
   }
 
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (/^\/v[67]\//.test(path)) {
       if (state.down) return req.socket.destroy();
@@ -41,6 +42,7 @@ export async function twoBuilds(upstream) {
     }
     const file = path === '/' ? 'index.html' : path.slice(1);
     state.served.push(file);
+    if (file === state.held?.file) await state.held.until;
     if (file === state.broken) return res.writeHead(500).end();
     try { res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(join(state.build, file))); } catch { res.writeHead(404).end(); }
   });
@@ -56,6 +58,8 @@ export async function twoBuilds(upstream) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return {
     base: `http://localhost:${server.address().port}`, state, publish,
+    /** Let a file wait until the function this answers is called: a build that is still loading. */
+    hold(file) { let release; state.held = { file, until: new Promise((r) => { release = r; }) }; return () => { state.held = null; release(); }; },
     /** Cut the way to the server, with the connections that stand. */
     cut() { state.down = true; for (const s of sockets) s.destroy(); sockets.clear(); },
     close() { for (const s of sockets) s.destroy(); server.closeAllConnections(); server.close(); rmSync(work, { recursive: true, force: true }); },

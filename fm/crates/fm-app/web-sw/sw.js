@@ -38,11 +38,14 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('fm-app-') && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil((async () => {
+    // an even newer build may be loading into its cache right now: then the next one that takes over clears up
+    if (!self.registration.installing) {
+      const old = (await caches.keys()).filter((k) => k.startsWith('fm-app-') && k !== CACHE);
+      await Promise.all(old.map((k) => caches.delete(k)));
+    }
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (event) => {

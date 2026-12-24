@@ -30,23 +30,21 @@
         console.error(error);
         const text = document.getElementById('splash-text');
         if (text) text.textContent = 'Die App konnte nicht starten. Bitte lade die Seite neu.';
-        window.fmFailed = true;
-        dispatchEvent(new Event('fm-failed'));
       });
     </script>
     <!-- Offline: after the first load the app comes from the device (sw.js); a browser without service workers simply loads it as always.
-         When to change to a newer build is the app's to say (app/update.rs). One that cannot start cannot say it: then the newer one takes over at once. -->
+         When to change to a newer build is the app's to say (app/update.rs). One that does not start
+         (or crashed, or is from before the app could do that) cannot say it: then the newer one takes over at once. -->
     <script>
       if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', function () {
         var workers = navigator.serviceWorker, asked = false;
         workers.register('sw.js').then(function (reg) {
           function rescue() {
-            if (asked || !reg.waiting || !(window.fmFailed || document.getElementById('crash'))) return;
+            if (asked || !reg.waiting || (window.fmUpdates && !document.getElementById('crash'))) return;
             asked = true;
             workers.addEventListener('controllerchange', function () { location.reload(); });
             reg.waiting.postMessage('take-over');
           }
-          addEventListener('fm-failed', rescue);
           reg.addEventListener('updatefound', function () { reg.installing.addEventListener('statechange', rescue); });
           rescue();
         }).catch(function () {});
