@@ -163,7 +163,7 @@ pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
             let tool = ui.tool.get_untracked();
             // Strecke only cares for streets: a tap close to one takes the street, not a house beside it (as in v5)
             let street_first = (tool == Tool::Walk).then(|| ground.index.street_at(at, tools::STREET_FIRST_PX * m_per_px)).flatten().map(Hit::Street);
-            let hit = street_first.unwrap_or_else(|| tools::hit(&ground.index, at, reach));
+            let hit = street_first.unwrap_or_else(|| tools::hit(&ground.index, &ground.field, at, reach));
             match (&hit, tool) {
                 (Hit::House(h), Tool::Look) => {
                     let key = ground.field.houses[*h as usize].key.clone();

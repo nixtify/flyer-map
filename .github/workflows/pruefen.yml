@@ -1,5 +1,6 @@
-# The checks every pull request has to pass. `rust`: file lengths, format, Clippy, tests, rings (scripts/rs-check.sh). `browser`: the built
-# app in Chromium, alone and against the server in workerd, and what a whole city costs. Reads nothing secret.
+# The checks every pull request has to pass. `rust`: file lengths, format, Clippy, tests, rings (scripts/rs-check.sh). `browser`: the app, built
+# once (`app`), then beside each other against the server in workerd (`server`) and alone in Chromium (`ablauf`); it is green only when all of
+# them are. Reads nothing secret.
 name: Prüfen
 
 on:
@@ -28,10 +29,12 @@ jobs:
       - run: node --test '.claude/hooks/*.test.mjs' 'scripts/*.test.mjs'
       - run: scripts/rs-check.sh
 
-  browser:
+  app:
     if: ${{ !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base != null) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.change.outputs.app }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,56 +53,124 @@ jobs:
           node-version: 22
       - uses: ./.github/actions/rust-bau
         if: steps.change.outputs.app
-      - name: Tools
-        if: steps.change.outputs.app
-        # Playwright stands beside the repository, not in it: only the checks need it
-        run: |
-          npm ci --no-audit --no-fund
-          bash scripts/rs-setup.sh
-          npm install --global --no-audit --no-fund playwright@1.63.0
-          playwright install --with-deps chromium
-          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
       # the app is built once, here, and named for the Unstable link: what the checks ran on is what unstable.yml ships
-      - name: Server and app together (workerd)
+      - name: Build
         if: steps.change.outputs.app
         env:
           LINK: unstable
           FM_DEPLOY: ${{ github.event.number && format('PR {0}, Lauf {1}', github.event.number, github.run_number) }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: FM_COMMIT="${HEAD:0:7}" scripts/fm-edge-local.sh
-      # from here on with the app that step built
-      - name: Working with the app
-        if: steps.change.outputs.app
-        run: node scripts/fm-e2e/bench-flow.mjs
-      - name: Design manifest
-        if: steps.change.outputs.app
-        run: node scripts/fm-e2e/design-check.mjs
-      - name: What a whole city costs
-        if: steps.change.outputs.app
         run: |
-          set -o pipefail
-          { echo '### Messlauf: 100 Gebiete, rund 40.000 Häuser, CPU viermal gebremst'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          node scripts/fm-e2e/measure-city.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-      - name: What moving over a full map costs
+          npm ci --no-audit --no-fund
+          bash scripts/rs-setup.sh
+          FM_COMMIT="${HEAD:0:7}" scripts/fm-web-build.sh --release
+      - uses: actions/upload-artifact@v4
         if: steps.change.outputs.app
+        with:
+          name: app
+          path: dist-fm
+          retention-days: 1
+
+  server:
+    name: server (workerd)
+    needs: app
+    if: needs.app.outputs.changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ./.github/actions/rust-bau
+      - uses: ./.github/actions/chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: dist-fm
+      - name: Server and app together
         run: |
-          set -o pipefail
-          { echo '### Karte mit rund 39.000 Häusern: Arbeit je Bild'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          node scripts/fm-e2e/measure-map.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          npm ci --no-audit --no-fund
+          bash scripts/rs-setup.sh
+          APP=built scripts/fm-edge-local.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worker
+          path: fm/crates/fm-edge/build
+          retention-days: 1
+
+  ablauf:
+    name: ${{ matrix.name }}
+    needs: app
+    if: needs.app.outputs.changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      # all that is wrong is told at once
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Working with the app, run: bench-flow }
+          - { name: Design manifest, run: design-check }
+          - { name: What a whole city costs, run: measure-city }
+          - { name: What moving over a full map costs, run: measure-map }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ./.github/actions/chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: dist-fm
+      - shell: bash # (with pipefail)
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          node "scripts/fm-e2e/$RUN.mjs" 2>&1 | tee run.log && ended=0 || ended=$?
+          # the numbers also when one of them is over its limit: then they are wanted most
+          case "$RUN" in measure-*) { echo "### $RUN, CPU gebremst"; echo '```'; cat run.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY";; esac
+          exit "$ended"
+
+  # the one name that has to be green
+  browser:
+    needs: [app, server, ablauf]
+    if: ${{ always() && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base != null) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Did all of them pass?
+        env:
+          APP: ${{ needs.app.result }}
+          CHANGED: ${{ needs.app.outputs.changed }}
+          SERVER: ${{ needs.server.result }}
+          ABLAUF: ${{ needs.ablauf.result }}
+        run: |
+          echo "app $APP, server $SERVER, ablauf $ABLAUF"
+          [ "$APP" = success ]
+          [ -z "$CHANGED" ] || { [ "$SERVER" = success ] && [ "$ABLAUF" = success ]; }
+      - uses: actions/checkout@v4
+        if: needs.app.outputs.changed
+      - uses: actions/download-artifact@v4
+        if: needs.app.outputs.changed
+        with:
+          name: app
+          path: unstable/app
+      - uses: actions/download-artifact@v4
+        if: needs.app.outputs.changed
+        with:
+          name: worker
+          path: unstable/worker
       - name: Hand over to the Unstable link
-        if: steps.change.outputs.app
+        if: needs.app.outputs.changed
         env:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          mkdir unstable
-          cp -r dist-fm unstable/app
-          cp -r fm/crates/fm-edge/build unstable/worker
           cp -r fm/crates/fm-directory/migrations unstable/migrations
           echo "$HEAD" > unstable/commit
       - uses: actions/upload-artifact@v4
-        if: steps.change.outputs.app
+        if: needs.app.outputs.changed
         with:
           name: unstable
           path: unstable

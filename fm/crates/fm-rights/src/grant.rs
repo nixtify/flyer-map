@@ -1,5 +1,6 @@
 use crate::{Capability, Role, Scope};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// One right given to a person or guest: a role in a scope, for a while. The role is a template: single capabilities can be added and taken away for
 /// this one person.
@@ -38,6 +39,17 @@ impl Grant {
     /// taken, and it ends with this one.
     pub fn taken_over(&self, gebiet: Scope) -> Grant {
         Grant { not_after: self.not_after, minus: self.minus.clone(), ..Grant::new(Role::Helper, gebiet) }
+    }
+
+    /// The grant where the standard of its role is another: `schalter` says what is on or off there. What was added to or taken from this one person
+    /// stays as it was said for them.
+    pub fn switched(&self, schalter: &BTreeMap<Capability, bool>) -> Grant {
+        let mut grant = self.clone();
+        let said = |c: &Capability| self.plus.contains(c) || self.minus.contains(c);
+        for (capability, on) in schalter.iter().filter(|(c, _)| !said(c)) {
+            if *on { &mut grant.plus } else { &mut grant.minus }.push(*capability);
+        }
+        grant
     }
 
     /// Everything it can lead to: its own capabilities and, where it lets somebody take a Gebiet over, what follows from that.

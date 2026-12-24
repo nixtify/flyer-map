@@ -8,12 +8,12 @@ mod frame;
 pub mod meldung;
 mod view;
 
-pub use directory::{display_code, is_code, normalize_code, Invite, People, PeopleAsk, Person, CODE_LEN, CODE_LETTERS};
+pub use directory::{code_in, display_code, normalize_code, Invite, People, PeopleAsk, Person, CODE_LEN, CODE_LETTERS};
 pub use frame::{ClientFrame, ClientMsg, Online, ProtocolError, Push, Pushed, ServerFrame, ServerMsg, You};
 pub use view::{Catchup, SheetPage, Snapshot};
 
 /// The protocol version in every frame.
-pub const VERSION: u16 = 9;
+pub const VERSION: u16 = 10;
 /// Counts up when the rules change who sees what. The server says it with everything it cuts to a person: a copy made by older rules lacks things
 /// (or holds too many), and no entry of the log says so. 1: Helpers see every Gebiet they can collect in. 2: ended Läufe are
 /// everybody's to see, private ones only of those who were let in.
