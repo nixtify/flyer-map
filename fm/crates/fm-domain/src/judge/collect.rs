@@ -2,7 +2,7 @@
 //! gives back what is one's own; the Gebiet is free when the last has left. What was marked stays.
 use super::{
     geometry::children,
-    lauf::{begin, ended, moment, set, with_changes, RESUME_WITHIN_MS},
+    lauf::{begin, ended, moment, set, too_late, with_changes, RESUME_WITHIN_MS},
     validate, Judged,
 };
 use crate::{
@@ -86,22 +86,36 @@ pub(super) fn counted(lauf: &Lauf, by: i32, at: u64) -> Lauf {
     with_changes(lauf, moved_at(lauf.changes(), at, by)).unwrap_or_else(|_| Lauf { rev: lauf.rev + 1, ..lauf.clone() })
 }
 
-/// Leave the Gebiet: only for oneself.
+/// The Lauf with `persons` people in all from `at` on, said by one of those at it: the difference are their own, and go with them.
+pub(super) fn recounted(lauf: &Lauf, who: &str, persons: u16, at: u64) -> Lauf {
+    let mut lauf = lauf.clone();
+    let all = i32::from(lauf.persons);
+    let Some(mine) = lauf.mit.iter_mut().find(|m| m.wer == who) else { return lauf };
+    let own = i32::from(mine.personen);
+    let now = (own + i32::from(persons) - all).clamp(1, i32::from(MAX_PERSONS));
+    mine.personen = now as u16;
+    let at = at.max(mine.seit);
+    counted(&lauf, now - own, at)
+}
+
+/// Leave the Gebiet: only for oneself. A phone without a network may say it after the Lauf ended: then they had not stayed until its end.
 pub(super) fn leave(world: &World, cx: &Ctx, id: &GebietId, at: Option<u64>) -> Result<Judged, Reason> {
     cx.visible(world, id)?;
-    let here = |lauf: &&Lauf| lauf.blatt.gebiet == *id;
-    let mine = world.laeufe.values().filter(here).find_map(|l| Some((l, l.dabei().find(|m| m.wer == cx.principal)?)));
-    let (lauf, mine) = mine.ok_or(Reason::NotCollected)?;
-    let at = moment(at, mine.seit, cx);
-    let last = lauf.dabei().count() == 1;
-    if last && at >= lauf.last_known() {
+    let here = || world.laeufe.values().filter(|l| l.blatt.gebiet == *id);
+    let said = moment(at, 0, cx);
+    let heard_late = || here().filter(|l| l.stayed(cx.principal) && !too_late(l, said, cx)).max_by_key(|l| l.ended_at);
+    let lauf = here().find(|l| l.is_dabei(cx.principal)).or_else(heard_late).ok_or(Reason::NotCollected)?;
+    let mine = lauf.mit.iter().find(|m| m.wer == cx.principal).ok_or(Reason::NotCollected)?;
+    let at = said.max(mine.seit);
+    let others = lauf.mit.iter().filter(|m| m.wer != cx.principal && (m.bis.is_none() || m.blieb)).count();
+    if others == 0 && at >= lauf.last_known() {
         return Ok(Judged::one(ended(lauf, at)));
     }
-    // (the last to be heard of need not be the last who was there)
     let mut lauf = counted(lauf, -i32::from(mine.personen), at);
     for one in lauf.mit.iter_mut().filter(|m| m.wer == cx.principal) {
-        one.bis = Some(at);
+        (one.bis, one.blieb) = (Some(at), false);
     }
+    // (the last to be heard of need not be the last who was there)
     let known = lauf.last_known();
-    Ok(Judged::one(if last { ended(&lauf, known) } else { set(lauf) }))
+    Ok(Judged::one(if others == 0 { ended(&lauf, known) } else { set(lauf) }))
 }

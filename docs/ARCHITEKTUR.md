@@ -115,7 +115,8 @@ Gerät (Browser)                                       Cloudflare
   Leitung daran berichtigt, gilt danach ganz. Einen Tag nach dem letzten Lebenszeichen ist der Lauf zu Ende. Dafür läutet kein Wecker, das stellt der nächste Befehl
   von irgendwem fest. Ist das ein Haus in diesem Lauf, geht er weiter.
 - **Gemeinsam einsammeln** (`judge/collect.rs`, `mit.rs`): `Collect` beginnt einen Lauf oder stellt den Absender in den, der dort schon läuft; ein zweiter
-  entsteht so nicht, auch wenn zwei Geräte ohne Netz übernommen haben. Kommen und Gehen ändert die Personenzahl ab dem Zeitpunkt, den das Gerät nennt (`uhr::moved_at`). Wer dabei ist, steht im Lauf (`Lauf.mit`: Kennung, Personenzahl, von, bis), nie mit
+  entsteht so nicht, auch wenn zwei Geräte ohne Netz übernommen haben. Kommen und Gehen ändert die Personenzahl ab dem Zeitpunkt, den das Gerät nennt (`uhr::moved_at`). Wie viele es sind, sagt nur,
+  wer dabei ist, und jeder nimmt beim Gehen seine Leute mit. Ein Verlassen, das erst nach dem Ende ankommt, gilt trotzdem ab seinem Zeitpunkt. Wer dabei ist, steht im Lauf (`Lauf.mit`: Kennung, Personenzahl, von, bis), nie mit
   Namen. Daraus folgt das Recht, dort zu markieren; `Release` beendet es nur für den Absender, mit dem Letzten endet der Lauf. Von selbst wird nichts frei:
   ein vergessenes Gebiet gibt die Leitung mit `RunEnd` frei. Jeder ist in höchstens einem Gebiet dabei, außer wer die Aktion leitet. Übernehmen
   zeigt nie etwas Neues: man muss das Gebiet vorher schon lesen dürfen. Was das Gerät vor dem Verlassen oder „Gebiet fertig“ gesammelt hat, schickt es davor.

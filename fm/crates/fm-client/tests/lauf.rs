@@ -203,3 +203,28 @@ fn whoever_left_is_not_out_there() {
     rig.beat();
     assert!(!out(&rig) && rig.device.world().laeufe[&s1].status == fm_domain::LaufStatus::Active);
 }
+
+/// Whoever leaves a Lauf that is shut to others hears that they left.
+#[test]
+fn leaving_a_private_lauf_is_heard_of() {
+    let mut rig = Rig::live(ben());
+    rig.other(&admin(), collected_by(area("a2", fm_domain::Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    rig.other(&admin(), collect("s1", "a2"));
+    rig.beat();
+    rig.bring();
+    let act = |rig: &mut Rig, body| {
+        let (_, dos) = rig.device.act(body, rig.now);
+        rig.run(dos);
+        rig.tick(PACE);
+        rig.beat();
+        rig.bring();
+    };
+    act(&mut rig, collect("s2", "a2"));
+    let shut = fm_domain::Join::Privat;
+    rig.other(&admin(), Body::RunUpdate { id: fm_domain::LaufId::new("s1"), persons: None, join: Some(shut), paused: None, at: None });
+    rig.beat();
+    rig.bring();
+    assert!(rig.device.world().sammelt("ben").is_some());
+    act(&mut rig, release("a2"));
+    assert!(rig.device.outbox().settling.is_empty() && rig.device.world().sammelt("ben").is_none(), "{:?}", rig.device.world().laeufe);
+}

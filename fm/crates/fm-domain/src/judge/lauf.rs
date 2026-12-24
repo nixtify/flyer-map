@@ -2,7 +2,7 @@
 //! none counts the houses of another. The times come from the device that did it (it may have been offline), held between what the Lauf already
 //! knows and the server's now.
 use super::{
-    collect::{counted, not_elsewhere},
+    collect::{counted, not_elsewhere, recounted},
     validate, Judged,
 };
 use crate::{
@@ -109,7 +109,15 @@ pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resou
     };
     let lauf = mark.lauf.as_ref().and_then(|id| world.laeufe.get(id)).filter(here).or_else(along)?;
     let before_its_end = lauf.ended_at.is_none_or(|end| mark.op.decode().is_some_and(|c| c.wall <= end));
-    let counts = if before_its_end { open_to(lauf, resource, cx) } else { may_add(world, cx, &lauf.id) };
+    // (whoever was at it then has it counted there, though it was shut to others and has ended since)
+    let along = mark.op.decode().is_some_and(|c| lauf.was_dabei(cx.principal, c.wall));
+    let counts = if before_its_end && along {
+        Ok(())
+    } else if before_its_end {
+        open_to(lauf, resource, cx)
+    } else {
+        may_add(world, cx, &lauf.id)
+    };
     (counts.is_ok() && (before_its_end || mark.nachtrag)).then(|| lauf.id.clone())
 }
 
@@ -211,7 +219,7 @@ pub(super) fn begin(world: &World, cx: &Ctx, input: &LaufIn, resource: &Resource
 }
 
 /// Has the Lauf ended by `at`, or so long ago that nothing more is said about it?
-fn too_late(lauf: &Lauf, at: u64, cx: &Ctx) -> bool {
+pub(super) fn too_late(lauf: &Lauf, at: u64, cx: &Ctx) -> bool {
     lauf.ended_at.is_some_and(|end| at >= end || cx.now.saturating_sub(end) > RESUME_WITHIN_MS)
 }
 
@@ -234,11 +242,20 @@ pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Resul
     if too_late(lauf, at, cx) {
         return Err(Reason::RunEnded);
     }
-    let changes = said_at(lauf.changes(), at, new.persons, new.paused);
+    // those who collect are as many as came: nobody else says how many
+    let recounted = match new.persons.filter(|_| !lauf.mit.is_empty()) {
+        Some(persons) if persons > MAX_PERSONS => return Err(Reason::BadValue),
+        Some(_) if !lauf.mit.iter().any(|m| m.wer == cx.principal && (m.bis.is_none() || m.blieb)) => return Err(Reason::NotCollected),
+        Some(persons) if persons != lauf.persons => Some(recounted(lauf, cx.principal, persons, at)),
+        _ => None,
+    };
+    let persons = new.persons.filter(|_| lauf.mit.is_empty());
+    let lauf = recounted.as_ref().unwrap_or(lauf);
+    let changes = said_at(lauf.changes(), at, persons, new.paused);
     let join = new.join.unwrap_or(lauf.join);
     // to pause or to go on is a sign of somebody, how many they are is not
     let woken = new.paused.is_some().then(|| signed(lauf, at)).flatten();
-    if changes == lauf.changes() && join == lauf.join && woken.is_none() {
+    if changes == lauf.changes() && join == lauf.join && woken.is_none() && recounted.is_none() {
         return Ok(Judged::unchanged());
     }
     Ok(Judged::one(set(Lauf { join, ..with_changes(&woken.unwrap_or_else(|| lauf.clone()), changes)? })))

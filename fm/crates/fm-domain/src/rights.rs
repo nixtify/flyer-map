@@ -175,6 +175,10 @@ impl<'a> Ctx<'a> {
         let guest = self.guest_of.iter().any(|(own, _)| *own == lauf.id);
         guest || lauf.by == self.principal || lauf.is_dabei(self.principal) || self.decide(Action::ManageAktion, &self.aktion_resource()).is_allowed()
     }
+    /// Whoever collected in it knows of it also after leaving: how else would their device hear that they left?
+    fn was_in(&self, lauf: &Lauf) -> bool {
+        lauf.mit.iter().any(|m| m.wer == self.principal)
+    }
     /// May the caller know of the Lauf, as it is in `lauf`? While it is under way whoever reads its sheet, unless it is private; once it has ended also
     /// whoever knows the Aktion and the Gebiet.
     pub fn sees_lauf(&self, world: &World, lauf: &Lauf) -> bool {
@@ -182,7 +186,8 @@ impl<'a> Ctx<'a> {
         if lauf.status == LaufStatus::Ended && self.overview() && self.knows(&held.value) {
             return true;
         }
-        self.may_in(Action::Read, &held.value, &lauf.blatt) && (lauf.status == LaufStatus::Ended || lauf.join != Join::Privat || self.invited(lauf))
+        self.may_in(Action::Read, &held.value, &lauf.blatt)
+            && (lauf.status == LaufStatus::Ended || lauf.join != Join::Privat || self.invited(lauf) || self.was_in(lauf))
     }
     /// Does the caller lose sight of something with this event, which they may not see (asked when [`Ctx::sees`] said no)? What their device holds of it
     /// must go.

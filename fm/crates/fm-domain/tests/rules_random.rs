@@ -37,6 +37,8 @@ fn check(b: &Bench) {
         assert!(lauf.ended_at.is_some() || live(&lauf.blatt.gebiet).is_some(), "what runs, runs in a live Gebiet");
         assert!(lauf.ended_at.is_some() || !b.world.fertig.contains_key(&lauf.blatt), "nothing runs in what is done");
         let sammelt = b.world.gebiete[&lauf.blatt.gebiet].value.aufgabe(&lauf.blatt) == Some(Aufgabe::Einsammeln);
+        let there = lauf.mit.iter().filter(|m| m.bis.is_none() || m.blieb);
+        assert!(!sammelt || lauf.uhr.len() > 90 || u32::from(lauf.persons) == there.map(|m| u32::from(m.personen)).sum(), "{lauf:?}");
         assert!(lauf.mit.is_empty() != sammelt, "who is at it is known of those who collect");
         assert!(!sammelt || lauf.ended_at.is_some() == (lauf.dabei().count() == 0), "it runs as long as somebody is at it");
         assert!(lauf.mit.iter().all(|m| m.bis.is_none_or(|bis| m.seit <= bis && lauf.ended_at.is_none_or(|end| bis <= end))), "{lauf:?}");

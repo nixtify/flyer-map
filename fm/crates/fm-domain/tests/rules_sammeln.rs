@@ -220,6 +220,9 @@ fn what_was_stored_before_is_still_read() {
 fn leave_at(g: &str, at: u64) -> Body {
     Body::Release { gebiet: gebiet(g), at: Some(at) }
 }
+fn one_in(lauf: &str, g: &str, n: usize, wall: u64) -> Body {
+    marks(g, vec![in_lauf(lauf, mark(house(n), Status::Completed, stamp(wall, "x")))])
+}
 fn uhr(b: &Bench, id: &str) -> Vec<(u64, u16)> {
     lauf(b, id).changes().iter().map(|c| ((c.at - NOW) / MIN, c.persons)).collect()
 }
@@ -245,17 +248,80 @@ fn coming_and_going_heard_of_late_counts_from_when_it_was() {
     assert_eq!(uhr(&b, "s1")[3..], [(60, 3), (70, 2), (80, 0)]);
 }
 
-/// The Leitung says it was over earlier than somebody left, whom only the list of those at it knows of.
+/// The Leitung says it was over earlier than somebody left who came with nobody, so that only the list of those at it knows of them.
 #[test]
 fn it_ends_no_earlier_than_the_last_who_left() {
     let mut b = Bench::furnished();
     b.now = NOW + 60 * MIN;
-    b.ok(&admin(), Body::RunStart { run: fm_domain::LaufIn { id: LaufId::new("s1"), blatt: blatt("h1"), persons: 0, join: Join::Team, at: Some(NOW) } });
+    b.ok(&admin(), collect_at("s1", "h1", 1, NOW));
     b.ok(&helper("hugo"), collect_at("s1", "h1", 1, NOW + 10 * MIN));
-    b.ok(&admin(), Body::RunUpdate { id: LaufId::new("s1"), persons: Some(0), join: None, paused: None, at: Some(NOW + 10 * MIN) });
+    let paused = |paused, at| Body::RunUpdate { id: LaufId::new("s1"), persons: None, join: None, paused: Some(paused), at: Some(NOW + at * MIN) };
+    b.ok(&admin(), paused(true, 15));
     b.ok(&helper("hugo"), leave_at("h1", NOW + 40 * MIN));
     b.ok(&admin(), Body::RunEnd { id: LaufId::new("s1"), at: Some(NOW + 20 * MIN) });
     assert_eq!(lauf(&b, "s1").ended_at, Some(NOW + 40 * MIN));
+}
+
+/// However many somebody says they are, they take their own with them, and the others stay.
+#[test]
+fn whoever_leaves_takes_the_people_they_counted() {
+    let (hugo, heidi) = (helper("hugo"), helper("heidi"));
+    let all = |persons| Body::RunUpdate { id: LaufId::new("s1"), persons: Some(persons), join: None, paused: None, at: None };
+    for (came, then) in [(1, 4), (3, 1)] {
+        let mut b = Bench::furnished();
+        b.ok(&hugo, collect_at("s1", "h1", came, NOW));
+        b.now += MIN;
+        b.ok(&hugo, all(then));
+        b.now += MIN;
+        b.ok(&heidi, collect("s1", "h1"));
+        assert_eq!(lauf(&b, "s1").persons, then + 1);
+        b.now += MIN;
+        assert_eq!(b.no(&admin(), all(9)), Reason::NotCollected, "how many they are is theirs to say");
+        b.ok(&hugo, release("h1"));
+        assert_eq!(lauf(&b, "s1").persons, 1, "heidi alone");
+    }
+}
+
+/// He left before it was said to be done, and is heard of after: he had not stayed, and does not come back with it.
+#[test]
+fn leaving_is_heard_of_after_the_end() {
+    let mut b = Bench::furnished();
+    let (hugo, heidi) = (helper("hugo"), helper("heidi"));
+    b.ok(&hugo, collect("s1", "h1"));
+    b.ok(&heidi, collect("s1", "h1"));
+    b.now = NOW + 60 * MIN;
+    b.ok(&heidi, fertig("h1", true));
+    b.now = NOW + 70 * MIN;
+    assert_eq!(b.no(&hugo, leave_at("h1", NOW + 65 * MIN)), Reason::NotCollected, "it was over by then");
+    b.ok(&hugo, leave_at("h1", NOW + 30 * MIN));
+    assert_eq!((uhr(&b, "s1"), lauf(&b, "s1").ended_at), (vec![(0, 2), (30, 1)], Some(NOW + 60 * MIN)));
+    b.ok(&heidi, fertig("h1", false));
+    assert!(lauf(&b, "s1").is_dabei("heidi") && !lauf(&b, "s1").is_dabei("hugo"));
+    b.ok(&hugo, collect("s2", "h2"));
+}
+
+/// Coming back counts from after one left, whatever the phone says.
+#[test]
+fn nobody_comes_back_before_they_left() {
+    let mut b = Bench::furnished();
+    let hugo = helper("hugo");
+    b.ok(&hugo, collect("s1", "h1"));
+    b.ok(&helper("heidi"), collect("s1", "h1"));
+    b.now = NOW + 60 * MIN;
+    b.ok(&hugo, leave_at("h1", NOW + 30 * MIN));
+    b.ok(&hugo, collect_at("s1", "h1", 1, NOW + 10 * MIN));
+    assert_eq!(uhr(&b, "s1"), [(0, 2)], "back at the moment he left, not twice from before it");
+}
+
+/// He saw the Gebiet by another right than the one he collects by. Without that he sees nothing there, though he is still named.
+#[test]
+fn whoever_may_not_look_any_more_does_not_work_there() {
+    let mut b = Bench::furnished();
+    let mut both = anna();
+    both.access.grants.extend(viewer().access.grants);
+    b.ok(&both, collect("s1", "a1"));
+    b.ok(&both, done_by("anna", "a1!e", 1, NOW));
+    assert!(matches!(b.no(&anna(), done_by("anna", "a1!e", 2, NOW + 1)), Reason::Forbidden { .. }));
 }
 
 /// Being at it lets nobody do more than their right does: whoever only looks from now on neither changes the Lauf nor ends it for the others.
@@ -288,6 +354,10 @@ fn whoever_is_at_it_stays_when_it_is_made_private() {
         fm_domain::Ctx::new(&org, &aktion, who, &b.world, b.now, &limits).sees_lauf(&b.world, &lauf(b, "s1"))
     };
     assert!(sees(&udo, &b) && !sees(&lead(), &b));
-    b.ok(&udo, release("a2"));
-    assert!(!sees(&udo, &b));
+    // what he did in it counts for it, also when it is over before he is heard of
+    let late = one_in("s1", "a2!e", 1, NOW + MIN);
+    b.now = NOW + 2 * MIN;
+    b.ok(&ben(), Body::RunEnd { id: LaufId::new("s1"), at: None });
+    b.ok(&udo, late);
+    assert_eq!(lauf(&b, "s1").houses, 1);
 }
