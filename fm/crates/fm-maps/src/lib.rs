@@ -9,7 +9,8 @@ mod binary;
 mod derive;
 pub mod made_up;
 mod piece;
+pub mod prepared;
 
 pub use assemble::{assemble, ground, pins};
-pub use derive::{derive, fetch_box, overpass_query, MapError, ENGINE};
+pub use derive::{derive, fetch_box, overpass_query, pieces, MapError, ENGINE};
 pub use piece::{content_type, looks_like_piece, name_of, Piece, PieceHouse, PieceStreet, FORMAT, HEAD};

@@ -1,5 +1,6 @@
 /* Joining (src/screens/beitreten/): the card of the first screen and the QR scanner over everything. */
 .join-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.join-actions .btn { --pad-x: 0.75rem; }
 .join-actions > :only-child { grid-column: 1 / -1; }
 
 /* the same in both colour schemes: what the camera sees, quiet black around it, and white controls that stand out from any picture */

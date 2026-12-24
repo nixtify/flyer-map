@@ -41,7 +41,7 @@ export function stats(map) {
 /** Map faults and lost graphics, for the diagnostics: cb(kind) with no details (they can hold addresses). */
 export function watchFaults(map, cb) {
   map.on('error', () => cb('error'));
-  map.getCanvas().addEventListener('webglcontextlost', () => cb('context-lost'));
+  map.getCanvas().addEventListener('webglcontextlost', () => { if (!over.has(map)) cb('context-lost'); });
   map.getCanvas().addEventListener('webglcontextrestored', () => cb('context-restored'));
 }
 
@@ -103,6 +103,9 @@ export function fit(map, w, s, e, n, top, right, bottom, left, animate) {
   map.fitBounds([[w, s], [e, n]], { padding: { top, right, bottom, left }, duration: animate ? 600 : 0, maxZoom: 17.5 });
 }
 export function flyTo(map, lng, lat, zoom) { map.easeTo({ center: [lng, lat], zoom, duration: 500 }); }
+/** The map is over: its picture memory on the graphics card is given back. */
+export function remove(map) { over.add(map); map.remove(); }
+const over = new WeakSet();
 export function resize(map) { map.resize(); }
 export function canvas(map) { return map.getCanvasContainer(); }
 /** `[width, height]` of the map on screen (CSS pixels). */

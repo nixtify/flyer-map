@@ -120,7 +120,8 @@ fn a_relation_around_a_building_that_is_there_already_is_not_a_second_house() {
 }
 
 /// A block 210 m by 220 m with a courtyard, drawn as a relation.
-fn block(tags: Value) -> Value {
+fn block(mut tags: Value) -> Value {
+    tags["type"] = "multipolygon".into();
     json!({"type": "relation", "id": 5, "tags": tags, "members": [
         {"type": "way", "ref": 71, "role": "outer", "geometry": line(&[(0.0, 1.0), (30.0, 1.0), (30.0, 21.0), (0.0, 21.0), (0.0, 1.0)])},
         {"type": "way", "ref": 72, "role": "inner", "geometry": line(&[(3.0, 4.0), (27.0, 4.0), (27.0, 18.0), (3.0, 18.0), (3.0, 4.0)])},
@@ -247,4 +248,18 @@ fn a_part_of_a_relation_that_is_a_building_itself_does_not_stand_for_the_whole()
     let mut whole = block(json!({"building": "apartments", "addr:housenumber": "9"}));
     whole["members"].as_array_mut().unwrap().push(json!({"type": "way", "ref": 74, "role": "outer", "geometry": ring}));
     assert_eq!(keys(&piece(vec![road(), garage, whole])), vec!["h:r5"]);
+}
+
+#[test]
+fn a_relation_that_only_gathers_the_parts_of_a_building_is_no_second_house() {
+    let mut parts = block(json!({"building": "apartments", "addr:housenumber": "9"}));
+    (parts["id"], parts["tags"]["type"]) = (6.into(), "building".into());
+    assert_eq!(keys(&piece(vec![road(), block(json!({"building": "apartments"})), parts])), vec!["h:r5"]);
+}
+
+#[test]
+fn a_path_no_house_stands_on_is_not_in_the_piece() {
+    let path = json!({"type": "way", "id": 2, "nodes": [21, 22], "tags": {"highway": "footway"}, "geometry": line(&[(-5.0, 40.0), (20.0, 40.0)])});
+    let bare = piece(vec![road(), path]);
+    assert!(!bare.streets.is_empty() && bare.streets.iter().all(|s| s.key.as_str().starts_with("s:s1:")), "{:?}", bare.streets);
 }
