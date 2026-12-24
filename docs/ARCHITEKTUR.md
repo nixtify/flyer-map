@@ -277,6 +277,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 0 | `fm-rights` | `decide`, Rollen, Bereiche, Grants |
 | 0 | `fm-protocol` | Befehle, Ereignisse, Antworten, Rahmen, Seiten |
 | 0 | `fm-area` | Gebiete zeichnen: Einrasten, verbundenes Zeichnen, Teilen, Prüfen |
+| 0 | `fm-bilanz` | Fortschritt, Verlauf eines Gebiets je Lauf, Feed, Auswertung je Gruppe, CSV; nur gezählt, nichts gespeichert |
 | 0 | `fm-field` | Häuser und Straßenstücke eines Gebiets; was ein Werkzeug trifft; Weg entlang der Straßen |
 | 0 | `fm-diag` | Log, Zähler, Zeiten, Brotkrumen, Bericht, Schwärzen |
 | 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
