@@ -100,7 +100,7 @@ impl Core {
     pub fn start(self, persona: Persona) {
         let at = now();
         // `?stadt`: a whole city instead of the small town, for measuring (scripts/fm-e2e/measure-city.mjs)
-        let city = web_sys::window().and_then(|w| w.location().search().ok()).is_some_and(|s| s.contains("stadt"));
+        let city = web_sys::window().and_then(|w| w.location().search().ok()).is_some_and(|s| s.split(['?', '&']).any(|p| p == "stadt"));
         let local = if city { Local::city(persona, at) } else { Local::new(persona, at) };
         let node = format!("w{}", at % 1_000_000);
         let device = Device::new(fm_local::frame(), local.me().clone(), &node, fm_client::Config::default(), None, None, at);
@@ -171,22 +171,25 @@ impl Core {
     }
 
     /// The clock moved: the device sends on its beat, the server stores on its own. Called several times a second, so the views hear of it
-    /// only when something came of it: whatever a tick changes, the device has something to do about.
+    /// only when something came of it: the device has something to do, or the try-out server said something (who is online, how far a Gebiet
+    /// is: the device takes that in without anything to do).
     pub fn pulse(self) {
         let moved = self.step(|inner, at| {
             let mut dos = inner.device.tick(at);
+            let mut told = false;
             // the try-out server keeps its own beat; the real one keeps it on Cloudflare
             if let Server::Local(local) = &mut inner.server {
                 if at >= inner.next_beat {
                     inner.next_beat = at + u64::from(fm_local::PACE_MS);
                     for msg in local.beat(at) {
+                        told = true;
                         dos.extend(inner.device.frame(msg, at));
                     }
                 }
             }
             let minute = at / MINUTE_MS;
             let turned = std::mem::replace(&mut inner.minute, minute) != minute;
-            (turned || !dos.is_empty(), dos)
+            (turned || told || !dos.is_empty(), dos)
         });
         if moved == Some(true) {
             self.rev.update(|r| *r += 1);
