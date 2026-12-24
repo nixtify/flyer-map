@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { audit } from './audit.mjs';
+import { readField } from './field.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.env.BASE;
@@ -59,6 +60,7 @@ const faults = [];
 async function device(width, height, more = {}) {
   const context = await browser.newContext({ viewport: { width, height }, ...more });
   await context.route('https://tiles.openfreemap.org/**', (r) => r.abort());
+  await context.addInitScript(readField);
   const page = await context.newPage();
   page.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) faults.push(m.text()); });
   // (with the diagnose mode on, more is recorded: the harder case)
@@ -108,17 +110,21 @@ await p.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
 await p.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await p.locator('.page .list-item', { hasText: SECRET.gebiet }).click();
 await p.getByText('Hier verteilen').click();
-await p.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 15000 });
+await p.waitForFunction(() => window.__field.all('houses').length > 20, null, { timeout: 15000 });
 const house = await p.evaluate(() => {
   const m = window.__fmMap;
-  const f = m.querySourceFeatures('fm-houses')[0];
+  const f = window.__field.all('houses')[0];
   const [a, , c] = f.geometry.coordinates[0];
   m.jumpTo({ center: [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], zoom: 17.5 });
-  return f.properties.key;
+  return f.key;
 });
 await p.waitForTimeout(600);
 await p.mouse.click(180, 370);
-await p.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, house);
+await p.waitForFunction((k) => window.__field.state('houses', k).s === 1, house);
+// (on the map a house is a number; its id is what the server keeps the mark under)
+const mark = await until('the mark', async () => (await call('GET', `/v6/aktionen/${aktion}/marks?gebiet=distel`, { cookie: owner })).json.tail.at(-1));
+const houseId = mark.event.key.replace('h:', '');
+ok(houseId.length > 5, `the id of the house (${houseId})`);
 await p.getByRole('button', { name: 'Fertig' }).click();
 await p.locator('.bench').waitFor({ state: 'detached' });
 await p.getByRole('button', { name: 'Mein Standort' }).click();
@@ -177,7 +183,7 @@ ok([PLACE.latitude, PLACE.longitude].every((v) => !near(v).endsWith('00')), 'the
 function near(v) { return String(v).slice(0, String(v).indexOf('.') + 4); }
 const words = [
   ...Object.values(SECRET).flatMap((s) => [s, ...s.split(/[ -]/).filter((w) => w.length > 5)]),
-  code, code.replaceAll('-', ''), org, aktion, me, ...cookies, ...STREETS, house, near(PLACE.latitude), near(PLACE.longitude), 'distel', PIECE.name,
+  code, code.replaceAll('-', ''), org, aktion, me, ...cookies, ...STREETS, houseId, near(PLACE.latitude), near(PLACE.longitude), 'distel', PIECE.name,
 ];
 function clean(log, which) {
   const low = log.toLowerCase();
