@@ -3,6 +3,7 @@ mod basemap;
 pub mod bridge;
 mod ink;
 pub mod layers;
+pub mod measure;
 mod paint;
 mod strokes;
 mod view;

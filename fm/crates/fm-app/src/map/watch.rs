@@ -50,7 +50,7 @@ pub fn notes(core: crate::core::Core, ui: crate::app::state::Ui, drawn: leptos::
             _ => super::layers::pins(&fm_field::Field::default(), []),
         };
         if last.as_ref() != Some(&(epoch, pins.clone())) {
-            with(|h| bridge::set_data(&h.map, super::layers::PINS, &pins));
+            with(|h| super::measure::feed(&h.map, super::layers::PINS, &pins));
         }
         let keys: Vec<fm_domain::Key> = sheet
             .map(|s| {

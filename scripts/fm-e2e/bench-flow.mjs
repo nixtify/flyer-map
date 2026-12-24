@@ -501,14 +501,22 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForTimeout(400);
   await page.waitForFunction(() => ['fm-houses', 'fm-dots'].some((s) => window.__fmMap.querySourceFeatures(s).length > 0), null, { timeout: 15000 });
   await page.waitForTimeout(800);
-  const house = await page.evaluate(() => {
-    const m = window.__fmMap; const f = m.querySourceFeatures('fm-houses')[0] ?? m.querySourceFeatures('fm-dots')[0];
-    const g = f.geometry; const at = g.type === 'Point' ? g.coordinates : g.coordinates[0].slice(0, 4).reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
-    m.jumpTo({ center: at, zoom: 18 });
-    const c = m.getCanvas().getBoundingClientRect(); const p = m.project(at);
-    return [c.x + p.x, c.y + p.y];
+  await page.evaluate(() => {
+    const m = window.__fmMap; const ring = m.querySourceFeatures('fm-areas').find((f) => f.properties.key === 'am-hang').geometry.coordinates[0];
+    m.jumpTo({ center: [0, 1].map((i) => ring.reduce((a, p) => a + p[i], 0) / ring.length), zoom: 17.5 });
   });
   await page.waitForTimeout(600);
+  // an open house, looked up right before the tap: others of the try-out mark too, and a tap on a done house opens it again
+  const house = await page.evaluate(() => {
+    const m = window.__fmMap; const canvas = m.getCanvas(); const c = canvas.getBoundingClientRect();
+    for (const f of m.querySourceFeatures('fm-houses')) {
+      if (m.getFeatureState({ source: 'fm-houses', id: f.properties.key }).s) continue;
+      const p = m.project(f.geometry.coordinates[0].slice(0, 4).reduce((a, q) => [a[0] + q[0] / 4, a[1] + q[1] / 4], [0, 0]));
+      if (document.elementFromPoint(c.x + p.x, c.y + p.y) === canvas) return [c.x + p.x, c.y + p.y];
+    }
+    return null;
+  });
+  ok(house, 'marker: an open house on the screen');
   await page.mouse.click(house[0], house[1]);
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
   await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item:has-text("Am Hang")').click();
@@ -1102,6 +1110,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const report = await page.evaluate(() => navigator.clipboard.readText());
   const parsed = JSON.parse(report);
   ok(parsed.schema === 1 && parsed.histograms['marking.apply_ms'] && parsed.probes.sync, 'diag: the report holds the timings and the parts');
+  ok(parsed.histograms['map.tap_ms']?.count >= 1, `diag: from a tap to the colour on the screen (${JSON.stringify(parsed.histograms['map.tap_ms'])})`);
   ok(!/Kim|Albrecht|51\.2013|13\.0061|example|nordstadt/i.test(report), 'diag: the report names no person, place, address or id');
   // what this page ended with is there after a reload
   await page.reload();
@@ -1124,6 +1133,17 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await p2.locator('.diag-readout').waitFor();
   await p2.waitForTimeout(1500);
   ok(/\d+ fps · sync/.test(await p2.locator('.diag-readout').textContent()), `diag: diagnose mode shows a readout (${await p2.locator('.diag-readout').textContent()})`);
+  // what a phone tells about the map: frames only while it moves, and nothing fed to it while nobody touches it
+  await p2.keyboard.press('Escape');
+  await p2.waitForFunction(() => !window.__fmMap.isMoving());
+  const told = () => p2.evaluate(() => { const r = JSON.parse(window.__fmDiag()); return { frames: r.histograms['map.moving_ms']?.count ?? 0, fed: r.counters['map.fed'] }; });
+  const before = await told();
+  await p2.waitForTimeout(1500);
+  const still = await told();
+  ok(before.fed > 0 && still.fed === before.fed && still.frames === before.frames, `diag: a map at rest is not fed and counts no frames (${JSON.stringify([before, still])})`);
+  await p2.evaluate(() => new Promise((done) => { window.__fmMap.once('moveend', done); window.__fmMap.panBy([120, 80], { duration: 600 }); }));
+  const moved = await told();
+  ok(moved.frames > still.frames && moved.fed === still.fed, `diag: the frames of a moving map, which is fed nothing new (${JSON.stringify(moved)})`);
   await d.close();
 }
 
