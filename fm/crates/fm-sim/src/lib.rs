@@ -5,8 +5,9 @@ use fm_aktion::{Aktion, Channel, Config, ConnState, Fault, MemJournal, Out};
 use fm_client::{Device, Do, Notice, StoredBase, StoredOutbox};
 use fm_domain::{BlattId, Body, Caller, Frame, Key, Limits, OpId, Reason, Sheet, Status};
 use fm_protocol::{ClientMsg, ServerMsg, SheetPage, Snapshot};
+use fm_rights::AccessSet;
 use fm_testkit::{admin, aktion, command, furniture, org, Rng, NOW};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 mod people;
 mod weather;
@@ -29,6 +30,8 @@ enum Arrival {
 /// One device, the person holding it, and what lies between it and the server.
 pub struct Phone {
     pub who: Caller,
+    /// The rights the person came with; they change on the way ([`Sim::change_rights`]).
+    first: AccessSet,
     pub device: Device,
     name: String,
     /// The phone's clock is off by this much (ms).
@@ -46,6 +49,8 @@ pub struct Phone {
     /// The newest stamp the phone ever gave: its stamps only go up, whatever happens to its clock or to the app.
     newest: Option<OpId>,
     pub notices: Vec<Notice>,
+    /// The sheets the person opened, did not close, and could read all the time since.
+    pub open: BTreeSet<BlattId>,
 }
 
 pub struct Sim {
@@ -81,7 +86,9 @@ impl Sim {
                 let (name, skew) = (format!("d{i}"), rng.below(240_000) as i64 - 120_000);
                 let device = Device::new(frame(), who.clone(), &name, fm_client::Config::default(), None, None, NOW.saturating_add_signed(skew));
                 Phone {
+                    first: who.access.clone(),
                     who,
+                    open: BTreeSet::new(),
                     device,
                     name,
                     skew,
@@ -161,10 +168,20 @@ impl Sim {
         self.perform(p, dos);
     }
 
+    /// A phone opens its channel anew while the old one is still there: that one is gone, with everything on the way, and nobody tells the device.
+    fn replace(&mut self, p: usize) {
+        let Some(old) = self.phones[p].conn.take() else { return };
+        self.channel.disconnect(old);
+        self.kept.remove(&old);
+        self.phones[p].up.clear();
+        self.phones[p].down.clear();
+    }
+
     fn perform(&mut self, p: usize, dos: Vec<Do>) {
         for what in dos {
             match what {
                 Do::Connect => {
+                    self.replace(p);
                     if self.rough && self.rng.chance(25) {
                         let now = self.clock(p);
                         let dos = self.phones[p].device.disconnected(now);
@@ -213,6 +230,10 @@ impl Sim {
                 }
             }
         }
+        // a sheet the phone may no longer show is closed, for good
+        let now = self.clock(p);
+        let phone = &mut self.phones[p];
+        phone.open.retain(|g| phone.device.may_in(fm_domain::Action::Read, g, now));
     }
 
     fn commit(&mut self) {
@@ -255,9 +276,9 @@ impl Sim {
         let device = &mut self.phones[p].device;
         let dos = match arrival {
             Arrival::Snapshot(Ok(snapshot)) => device.got_snapshot(snapshot, now),
-            Arrival::Snapshot(Err(reason)) => device.refused(None, &reason),
+            Arrival::Snapshot(Err(reason)) => device.refused(None, &reason, now),
             Arrival::Sheet(_, Ok(page)) => device.got_sheet(page, now),
-            Arrival::Sheet(g, Err(reason)) => device.refused(Some(&g), &reason),
+            Arrival::Sheet(g, Err(reason)) => device.refused(Some(&g), &reason, now),
         };
         self.perform(p, dos);
     }

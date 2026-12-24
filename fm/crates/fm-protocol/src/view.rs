@@ -1,5 +1,6 @@
 //! What a device reads: the world as it may see it, a sheet, the entries it missed.
 use fm_domain::{block::Part, BlattId, Entry, Sheet, Tally, World};
+use fm_rights::AccessSet;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -17,6 +18,9 @@ pub struct Snapshot {
     /// The rules it was cut by ([`crate::SIGHT`]).
     #[serde(default)]
     pub sight: u32,
+    /// The rights it was cut by: an answer can be overtaken by the news that they changed.
+    #[serde(default)]
+    pub access: Option<AccessSet>,
 }
 
 /// The marks and notes of one Gebiet in one task: the parts as the server stores them, and the entries about them that came after they were stored.

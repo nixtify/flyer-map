@@ -1,6 +1,6 @@
 //! Invitations: a short code (shown as text and as QR) that the app redeems once and binds to the device. The code is Crockford base32 without the
 //! look-alike letters, 10 characters (50 bits); only its hash is stored, so a leaked database cannot be redeemed.
-use crate::{token::hex, Grant, Role, Scope};
+use crate::{token::hex, Capability, Grant, Role, Scope};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -52,6 +52,9 @@ pub struct Invite {
     /// How long the grant made by redeeming lasts (a guest in a Lauf: some hours); `None` = until revoked.
     pub grant_ttl_ms: Option<u64>,
     pub revoked: bool,
+    /// What it adds to the role and takes from it.
+    pub plus: Vec<Capability>,
+    pub minus: Vec<Capability>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,7 +79,7 @@ impl Invite {
 
     /// The grant a redeemer gets; check first.
     pub fn grant_for(&self, now: u64) -> Grant {
-        let mut grant = Grant::new(self.role, self.scope.clone());
+        let mut grant = Grant { plus: self.plus.clone(), minus: self.minus.clone(), ..Grant::new(self.role, self.scope.clone()) };
         grant.not_after = match (self.grant_ttl_ms.map(|ttl| now + ttl), self.not_after) {
             (Some(by_ttl), Some(by_invite)) => Some(by_ttl.min(by_invite.max(now))),
             (Some(by_ttl), None) => Some(by_ttl),
@@ -93,7 +96,17 @@ mod tests {
 
     fn invite() -> Invite {
         let scope = Scope::Aktion { org: OrgId::new("o"), aktion: AktionId::new("a") };
-        Invite { role: Role::Helper, scope, max_uses: Some(2), uses: 0, not_after: Some(10_000), grant_ttl_ms: Some(3_000), revoked: false }
+        Invite {
+            role: Role::Helper,
+            scope,
+            max_uses: Some(2),
+            uses: 0,
+            not_after: Some(10_000),
+            grant_ttl_ms: Some(3_000),
+            revoked: false,
+            plus: vec![],
+            minus: vec![],
+        }
     }
 
     #[test]

@@ -154,10 +154,25 @@ await until('news after the sleep (the sockets kept who they are)', () => entrie
 // 7. rights that end close the connections they let in
 const people = (await call('GET', `/v6/aktionen/${aktion}/people`, { cookie: owner })).json.people;
 const grant = people.find((p) => p.display_name === 'Mio').grant_id;
+// one capability switched off: the open connection had the old rights, the next one has the new ones
+const change = (options) => call('PATCH', `/v6/grants/${grant}`, { body: { minus: ['mark'] }, ...options });
+is((await change({})).status, 401, 'nobody changes rights without signing in');
+is((await change({ cookie: member })).status, 403, 'nor their own');
+is((await change({ cookie: owner, body: { plus: ['everything'] } })).status, 400, 'nor to something that does not exist');
+const asked = Date.now();
+is((await change({ cookie: owner })).status, 200, 'the owner takes a capability away');
+ok((await Promise.race([mio.closed.then(() => true), sleep(5000)])) === true, 'the member is asked to come back');
+const back = socket(aktion, member);
+await back.opened;
+is((await until('the greeting', () => of(back.inbox, 'hello')[0])).you.access.grants[0].minus, ['mark'], 'and is told what they may do now');
+ok(Date.now() - asked < 5000, `within five seconds (${Date.now() - asked} ms)`);
+back.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:5', status: 'completed', op: stamp('mio') }] })] });
+const verdict = (await until('the answer', () => of(back.inbox, 'answers')[0])).answers[0].verdict;
+is([verdict.t, verdict.reason?.code], ['rejected', 'forbidden'], 'a mark is refused now');
 is((await call('DELETE', `/v6/grants/${grant}`, { cookie: owner })).status, 200, 'the grant ends');
-const closed = await Promise.race([mio.closed, sleep(5000).then(() => 'still open')]);
+const closed = await Promise.race([back.closed, sleep(5000).then(() => 'still open')]);
 ok(closed !== 'still open', 'the member is disconnected');
-ok(of(mio.inbox, 'error').length > 0, 'and told why');
+ok(of(back.inbox, 'error').length > 0, 'and told why');
 ok(kim.ws.readyState === WebSocket.OPEN, 'the owner stays');
 is((await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: member })).status, 404, 'and the way in is gone');
 

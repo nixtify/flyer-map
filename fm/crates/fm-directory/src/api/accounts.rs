@@ -32,8 +32,12 @@ pub async fn me_json<D: Db>(c: &Ctx<'_, D>) -> Done<Value> {
     let me = c.me()?;
     let now = c.now();
     let rows = grants::live_rows(c.db, &me.person.id, now).await?;
-    let grants: Vec<Value> =
-        rows.iter().filter_map(|r| r.grant().map(|g| json!({ "id": r.id, "role": g.role.as_str(), "scope": g.scope, "not_after": g.not_after }))).collect();
+    let grants: Vec<Value> = rows
+        .iter()
+        .filter_map(|r| {
+            r.grant().map(|g| json!({ "id": r.id, "role": g.role.as_str(), "scope": g.scope, "not_after": g.not_after, "plus": g.plus, "minus": g.minus }))
+        })
+        .collect();
     let passkeys: Vec<Value> = credentials::passkeys_of(c.db, &me.person.id)
         .await?
         .iter()

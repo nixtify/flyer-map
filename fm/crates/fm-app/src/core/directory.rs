@@ -119,8 +119,7 @@ pub fn refresh(core: Core) {
                 for row in v["people"].as_array().into_iter().flatten() {
                     let person = row["person_id"].as_str().unwrap_or_default().to_string();
                     let name = row["display_name"].as_str().unwrap_or_default().to_string();
-                    let grant: Option<Grant> =
-                        serde_json::from_value(json!({ "role": row["role"], "scope": row["scope"], "not_after": row["not_after"] })).ok();
+                    let grant: Option<Grant> = serde_json::from_value(row.clone()).ok();
                     let at = match list.iter().position(|p| p.principal == person) {
                         Some(at) => at,
                         None => {

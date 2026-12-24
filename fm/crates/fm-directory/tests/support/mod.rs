@@ -9,8 +9,9 @@ use fm_directory::{
     App, Env,
 };
 use fm_host::{
-    db::sqlite::SqliteDb,
+    db::{sqlite::SqliteDb, stmt, Db},
     http::request::Request,
+    params,
     platform::{unlimited, vars_from},
 };
 use fm_identity::{b64, token::hash_token};
@@ -184,6 +185,12 @@ impl World {
             Ok(link) => Ok(self.app.akteure.connect(link)),
             Err(f) => Err(Reply { status: f.code.status(), json: f.response().body_json(), cookie: None, cookies: String::new() }),
         }
+    }
+
+    /// Changes one row behind the back of the server.
+    pub fn sql(&self, sql: &str, id: &str) {
+        let done = futures::executor::block_on(self.app.db.batch(&[stmt(sql, params![id])])).expect("the statement");
+        assert_eq!(done, [1], "{sql}");
     }
 
     /// Someone who joined with an invitation: the guest's cookie.

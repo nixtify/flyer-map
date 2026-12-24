@@ -124,6 +124,10 @@ Gerät (Browser)                                       Cloudflare
   danach.
 - **Rechte**: `decide(zugriff, handlung, ressource)` in `fm-rights` ist die einzige Stelle. Die Ressource trägt, was der Zustand dazu sagt
   (wer ein Teilgebiet übernommen hat, ob ein Lauf läuft).
+  Ein Recht (`Grant`) ist eine Rolle an einem Ort, bei Bedarf mit Ende. Die Rolle ist eine Vorlage: `plus` und `minus` schalten einzelne Fähigkeiten für
+  eine Person. Weitergeben entscheidet `hand_out`: keine Fähigkeit, die der Gebende dort nicht hat (auch keine, die erst aus dem Übernehmen folgt), keine Aufgabe, in der er nicht arbeitet, nicht länger
+  als sein eigenes Recht. Eine Einladung wird beim Einlösen noch einmal daran gemessen, was ihr Ersteller dann vergeben darf. Ein Inhaber ist ohne Ende
+  und ohne Abzug, und der letzte kann nicht entfernt werden (geprüft in derselben SQL-Anweisung).
 
 ### 4.2 Das Gerät als Kopie
 
@@ -154,8 +158,10 @@ Gerät (Browser)                                       Cloudflare
   seine Kopie einmal neu.
 - **Ein Blatt kommt als eigene Anfrage** und kann den Strom überholen oder von ihm überholt werden. Das Gerät merkt sich, wo seine Kopie bei der Frage
   stand, sammelt, was seitdem kam, und nimmt keine Seite an, die älter ist.
-- **Rechtewechsel**: jedes Gerät, dessen Sicht sich ändert, startet neu; Rechte, die sich in Abwesenheit geändert haben, sagt der Server beim
-  Verbinden.
+- **Rechtewechsel**: jedes Gerät, dessen Sicht sich ändert, startet neu. Ändert jemand Rechte, trennt der Server die Verbindungen der Person; das Gerät
+  verbindet sich neu und hört dabei, was jetzt gilt. Jeder Schnappschuss nennt die Rechte, nach denen er zugeschnitten ist, und die Kopie
+  behält sie: passt das nicht zu den Rechten von jetzt (geändert, abgelaufen, aus einer überholten Antwort), holt das Gerät einen neuen. Nennt der
+  Schnappschuss andere Rechte als der Kanal, verbindet es sich neu. Erst wenn auch der Schnappschuss verweigert wird (auch: abgemeldet), ist der Zugang zu.
 - **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.
 - **Format**: JSON über serde, Protokollversion in jedem Rahmen; neue Felder sind verträglich, weil ein gespeicherter Ausgang auch die nächste
   App-Version überstehen muss.
