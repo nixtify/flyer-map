@@ -69,7 +69,7 @@ pub fn serve<J: Journal>(aktion: &mut Aktion<J>, channel: &mut Channel, caller: 
     // that is stored now, early: the sockets hear it as with any beat, and the next beat simply has less to do. It costs a row of its own.
     let early = match part {
         Part::Push => false,
-        Part::Snapshot | Part::Guest(_) => aktion.store_first(Read::World),
+        Part::Snapshot | Part::Guest(_) | Part::Join(_) => aktion.store_first(Read::World),
         Part::Sheet(_) | Part::Catchup(_) => aktion.store_first(Read::Stored),
     };
     let early = if early { channel.commit(aktion, now) } else { Vec::new() };
