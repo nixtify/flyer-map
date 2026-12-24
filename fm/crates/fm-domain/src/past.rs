@@ -19,7 +19,7 @@ pub struct Uebernahme {
 
 impl World {
     /// Give everybody who holds a Gebiet as it was before the Lauf they hold it with now. Whether there was one to give. The same world gives the
-    /// same Läufe, on the server and on every device.
+    /// same Läufe, on the server and on every device. (Also where the task rests: a Gebiet could be taken over there, and somebody gives it back.)
     pub fn bring_up_to_date(&mut self) -> bool {
         let held: Vec<_> = self
             .gebiete
