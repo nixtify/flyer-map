@@ -191,7 +191,12 @@ pub(super) struct Update {
 /// A phone that was offline may still say what happened before the Lauf ended, within a day of its end.
 pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
-    cx.require(Action::StartRun, &resource)?;
+    if new.persons.is_some() {
+        cx.require(Action::CountPersons, &resource)?;
+    }
+    if new.join.is_some() || new.paused.is_some() || new.persons.is_none() {
+        cx.require(Action::StartRun, &resource)?;
+    }
     let at = moment(new.at, lauf.started_at, cx);
     if too_late(lauf, at, cx) {
         return Err(Reason::RunEnded);
@@ -261,11 +266,12 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     Ok(Judged::one(set(under_way(world, &resource, at, going)?)))
 }
 
-/// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead of the Gruppe gives the whole clock anew,
+/// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead (and once it has ended, Members where that is switched on)
+/// gives the whole clock anew,
 /// and the one they saw: what somebody has said since is not lost unseen. It cannot begin more than a day before it was started. Which marks count stays as it was: they say themselves which Lauf they were made in.
 pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], changes: &[Change], ended_at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
-    cx.require(Action::ManageGroup, &resource)?;
+    cx.require(if active(lauf) { Action::ManageGroup } else { Action::EditEnded }, &resource)?;
     if ended_at.is_some() == active(lauf) {
         return Err(if active(lauf) { Reason::RunActive } else { Reason::RunEnded });
     }
