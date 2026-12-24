@@ -66,7 +66,8 @@ fn seen(core: Core, ui: Ui, g: &GebietId) -> Option<Seen> {
             may_read: i.device.may(Action::Read, g, now),
             may_mark: i.device.may(Action::Mark, g, now),
             may_run: i.device.may(Action::StartRun, g, now),
-            may_count: overview::running_in(world, g).is_some_and(|l| l.is_counted_by(&i.device.me().principal)),
+            may_count: overview::running_in(world, g)
+                .is_some_and(|l| l.is_counted_by(&i.device.me().principal) && i.device.may_in(Action::CountPersons, &l.blatt, now)),
             may_draw: i.device.may(Action::DrawArea, g, now),
             may_collect: i.device.may(Action::Collect, g, now) && world.gebiete.values().all(|h| h.deleted || h.value.parent.as_ref() != Some(g)),
             working,

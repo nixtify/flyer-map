@@ -11,8 +11,9 @@ use crate::{
     status::Status,
     uhr::Change,
 };
-use fm_rights::{GebietId, GruppeId};
+use fm_rights::{Capability, GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Command {
@@ -60,13 +61,16 @@ pub struct GruppeIn {
     pub color: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u16>,
+    /// The switches for its Members, all of them; absent: they stay as they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schalter: Option<BTreeMap<Capability, bool>>,
     pub base_rev: u64,
 }
 
 impl GruppeIn {
     /// The Gruppe as it is: what an edit of it starts from.
     pub fn of(g: &Gruppe) -> GruppeIn {
-        GruppeIn { id: g.id.clone(), name: g.name.clone(), color: g.color, size: g.size, base_rev: g.rev }
+        GruppeIn { id: g.id.clone(), name: g.name.clone(), color: g.color, size: g.size, schalter: None, base_rev: g.rev }
     }
 }
 

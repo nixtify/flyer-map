@@ -236,8 +236,16 @@ pub(super) struct Update {
 /// many they are; who may join is not theirs to say.
 pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
-    let along = new.join.is_none() && lauf.is_dabei(cx.principal);
-    cx.require(if along { Action::Mark } else { Action::StartRun }, &resource)?;
+    if new.persons.is_some() {
+        cx.require(Action::CountPersons, &resource)?;
+    }
+    if new.join.is_some() || new.paused.is_some() || new.persons.is_none() {
+        if new.join.is_none() && lauf.is_dabei(cx.principal) {
+            cx.works(&resource)?;
+        } else {
+            cx.require(Action::StartRun, &resource)?;
+        }
+    }
     let at = moment(new.at, lauf.started_at, cx);
     if too_late(lauf, at, cx) {
         return Err(Reason::RunEnded);
@@ -290,8 +298,7 @@ pub(crate) fn ended(lauf: &Lauf, at: u64) -> Event {
 
 /// Every Lauf under way in these tasks ends now.
 pub(super) fn end_all(world: &World, cx: &Ctx, tasks: &[Aufgabe]) -> Vec<Event> {
-    let of = |l: &Lauf| world.gebiete.get(&l.blatt.gebiet).and_then(|h| h.value.aufgabe(&l.blatt));
-    world.laeufe.values().filter(|l| active(l) && of(l).is_some_and(|a| tasks.contains(&a))).map(|l| ended(l, cx.now)).collect()
+    world.laeufe.values().filter(|l| active(l) && world.aufgabe(&l.blatt).is_some_and(|a| tasks.contains(&a))).map(|l| ended(l, cx.now)).collect()
 }
 
 /// Go on with an ended Lauf: who may start one in its Gebiet, within a day of its end. The time in between was a pause.
@@ -342,11 +349,12 @@ pub(super) fn go_on(world: &World, cx: &Ctx, lauf: &Lauf, resource: &Resource, a
     Ok(set(under_way(world, resource, at, going)?))
 }
 
-/// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead of the Gruppe gives the whole clock anew,
+/// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead (and once it has ended, Members where that is switched on)
+/// gives the whole clock anew,
 /// and the one they saw: what somebody has said since is not lost unseen. It cannot begin more than a day before it was started. Which marks count stays as it was: they say themselves which Lauf they were made in.
 pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], changes: &[Change], ended_at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
-    cx.require(Action::ManageGroup, &resource)?;
+    cx.require(if active(lauf) { Action::ManageGroup } else { Action::EditEnded }, &resource)?;
     if ended_at.is_some() == active(lauf) {
         return Err(if active(lauf) { Reason::RunActive } else { Reason::RunEnded });
     }

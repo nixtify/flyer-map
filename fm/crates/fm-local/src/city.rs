@@ -14,7 +14,7 @@ const DONE: u64 = 45;
 
 pub(crate) fn build(local: &mut Local, now: u64) {
     for (n, name) in GRUPPEN.iter().enumerate() {
-        let gruppe = GruppeIn { id: gruppe_id(n), name: (*name).into(), color: n as u8, size: None, base_rev: 0 };
+        let gruppe = GruppeIn { id: gruppe_id(n), name: (*name).into(), color: n as u8, size: None, schalter: None, base_rev: 0 };
         put(local, "p-kim", Body::Gruppe { gruppe }, now);
     }
     let mut pieces: BTreeMap<String, Piece> = BTreeMap::new();

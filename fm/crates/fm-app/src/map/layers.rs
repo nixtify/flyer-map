@@ -255,7 +255,7 @@ pub fn houses(field: &Field) -> String {
         field
             .houses
             .iter()
-            .map(|h| json!({"type": "Feature", "properties": {"key": h.key.as_str()}, "geometry": {"type": "Polygon", "coordinates": [h.ring]}}))
+            .map(|h| json!({"type": "Feature", "properties": {"key": h.key.as_str()}, "geometry": {"type": "Polygon", "coordinates": std::iter::once(&h.ring).chain(&h.holes).collect::<Vec<_>>()}}))
             .collect(),
     )
 }
@@ -332,5 +332,22 @@ mod tests {
         assert_eq!(two["features"].as_array().unwrap().len(), 3);
         let none: Value = serde_json::from_str(&ink(&[], false, true)).unwrap();
         assert!(none["features"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_courtyard_is_left_out_of_the_house_around_it() {
+        let ring = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, a]];
+        let house = fm_field::House {
+            key: fm_domain::Key::house("1"),
+            at: [1.0, 2.0],
+            ring: ring(0.0, 9.0),
+            holes: vec![ring(3.0, 6.0)],
+            street: None,
+            number: "1".into(),
+            addr: None,
+            more: Vec::new(),
+        };
+        let v: Value = serde_json::from_str(&houses(&Field { houses: vec![house], streets: Vec::new() })).unwrap();
+        assert_eq!(v["features"][0]["geometry"]["coordinates"], json!([ring(0.0, 9.0), ring(3.0, 6.0)]));
     }
 }

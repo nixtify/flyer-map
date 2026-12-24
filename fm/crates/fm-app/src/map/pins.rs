@@ -37,7 +37,16 @@ mod tests {
     #[test]
     fn a_sondermarker_stands_at_its_point_its_house_or_the_middle_of_its_street() {
         let field = Field {
-            houses: vec![fm_field::House { key: Key::house("1"), at: [1.0, 2.0], ring: vec![], street: None, number: "1".into(), addr: None }],
+            houses: vec![fm_field::House {
+                key: Key::house("1"),
+                at: [1.0, 2.0],
+                ring: vec![],
+                street: None,
+                number: "1".into(),
+                addr: None,
+                more: Vec::new(),
+                holes: Vec::new(),
+            }],
             streets: vec![fm_field::Street { key: Key::segment("s"), name: "A".into(), line: vec![[0.0, 0.0], [5.0, 5.0], [9.0, 9.0]], path: false }],
         };
         let note = |id: &str, key: Key, pin: Option<(PinStatus, Option<Punkt>)>, deleted: bool| Notiz {

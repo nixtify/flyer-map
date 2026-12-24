@@ -6,7 +6,7 @@ use super::{
     validate, Judged,
 };
 use crate::{
-    answer::Reason,
+    answer::{Reason, Why},
     command::{CollectIn, LaufIn},
     limits::{MAX_MIT, MAX_PERSONS},
     mit::Mitwirkend,
@@ -15,7 +15,7 @@ use crate::{
     uhr::moved_at,
     world::World,
 };
-use fm_rights::{Action, Aufgabe, GebietId, LaufId, Resource};
+use fm_rights::{Action, Aufgabe, Capability, GebietId, LaufId, Resource};
 
 /// One Gebiet at a time: anybody can scan the poster, and nobody shall hold the whole town. Whoever runs the Aktion may.
 pub(super) fn not_elsewhere(world: &World, cx: &Ctx, here: Option<&Lauf>) -> Result<(), Reason> {
@@ -28,7 +28,7 @@ pub(super) fn not_elsewhere(world: &World, cx: &Ctx, here: Option<&Lauf>) -> Res
 
 /// What is given to a Gruppe is collected by those who work there anyway.
 pub(super) fn free(cx: &Ctx, resource: &Resource) -> Result<(), Reason> {
-    if resource.gruppe.is_some() && cx.require(Action::StartRun, resource).is_err() {
+    if resource.gruppe.is_some() && cx.works(resource).is_err() {
         return Err(Reason::NotFree);
     }
     Ok(())
@@ -50,6 +50,10 @@ pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged,
         return Err(Reason::Deleted);
     }
     free(cx, &resource)?;
+    // (whose lead has switched marking off would hold it and could do nothing in it)
+    if resource.gruppe.is_none() && !cx.access.active(cx.now).any(|g| g.leads_to(Capability::Mark)) {
+        return Err(Reason::Forbidden { why: Why::MissingCapability });
+    }
     if children(world, &gebiet.id).next().is_some() {
         return Err(Reason::NotLeaf);
     }
@@ -58,6 +62,8 @@ pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged,
     let open = running.filter(|l| l.join != Join::Privat || cx.invited(l)).min_by_key(|l| (l.started_at, &l.id));
     match open {
         Some(lauf) => join(world, cx, lauf, personen, input.at),
+        // in what is given to their Gruppe Members begin what their lead lets them begin; what is given to none is there to be taken
+        None if resource.gruppe.is_some() && cx.require(Action::StartRun, &resource).is_err() => Err(Reason::Forbidden { why: Why::MissingCapability }),
         None => begin(world, cx, &LaufIn { id, blatt, persons: personen, join: Join::Team, at: input.at }, &resource),
     }
 }

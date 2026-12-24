@@ -9,9 +9,9 @@ const VERTEILEN: Aufgabe = Aufgabe::Verteilen;
 const EINSAMMELN: Aufgabe = Aufgabe::Einsammeln;
 
 /// One letter for each action that asks for a capability.
-const LETTERS: [(char, Action); 14] = [
+const LETTERS: [(char, Action); 17] = [
     ('r', Action::Read),
-    ('n', Action::ReadNotes),
+    ('t', Action::ReadNotes),
     ('m', Action::Mark),
     ('a', Action::Annotate),
     ('d', Action::DrawArea),
@@ -24,25 +24,28 @@ const LETTERS: [(char, Action); 14] = [
     ('w', Action::WriteMessages),
     ('k', Action::SetMarkers),
     ('o', Action::SeeLocations),
+    ('n', Action::CountPersons),
+    ('i', Action::LetIn),
+    ('e', Action::EditEnded),
 ];
 
 /// Role, place, what is allowed on a Gebiet there where it is distributed, and where it is collected.
 fn table() -> Vec<(Role, Scope, &'static str, &'static str)> {
     let (aktion, gruppe, gebiet) = (at_aktion("a1"), at_gruppe("a1", "g1"), at_gebiet("a1", "x1"));
     vec![
-        (Role::Owner, at_org(), "rnmadglcAPSwko", "rnmadglcAPSwko"),
-        (Role::Admin, at_org(), "rnmadglcAPwko", "rnmadglcAPwko"),
-        (Role::Admin, aktion.clone(), "rnmadglcAPwko", "rnmadglcAPwko"),
-        (Role::Lead, gruppe.clone(), "rnmadglcPwko", "rnmadglcPwko"),
-        (Role::Member, gruppe.clone(), "rnmalcwko", "rnmalcwko"),
-        (Role::Member, gebiet.clone(), "rnmalcwko", ""),
+        (Role::Owner, at_org(), "rtmadglcAPSwkonie", "rtmadglcAPSwkonie"),
+        (Role::Admin, at_org(), "rtmadglcAPwkonie", "rtmadglcAPwkonie"),
+        (Role::Admin, aktion.clone(), "rtmadglcAPwkonie", "rtmadglcAPwkonie"),
+        (Role::Lead, gruppe.clone(), "rtmadglcPwkonie", "rtmadglcPwkonie"),
+        (Role::Member, gruppe.clone(), "rtmalcwkoni", "rtmalcwkoni"),
+        (Role::Member, gebiet.clone(), "rtmalcwkoni", ""),
         (Role::Helper, aktion.clone(), "", "rc"),
-        (Role::Helper, gebiet.clone(), "", "rnmacwko"),
+        (Role::Helper, gebiet.clone(), "", "rtmacwkon"),
         (Role::Viewer, at_org(), "r", "r"),
         (Role::Viewer, aktion, "r", "r"),
         (Role::Viewer, gruppe, "r", "r"),
         (Role::Viewer, gebiet, "r", "r"),
-        (Role::Guest, at_lauf("a1", "l1"), "rnmawko", "rnmawko"),
+        (Role::Guest, at_lauf("a1", "l1"), "rtmawko", "rtmawko"),
     ]
 }
 

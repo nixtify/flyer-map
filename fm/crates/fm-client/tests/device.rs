@@ -136,7 +136,7 @@ fn when_what_she_may_read_changes_the_device_starts_over_even_if_the_app_is_kill
 #[test]
 fn a_command_the_server_refuses_is_told_and_gone_from_the_view() {
     let mut rig = Rig::live(admin());
-    let rename = |name: &str| Body::Gruppe { gruppe: GruppeIn { id: gruppe("nord"), name: name.into(), color: 1, size: None, base_rev: 1 } };
+    let rename = |name: &str| Body::Gruppe { gruppe: GruppeIn { id: gruppe("nord"), name: name.into(), color: 1, size: None, schalter: None, base_rev: 1 } };
     let (cid, dos) = rig.device.act(rename("Mitte"), rig.now);
     rig.run(dos);
     assert_eq!(rig.device.world().gruppe(&gruppe("nord")).map(|g| g.name.as_str()), Some("Mitte"), "judged ahead by the same rules, shown at once");
@@ -188,7 +188,7 @@ fn a_server_of_another_version_means_update_and_the_edits_are_kept() {
 #[test]
 fn a_command_is_judged_on_the_device_before_it_is_sent() {
     let rig = Rig::live(anna());
-    let taken = Body::Gruppe { gruppe: GruppeIn { id: fm_domain::GruppeId::new("x"), name: "X".into(), color: 1, size: None, base_rev: 0 } };
+    let taken = Body::Gruppe { gruppe: GruppeIn { id: fm_domain::GruppeId::new("x"), name: "X".into(), color: 1, size: None, schalter: None, base_rev: 0 } };
     assert!(matches!(rig.device.check(&taken, rig.now), Err(Reason::Forbidden { .. })), "a Member makes no Gruppe");
     let admin = Rig::live(admin());
     assert_eq!(admin.device.check(&taken, admin.now), Ok(()));

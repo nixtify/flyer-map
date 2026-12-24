@@ -1,6 +1,7 @@
 //! The random source, and what the people of the small Aktion might send next.
 use crate::*;
 use fm_domain::{note::Flag, Counts, NoteId, NoteIn, RahmenIn, Sheet, Stand, World};
+use fm_rights::Capability;
 
 /// xorshift64*: small, fixed, good enough to shuffle and to choose.
 pub struct Rng(pub u64);
@@ -169,6 +170,7 @@ pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts:
                     name: format!("{id} {}", rng.below(3)),
                     color: rng.below(32) as u8,
                     size: Some(rng.below(9) as u16),
+                    schalter: rng.chance(60).then(|| (0..rng.below(3)).map(|_| (*rng.pick(&Capability::OF_A_TEAM), rng.chance(50))).collect()),
                     base_rev: rev,
                 },
             }

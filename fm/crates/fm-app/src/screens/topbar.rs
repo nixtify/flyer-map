@@ -51,7 +51,10 @@ fn entries(core: Core) -> Vec<Entry> {
         out.push(Entry::new(Kind::Gebiet, g.name.clone(), overview::gebiet_line(&world, g, houses), Target::Gebiet(g.id.clone())));
         if let Some(ground) = core.ground(&g.id) {
             for house in &ground.field.houses {
-                out.push(Entry::new(Kind::Street, ground.field.address(house), g.name.clone(), Target::House(g.id.clone(), house.key.clone())));
+                // the shown address names only the first few; the house is found by each
+                let more: Vec<String> = house.more.iter().map(|a| format!("{} {}", a.street.as_deref().unwrap_or_default(), a.number)).collect();
+                let found = Entry::new(Kind::Street, ground.field.address(house), g.name.clone(), Target::House(g.id.clone(), house.key.clone()));
+                out.push(found.also(&more.join(" ")));
             }
         }
     }

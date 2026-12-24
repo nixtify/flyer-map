@@ -32,12 +32,18 @@ pub enum Capability {
     SetMarkers,
     /// See where the others are who share it.
     SeeLocations,
+    /// Say how many are out with a Lauf.
+    CountPersons,
+    /// Let guests into a Lauf (with the right to start one there).
+    LetIn,
+    /// Put the people and times of a Lauf right after it has ended.
+    EditEnded,
 }
 
 use Capability::*;
 
 impl Capability {
-    pub const ALL: [Capability; 14] = [
+    pub const ALL: [Capability; 17] = [
         Read,
         ReadNotes,
         Mark,
@@ -52,7 +58,13 @@ impl Capability {
         WriteMessages,
         SetMarkers,
         SeeLocations,
+        CountPersons,
+        LetIn,
+        EditEnded,
     ];
+
+    /// What the lead of a Gruppe switches on and off for its Members. None of them lets anybody see more.
+    pub const OF_A_TEAM: [Capability; 6] = [Mark, Annotate, StartRun, CountPersons, LetIn, EditEnded];
 
     /// The name it is stored and sent under.
     pub fn as_str(self) -> &'static str {
@@ -71,6 +83,9 @@ impl Capability {
             WriteMessages => "write-messages",
             SetMarkers => "set-markers",
             SeeLocations => "see-locations",
+            CountPersons => "count-persons",
+            LetIn => "let-in",
+            EditEnded => "edit-ended",
         }
     }
 
@@ -134,11 +149,31 @@ impl Role {
                 WriteMessages,
                 SetMarkers,
                 SeeLocations,
+                CountPersons,
+                LetIn,
+                EditEnded,
             ],
-            Role::Lead => &[Read, ReadNotes, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManagePeople, WriteMessages, SetMarkers, SeeLocations],
-            // members start their own Läufe (owner, 2026-11-29): a Lauf is the work of the group, not of its lead
-            Role::Member => &[Read, ReadNotes, Mark, Annotate, StartRun, Collect, WriteMessages, SetMarkers, SeeLocations],
-            Role::Helper => &[Read, ReadNotes, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations],
+            Role::Lead => &[
+                Read,
+                ReadNotes,
+                Mark,
+                Annotate,
+                DrawArea,
+                ManageGroup,
+                StartRun,
+                Collect,
+                ManagePeople,
+                WriteMessages,
+                SetMarkers,
+                SeeLocations,
+                CountPersons,
+                LetIn,
+                EditEnded,
+            ],
+            // members start their own Läufe (owner, 2026-11-29): a Lauf is the work of the group, not of its lead. What the lead of their Gruppe has
+            // switched differently comes on top ([`crate::Grant::switched`]).
+            Role::Member => &[Read, ReadNotes, Mark, Annotate, StartRun, Collect, WriteMessages, SetMarkers, SeeLocations, CountPersons, LetIn],
+            Role::Helper => &[Read, ReadNotes, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations, CountPersons],
             Role::Viewer => &[Read],
             Role::Guest => &[Read, ReadNotes, Mark, Annotate, WriteMessages, SetMarkers, SeeLocations],
         }

@@ -100,7 +100,7 @@ pub(crate) fn grants(own: &[Grant], who: &str, world: &World, org: &OrgId, aktio
 
 /// The same of those who left, or whose Lauf ended, not longer than `within` ago: with the Lauf and until when they were at it.
 pub(crate) fn lately<'a>(
-    own: &'a [Grant],
+    own: Vec<Grant>,
     who: &'a str,
     world: &'a World,
     (org, aktion): (&'a OrgId, &'a AktionId),
@@ -108,5 +108,5 @@ pub(crate) fn lately<'a>(
     within: u64,
 ) -> impl Iterator<Item = (Grant, &'a Lauf, u64)> {
     let left = move |l: &'a Lauf| l.mit.iter().find(|m| m.wer == who)?.bis.filter(|bis| now.saturating_sub(*bis) <= within).map(|bis| (l, bis));
-    world.laeufe.values().filter_map(left).flat_map(move |(l, bis)| there(own, world, l, org, aktion, now).into_iter().map(move |g| (g, l, bis)))
+    world.laeufe.values().filter_map(left).flat_map(move |(l, bis)| there(&own, world, l, org, aktion, now).into_iter().map(move |g| (g, l, bis)))
 }
