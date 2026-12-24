@@ -95,6 +95,22 @@ fn note(notice: &fm_client::Notice) {
     fm_diag::emit(level, "sync", Some(code), text, &[("why", why.into())]);
 }
 
+/// The piece of a cell made on this device from the map source; the bytes and their name.
+async fn from_source(cell: CellId, part: u32, report: &impl Fn(u32, crate::model::making::Step)) -> Result<(Vec<u8>, String), Reason> {
+    use crate::model::making::Step;
+    let query = fm_maps::overpass_query(cell);
+    let bytes = match super::source::fetch(&query, |host| report(part, Step::Asking(host.to_string()))).await {
+        Ok(bytes) => bytes,
+        Err(why) => {
+            report(part, Step::Failed(why));
+            return Err(Reason::Storage);
+        }
+    };
+    report(part, Step::Deriving);
+    // parsing, the street engine and the hash run on the background thread
+    super::derive::sealed(Some(&bytes), cell).await.map_err(|_| Reason::BadValue)
+}
+
 /// Make the map of a Gebiet on the real server: the raw data of each cell from the source, derived here, uploaded to R2 by name, pinned.
 /// The raw data comes from the map source (ARCHITEKTUR.md §5: the device asks it, never the edge; several servers, see `source`). `report` hears
 /// each step of each part.
@@ -108,19 +124,14 @@ pub async fn prepare_remote(
 ) -> Result<u32, Reason> {
     use crate::model::making::Step;
     let mut named = Vec::new();
+    let mut lists = super::prepared::Lists::default();
     for (n, cell) in cells.into_iter().enumerate() {
         let part = n as u32 + 1;
-        let query = fm_maps::overpass_query(cell);
-        let bytes = match super::source::fetch(&query, |host| report(part, Step::Asking(host.to_string()))).await {
-            Ok(bytes) => bytes,
-            Err(why) => {
-                report(part, Step::Failed(why));
-                return Err(Reason::Storage);
-            }
+        report(part, Step::Loading);
+        let (bytes, name) = match lists.piece(cell).await {
+            Some(piece) => piece,
+            None => from_source(cell, part, report).await?,
         };
-        report(part, Step::Deriving);
-        // parsing, the street engine and the hash run on the background thread
-        let (bytes, name) = super::derive::sealed(Some(&bytes), cell).await.map_err(|_| Reason::BadValue)?;
         report(part, Step::Uploading);
         let bytes = std::rc::Rc::new(bytes);
         match net::call("PUT", &format!("/v7/pieces/{name}"), Some(bytes.to_vec()), false).await {
