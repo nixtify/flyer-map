@@ -10,6 +10,7 @@ use crate::{
     core::Core,
     model::{lauf, overview, words},
     screens::gebiet::act,
+    text::t,
     ui::*,
 };
 use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
@@ -22,6 +23,8 @@ struct Seen {
     gebiet: GebietId,
     name: String,
     active: bool,
+    /// Not an outing but a Sonderänderung: no people, no time, nobody to let in.
+    sonder: bool,
     when: String,
     houses: u32,
     persons: u16,
@@ -55,6 +58,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         // pauses do not count
         let ran = lauf::duration(l.time(i.device.server_time(now)).ran);
         let when = match l.ended_at {
+            _ if l.sonder => format!("{} · {}", t().laeufe_sonderaenderung(), overview::clock(l.started_at, offset)),
             Some(e) => format!("{} bis {} · {ran}", overview::clock(l.started_at, offset), overview::clock(e, offset)),
             None => format!("seit {} · {ran}", overview::clock(l.started_at, offset)),
         };
@@ -78,6 +82,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             gebiet: l.blatt.gebiet.clone(),
             name: g.name.clone(),
             active,
+            sonder: l.sonder,
             when,
             houses: l.houses,
             persons: l.persons,
@@ -85,9 +90,10 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             join: l.join,
             who,
             held,
-            may_run: active && i.device.may_in(Action::StartRun, &l.blatt, now),
+            may_run: active && !l.sonder && i.device.may_in(Action::StartRun, &l.blatt, now),
             may_join: active && i.device.may_join(id, now),
             may_resume: !active
+                && !l.sonder
                 && i.device.may_in(Action::StartRun, &l.blatt, now)
                 && overview::running_in(world, &l.blatt.gebiet).is_none()
                 && overview::resumable(world, &l.blatt.gebiet, now).is_some_and(|r| &r.id == id),
@@ -164,8 +170,10 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                     </div>
                     <div class="stats" role="list">
                         <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">"Häuser"</span></div>
-                        <div class="stat" role="listitem"><span class="stat-n">{s.persons}</span><span class="stat-l">"Personen"</span></div>
-                        <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">"gerade online"</span></div>
+                        {(!s.sonder).then(|| view! {
+                            <div class="stat" role="listitem"><span class="stat-n">{s.persons}</span><span class="stat-l">"Personen"</span></div>
+                            <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">"gerade online"</span></div>
+                        })}
                     </div>
                     <h3 class="list-heading">"Wer hat wie viel"</h3>
                     {if !s.held {

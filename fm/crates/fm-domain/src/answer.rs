@@ -120,6 +120,8 @@ pub enum Reason {
     NotLeaf,
     /// The task is not running (switched off, planned or closed): nothing is marked in it and no Lauf begun.
     AufgabeRuht,
+    /// What is distributed is marked in a Lauf, or in a Sonderänderung begun for it: the mark names none, or none of this sheet.
+    OhneLauf,
     /// A Lauf is already running in the Gebiet.
     RunActive,
     /// The Lauf has ended.
@@ -167,6 +169,7 @@ impl Reason {
             Reason::NotCollected => "not_collected",
             Reason::NotLeaf => "not_leaf",
             Reason::AufgabeRuht => "aufgabe_ruht",
+            Reason::OhneLauf => "ohne_lauf",
             Reason::RunActive => "run_active",
             Reason::RunEnded => "run_ended",
             Reason::ConfirmMismatch { .. } => "confirm_mismatch",

@@ -178,7 +178,7 @@ for (const [width, height] of SIZES) {
     await step(m.page, `${tag} marker`, () => press(m.page, 'Markieren'));
     await step(m.page, `${tag} bench`, async () => {
       await m.page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).click();
-      await m.page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).click();
+      await m.page.locator('.marker-card').getByRole('button', { name: /^Mitmachen/ }).click();
       await m.page.waitForSelector('.bench-paint');
     });
     await step(m.page, `${tag} bench status`, () => m.page.locator('.bench-paint').click());

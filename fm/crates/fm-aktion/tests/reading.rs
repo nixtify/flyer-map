@@ -46,9 +46,9 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
             s.world.laeufe.len(),
         )
     };
-    assert_eq!(seen(&mut a, &admin()), ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 1), "nothing deleted");
-    assert_eq!(seen(&mut a, &anna()), ("a1 a2".into(), "a1".into(), 2, 1), "the outlines of her world, the progress of her Gruppe");
-    assert_eq!(seen(&mut a, &ben()), ("a1 a2".into(), "a2".into(), 2, 0), "a Lauf is of those who may read its Gebiet");
+    assert_eq!(seen(&mut a, &admin()), ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 3), "nothing deleted");
+    assert_eq!(seen(&mut a, &anna()), ("a1 a2".into(), "a1".into(), 2, 2), "the outlines of her world, the progress of her Gruppe");
+    assert_eq!(seen(&mut a, &ben()), ("a1 a2".into(), "a2".into(), 2, 1), "a Lauf is of those who may read its Gebiet");
     assert_eq!(
         seen(&mut a, &helper("hugo")),
         ("a1 a2 h h1 h2".into(), "a1!e a2!e h h1 h2".into(), 2, 0),
@@ -92,22 +92,26 @@ fn catching_up_shows_what_the_caller_may_see_and_says_when_it_is_too_late() {
         Catchup::Resync { .. } => "resync".into(),
     };
     let all = a.catchup(&anna(), 0, 100, NOW).expect("catch up");
-    assert_eq!(kinds(&all), "gruppe-set gruppe-set gebiet-set gebiet-set", "the Gruppen and the outlines of her world; nothing of Abholen");
-    assert!(matches!(all, Catchup::Entries { next: 7, head: 7, more: false, .. }), "her position is the head, past what she may not see");
+    assert_eq!(kinds(&all), "gruppe-set gruppe-set gebiet-set gebiet-set lauf-set", "the Gruppen and the outlines of her world; nothing of Abholen");
+    assert!(matches!(all, Catchup::Entries { next: 9, head: 9, more: false, .. }), "her position is the head, past what she may not see");
     let Catchup::Entries { entries, next, more, .. } = a.catchup(&anna(), 0, 3, NOW).expect("page") else { panic!("entries") };
     assert_eq!((entries.len(), next, more), (3, 3, true));
-    assert_eq!(kinds(&a.catchup(&anna(), next, 3, NOW).expect("page")), "gebiet-set");
+    assert_eq!(kinds(&a.catchup(&anna(), next, 3, NOW).expect("page")), "gebiet-set lauf-set");
     beat(&mut a, "m1", &anna(), one("a1", 1, NOW));
     beat(&mut a, "m2", &ben(), one("a2", 1, NOW));
     beat(&mut a, "m3", &anna(), one("a1", 2, NOW));
-    assert_eq!(kinds(&a.catchup(&anna(), 7, 100, NOW).expect("catch up")), "mark-set mark-set", "read back from the log: two of three are hers to see");
-    assert_eq!(kinds(&a.catchup(&ben(), 9, 100, NOW).expect("catch up")), "");
-    assert_eq!(kinds(&a.catchup(&anna(), 11, 100, NOW).expect("ahead")), "resync", "ahead of everything that ever was");
+    assert_eq!(
+        kinds(&a.catchup(&anna(), 9, 100, NOW).expect("catch up")),
+        "mark-set lauf-set mark-set lauf-set",
+        "read back from the log: two of three are hers to see"
+    );
+    assert_eq!(kinds(&a.catchup(&ben(), 13, 100, NOW).expect("catch up")), "");
+    assert_eq!(kinds(&a.catchup(&anna(), 16, 100, NOW).expect("ahead")), "resync", "ahead of everything that ever was");
     assert!(matches!(a.catchup(&stranger(), 0, 100, NOW), Err(Reason::Forbidden { .. })));
     for n in 0..8 {
         beat(&mut a, &format!("x{n}"), &anna(), one("a1", 10 + n, NOW));
     }
-    assert!(a.floor() >= 7, "the ring of six beats has overwritten the start: floor {}", a.floor());
+    assert!(a.floor() >= 9, "the ring of six beats has overwritten the start: floor {}", a.floor());
     assert_eq!(kinds(&a.catchup(&anna(), a.floor() - 1, 100, NOW).expect("behind")), "resync");
     assert_eq!(kinds(&a.catchup(&anna(), a.floor(), 100, NOW).expect("just kept")).split(' ').count() as u64, a.head() - a.floor());
     let mut woken = Aktion::open(a.journal_mut().clone(), frame(), Config { ring: 6, save_every: 2, ..Config::default() }).expect("wake");

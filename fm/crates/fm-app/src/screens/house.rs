@@ -16,7 +16,8 @@ pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoVi
     let status = Memo::new(move |_| core.read(|i| i.device.status(&g, &k)).unwrap_or(Status::Open));
     let g = gebiet.clone();
     let may = Memo::new(move |_| {
-        core.read(|i| (i.device.may(Action::Mark, &g, crate::core::now()), i.device.may(Action::Annotate, &g, crate::core::now()))).unwrap_or((false, false))
+        core.read(|i| (i.device.marks_in(&BlattId::own(&g), crate::core::now()), i.device.may(Action::Annotate, &g, crate::core::now())))
+            .unwrap_or((false, false))
     });
     let (g, k2) = (gebiet.clone(), key.clone());
     let notes = Memo::new(move |_| {

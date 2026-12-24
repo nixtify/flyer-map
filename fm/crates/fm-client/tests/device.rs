@@ -116,7 +116,8 @@ fn when_what_she_may_read_changes_the_device_starts_over_even_if_the_app_is_kill
     rig.open("a1");
     rig.other(&admin(), run_start("l1", "a2"));
     rig.beat();
-    assert!(rig.device.world().laeufe.is_empty(), "a Lauf in a Gebiet she may not read");
+    let held = |rig: &Rig| rig.device.world().laeufe.keys().map(|l| l.as_str().to_string()).collect::<Vec<_>>();
+    assert_eq!(held(&rig), ["da-a1"], "no Lauf of a Gebiet she may not read");
     // a2 goes to her Gruppe while her phone has no connection: the server's word to start over never reaches it. When it comes back it sees
     // the change in the entries it missed and knows by itself that it was told too little
     rig.drop_connection();
@@ -129,7 +130,7 @@ fn when_what_she_may_read_changes_the_device_starts_over_even_if_the_app_is_kill
     rig.tick(0);
     assert!(rig.wants_snapshot, "killed before the snapshot came: it asks again instead of going on with what it holds");
     rig.bring();
-    assert_eq!(rig.device.world().laeufe.len(), 1);
+    assert_eq!(held(&rig), ["da-a1", "da-a2", "l1"]);
     assert!(rig.device.is_live() && !rig.device.base().stale && rig.device.sheet(&blatt("a1")).is_some(), "and the sheets it held are fetched again");
 }
 
@@ -246,6 +247,9 @@ fn a_sonder_marker_shows_at_once_and_is_one_once_the_server_has_it() {
 #[test]
 fn a_deleted_gebiet_is_gone_at_once_though_its_sheets_are_not_held() {
     let mut rig = Rig::live(admin());
+    // (a Gebiet somebody is out in is not deleted)
+    rig.other(&admin(), Body::RunEnd { id: fm_domain::LaufId::new("da-a1"), at: None });
+    rig.beat();
     let (_, dos) = rig.device.act(Body::GebietRemove { id: gebiet("a1"), base_rev: 1 }, rig.now);
     rig.run(dos);
     assert!(rig.device.opened().is_empty() && rig.device.world().gebiet(&gebiet("a1")).is_none());

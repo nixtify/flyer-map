@@ -27,7 +27,9 @@ fn a_guest_holds_the_gebiet_of_the_lauf_and_nothing_else() {
     let mut rig = with_laeufe(guest("gast", &["l1"]));
     let world = rig.device.world();
     assert_eq!(world.gebiete.keys().map(|g| g.as_str()).collect::<Vec<_>>(), ["a1"]);
-    assert!(world.gruppen.is_empty() && world.laeufe.len() == 1);
+    // the Läufe of that sheet (the one of the furniture runs there too), none of another
+    assert!(world.gruppen.is_empty());
+    assert_eq!(world.laeufe.keys().map(|l| l.as_str()).collect::<Vec<_>>(), ["da-a1", "l1"]);
     // nor is it told of anything else that happens
     rig.other(&admin(), new_gruppe("west"));
     rig.other(&admin(), area("a7", fm_domain::Art::Austeilen, Some("nord"), None, square(5, 5), 0));

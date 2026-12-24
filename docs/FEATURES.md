@@ -15,8 +15,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   macht die Suche daraus (Straßen, Häuser, Gebiete, Personen, Befehle; Umlaute und Groß/Klein egal, ein Tippfehler verziehen).
 - N2 Seiten aus der Leiste: Gebiete, Läufe, Team als Vollbild, die Leiste wird Kopf mit Zurück und Filter. U11: Suche in allen langen Listen.
 - N3 Avatar: Einstellungen mit Konto und Hilfe. N4: „X unterwegs“ als Punkt mit Zahl in der Leiste.
-- N5 Marker: der eine Knopf unten. Wählt das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird
-  zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
+- N5 Marker: der eine Knopf unten. Wählt das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Sonderänderung
+  (beim Einsammeln auch Ohne Lauf), und wird zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
 - N6 Kartenknöpfe: Näher, Weiter weg, Mein Standort, Alle Gebiete zeigen; Kompass nur bei gedrehter Karte. Mein Standort verlässt das Gerät nie.
 - N7 Karte auf Zuruf: Tipp auf leere Karte blendet alles Schwebende aus; beim Ziehen treten die Knöpfe zurück. Die Zeile mit den Quellen der Karte bleibt immer stehen.
 - U3 die Suchleiste bleibt im Markiermodus. U9 leise Rückmeldungen: Meldungen nur für Fehler, Gelungenes als kleine helle Notiz.
@@ -52,6 +52,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   eigenen Hinweis; ebenso das Nachtragen von Häusern und einer geschätzten Dauer in einen beendeten Lauf.
 - Uhr mit Pausen, Personenzahl über die Zeit, Zeiten nachträglich berichtigen, mehrere Läufe zugleich in einem Gebiet. Kern, Server und
   Gerät; Pause und Berichtigen bekommen ihre Knöpfe mit der neuen Oberfläche.
+- Verteilt wird nur in einem Lauf. Wer außerhalb etwas berichtigen muss, beginnt am Marker eine Sonderänderung: nur für diese Person, von „Fertig“
+  beendet, unter eigenem Namen bei den Läufen, ohne Personen und Laufzeit. Organisation und Leitung dürfen es, sonst niemand.
 - B11 Läufe erscheinen ohne Neuladen. B15: Listen zeigen nachkommende Zahlen.
 
 **Team und Zugang**

@@ -1,8 +1,30 @@
 //! What the people in the simulation do with their phones.
 use crate::Sim;
-use fm_domain::{BlattId, Body, Key};
+use fm_client::{Device, Do};
+use fm_domain::{BlattId, Body, Join, Key, LaufId, LaufIn};
 use fm_rights::{Capability, Grant, Role};
 use fm_testkit::{blatt, held_in, house, random_body};
+
+/// Whoever wants to mark where it takes a Lauf goes with the one under way, or starts one if they may.
+fn go_out(device: &mut Device, blatt: &BlattId, new: LaufId, now: u64) -> Vec<Do> {
+    if device.marks_in(blatt, now) {
+        return Vec::new();
+    }
+    let under_way = device.world().laeufe.values().find(|l| l.blatt == *blatt && device.may_join(&l.id, now)).map(|l| l.id.clone());
+    let (lauf, mut dos) = match under_way {
+        Some(lauf) => (lauf, Vec::new()),
+        None => {
+            let run = LaufIn { id: new.clone(), blatt: blatt.clone(), persons: 1, join: Join::Team, sonder: false, at: None };
+            let (_, dos) = device.act(Body::RunStart { run }, now);
+            if !device.may_join(&new, now) {
+                return dos;
+            }
+            (new, dos)
+        }
+    };
+    dos.extend(device.join(Some(lauf)));
+    dos
+}
 
 impl Sim {
     /// The person does something: marks, writes a note, opens a Gebiet, or (those who may) changes the world.
@@ -39,11 +61,12 @@ impl Sim {
         let sheets = world.gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| blatt);
         let mine: Vec<BlattId> = sheets.filter(|b| self.phones[p].device.may_in(fm_domain::Action::Mark, b, now)).collect();
         let own = (!mine.is_empty() && self.rng.chance(80)).then(|| self.rng.pick(&mine).clone());
+        let run = LaufId::new(format!("out-{}-{}", self.now, self.rng.below(1 << 20)));
         let phone = &mut self.phones[p];
         let dos = match body {
             Body::Marks { blatt, marks } => {
                 let blatt = own.unwrap_or(blatt);
-                let mut dos = Vec::new();
+                let mut dos = go_out(&mut phone.device, &blatt, run, now);
                 for m in marks {
                     // half of the marks go to houses hardly anybody else touches: an edit that is lost there stays lost and is seen
                     let key = if wide.0 { house(100 + wide.1) } else { m.key };

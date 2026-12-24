@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 use fm_aktion::{Aktion, Channel, Config as ServerConfig, MemJournal, Out};
 use fm_client::{Config, Device, Do, Notice, StoredBase, StoredOutbox};
-use fm_domain::{BlattId, Body, Caller, Command, Frame, Limits, Reason, Status};
+use fm_domain::{BlattId, Body, Caller, Command, Frame, LaufId, Limits, Reason, Status};
 use fm_protocol::{ClientFrame, ClientMsg, SheetPage, Snapshot};
 use fm_testkit::*;
 
@@ -213,7 +213,15 @@ impl Rig {
         self.run(dos);
         self.bring();
     }
+    /// (Whoever is not out with a Lauf goes out first: with the one of the furniture, or where they may not be in that, with one of the sheet they may.)
     pub fn mark(&mut self, g: &str, n: usize, status: Status) {
+        if let Some(own) = out_in(g).filter(|_| self.device.lauf().is_none()) {
+            let may = |id: &LaufId| self.device.may_join(id, self.now);
+            let there = self.device.world().laeufe.values().filter(|l| l.blatt == blatt(g)).map(|l| &l.id);
+            let lauf = std::iter::once(&own).chain(there).find(|id| may(id)).unwrap_or(&own).clone();
+            let dos = self.device.join(Some(lauf));
+            self.run(dos);
+        }
         let dos = self.device.mark(&blatt(g), &[house(n)], status, self.now).expect("may mark");
         self.run(dos);
     }

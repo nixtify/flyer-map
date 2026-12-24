@@ -269,7 +269,9 @@ impl Device {
 
     fn entries(&mut self, entries: Vec<Entry>, head: u64, now: u64) -> Vec<Do> {
         let mut world_changed = false;
-        let (could_read, knew) = (self.readable(now), self.known(now));
+        let could_read = self.readable(now);
+        // the person hears only now of a Gebiet that has been there for a while: they were never told of the Läufe it had
+        let mut late = false;
         // the Lauf the person joined before the server knew it (started on this device a moment ago): say it again now that it is there
         let mut say_lauf = false;
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
@@ -280,6 +282,7 @@ impl Device {
                 continue;
             }
             world_changed |= entry.event.sheet().is_none();
+            late |= matches!(&entry.event, Event::GebietSet { gebiet, .. } if gebiet.rev > 1 && !self.knows(&gebiet.id, now));
             apply(&mut self.base.world, &mut self.base.sheets, &entry);
         }
         self.base.cursor = self.base.cursor.max(head);
@@ -300,9 +303,7 @@ impl Device {
             // starts over. The server says so too, but that word is lost with a connection; this is not.
             // A sheet can also be ahead of the entries: fetched while the Gebiet was the person's, which came and went before the device heard.
             let can_read = self.readable(now);
-            // (whoever hears of a Gebiet only now, which has been there for a while, was never told of the Läufe it had)
-            let come = self.known(now).difference(&knew).any(|id| self.base.world.gebiet(id).is_some_and(|g| g.rev > 1));
-            if come || can_read != could_read || self.any_unreadable(self.base.sheets.keys(), &can_read) {
+            if late || can_read != could_read || self.any_unreadable(self.base.sheets.keys(), &can_read) {
                 out.extend(self.ask_snapshot(now));
             }
         }
@@ -321,10 +322,10 @@ impl Device {
             .collect()
     }
 
-    /// The Gebiete of the confirmed world whose outline the person sees.
-    fn known(&self, now: u64) -> BTreeSet<GebietId> {
+    /// Whether the person sees the outline of this Gebiet of the confirmed world.
+    fn knows(&self, id: &GebietId, now: u64) -> bool {
         let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, &self.base.world, self.server_time(now), &self.frame.limits);
-        self.base.world.gebiete.values().filter(|h| cx.knows(&h.value)).map(|h| h.value.id.clone()).collect()
+        self.base.world.gebiet(id).is_some_and(|gebiet| cx.knows(gebiet))
     }
 
     /// Whether one of the sheets is of a Gebiet in the confirmed world and not among those the person may read.

@@ -185,6 +185,7 @@ pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts:
                 blatt: blatt(&any_blatt(rng, world)),
                 persons: rng.below(9) as u16,
                 join: *rng.pick(&[Join::Team, Join::Privat, Join::Alle]),
+                sonder: rng.chance(15),
                 at: rng.chance(50).then(|| wall(rng)),
             },
         },

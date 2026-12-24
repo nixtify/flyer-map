@@ -24,6 +24,24 @@ fn active(lauf: &Lauf) -> bool {
     lauf.status == LaufStatus::Active
 }
 
+/// What it takes to begin and to end one.
+fn right(sonder: bool) -> Action {
+    if sonder {
+        Action::Sonderaenderung
+    } else {
+        Action::StartRun
+    }
+}
+
+/// Its clock, its people and its guests are of an outing. A Sonderänderung has none: another one is begun instead.
+fn outing(lauf: &Lauf) -> Result<(), Reason> {
+    if lauf.sonder {
+        Err(Reason::BadValue)
+    } else {
+        Ok(())
+    }
+}
+
 /// May the caller be in this Lauf, as far as their rights go (`resource`: the place it is in)? They mark there, and not only as the guest of another
 /// Lauf; a private one is for whoever opened it, was let in or runs the Aktion.
 fn open_to(lauf: &Lauf, resource: &Resource, cx: &Ctx) -> Result<(), Reason> {
@@ -35,14 +53,18 @@ fn open_to(lauf: &Lauf, resource: &Resource, cx: &Ctx) -> Result<(), Reason> {
     Ok(())
 }
 
+/// That a Gebiet of another Gruppe has a Lauf is no secret, unless it is private.
+fn hidden(world: &World, cx: &Ctx, lauf: &Lauf) -> bool {
+    lauf.join == Join::Privat && !cx.sees_lauf(world, lauf)
+}
+
 /// The Lauf and the place it is in, as the thing the right is asked about. A Lauf the caller may not know of is not there, nor is one in a Gebiet they may
 /// not know of.
 fn find<'w>(world: &'w World, cx: &Ctx, id: &LaufId) -> Result<(&'w Lauf, Resource), Reason> {
     validate::id(id.as_str())?;
     let lauf = world.laeufe.get(id).ok_or(Reason::NotFound)?;
     let (_, resource) = cx.sheet(world, &lauf.blatt)?;
-    // (that a Gebiet of another Gruppe has one is no secret, unless it is private)
-    if lauf.join == Join::Privat && !cx.sees_lauf(world, lauf) {
+    if hidden(world, cx, lauf) {
         return Err(Reason::NotFound);
     }
     Ok((lauf, resource))
@@ -63,6 +85,7 @@ pub fn may_join(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
 /// this one.
 pub fn guest(world: &World, cx: &Ctx, id: &LaufId) -> Result<Grant, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
+    outing(lauf)?;
     if !active(lauf) {
         return Err(Reason::RunEnded);
     }
@@ -74,6 +97,7 @@ pub fn guest(world: &World, cx: &Ctx, id: &LaufId) -> Result<Grant, Reason> {
 /// May the caller add houses to an ended Lauf, and say how long that took? Whoever may start one there; while its task runs, as for any mark.
 pub fn may_add(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
     let (lauf, resource) = find(world, cx, id)?;
+    outing(lauf)?;
     if active(lauf) {
         return Err(Reason::RunActive);
     }
@@ -93,13 +117,19 @@ pub(super) fn estimate(world: &World, cx: &Ctx, id: &LaufId, ran: u64) -> Result
     Ok(Judged::one(set(Lauf { geschaetzt: ran, rev: lauf.rev + 1, ..lauf.clone() })))
 }
 
-/// The Lauf a mark in `blatt` was made in, if that is so: one of this sheet, open to the caller, and not ended by the time of the mark (a phone that was
-/// offline still brings the marks of a Lauf that is over), or added to it on purpose. A claim that does not hold costs the mark nothing but the Lauf.
-pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resource, mark: &MarkIn) -> Option<LaufId> {
-    let lauf = world.laeufe.get(mark.lauf.as_ref()?).filter(|lauf| lauf.blatt == *blatt)?;
-    let before_its_end = lauf.ended_at.is_none_or(|end| mark.op.decode().is_some_and(|c| c.wall <= end));
-    let counts = if before_its_end { open_to(lauf, resource, cx) } else { may_add(world, cx, &lauf.id) };
-    (counts.is_ok() && (before_its_end || mark.nachtrag)).then(|| lauf.id.clone())
+/// The Lauf a mark in `blatt` was made in: one of this sheet, open to the caller. A phone that was offline brings the marks of a Lauf that is over, also
+/// those made in the hours before it heard of the end; what is added later than that is added on purpose.
+pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resource, mark: &MarkIn) -> Result<LaufId, Reason> {
+    let lauf =
+        mark.lauf.as_ref().and_then(|id| world.laeufe.get(id)).filter(|lauf| lauf.blatt == *blatt && !hidden(world, cx, lauf)).ok_or(Reason::OhneLauf)?;
+    let late = |by: u64| lauf.ended_at.is_some_and(|end| mark.op.decode().is_some_and(|c| c.wall > end.saturating_add(by)));
+    if mark.nachtrag && late(0) {
+        may_add(world, cx, &lauf.id)?;
+    } else if late(RESUME_WITHIN_MS) {
+        return Err(Reason::RunEnded);
+    }
+    open_to(lauf, resource, cx)?;
+    Ok(lauf.id.clone())
 }
 
 /// The Lauf that begins, or goes on, at `at`: while its task runs. A phone that was offline may bring one from before the task came to rest; it ended
@@ -144,7 +174,10 @@ fn set(lauf: Lauf) -> Event {
 pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, Reason> {
     validate::id(input.id.as_str())?;
     let (held, resource) = cx.sheet(world, &input.blatt)?;
-    cx.require(Action::StartRun, &resource)?;
+    cx.require(right(input.sonder), &resource)?;
+    if input.sonder && resource.aufgabe != Some(Aufgabe::Verteilen) {
+        return Err(Reason::WrongArt);
+    }
     if held.deleted {
         return Err(Reason::Deleted);
     }
@@ -153,12 +186,14 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
     }
     room_for_one_more(world, cx)?;
     let at = moment(input.at, cx.now.saturating_sub(RESUME_WITHIN_MS), cx);
+    let (persons, join) = if input.sonder { (1, Join::Privat) } else { (input.persons, input.join) };
     let lauf = Lauf {
         id: input.id.clone(),
         blatt: input.blatt.clone(),
         gruppe: resource.gruppe.clone(),
-        persons: input.persons,
-        join: input.join,
+        persons,
+        join,
+        sonder: input.sonder,
         status: LaufStatus::Active,
         started_at: at,
         ended_at: None,
@@ -170,7 +205,7 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
         by: cx.principal.to_string(),
         rev: 0,
     };
-    let lauf = with_changes(&lauf, vec![Change { at, persons: input.persons, paused: false }])?;
+    let lauf = with_changes(&lauf, vec![Change { at, persons, paused: false }])?;
     Ok(Judged::one(set(under_way(world, &resource, at, lauf)?)))
 }
 
@@ -192,6 +227,7 @@ pub(super) struct Update {
 pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     cx.require(Action::StartRun, &resource)?;
+    outing(lauf)?;
     let at = moment(new.at, lauf.started_at, cx);
     if too_late(lauf, at, cx) {
         return Err(Reason::RunEnded);
@@ -216,7 +252,7 @@ fn signed(lauf: &Lauf, at: u64) -> Option<Lauf> {
 /// Of two ends the earlier counts: a phone that was offline may bring it within a day of the later one.
 pub(super) fn end(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
-    cx.require(Action::StartRun, &resource)?;
+    cx.require(right(lauf.sonder), &resource)?;
     let last = lauf.changes().last().map_or(0, |c| c.at);
     // an end from before the Lauf was gone on with, or changed, is overtaken by the end it has
     let overtaken = !active(lauf) && at.is_some_and(|at| at < last);
@@ -245,6 +281,7 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     let lauf = world.laeufe.get(id).filter(|l| cx.sees_lauf(world, l)).ok_or(Reason::NotFound)?;
     let (held, resource) = cx.sheet(world, &lauf.blatt)?;
     cx.require(Action::StartRun, &resource)?;
+    outing(lauf)?;
     if held.deleted {
         return Err(Reason::Deleted);
     }
@@ -267,6 +304,7 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
 pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], changes: &[Change], ended_at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     cx.require(Action::ManageGroup, &resource)?;
+    outing(lauf)?;
     if ended_at.is_some() == active(lauf) {
         return Err(if active(lauf) { Reason::RunActive } else { Reason::RunEnded });
     }

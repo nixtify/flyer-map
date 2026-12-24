@@ -109,21 +109,26 @@ Gerät (Browser)                                       Cloudflare
   gelten dagegen dem Gebiet und damit beiden Blättern, die genannte Zahl zählt beide. Ein Entfernen bekommt je Eintrag den Stempel, der genau ihn schlägt.
 - **Uhr eines Laufs**: gespeichert sind nur die Zeitpunkte, an denen sich Personenzahl oder Pause ändert (`Lauf.uhr`). Laufzeit und Personenstunden
   rechnet `Lauf::time` daraus. Den Zeitpunkt nennt das Gerät, der Server lässt nur Mögliches zu. Nichts tickt, also geht ohne Netz nichts verloren.
+  Kommt eine Änderung verspätet, steht sie an ihrer Zeit und gilt bis zur nächsten Änderung derselben Sache. Ein verspätetes Ende gilt frühestens
+  ab der letzten bekannten Änderung: wer danach noch etwas geändert hat, war noch draußen.
+  Von zwei Enden gilt das frühere.
 - **Ruhe eines Laufs** (`regung.rs`, nur beim Verteilen): Ändert sich über eine Stunde lang kein Haus und keine Straße, zählt die Zeit seit der letzten
   Änderung nicht; die nächste weckt den Lauf. Gespeichert sind das letzte Lebenszeichen und die längeren Pausen davor, in welcher Reihenfolge die
   Geräte sie auch bringen. Beginn, Pause und Weitermachen sind Lebenszeichen, die Personenzahl nicht. `Lauf::clock` zeigt die Uhr mit diesen Pausen; was die
   Leitung daran berichtigt, gilt danach ganz. Einen Tag nach dem letzten Lebenszeichen ist der Lauf zu Ende. Dafür läutet kein Wecker, das stellt der nächste Befehl
   von irgendwem fest. Ist das ein Haus in diesem Lauf, geht er weiter.
+- **Sonderänderung** (`Lauf.sonder`, nur beim Verteilen, Recht `Sonderaenderung`): eine Person berichtigt etwas außerhalb jedes Laufs. Sie ist im Kern
+  ein Lauf, der nur dieser Person gehört, mit eigener Id, Beginn, Ende und Häusern, damit jede Markierung ihren Ursprung nennt. Personen, Pause,
+  Gäste, Fortsetzen und Nachtragen gibt es für sie nicht, und sie zählt nirgends als Lauf oder Laufzeit.
 - **Nachtragen**: Wer dort Läufe starten darf, kann einem beendeten Lauf Häuser hinzufügen (`MarkIn.nachtrag`) und eine geschätzte Dauer nennen
   (`RunEstimate`). Die Häuser sagen nichts über die Zeit, und die Schätzung steht getrennt (`LaufTime.geschaetzt`).
-  Kommt eine Änderung verspätet, steht sie an ihrer Zeit und gilt bis zur nächsten Änderung derselben Sache. Ein verspätetes Ende gilt frühestens
-  ab der letzten bekannten Änderung: wer danach noch etwas geändert hat, war noch draußen.
-  Von zwei Enden gilt das frühere.
 - **Stand der Aufgaben**: markiert wird nur in einer laufenden Aufgabe. Beim Abschließen enden ihre Läufe. Was laut Stempel vorher gemacht wurde,
   kommt auch danach noch an (ohne Netz gemacht oder zurückdatiert, das lässt sich nicht unterscheiden; die Grenze sind 60 Tage). Zuteilen,
   Übernehmen, Hinweise, Aufräumen und Umziehen gehen in jedem Stand. Das Zeitfenster ist nur Plan und schaltet nichts. Der Name der Aktion steht im Verzeichnis.
-- **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. Passt die Angabe nicht (anderes Gebiet, geschlossen, nach dem Ende), gilt
-  die Markierung trotzdem, nur ohne Lauf. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
+- **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. **Verteilt wird nur in einem Lauf** (oder einer Sonderänderung): Passt die
+  Angabe nicht (keine, anderes Gebiet, nicht zugänglich), wird die Markierung mit `OhneLauf` abgelehnt. Beim Einsammeln gilt sie dann trotzdem,
+  nur ohne Lauf. Ein Telefon ohne Netz erfährt vom Ende eines Laufs nichts, deshalb zählt, was bis zu einem Tag danach entstand, noch für ihn;
+  für Gäste gilt das nur bis zum Ende. Alles Spätere braucht `nachtrag`. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
   berichtigen. Die Häuser eines Laufs zählt `handle` beim Anwenden der Ereignisse mit, über alle Blätter.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine

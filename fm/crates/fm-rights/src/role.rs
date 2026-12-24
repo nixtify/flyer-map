@@ -16,6 +16,8 @@ pub enum Capability {
     ManageGroup,
     /// Open, change and finish Läufe.
     StartRun,
+    /// Put marks right outside every Lauf (Sonderänderung).
+    Sonderaenderung,
     /// Take over a Gebiet to collect in.
     Collect,
     /// Rename, archive or delete the Aktion; map data.
@@ -35,8 +37,22 @@ pub enum Capability {
 use Capability::*;
 
 impl Capability {
-    pub const ALL: [Capability; 13] =
-        [Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManageAktion, ManagePeople, ManageSecurity, WriteMessages, SetMarkers, SeeLocations];
+    pub const ALL: [Capability; 14] = [
+        Read,
+        Mark,
+        Annotate,
+        DrawArea,
+        ManageGroup,
+        StartRun,
+        Sonderaenderung,
+        Collect,
+        ManageAktion,
+        ManagePeople,
+        ManageSecurity,
+        WriteMessages,
+        SetMarkers,
+        SeeLocations,
+    ];
 
     /// The name it is stored and sent under.
     pub fn as_str(self) -> &'static str {
@@ -47,6 +63,7 @@ impl Capability {
             DrawArea => "draw-area",
             ManageGroup => "manage-group",
             StartRun => "start-run",
+            Sonderaenderung => "sonderaenderung",
             Collect => "collect",
             ManageAktion => "manage-aktion",
             ManagePeople => "manage-people",
@@ -103,10 +120,22 @@ impl Role {
     pub fn capabilities(self) -> &'static [Capability] {
         match self {
             Role::Owner => &Capability::ALL,
-            Role::Admin => {
-                &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Collect, ManageAktion, ManagePeople, WriteMessages, SetMarkers, SeeLocations]
-            }
-            Role::Lead => &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, ManagePeople, WriteMessages, SetMarkers, SeeLocations],
+            Role::Admin => &[
+                Read,
+                Mark,
+                Annotate,
+                DrawArea,
+                ManageGroup,
+                StartRun,
+                Sonderaenderung,
+                Collect,
+                ManageAktion,
+                ManagePeople,
+                WriteMessages,
+                SetMarkers,
+                SeeLocations,
+            ],
+            Role::Lead => &[Read, Mark, Annotate, DrawArea, ManageGroup, StartRun, Sonderaenderung, ManagePeople, WriteMessages, SetMarkers, SeeLocations],
             // members start their own Läufe (owner, 2026-11-29): a Lauf is the work of the group, not of its lead
             Role::Member => &[Read, Mark, Annotate, StartRun, WriteMessages, SetMarkers, SeeLocations],
             Role::Helper => &[Read, Mark, Annotate, Collect, WriteMessages, SetMarkers, SeeLocations],

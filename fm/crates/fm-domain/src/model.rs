@@ -139,6 +139,10 @@ pub struct Lauf {
     /// How many are out now (or were at the end).
     pub persons: u16,
     pub join: Join,
+    /// A Sonderänderung: what one person puts right when nobody is out. It stands in the history of the Gebiet on its own, with its houses and its
+    /// moment, and is never counted as an outing or as time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sonder: bool,
     pub status: LaufStatus,
     pub started_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

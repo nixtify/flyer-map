@@ -102,6 +102,8 @@ await lea.page.waitForSelector('.shell.desktop');
 ok(true, 'signed in and in the Aktion');
 await lea.page.locator('.panel .list-item:has-text("Nordstadt")').click();
 await lea.page.getByText('Hier verteilen').click();
+// nobody is out yet, and what is distributed takes a Lauf: she starts it, and Mio joins it later
+await lea.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
 await lea.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 15000 }).catch(async (e) => {
   console.log('  state:', JSON.stringify(await lea.page.evaluate(() => ({ houses: window.__fmMap?.querySourceFeatures('fm-houses').length, dots: window.__fmMap?.querySourceFeatures('fm-dots').length, zoom: window.__fmMap?.getZoom(), sheet: document.querySelector('.sheet.open h2')?.textContent, bar: !!document.querySelector('.workbar[role=region]') }))));
   throw e;
@@ -237,9 +239,7 @@ ok(where2.idb === 1 && where2.local === 0, `the copy of the Aktion is kept in In
 await mio.page.locator('.start .list-item:has-text("Frühjahr")').waitFor();
 await mio.context.setOffline(true);
 await mio.page.locator('.start .list-item:has-text("Frühjahr")').click();
-await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
-await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
-await mio.page.getByText('Hier verteilen').click();
+// out with the Lauf he joined, he is where he was
 await mio.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 15000 });
 await mio.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, second, { timeout: 15000 });
 ok(true, 'without network the phone opens the Aktion from its copy, with the status it saw');
@@ -255,6 +255,11 @@ ok(cached.app && cached.wasm && cached.index, `the app is kept on the device (${
 ok(cached.piece, 'the piece of map seen is kept on the device');
 const last = await mio.page.evaluate(() => JSON.parse(localStorage.getItem('fm7/last') ?? 'null'));
 ok(last?.aktion?.name === 'Frühjahr', 'the device remembers the Aktion to go on in without network');
+// the Lauf both are out with ends
+const joint = Object.values((await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: owner })).json.world.laeufe);
+ok(joint.length === 1 && joint[0].houses === 2, `the houses of both are of the one Lauf (${joint.map((l) => l.houses)})`);
+await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'run-end', id: joint[0].id })] } });
+await mio.page.waitForFunction(() => !document.querySelector('.top .searchbar .live-pill'), null, { timeout: 20000 });
 // a Lauf started elsewhere shows on the phone without a reload, and goes when it ends (FEATURES.md B11: Läufe came late or after a reload)
 const lauf = { id: `lauf-${Date.now().toString(36)}`, gebiet: 'nordstadt', persons: 2, join: 'team' };
 const started = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'run-start', run: lauf })] } });
@@ -436,6 +441,8 @@ ok(true, 'without a server the app starts from the device and offers to go on in
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
 await mio.page.getByText('Hier verteilen').click();
+await mio.page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
+await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
 await mio.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 20000 });
 await mio.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, second, { timeout: 15000 });
 ok(true, 'the houses come from the device, with the status it saw');
@@ -453,14 +460,6 @@ await mio.page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: '
 const waiting = await mio.page.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith('fm7/out/')).some((x) => localStorage.getItem(x).includes(k)), third);
 ok(waiting, 'a mark made without a server is shown and kept in the outbox');
 // a Lauf begun without a server, and the app is closed in between: its person is where they were, marking in it (Lauf and place are on the device)
-await mio.page.getByRole('button', { name: 'Fertig' }).click();
-await mio.page.locator('.bench').waitFor({ state: 'detached' });
-await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
-await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
-await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
-await mio.page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
-await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
-await mio.page.waitForSelector('.bench');
 await mio.page.reload();
 await mio.page.getByRole('button', { name: /Weiter in Frühjahr/ }).click({ timeout: 20000 });
 ok(await mio.page.waitForSelector('.bench', { timeout: 20000 }).then(() => true, () => false), 'a Lauf begun without a server goes on after a restart, marking in its Gebiet');

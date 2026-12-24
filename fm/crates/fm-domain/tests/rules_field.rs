@@ -41,8 +41,9 @@ fn each_edit_of_a_batch_is_judged_on_its_own_and_sending_it_again_changes_nothin
     let first = b.run(&anna(), batch());
     let refused = vec![Refused { index: 2, reason: Reason::BadKey }, Refused { index: 3, reason: Reason::ClockSkew }];
     assert_eq!(first.verdict, Verdict::Accepted { applied: 2, stale: 1, refused: refused.clone(), orphans: None });
-    let keys: Vec<_> = first.events.iter().map(|e| matches!(e, Event::MarkSet { key, .. } if *key == house(3))).collect();
-    assert_eq!(keys, [true, false], "oldest stamp first: the order in the log is the order of the race");
+    let keys: Vec<_> = first.events.iter().filter_map(|e| if let Event::MarkSet { key, .. } = e { Some(key.clone()) } else { None }).collect();
+    assert_eq!(keys, [house(3), house(1)], "oldest stamp first: the order in the log is the order of the race");
+    assert!(matches!(first.events.as_slice(), [_, _, Event::LaufSet { lauf, .. }] if lauf.houses == 1), "then what the Lauf counts: {:?}", first.events);
     assert_eq!(b.sheet("a1").marks[&house(1)].status, Status::Later);
     let again = b.run(&anna(), batch());
     assert_eq!(again.verdict, Verdict::Accepted { applied: 0, stale: 3, refused, orphans: None });
@@ -148,6 +149,8 @@ fn a_clean_up_removes_what_was_agreed_to_and_it_stays_removed() {
     );
     assert_eq!(b.ok(&anna(), one("a1", 1, Status::Later, NOW + 1, "anna")), (1, 0), "an edit made after the clean-up counts again");
     assert_eq!(b.ok(&admin(), clean(Some(vec![house(9)]), 0)), (0, 1), "nothing there, nothing to do");
+    // (a Gebiet somebody is out in is not deleted)
+    b.ok(&admin(), Body::RunEnd { id: LaufId::new("da-a1"), at: None });
     let rev = b.rev("a1");
     let removed = b.run(&admin(), Body::GebietRemove { id: gebiet("a1"), base_rev: rev });
     assert_eq!(removed.verdict, Verdict::Accepted { applied: 1, stale: 0, refused: vec![], orphans: Some(Counts { marks: 3, notes: 0 }) });
@@ -188,7 +191,8 @@ fn marks_handed_to_another_gebiet_keep_their_stamp_and_author() {
     assert_eq!(b.sheet("a1").counts(), Counts::default());
     assert_eq!(b.world.laeufe[&LaufId::new("l1")].houses, 1, "the house still counts for the Lauf it was done in");
     assert_eq!(b.ok(&admin(), hand("a1", "a3")), (0, 2), "again: nothing left to hand over");
-    b.ok(&anna(), one("a3", 3, Status::Open, NOW + 200, "anna"));
+    b.ok(&anna(), run_start("l2", "a3"));
+    b.ok(&anna(), marks("a3", vec![in_lauf("l2", mark(house(3), Status::Open, stamp(NOW + 200, "anna")))]));
     assert_eq!(b.world.laeufe[&LaufId::new("l1")].houses, 0, "and no more when it is undone there");
 }
 

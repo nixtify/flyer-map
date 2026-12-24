@@ -33,6 +33,8 @@ pub struct Local {
     pub(crate) channel: Channel,
     me: Caller,
     connected: bool,
+    /// What a commit in between told the device: it hears it with the next message, as on a real channel.
+    owed: Vec<ServerMsg>,
     pub(crate) people: Vec<Person>,
     pub(crate) invites: Vec<Invite>,
     pub(crate) others: Vec<others::Other>,
@@ -66,6 +68,7 @@ impl Local {
             channel: Channel::new(PACE_MS),
             me,
             connected: false,
+            owed: Vec::new(),
             people,
             invites: Vec::new(),
             others: Vec::new(),
@@ -99,6 +102,7 @@ impl Local {
     pub fn connect(&mut self, now: u64) -> Vec<ServerMsg> {
         self.channel.disconnect(ME);
         self.connected = true;
+        self.owed.clear();
         let outs = self.channel.connect(&self.server, ME, self.me.clone(), now);
         self.mine(outs)
     }
@@ -106,6 +110,7 @@ impl Local {
     pub fn disconnect(&mut self) {
         self.channel.disconnect(ME);
         self.connected = false;
+        self.owed.clear();
     }
 
     /// A frame of the device.
@@ -114,25 +119,36 @@ impl Local {
             return Vec::new();
         }
         let outs = self.channel.frame(&mut self.server, ME, ClientFrame::new(msg), now);
-        self.mine(outs)
+        self.told(outs)
     }
 
     /// A beat: the others do a little work, then everything gathered is stored and told.
     pub fn beat(&mut self, now: u64) -> Vec<ServerMsg> {
         others::work(self, now);
         let outs = self.channel.commit(&mut self.server, now);
-        self.mine(outs)
+        self.told(outs)
+    }
+
+    /// What the device hears now: first what it is still owed.
+    fn told(&mut self, outs: Vec<Out>) -> Vec<ServerMsg> {
+        let new = self.mine(outs);
+        self.owed.drain(..).chain(new).collect()
+    }
+
+    /// Everything gathered is stored, for something else that is asked.
+    fn settle(&mut self, now: u64) {
+        let outs = self.channel.commit(&mut self.server, now);
+        let new = self.mine(outs);
+        self.owed.extend(new);
     }
 
     pub fn snapshot(&mut self, now: u64) -> Result<Snapshot, Reason> {
-        let outs = self.channel.commit(&mut self.server, now);
-        let _ = self.mine(outs);
+        self.settle(now);
         self.server.snapshot(&self.me, now)
     }
 
     pub fn sheet(&mut self, blatt: &BlattId, now: u64) -> Result<SheetPage, Reason> {
-        let outs = self.channel.commit(&mut self.server, now);
-        let _ = self.mine(outs);
+        self.settle(now);
         self.server.sheet(&self.me, blatt, now)?.page().ok_or(Reason::Storage)
     }
 

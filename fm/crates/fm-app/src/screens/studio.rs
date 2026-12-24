@@ -279,13 +279,10 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                         None => t().laeufe_seit(overview::clock(l.started_at, offset)),
                     };
                     search::fits(&g.name, &q).then(|| {
-                        (
-                            l.started_at,
-                            active,
-                            l.id.clone(),
-                            g.name.clone(),
-                            format!("{when} · {} · {}", t().allgemein_haeuser(l.houses), t().allgemein_personen(l.persons)),
-                        )
+                        (l.started_at, active, l.id.clone(), g.name.clone(), {
+                            let what = if l.sonder { t().laeufe_sonderaenderung().to_string() } else { t().allgemein_personen(l.persons).to_string() };
+                            format!("{when} · {} · {what}", t().allgemein_haeuser(l.houses))
+                        })
                     })
                 })
                 .collect();
