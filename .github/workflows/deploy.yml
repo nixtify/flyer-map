@@ -44,16 +44,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Cache Rust tools and builds
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin
-            ~/.cargo/registry
-            ~/.cargo/git
-            fm/target
-          key: deploy-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock') }}
-          restore-keys: deploy-${{ runner.os }}-
+      - uses: ./.github/actions/rust-bau
       - name: Tools
         run: |
           npm ci --no-audit --no-fund
@@ -64,3 +55,6 @@ jobs:
         env:
           SECRETS: skip
         run: scripts/fm-edge-deploy.sh
+      - name: Room left on the disk
+        if: always()
+        run: df -h /; du -sh fm/target
