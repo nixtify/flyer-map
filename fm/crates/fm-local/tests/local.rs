@@ -258,3 +258,17 @@ fn the_answer_that_comes_while_a_gebiet_opens_is_heard() {
     }
     assert_eq!(pair.device.waiting(), 0, "both are answered");
 }
+
+#[test]
+fn what_is_said_while_a_snapshot_is_made_comes_with_the_next_word() {
+    let mut pair = Pair::new(Persona::Admin);
+    let end = Body::RunEnd { id: LaufId::new("lauf-nordstadt"), at: None };
+    let (_, dos) = pair.device.act(end, pair.now);
+    pair.run(dos);
+    pair.now += u64::from(fm_local::PACE_MS);
+    let dos = pair.device.tick(pair.now);
+    pair.run(dos);
+    pair.local.snapshot(pair.now).expect("the Admin may have it");
+    let said = pair.local.beat(pair.now);
+    assert!(said.iter().any(|m| matches!(m, ServerMsg::Answers { answers, .. } if answers.len() == 1)), "the answer to the end: {said:?}");
+}

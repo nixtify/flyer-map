@@ -229,7 +229,7 @@ Gerät (Browser)                                       Cloudflare
 
 - **Unstable baut nicht selbst.** Es bekommt genau die App, mit der die Prüfungen gelaufen sind, und lädt sie unverändert hoch. So trifft der
   Cloudflare-Token auf dem Runner nur auf die Skripte von `main`. Installiert heißt sie „FM Unstable“. Von Hand lässt sich jeder Lauf von „Prüfen“ der letzten
-  sieben Tage dorthin bringen.
+  sieben Tage dorthin bringen. Entwürfe prüft GitHub nicht, sie kommen also auch nicht nach Unstable.
 - **Nach jedem Ausliefern** fragt `fm-edge-live.sh` den Link: Ist die neue App da, und ergibt ein falsches Passwort 401?
 - **Zurück**: GitHub Actions, „Zurück zu einer früheren Version“, Link wählen, Commit oder Tag angeben (leer: die Version davor). Es wird nichts
   gebaut, Cloudflare hält die letzten 100 Versionen vor. Der nächste Merge liefert wieder die neueste aus: den Fehler vorher in `main`
