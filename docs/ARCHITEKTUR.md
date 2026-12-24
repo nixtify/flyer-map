@@ -248,6 +248,8 @@ Gerät (Browser)                                       Cloudflare
   zurücknehmen.
 - **Daten gehen nicht mit zurück.** Migrationen ergänzen deshalb nur, damit ein älterer Worker weiterläuft. Über eine Änderung an den Secrets oder
   den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
+- **Ein neues Format der Kartenstücke geht auch nicht mit zurück.** Eine App von vor Format 2 (§5) öffnet kein Gebiet, das inzwischen damit
+  angeheftet wurde; das gilt nach einem Zurück und für Geräte, die das Update noch nicht übernommen haben. Neuere Apps lesen beide Formate.
 - Beide Links teilen sich die Tagesgrenzen des Kontos (§5a). Auf Unstable sammeln sich die Migrationen aller Pull Requests an, und jede läuft nach
   ihrem Dateinamen genau einmal. Wird eine nach dem Prüfen noch umbenannt oder geändert, passt die Datenbank dort nicht mehr (eine Änderung am Inhalt
   meldet niemand) und muss neu angelegt werden.
@@ -259,8 +261,11 @@ Gerät (Browser)                                       Cloudflare
   nacheinander, `fm-app/src/core/source.rs`), leitet im Hintergrund-Thread Straßennetz und Häuser ab (`fm-maps` mit `fm-engine`) und lädt
   das Stück einmal hoch. Alle anderen laden nur Fertiges. Dieselben Rohdaten ergeben dieselben Bytes.
 - **Workers KV, nach Inhalt benannt** (R2 bräuchte eine Zahlungskarte). Ein Stück ist unter seinem SHA-256 unveränderlich und für immer
-  cachebar. Der Rand prüft beim Hochladen Recht, Größe, Namen und den Kopf `{"v":1,` (`fm_maps::looks_like_piece`), nicht den ganzen Inhalt;
+  cachebar. Der Rand prüft beim Hochladen Recht, Größe, Namen und den Kopf (`fm_maps::looks_like_piece`), nicht den ganzen Inhalt;
   jedes Gerät liest ein Stück beim Laden ganz.
+- **Ein Stück ist binär** (Format 2, `fm-maps/src/binary/`): ganze Zahlen im Raster von OpenStreetMap (1e-7 Grad), als Differenzen, jeder Name
+  einmal. Die Reihenfolge legt das Format fest, nicht die Eingabe. Format 1 (JSON) wird nicht mehr geschrieben, aber immer gelesen: Gebiete
+  haben solche Stücke für immer angeheftet. Der Stand der Kartendaten steht nicht im Stück, sonst bekäme jeder Stand neue Namen.
 - **Im Protokoll angeheftet**: welche Stücke ein Gebiet benutzt, ist ein Ereignis (`MapPin`). Anheften darf, wer das Gebiet zeichnen darf,
   und nur, was in dieser Aktion hochgeladen wurde. Ein neuer Umriss löst die Anheftung.
 - Ein Stück enthält seine Häuser streng aufgeteilt und jedes Straßenstück, zu dem eines seiner Häuser gehört.
