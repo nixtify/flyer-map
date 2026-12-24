@@ -159,8 +159,7 @@ Gerät (Browser)                                       Cloudflare
 
 - **Raten** (`fm-directory/src/auth/brake.rs`): Nur Fehlversuche zählen, je zehn Minuten. Ein Gerät, das schon einmal als diese Person
   angemeldet war, trägt dafür ein eigenes Cookie und zählt für sich (8), alle solchen Geräte einer Person zusammen 60. Fremde zählen je Name
-  und Ort (8), je Name (60) und je Ort (40). So sperrt niemand eine andere Person von ihrem Gerät aus, außer wer ihr
-  altes Passwort kannte und sich damit oft genug angemeldet hat. Ein Browser merkt sich nur die zuletzt
+  und Ort (8), je Name (60) und je Ort (40). So sperrt niemand eine andere Person von ihrem Gerät aus. Ein Browser merkt sich nur die zuletzt
   angemeldete Person. Ein Ort ist eine IPv4-Adresse oder ein IPv6-/64; wer ein größeres Netz besitzt, hat entsprechend mehr Versuche.
 - **Nicht gelöst**: Eine Flut von Anfragen kann die Tagesgrenzen des ganzen Kontos (§5a) aufbrauchen. Dagegen hilft nur eine Bremse vor dem
   Worker.
@@ -175,8 +174,8 @@ Gerät (Browser)                                       Cloudflare
 | Stabil, `flyer-map-8` | `main`, nach jedem Merge (`deploy.yml`) | echte |
 | Unstable, `flyer-map-8-unstable` | der Pull Request, der zuletzt seine Prüfungen bestanden hat (`unstable.yml`) | nur Testdaten |
 
-- **Unstable baut nicht selbst.** Es bekommt genau die App, mit der die Prüfungen gelaufen sind. So trifft der Cloudflare-Token nur auf die
-  Skripte von `main`, nie auf ungeprüften Code. Installiert heißt sie „FM Unstable“. Von Hand lässt sich jeder Lauf von „Prüfen“ der letzten
+- **Unstable baut nicht selbst.** Es bekommt genau die App, mit der die Prüfungen gelaufen sind, und lädt sie unverändert hoch. So trifft der
+  Cloudflare-Token auf dem Runner nur auf die Skripte von `main`. Installiert heißt sie „FM Unstable“. Von Hand lässt sich jeder Lauf von „Prüfen“ der letzten
   sieben Tage dorthin bringen.
 - **Nach jedem Ausliefern** fragt `fm-edge-live.sh` den Link: Ist die neue App da, und ergibt ein falsches Passwort 401?
 - **Zurück**: GitHub Actions, „Zurück zu einer früheren Version“, Link wählen, Commit oder Tag angeben (leer: die Version davor). Es wird nichts
@@ -184,8 +183,9 @@ Gerät (Browser)                                       Cloudflare
   zurücknehmen.
 - **Daten gehen nicht mit zurück.** Migrationen ergänzen deshalb nur, damit ein älterer Worker weiterläuft. Über eine Änderung an den Secrets oder
   den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
-- Beide Links teilen sich die Tagesgrenzen des Kontos (§5a). Nennt ein Pull Request seine Migration nach dem Prüfen um, passt die Datenbank von
-  Unstable nicht mehr und muss neu angelegt werden.
+- Beide Links teilen sich die Tagesgrenzen des Kontos (§5a). Auf Unstable sammeln sich die Migrationen aller Pull Requests an, und jede läuft nach
+  ihrem Dateinamen genau einmal. Wird eine nach dem Prüfen noch umbenannt oder geändert, passt die Datenbank dort nicht mehr (eine Änderung am Inhalt
+  meldet niemand) und muss neu angelegt werden.
 
 ## 5. Karte
 

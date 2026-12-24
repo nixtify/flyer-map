@@ -91,7 +91,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W6 Lauf-Räume: Standort freiwillig, datenschutzfreundlich und sicher teilen, kurze Nachrichten an die Gruppe, Marker mit Nachricht auf der Karte.
 - W7 Berechtigungen überarbeiten.
 - W8 Sicherheit mit Angriffstests prüfen und verbessern.
-- W9 Zwei Links: einer mit allen offenen Pull Requests zum Ausprobieren, einer mit dem Stand von `main`.
+- W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
+  auf denen er aufbaut, nicht alle offenen zusammen.
 
 ## O. Offen in Version 8
 

@@ -21,10 +21,13 @@ SECRETS="${SECRETS:-set}"
 source "$ROOT/scripts/fm-edge-target.sh"
 
 # BUILT: a folder with `app` (dist-fm), `worker` (what worker-build made), `migrations`, and the full hash of their commit in `commit`.
-# Nothing of it runs here: it is only uploaded, so the token stays away from code nobody has reviewed yet.
+# It is uploaded as it is and never bundled: a bundler follows the imports of code nobody has reviewed yet, and one of them could name a file
+# of this machine or its environment, where the token is. A link in the folder would do the same.
+UPLOAD=()
 if [ -n "${BUILT:-}" ]; then
   BUILT="$(cd "$BUILT" && pwd)"
-  APP="$BUILT/app" WORKER="$BUILT/worker" MIGRATIONS="$BUILT/migrations" BUILD=""
+  [ -z "$(find "$BUILT" ! -type f ! -type d)" ] || { echo "stopped: $BUILT holds more than files and folders"; exit 1; }
+  APP="$BUILT/app" WORKER="$BUILT/worker" MIGRATIONS="$BUILT/migrations" BUILD="" UPLOAD=(--no-bundle)
   COMMIT="$(grep -xE '[0-9a-f]{40}' "$BUILT/commit")" || { echo "stopped: $BUILT/commit names no commit"; exit 1; }
 else
   APP="$ROOT/dist-fm" WORKER="$CRATE/build" MIGRATIONS="$ROOT/fm/crates/fm-directory/migrations"
@@ -91,7 +94,7 @@ cd "$CRATE"
 # a "no" there would ship without the schema)
 "$W" d1 migrations apply "$DB" -c "$CONF" --remote < /dev/null
 # the tag is what scripts/fm-edge-back.sh finds this version by
-[ "$SECRETS" = only ] || "$W" deploy -c "$CONF" --tag "${COMMIT:0:12}" --message "$LINK ${COMMIT:0:12}"
+[ "$SECRETS" = only ] || "$W" deploy -c "$CONF" "${UPLOAD[@]}" --tag "${COMMIT:0:12}" --message "$LINK ${COMMIT:0:12}"
 # the secrets, each made once: a second SEAL_KEY would make every sealed second factor unreadable, so an unreadable list stops here
 if [ "$SECRETS" != skip ]; then
   HAVE="$("$W" secret list -c "$CONF")" || { echo "stopped: cannot read the secrets of $NAME (deploy it once before SECRETS=only)"; exit 1; }

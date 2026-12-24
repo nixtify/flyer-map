@@ -1,23 +1,32 @@
 // Chooses an earlier version of the Worker NAME and makes it the live one (called by fm-edge-back.sh with the account and the token).
 import { pathToFileURL } from 'node:url';
 
-const tagOf = (version) => version?.annotations?.['workers/tag'];
+const UNKNOWN = 'an unknown commit';
 
-/** The version to go back to: of the commit `wanted` (12 digits or more), else the newest deployed one older than the current. */
+/** Newest first, each with the commit it runs. Setting a secret makes a version without a tag: it runs the code of the one before it. */
+function withCommits(versions) {
+  let commit = null;
+  return [...versions]
+    .sort((a, b) => a.number - b.number)
+    .map((v) => ({ ...v, commit: (commit = v.annotations?.['workers/tag'] ?? commit) }))
+    .reverse();
+}
+
+/** The version to go back to: the newest of the commit `wanted` (7 digits or more), else the newest of the commit before the current. */
 export function choose(versions, currentId, wanted) {
-  const sorted = [...versions].sort((a, b) => b.number - a.number);
-  const current = sorted.find((v) => v.id === currentId);
+  const all = withCommits(versions);
+  const current = all.find((v) => v.id === currentId);
   if (!current) throw new Error('the current version is not in the list');
-  const known = `known: ${sorted.map(tagOf).filter(Boolean).join(', ') || 'none'}`;
+  const known = `known: ${[...new Set(all.map((v) => v.commit).filter(Boolean))].join(', ') || 'none'}`;
   if (wanted) {
     if (!/^[0-9a-f]{7,40}$/.test(wanted)) throw new Error(`'${wanted}' is no commit; ${known}`);
-    const found = sorted.find((v) => tagOf(v) && (wanted.startsWith(tagOf(v)) || tagOf(v).startsWith(wanted)));
+    const found = all.find((v) => v.commit && (wanted.startsWith(v.commit) || v.commit.startsWith(wanted)));
     if (!found) throw new Error(`no version of ${wanted.slice(0, 12)}; ${known}`);
-    if (tagOf(found) === tagOf(current)) throw new Error(`${tagOf(found)} is live already`);
+    if (found.commit === current.commit) throw new Error(`${found.commit} is live already`);
     return found;
   }
-  // a secret that was set makes a version too: the same commit, or none
-  const before = sorted.find((v) => v.number < current.number && tagOf(v) && tagOf(v) !== tagOf(current));
+  // versions from before there were tags have no known commit: each of them counts as one of its own
+  const before = all.find((v) => v.number < current.number && (v.commit === null || v.commit !== current.commit));
   if (!before) throw new Error(`nothing older than the current version; ${known}`);
   return before;
 }
@@ -33,8 +42,8 @@ async function main(wanted) {
   const [{ items }, { deployments }] = [await ask('versions?deployable=true'), await ask('deployments')];
   const to = choose(items, deployments[0].versions[0].version_id, wanted);
   // without ?force=true Cloudflare itself refuses a version whose secrets or Durable Object classes are not those of today
-  await ask('deployments', { strategy: 'percentage', versions: [{ version_id: to.id, percentage: 100 }], annotations: { 'workers/message': `back to ${tagOf(to)}` } });
-  console.log(`${NAME}: back to ${tagOf(to)} (version ${to.number}, ${to.metadata?.created_on ?? 'no date'})`);
+  await ask('deployments', { strategy: 'percentage', versions: [{ version_id: to.id, percentage: 100 }], annotations: { 'workers/message': `back to ${to.commit ?? UNKNOWN}` } });
+  console.log(`${NAME}: back to ${to.commit ?? UNKNOWN} (version ${to.number}, ${to.metadata?.created_on ?? 'no date'})`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
