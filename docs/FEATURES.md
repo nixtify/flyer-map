@@ -46,6 +46,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 
 **Läufe**
 - P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen, beenden. B10: Mitglieder starten Läufe.
+- P6b Sichtbarkeit eines Laufs: nur mit Einladung, die Gruppe (Standard) oder alle Gruppen. Ein Link lädt in jeden davon Gäste ein.
 - D1 Fortsetzen: ein beendeter Lauf lässt sich einen Tag lang fortsetzen; die Zeit dazwischen gilt als Pause.
   Beim Verteilen ruht ein Lauf von selbst, wenn sich eine Stunde lang nichts ändert, und endet nach einem Tag. Im Kern gebaut, in der App noch ohne
   eigenen Hinweis; ebenso das Nachtragen von Häusern und einer geschätzten Dauer in einen beendeten Lauf.

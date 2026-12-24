@@ -107,7 +107,11 @@ pub fn handle(
     let mut done = Done::default();
     for event in &mut judged.events {
         // the guests of a Lauf come and go with it (a new one too: whoever holds its access already has not been told of its Gebiet)
-        let flips = |lauf: &Lauf| world.laeufe.get(&lauf.id).is_some_and(lets_guests_in) != lets_guests_in(lauf);
+        // and with who may see it
+        let flips = |lauf: &Lauf| {
+            let old = world.laeufe.get(&lauf.id);
+            old.is_some_and(lets_guests_in) != lets_guests_in(lauf) || old.is_some_and(|old| old.join != lauf.join)
+        };
         match event {
             Event::LaufSet { lauf, moved } => {
                 *moved = flips(lauf);

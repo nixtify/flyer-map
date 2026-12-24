@@ -121,11 +121,6 @@ pub fn run_start(id: &str, g: &str) -> Body {
     Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Team, at: None } }
 }
 
-/// A Lauf that others can join by its link.
-pub fn link_lauf(id: &str, g: &str) -> Body {
-    Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Link, at: None } }
-}
-
 /// A command with the given id.
 pub fn command(cid: &str, body: Body) -> Command {
     Command { cid: CommandId::new(cid), body }

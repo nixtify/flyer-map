@@ -25,25 +25,31 @@ fn active(lauf: &Lauf) -> bool {
 }
 
 /// May the caller be in this Lauf, as far as their rights go (`resource`: the place it is in)? They mark there, and not only as the guest of another
-/// Lauf; a closed one is its opener's alone.
+/// Lauf; a private one is for whoever opened it, was let in or runs the Aktion.
 fn open_to(lauf: &Lauf, resource: &Resource, cx: &Ctx) -> Result<(), Reason> {
     let laeufe = resource.laeufe.iter().filter(|own| **own == lauf.id).cloned().collect();
     cx.require(Action::Mark, &Resource { laeufe, ..resource.clone() })?;
-    if lauf.join == Join::Closed && lauf.by != cx.principal {
+    if lauf.join == Join::Privat && !cx.invited(lauf) {
         return Err(Reason::Forbidden { why: crate::Why::NoGrant });
     }
     Ok(())
 }
 
-/// The Lauf and the place it is in, as the thing the right is asked about. A Lauf in a Gebiet the caller may not know of is not there.
+/// The Lauf and the place it is in, as the thing the right is asked about. A Lauf the caller may not know of is not there, nor is one in a Gebiet they may
+/// not know of.
 fn find<'w>(world: &'w World, cx: &Ctx, id: &LaufId) -> Result<(&'w Lauf, Resource), Reason> {
     validate::id(id.as_str())?;
     let lauf = world.laeufe.get(id).ok_or(Reason::NotFound)?;
-    Ok((lauf, cx.sheet(world, &lauf.blatt)?.1))
+    let (_, resource) = cx.sheet(world, &lauf.blatt)?;
+    // (that a Gebiet of another Gruppe has one is no secret, unless it is private)
+    if lauf.join == Join::Privat && !cx.sees_lauf(world, lauf) {
+        return Err(Reason::NotFound);
+    }
+    Ok((lauf, resource))
 }
 
 /// Whether the caller may be in the Lauf, that is: tell the others they are out with it while they mark. It must be under way, the caller must
-/// be allowed to mark in its Gebiet, and a closed Lauf is its opener's alone. The server asks this before it tells anyone; a device before it
+/// be allowed to mark in its Gebiet, and a private one is for those who were let in. The server asks this before it tells anyone; a device before it
 /// offers to join.
 pub fn may_join(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
     let (lauf, resource) = find(world, cx, id)?;
@@ -53,16 +59,14 @@ pub fn may_join(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
     open_to(lauf, &resource, cx)
 }
 
-/// The grant a guest joins the Lauf with, by a link of the caller's: while it is under way and open to who has the link, from whoever may start one
-/// there ([`fm_rights::let_in`]).
+/// The grant a guest joins the Lauf with, by a link of the caller's: while it is under way, from whoever may start one there ([`fm_rights::let_in`]) and be in
+/// this one.
 pub fn guest(world: &World, cx: &Ctx, id: &LaufId) -> Result<Grant, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     if !active(lauf) {
         return Err(Reason::RunEnded);
     }
-    if lauf.join != Join::Link {
-        return Err(Reason::Forbidden { why: crate::Why::NoGrant });
-    }
+    open_to(lauf, &resource, cx)?;
     let place = Scope::Lauf { org: cx.org.clone(), aktion: cx.aktion.clone(), lauf: id.clone() };
     let_in(&cx.access, cx.now, place, &resource).map_err(|denial| Reason::Forbidden { why: why(denial) })
 }

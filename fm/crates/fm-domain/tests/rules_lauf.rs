@@ -146,12 +146,12 @@ fn a_mark_counts_for_a_lauf_it_can_have_been_made_in() {
         assert_eq!(b.ok(&anna(), done(n, wall, "anna", run)), (1, 0));
         assert_eq!(of(&b, n as usize), None, "{run}");
     }
-    // another Gebiet's, and a closed one
+    // another Gebiet's, and a private one
     b.ok(&ben(), run_start("l2", "a2"));
     b.ok(&anna(), done(4, NOW, "anna", "l2"));
     assert_eq!(of(&b, 4), None);
     b.ok(&lead(), run_start("l3", "a1"));
-    b.ok(&lead(), Body::RunUpdate { id: id("l3"), persons: None, join: Some(Join::Closed), paused: None, at: None });
+    b.ok(&lead(), Body::RunUpdate { id: id("l3"), persons: None, join: Some(Join::Privat), paused: None, at: None });
     b.ok(&anna(), done(5, NOW, "anna", "l3"));
     b.ok(&lead(), done(6, NOW, "lea", "l3"));
     assert_eq!((of(&b, 5), of(&b, 6)), (None, Some(id("l3"))));

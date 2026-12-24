@@ -93,7 +93,7 @@ fn what_arrives_late_shortens_the_silence_it_falls_into() {
 fn a_pause_is_a_sign_and_the_number_of_people_is_none() {
     let mut b = begun();
     b.now = NOW + 50 * MIN;
-    b.ok(&anna(), Body::RunUpdate { id: id(), persons: Some(5), join: Some(Join::Link), paused: None, at: None });
+    b.ok(&anna(), Body::RunUpdate { id: id(), persons: Some(5), join: Some(Join::Alle), paused: None, at: None });
     b.now = NOW + 61 * MIN;
     assert_eq!(ran(&b), 0, "nobody has done anything yet");
     // "it goes on", though nobody had said it paused
@@ -120,7 +120,7 @@ fn collecting_rests_only_when_somebody_says_so() {
 #[test]
 fn a_forgotten_lauf_is_over_after_a_day() {
     let mut b = Bench::furnished();
-    b.ok(&anna(), link_lauf("l1", "a1"));
+    b.ok(&anna(), run_start("l1", "a1"));
     house_done(&mut b, 1, HOUR);
     b.now = NOW + HOUR + FORGOTTEN_AFTER_MS - 1;
     assert!(b.run(&ben(), one("a2", 1, Status::Completed, b.now, "ben")).events.len() == 1);
@@ -190,7 +190,7 @@ fn houses_are_added_to_an_ended_lauf_on_purpose_and_say_nothing_about_its_time()
 #[test]
 fn who_may_not_start_a_lauf_adds_nothing() {
     let mut b = Bench::furnished();
-    b.ok(&anna(), link_lauf("l1", "a1"));
+    b.ok(&anna(), run_start("l1", "a1"));
     b.ok(&anna(), end());
     let mut short = anna();
     short.access.grants[0].minus.push(fm_rights::Capability::StartRun);

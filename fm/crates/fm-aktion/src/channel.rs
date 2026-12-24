@@ -254,6 +254,10 @@ impl Channel {
                 }
             }
             let cx = aktion.ctx(&conn.caller, now);
+            if done.entries.iter().any(|e| cx.loses(&e.event) && !cx.sees(aktion.world(), &e.event)) {
+                out.push(Out::Send(*id, ServerMsg::Resync { head: done.head, floor: aktion.floor() }));
+                continue;
+            }
             let entries: Vec<_> = done.entries.iter().filter(|e| cx.sees(aktion.world(), &e.event)).cloned().collect();
             if !done.entries.is_empty() {
                 out.push(Out::Send(*id, ServerMsg::Entries { from, entries, head: done.head }));
@@ -274,10 +278,12 @@ impl Channel {
             }
         }
         if std::mem::take(&mut self.presence_due) {
-            let there = |c: &Conn| Online { principal: c.caller.principal.clone(), lauf: c.lauf.clone() };
             for (id, conn) in self.conns.iter().filter(|(_, c)| c.subscribed) {
                 let cx = aktion.ctx(&conn.caller, now);
                 let met = self.conns.values().filter(|c| c.subscribed && (c.caller.principal == conn.caller.principal || cx.meets(c.lauf.as_ref())));
+                // (that somebody is there is no secret, but which private Lauf they are out with)
+                let known = |l: &&LaufId| aktion.world().laeufe.get(*l).is_some_and(|l| cx.sees_lauf(aktion.world(), l));
+                let there = |c: &Conn| Online { principal: c.caller.principal.clone(), lauf: c.lauf.as_ref().filter(known).cloned() };
                 out.push(Out::Send(*id, ServerMsg::Presence { online: met.map(there).collect() }));
             }
         }
