@@ -1,7 +1,7 @@
 //! What each kind of person does on such a day. A new thing people can do gets a line in [`Sim::handgriff`] and a function here; what must hold in the
 //! end (`proof.rs`) does not change with it.
 use crate::Sim;
-use fm_domain::{note::Flag, Action, BlattId, Body, GebietIn, Join, Key, LaufId, LaufIn, LaufStatus, Status};
+use fm_domain::{note::Flag, Action, BlattId, Body, CollectIn, FertigIn, GebietId, GebietIn, Join, Key, LaufId, LaufIn, LaufStatus, Sammelstand, Status};
 use fm_rights::Role;
 use fm_testkit::house;
 
@@ -20,7 +20,7 @@ impl Sim {
             (Role::Lead, 6..=17) => self.lead_a_lauf(p),
             (Role::Lead, 18..=20) => self.rename(p),
             (Role::Member, 6..=8) => self.join_another(p),
-            (Role::Helper, 6..=17) => self.take_or_give_back(p),
+            (Role::Helper, 6..=9) => self.collect_or_leave(p),
             (_, 90..=95) => self.write_a_note(p),
             (Role::Admin, 6..=60) => {}
             _ => self.go_from_house_to_house(p),
@@ -140,20 +140,36 @@ impl Sim {
         }
     }
 
-    /// A Helper takes a free sub-area over, or gives back what they have.
-    fn take_or_give_back(&mut self, p: usize) {
-        let me = &self.phones[p].who.principal;
-        let device = &self.phones[p].device;
-        let leaves = device.world().gebiete.values().filter(|h| !h.deleted && h.value.parent.is_some()).map(|h| &h.value);
-        let held = leaves.clone().find(|g| g.collected.as_ref().is_some_and(|c| c.by == *me)).map(|g| g.id.clone());
-        let free: Vec<_> = leaves.filter(|g| g.collected.is_none()).map(|g| g.id.clone()).collect();
-        match held {
-            Some(gebiet) if self.rng.chance(40) => self.command(p, Body::Release { gebiet }),
-            None if !free.is_empty() => {
-                let gebiet = self.rng.pick(&free).clone();
-                self.command(p, Body::Collect { gebiet });
-            }
-            _ => {}
+    /// A Helper takes a sub-area over, or joins those who did; and leaves it again, or says that it is done.
+    fn collect_or_leave(&mut self, p: usize) {
+        let me = self.phones[p].who.principal.clone();
+        let world = self.phones[p].device.world();
+        if let Some(lauf) = world.sammelt(&me) {
+            let (blatt, alone) = (lauf.blatt.clone(), lauf.dabei().count() == 1);
+            return match self.rng.below(100) {
+                0..=39 => self.command(p, Body::Release { gebiet: blatt.gebiet, at: None }),
+                40..=59 if alone => self.command(p, Body::Fertig(FertigIn { blatt, fertig: true, at: None, geschaetzt: 0 })),
+                _ => {}
+            };
+        }
+        let of = |fertig: bool| {
+            let all = world.gebiete.values().filter(|h| !h.deleted && h.value.parent.is_some()).map(|h| &h.value);
+            all.filter(|g| (world.sammelstand(g) == Some(Sammelstand::Fertig)) == fertig).map(|g| g.id.clone()).collect::<Vec<_>>()
+        };
+        let there = of(false);
+        // what they said was done and was not: only who said it may take that back
+        let back = |g: GebietId| Body::Fertig(FertigIn { blatt: BlattId::own(&g), fertig: false, at: None, geschaetzt: 0 });
+        let mine = of(true).into_iter().map(back).find(|body| self.phones[p].device.check(body, self.clock(p)).is_ok());
+        if let Some(body) = mine {
+            self.command(p, body);
+        } else if !there.is_empty() {
+            let (gebiet, lauf) = (self.rng.pick(&there).clone(), LaufId::new(format!("{me}-{}", self.now)));
+            let persons = 1 + self.rng.below(3) as u16;
+            self.command(p, Body::Collect(CollectIn { gebiet, lauf: lauf.clone(), persons, at: None }));
+            // out with it: the one that was there already, if there was one
+            let lauf = self.phones[p].device.world().sammelt(&me).map_or(lauf, |l| l.id.clone());
+            let dos = self.phones[p].device.join(Some(lauf));
+            self.perform(p, dos);
         }
     }
 

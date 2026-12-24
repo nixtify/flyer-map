@@ -1,6 +1,6 @@
 //! The keeping: a beat is one stored row, answers come only once it is stored, a waking server has exactly what was stored, a failed write means
 //! nothing happened, and the same command twice happens once. And the numbers the free plan of the host counts stay where they are.
-use fm_aktion::{Aktion, Committed, Config, Fault, MemJournal};
+use fm_aktion::{Aktion, Committed, Config, Fault, MemJournal, WORLD};
 use fm_domain::{BlattId, Body, Caller, Frame, Limits, Reason, Sheet, Status, Verdict};
 use fm_protocol::Snapshot;
 use fm_testkit::*;
@@ -169,19 +169,20 @@ fn the_same_command_again_gets_the_same_answer_and_happens_once() {
 #[test]
 fn a_refusal_stands_also_when_the_command_comes_again() {
     let mut s = Server::furnished(Config::default());
-    let (hugo, heidi) = (helper("hugo"), helper("heidi"));
-    let take = || command("hugo-1", Body::Collect { gebiet: gebiet("h1") });
-    s.beat(vec![(heidi.clone(), Body::Collect { gebiet: gebiet("h1") })]);
+    let hugo = helper("hugo");
+    let take = || command("hugo-1", collect("l1", "h1"));
+    // one Gebiet at a time, and he is out in h2
+    s.beat(vec![(hugo.clone(), collect("l2", "h2"))]);
     s.aktion.submit(1, &hugo, take(), NOW);
     let no = s.aktion.commit().answers;
-    assert_eq!(no[0].1.verdict, Verdict::rejected(Reason::NotFree));
-    s.beat(vec![(heidi, Body::Release { gebiet: gebiet("h1") })]);
+    assert_eq!(no[0].1.verdict, Verdict::rejected(Reason::Elsewhere));
+    s.beat(vec![(hugo.clone(), release("h2"))]);
     // also after a beat that could not be stored, when the server reads its state again
     s.journal().fail_in = Some((1, Fault::Failed("disk".into())));
     assert!(s.beat(vec![(anna(), one("a1", 1, NOW))]).fault.is_some());
     let rows = s.journal().rows_written;
     s.aktion.submit(1, &hugo, take(), NOW);
-    assert_eq!(s.aktion.commit().answers, no, "it is free by now, but hugo was told no");
+    assert_eq!(s.aktion.commit().answers, no, "he could by now, but he was told no");
     assert_eq!(s.journal().rows_written, rows, "and that costs no row");
 }
 
@@ -306,4 +307,45 @@ fn what_the_free_plan_counts_stays_small() {
     assert_eq!(big.journal().rows_written - before, 3, "the beat, the world, one part of 32");
     let sizes: Vec<usize> = big.journal().blocks.iter().filter(|(k, _)| k.starts_with("s/a1/")).map(|(_, v)| v.len()).collect();
     assert!(sizes.iter().all(|n| *n < 20_000), "no part is larger than asked for: {:?}", sizes.iter().max());
+}
+
+/// A world of version 9, in which hugo holds h1, wakes in this one. Whatever happens to the Gebiet next, a server that slept afterwards knows what the one
+/// that stayed awake knows: the old words are not read a second time.
+#[test]
+fn a_world_of_before_is_brought_up_to_date_once() {
+    let old = |running: Option<&str>| {
+        let mut s = Server::furnished(Config::default());
+        if let Some(id) = running {
+            assert!(s.beat(vec![(admin(), run_start(id, "h1"))]).answers[0].1.verdict.is_accepted());
+        }
+        s.aktion.rest().expect("saved");
+        let mut record: serde_json::Value = serde_json::from_slice(&s.journal().blocks[WORLD]).expect("json");
+        record["world"]["gebiete"]["h1"]["value"]["collected"] = serde_json::json!({"by": "hugo", "at": NOW - 1000});
+        if let Some(id) = running {
+            record["world"]["laeufe"][id].as_object_mut().expect("a Lauf").remove("mit");
+        }
+        s.journal().blocks.insert(WORLD.into(), serde_json::to_vec(&record).expect("json"));
+        s.aktion = s.woken();
+        s
+    };
+    let renamed = match area("h1", fm_domain::Art::Abholen, None, Some("h"), square(0, 0), 1) {
+        Body::Gebiet { gebiet } => gebiet,
+        _ => unreachable!("an outline"),
+    };
+    let hugo = helper("hugo");
+    // the Leitung changes the Gebiet, he marks after the server slept
+    let mut s = old(None);
+    let held = s.aktion.world().gebiet(&gebiet("h1")).expect("h1").clone();
+    let input = fm_domain::GebietIn { name: "Neuer Name".into(), ring: held.ring, base_rev: held.rev, ..renamed };
+    assert!(s.beat(vec![(admin(), Body::Gebiet { gebiet: input })]).answers[0].1.verdict.is_accepted());
+    s.aktion = s.woken();
+    assert!(s.beat(vec![(hugo.clone(), one("h1", 1, NOW))]).answers[0].1.verdict.is_accepted(), "he still holds it");
+    // somebody's Lauf ran there already: he is at it, and when it ends no other begins
+    for end in [release("h1"), fertig("h1", true)] {
+        let mut s = old(Some("l"));
+        assert_eq!(s.aktion.world().sammelt("hugo").map(|l| l.id.to_string()), Some("l".into()));
+        assert!(s.beat(vec![(hugo.clone(), end)]).answers[0].1.verdict.is_accepted());
+        assert!(s.aktion.world().sammelt("hugo").is_none());
+        assert_eq!(s.woken().world(), s.aktion.world());
+    }
 }

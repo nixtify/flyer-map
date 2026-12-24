@@ -147,6 +147,8 @@ impl Device {
             door: Door::Open,
             adding: None,
         };
+        // (what an app of before kept, until the server says it anew: whoever held a Gebiet marks on in it, also without a network)
+        device.base.world.bring_up_to_date();
         device.look_ahead(now);
         device
     }
@@ -253,10 +255,15 @@ impl Device {
     /// answer will name it.
     pub fn act(&mut self, mut body: Body, now: u64) -> (CommandId, Vec<Do>) {
         body.happens_at(self.server_time(now));
+        let mut dos = match &body {
+            Body::Release { gebiet, .. } => self.out_no_more(gebiet),
+            _ => Vec::new(),
+        };
         let cid = self.line_up(body);
         self.relay();
         self.look_ahead(now);
-        (cid, vec![Do::SaveOutbox])
+        dos.push(Do::SaveOutbox);
+        (cid, dos)
     }
 
     /// Would the rules take this command now, as far as this device knows? For telling the person at once (a Gebiet that overlaps another, a

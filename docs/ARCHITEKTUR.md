@@ -13,7 +13,7 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Aktion | Eine Kampagne mit zwei Aufgaben: Verteilen und Einsammeln. Ihr Zustand ist ein Protokoll (§4). |
 | Aufgabe | Verteilen oder Einsammeln. Jede hat in einem Gebiet eigene Markierungen, eigene Läufe und eine eigene Zuteilung. |
 | Rahmen | Zeitfenster der Aktion und der Stand jeder Aufgabe: Aus, Geplant, Läuft, Abgeschlossen. |
-| Zuteilung | Welche Gruppe ein Gebiet für eine Aufgabe bearbeitet; einsammeln darf eine andere Gruppe als verteilen. Ohne Zuteilung zum Einsammeln übernehmen es Helfer. |
+| Zuteilung | Welche Gruppe ein Gebiet für eine Aufgabe bearbeitet; einsammeln darf eine andere Gruppe als verteilen. Ohne Zuteilung zum Einsammeln kann es jeder übernehmen, der einsammeln darf und dort lesen kann. |
 | Gruppe | Ein Team in einer Aktion, mit Farbe und Mitgliederzahl (trägt die Leitung ein, nicht jedes Mitglied hat ein Gerät). Hat Gebiete. |
 | Gebiet | Eine Fläche mit Umriss, darin Häuser und Straßenstücke. Gilt für beide Aufgaben oder ist nur zum Einsammeln gezeichnet (Art `Abholen`). |
 | Sammelgebiet, Teilgebiet | Abholen: ein Sammelgebiet ist in Teilgebiete geschnitten, die Helfer übernehmen und abarbeiten. |
@@ -114,6 +114,16 @@ Gerät (Browser)                                       Cloudflare
   Geräte sie auch bringen. Beginn, Pause und Weitermachen sind Lebenszeichen, die Personenzahl nicht. `Lauf::clock` zeigt die Uhr mit diesen Pausen; was die
   Leitung daran berichtigt, gilt danach ganz. Einen Tag nach dem letzten Lebenszeichen ist der Lauf zu Ende. Dafür läutet kein Wecker, das stellt der nächste Befehl
   von irgendwem fest. Ist das ein Haus in diesem Lauf, geht er weiter.
+- **Gemeinsam einsammeln** (`judge/collect.rs`, `mit.rs`): `Collect` beginnt einen Lauf oder stellt den Absender in den, der dort schon läuft; ein zweiter
+  entsteht so nicht, auch wenn zwei Geräte ohne Netz übernommen haben. Kommen und Gehen ändert die Personenzahl ab dem Zeitpunkt, den das Gerät nennt (`uhr::moved_at`). Wie viele es sind, sagt nur,
+  wer dabei ist, und jeder nimmt beim Gehen seine Leute mit. Ein Verlassen, das erst nach dem Ende ankommt, gilt trotzdem ab seinem Zeitpunkt. Wer dabei ist, steht im Lauf (`Lauf.mit`: Kennung, Personenzahl, von, bis), nie mit
+  Namen. Daraus folgt das Recht, dort zu markieren; `Release` beendet es nur für den Absender, mit dem Letzten endet der Lauf. Von selbst wird nichts frei:
+  ein vergessenes Gebiet gibt die Leitung mit `RunEnd` frei. Jeder ist in höchstens einem Gebiet dabei, außer wer die Aktion leitet. Übernehmen
+  zeigt nie etwas Neues: man muss das Gebiet vorher schon lesen dürfen. Was das Gerät vor dem Verlassen oder „Gebiet fertig“ gesammelt hat, schickt es davor.
+- **Gebiet fertig** (`fertig.rs`, `judge/fertig.rs`): eine Aussage über ein ganzes Blatt (`World.fertig`), sie ändert keine Markierung und beendet die Läufe
+  dort. Sagen dürfen es, wer dabei ist und wer dort Läufe starten darf; zurücknehmen dieselben, dann laufen die Läufe mit denen weiter, die bis dahin dabei
+  waren (`Mitwirkend.blieb`) und nicht schon anderswo sind, außer das Gebiet gehört inzwischen einer anderen Gruppe. Solange es gilt, beginnt dort kein Lauf. Wie ein Gebiet für das Einsammeln steht (frei, übernommen,
+  fertig), sagt `World::sammelstand`, niemand rechnet es selbst aus.
 - **Nachtragen**: Wer dort Läufe starten darf, kann einem beendeten Lauf Häuser hinzufügen (`MarkIn.nachtrag`) und eine geschätzte Dauer nennen
   (`RunEstimate`). Die Häuser sagen nichts über die Zeit, und die Schätzung steht getrennt (`LaufTime.geschaetzt`).
   Kommt eine Änderung verspätet, steht sie an ihrer Zeit und gilt bis zur nächsten Änderung derselben Sache. Ein verspätetes Ende gilt frühestens
@@ -121,7 +131,7 @@ Gerät (Browser)                                       Cloudflare
   Von zwei Enden gilt das frühere.
 - **Stand der Aufgaben**: markiert wird nur in einer laufenden Aufgabe. Beim Abschließen enden ihre Läufe. Was laut Stempel vorher gemacht wurde,
   kommt auch danach noch an (ohne Netz gemacht oder zurückdatiert, das lässt sich nicht unterscheiden; die Grenze sind 60 Tage). Zuteilen,
-  Übernehmen, Hinweise, Aufräumen und Umziehen gehen in jedem Stand. Das Zeitfenster ist nur Plan und schaltet nichts. Der Name der Aktion steht im Verzeichnis.
+  Hinweise, Aufräumen und Umziehen gehen in jedem Stand, Übernehmen beginnt einen Lauf und braucht eine laufende Aufgabe. Das Zeitfenster ist nur Plan und schaltet nichts. Der Name der Aktion steht im Verzeichnis.
 - **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. Passt die Angabe nicht (anderes Gebiet, geschlossen, nach dem Ende), gilt
   die Markierung trotzdem, nur ohne Lauf. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
   berichtigen. Die Häuser eines Laufs zählt `handle` beim Anwenden der Ereignisse mit, über alle Blätter.
@@ -151,13 +161,14 @@ Gerät (Browser)                                       Cloudflare
   Hereinlassen darf, wer dort Läufe starten, Gäste einladen und in diesem Lauf sein darf. Den Lauf kennt nur der Akteur, also fragt das Verzeichnis ihn beim
   Erstellen und beim Einlösen (`judge::guest`); der Gast bekommt nichts, was dem Einladenden dort fehlt.
 - **Wer einen Lauf sieht** (`Join`, `Ctx::sees_lauf`): solange er läuft bei „privat“ nur wer ihn begonnen hat, wer hereingelassen wurde und wer die Aktion
-  leitet, bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in
+  leitet, dazu wer darin einsammelt oder eingesammelt hat (sonst erführe sein Gerät nicht, dass es gegangen ist), bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in
   dem Gebiet, ohne gespeichertes Recht: es folgt aus dem Zustand und endet mit dem Lauf. Ein beendeter Lauf gehört zum Fortschritt, ihn sieht jeder, der die
   Aktion und das Gebiet kennt. Von einem privaten Lauf erfahren andere höchstens die Kennung an seinen Markierungen, nicht wer darin unterwegs ist.
 - **Nachreichen**: War das Gerät eines Gastes beim Ende ohne Netz, nimmt der Akteur noch 2 Stunden lang (`LATE_MS`) an, was es davor markiert oder
   notiert hat, sonst nichts. Es zählt der Stempel der Änderung; was danach liegt, wird einzeln abgelehnt. Lesen und Verbinden bleiben zu. Das Gerät
   gibt seinen Ausgang deshalb über HTTP ab (`Do::HandIn`, `POST push`) und sagt erst danach, dass der Zugang beendet ist. Frist und
   Stempel rechnen ab dem gemeldeten Ende. Der Stempel kommt vom Gerät: geht dessen Uhr falsch und hatte es seit dem Start der App kein Netz, wird Richtiges abgelehnt oder etwas Späteres angenommen, beides nur im Gebiet des Laufs.
+  Wer beim Einsammeln dabei war, hat dafür einen Tag (`SAMMELN_LATE_MS`): sein Recht, das Gebiet zu übernehmen, gilt ja weiter.
 
 ### 4.2 Das Gerät als Kopie
 
@@ -210,7 +221,8 @@ Gerät (Browser)                                       Cloudflare
 - **Verbinden** wird nach jedem Versuch seltener (1 s bis 60 s), bis der Strom wieder läuft, auch wenn der Kanal aufgeht und dann nichts passt.
 - **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.
 - **Format**: JSON über serde, Protokollversion in jedem Rahmen; neue Felder sind verträglich, weil ein gespeicherter Ausgang auch die nächste
-  App-Version überstehen muss.
+  App-Version überstehen muss. Wer ein Gebiet noch aus der Zeit vor dem gemeinsamen Einsammeln hält, bekommt beim ersten Lesen den Lauf dazu
+  (`World::bring_up_to_date`), auf dem Server und auf dem Gerät denselben.
 
 ### 4.4 Was der Server gegen Missbrauch tut
 
@@ -295,7 +307,7 @@ Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei P
 liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschriebenem Block; `scripts/fm-edge-local.sh` bricht ab, wenn es mehr
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Schnappschüsse, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Im simulierten Tag mit
-50 Geräten, die ständig kommen und gehen (`fm-sim/tests/einsatz.rs`), sind es 1,1 Zeilen je aktivem Takt; der Test bricht über 1,2 ab. Dazu kommt
+50 Geräten, die ständig kommen und gehen (`fm-sim/tests/einsatz.rs`), sind es im Mittel 1,2 Zeilen je aktivem Takt; der Test bricht über 1,33 ab. Dazu kommt
 dort alle 32 Takte eine Sicherung von bis zu 43 Zeilen, weil in allen Gebieten zugleich gearbeitet wird. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
 
 ## 5b. QR-Codes und Kamera

@@ -3,7 +3,7 @@ mod rig;
 
 use fm_aktion::Fault;
 use fm_client::Notice;
-use fm_domain::{note::Flag, Action, Body, Counts, LaufId, LaufStatus, Status};
+use fm_domain::{note::Flag, Action, Body, Counts, LaufId, LaufStatus, Reason, Status};
 use fm_testkit::*;
 use rig::{Rig, PACE};
 
@@ -22,12 +22,12 @@ fn beat(rig: &mut Rig) {
 fn a_helper_who_gives_a_gebiet_back_loses_nothing_they_did_in_it() {
     let mut rig = Rig::live(helper("hugo"));
     // all of it without a network, or simply within one beat
-    act(&mut rig, Body::Collect { gebiet: gebiet("h1") });
+    act(&mut rig, collect("l1", "h1"));
     rig.mark("h1", 1, Status::Completed);
     rig.mark("h1", 2, Status::Later);
     let (_, dos) = rig.device.note(None, &blatt("h1"), &house(1), Some(Flag::Info), "Kiste im Hof", None, false, rig.now).expect("may annotate");
     rig.run(dos);
-    act(&mut rig, Body::Release { gebiet: gebiet("h1") });
+    act(&mut rig, release("h1"));
     assert!(!rig.device.may_in(Action::Mark, &blatt("h1"), rig.now), "given back: nothing more is marked there");
     assert_eq!(rig.status("h1", 1), Status::Completed, "what waits is still shown");
     rig.restart();
@@ -73,7 +73,7 @@ fn a_lauf_begun_and_ended_without_a_network_keeps_the_houses_done_in_it() {
 #[test]
 fn when_the_server_loses_a_beat_what_comes_after_does_not_overtake_it() {
     let mut rig = Rig::live(helper("hugo"));
-    act(&mut rig, Body::Collect { gebiet: gebiet("h1") });
+    act(&mut rig, collect("l1", "h1"));
     // the beat is on its way, and the server ends before it is stored; the connection stays, and nobody hears of it
     rig.hold = true;
     rig.tick(PACE);
@@ -87,14 +87,14 @@ fn when_the_server_loses_a_beat_what_comes_after_does_not_overtake_it() {
 #[test]
 fn what_was_not_answered_and_what_is_new_go_out_in_one_frame() {
     let mut rig = Rig::live(helper("hugo"));
-    act(&mut rig, Body::Collect { gebiet: gebiet("h1") });
+    act(&mut rig, collect("l1", "h1"));
     beat(&mut rig);
     rig.mark("h1", 1, Status::Completed);
     // the marks are lost with the server's memory
     rig.hold = true;
     rig.tick(PACE);
     rig.held.clear();
-    act(&mut rig, Body::Release { gebiet: gebiet("h1") });
+    act(&mut rig, release("h1"));
     rig.tick(PACE);
     let frames = std::mem::take(&mut rig.held);
     rig.hold = false;
@@ -110,20 +110,19 @@ fn what_was_not_answered_and_what_is_new_go_out_in_one_frame() {
     assert_eq!((rig.stored("h1", 1), rig.device.waiting()), (Some(Status::Completed), 0));
 }
 
-/// The command is sent again with the next one, before the answer is there, and by then it would be possible.
+/// Hugo collects in one Gebiet at a time. On his other phone he is out in h2; when that ends, what this one asked for would be possible.
 #[test]
 fn whoever_is_told_no_does_not_get_it_after_all() {
     let mut rig = Rig::live(helper("hugo"));
-    rig.other(&helper("heidi"), Body::Collect { gebiet: gebiet("h1") });
-    act(&mut rig, Body::Collect { gebiet: gebiet("h1") });
+    rig.other(&helper("hugo"), collect("l2", "h2"));
+    act(&mut rig, collect("l1", "h1"));
     rig.tick(PACE);
-    rig.other(&helper("heidi"), Body::Release { gebiet: gebiet("h1") });
-    act(&mut rig, Body::Collect { gebiet: gebiet("h2") });
+    rig.other(&helper("hugo"), release("h2"));
+    act(&mut rig, collect("l3", "h2"));
     beat(&mut rig);
     beat(&mut rig);
-    assert!(matches!(rig.told[..], [Notice::Rejected { body: Body::Collect { .. }, .. }]), "{:?}", rig.told);
-    let taken = |g: &str| rig.server.world().gebiet(&gebiet(g)).and_then(|g| g.collected.as_ref()).map(|c| c.by.clone());
-    assert_eq!((taken("h1"), taken("h2")), (None, Some("hugo".into())));
+    assert!(matches!(rig.told[..], [Notice::Rejected { reason: Reason::Elsewhere, .. }]), "{:?}", rig.told);
+    assert_eq!(rig.server.world().sammelt("hugo").map(|l| l.id.clone()), Some(LaufId::new("l3")));
 }
 
 #[test]
@@ -147,17 +146,16 @@ fn a_clean_up_that_was_refused_removes_nothing_later() {
     assert_eq!(rig.stored("a1", 1), Some(Status::Completed));
 }
 
-/// Heidi took the Gebiet in a beat that was never stored: nobody has it, and Hugo must not be told that she does.
+/// That Hugo is out in h2 was in a beat that was never stored: he must not be told that he is.
 #[test]
 fn a_no_that_rests_on_a_lost_beat_is_not_told() {
     let mut rig = Rig::live(helper("hugo"));
-    rig.other(&helper("heidi"), Body::Collect { gebiet: gebiet("h1") });
-    act(&mut rig, Body::Collect { gebiet: gebiet("h1") });
+    rig.other(&helper("hugo"), collect("l2", "h2"));
+    act(&mut rig, collect("l1", "h1"));
     rig.tick(PACE);
     rig.server.journal_mut().fail_in = Some((1, Fault::Failed("test".into())));
     rig.beat();
     beat(&mut rig);
     assert!(rig.told.is_empty(), "nothing was refused: {:?}", rig.told);
-    let by = rig.server.world().gebiet(&gebiet("h1")).and_then(|g| g.collected.as_ref()).map(|c| c.by.clone());
-    assert_eq!(by, Some("hugo".into()));
+    assert_eq!(rig.server.world().sammelt("hugo").map(|l| l.id.clone()), Some(LaufId::new("l1")));
 }

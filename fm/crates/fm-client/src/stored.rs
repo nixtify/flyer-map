@@ -30,7 +30,7 @@ pub struct StoredOutbox {
 
 /// What an app keeps of what the server says. Raised when the app begins to keep more: an app of before, still running after the server was
 /// updated, dropped what it did not know and wrote the rest, so a copy of a lower form is fetched anew.
-pub const FORM: u32 = 3;
+pub const FORM: u32 = 4;
 
 /// The confirmed copy.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

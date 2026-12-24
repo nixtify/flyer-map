@@ -31,6 +31,7 @@ struct Seen {
     /// The marks of the Gebiet are on the device (else who did how much is not known yet).
     held: bool,
     may_run: bool,
+    /// How many people are out is theirs to say.
     may_count: bool,
     may_join: bool,
     may_link: bool,
@@ -86,8 +87,8 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             join: l.join,
             who,
             held,
-            may_count: active && i.device.may_in(Action::CountPersons, &l.blatt, now),
             may_run: active && i.device.may_in(Action::StartRun, &l.blatt, now),
+            may_count: active && l.is_counted_by(&me) && i.device.may_in(Action::CountPersons, &l.blatt, now),
             may_join: active && i.device.may_join(id, now),
             may_resume: !active
                 && i.device.may_in(Action::StartRun, &l.blatt, now)

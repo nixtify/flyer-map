@@ -13,14 +13,18 @@ fn day(seed: u64) -> Einsatz {
     let rows = day.rows();
     assert!(rows.active > 200, "seed {seed}: there was work all the time: {rows:?}");
     // one row for each beat in which something happened (Entwicklungsplan, Zeilenbudget). On top of it only what cannot wait for the beat: whoever
-    // fetches the world, or pushes without a channel. With fifty phones that come and go all day that is not one in five.
-    assert!(rows.log * 5 <= rows.active * 6, "seed {seed}: {rows:?}");
+    // fetches the world, pushes without a channel, or reads right after rights moved (a Gebiet taken over). With fifty phones that come and go all day that
+    // is not one in three.
+    assert!(rows.log * 3 <= rows.active * 4, "seed {seed}: {rows:?}");
     // the state is saved every 32 rows, each time the world and the sheets that were worked on (26 Gebiete, some in both tasks)
     assert!(rows.saved <= (rows.log / 32 + 1) * 43, "seed {seed}: {rows:?}");
-    // whoever marks did, and what they did stands
+    // whoever marks did, and what they did stands (the Helper who loses the right may have lost it before they took anything over)
     let marking = leute::admin_no(2);
     assert_eq!(stand.len(), 50);
-    assert!(stand[..marking].iter().all(|n| *n > 0) && stand.iter().sum::<usize>() > 4_000, "seed {seed}: marks that stand, per phone: {stand:?}");
+    assert!(
+        (0..marking).all(|p| stand[p] > 0 || p == leute::helper_no(3)) && stand.iter().sum::<usize>() > 4_000,
+        "seed {seed}: marks that stand, per phone: {stand:?}"
+    );
     day
 }
 

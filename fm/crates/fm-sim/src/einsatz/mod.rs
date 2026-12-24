@@ -188,20 +188,24 @@ impl Einsatz {
     /// - what somebody did where they had no right any more, or not yet back: whose rights were changed, and the Gruppe that lost a Gebiet;
     /// - what a guest did after the end of their Lauf, by the stamp of it;
     /// - the admin's change of a Gebiet that its lead renamed at the same moment;
-    /// - a sub-area two Helpers took at the same time, and what the slower one did in it.
+    /// - a sub-area a Helper took over without a network, while it was said to be done or they were counted elsewhere, and what they did in it: the
+    ///   rules for collecting say so as they are now.
     pub fn wrongly_refused(&self) -> Vec<String> {
         let changed = [member_of(3, 2), member_of(4, 1), helper_no(3)];
         let lost_a_gebiet = lead_of(5)..lead_of(6);
         let mut wrong = Vec::new();
         for (p, phone) in self.sim.phones.iter().enumerate().filter(|(p, _)| !changed.contains(p)) {
             let forbidden = |reason: &Reason| matches!(reason, Reason::Forbidden { .. } | Reason::NotFound);
-            let too_slow = phone.notices.iter().any(|n| matches!(n, Notice::Rejected { body: Body::Collect { .. }, reason: Reason::NotFree, .. }));
+            let elsewhere = |reason: &Reason| matches!(reason, Reason::GebietFertig | Reason::Elsewhere);
+            let turned_away = phone.notices.iter().any(|n| matches!(n, Notice::Rejected { body: Body::Collect(..), reason, .. } if elsewhere(reason)));
+            let helper = (helper_no(0)..guest_no(0)).contains(&p);
             let guest = phone.who.access.grants.iter().any(|g| g.role == Role::Guest);
             for notice in &phone.notices {
                 let right = match notice {
-                    Notice::Rejected { body: Body::Collect { .. }, reason: Reason::NotFree, .. } => true,
-                    Notice::Rejected { reason: Reason::NotCollected, .. } => too_slow,
-                    Notice::Rejected { reason, .. } if forbidden(reason) => too_slow || lost_a_gebiet.contains(&p),
+                    Notice::Rejected { body: Body::Collect(..), reason, .. } if elsewhere(reason) => true,
+                    Notice::Rejected { reason: Reason::NotCollected, .. } => turned_away,
+                    Notice::Rejected { reason: Reason::RunEnded, .. } if helper => true,
+                    Notice::Rejected { reason, .. } if forbidden(reason) => turned_away || lost_a_gebiet.contains(&p),
                     Notice::Rejected { body: Body::Note { note }, reason: Reason::RunEnded, .. } => guest && self.after_the_end(&note.blatt, &note.rev),
                     Notice::Rejected { body: Body::Gebiet { .. }, reason: Reason::RevMismatch { .. }, .. } => p == admin_no(0),
                     // looked at below, with their stamps
@@ -213,7 +217,8 @@ impl Einsatz {
                     wrong.push(format!("phone {p} ({}): {notice:?}", phone.who.principal));
                 }
             }
-            let marks = phone.refused.iter().filter(|(g, op, reason)| !(guest && *reason == Reason::RunEnded && self.after_the_end(g, op)));
+            let ended = |g: &BlattId, op: &OpId| helper || guest && self.after_the_end(g, op);
+            let marks = phone.refused.iter().filter(|(g, op, reason)| !(*reason == Reason::RunEnded && ended(g, op)));
             wrong.extend(marks.map(|m| format!("phone {p} ({}): {m:?}", phone.who.principal)));
         }
         wrong
