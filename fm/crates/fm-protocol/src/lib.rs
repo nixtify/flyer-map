@@ -8,7 +8,7 @@ mod frame;
 mod view;
 
 pub use directory::{display_code, is_code, normalize_code, Invite, People, PeopleAsk, Person, CODE_LEN, CODE_LETTERS};
-pub use frame::{ClientFrame, ClientMsg, Online, ProtocolError, ServerFrame, ServerMsg, You};
+pub use frame::{ClientFrame, ClientMsg, Online, ProtocolError, Push, Pushed, ServerFrame, ServerMsg, You};
 pub use view::{Catchup, SheetPage, Snapshot};
 
 /// The protocol version in every frame.

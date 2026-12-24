@@ -49,6 +49,7 @@ fn the_door_is_shut_when_the_lauf_ends() {
     assert!(rig.conn.is_none(), "disconnected with the beat the Lauf ended in");
     rig.bring();
     assert_eq!(rig.told, [Notice::Shut]);
+    assert!(rig.device.mark(&blatt("a1"), &house(1), Status::Completed, rig.now).is_err(), "it would never be sent");
 }
 
 #[test]
@@ -130,4 +131,115 @@ fn a_guest_catches_up_like_everybody_while_the_lauf_goes_on() {
     assert!(rig.device.is_live() && !rig.wants_snapshot && rig.wants_sheets.is_empty());
     assert_eq!(rig.device.world().laeufe[&LaufId::new("l1")].houses, 1);
     assert!(rig.device.sheet(&blatt("a1")).expect("kept").marks.contains_key(&house(3)));
+}
+
+/// The guest was without a network when the Lauf ended. What they did before is handed in, then the door is shut; they are told what came too late.
+#[test]
+fn what_was_done_without_a_network_is_handed_in_after_the_end() {
+    let mut rig = with_laeufe(guest("gast", &["l1"]));
+    rig.open("a1");
+    rig.drop_connection();
+    rig.mark("a1", 1, Status::Completed);
+    rig.now += 1_000;
+    rig.other(&anna(), end("l1"));
+    rig.beat();
+    rig.now += 1_000;
+    rig.mark("a1", 2, Status::Completed);
+    // the app is started again in between
+    rig.restart();
+    rig.tick(60_000);
+    rig.bring();
+    assert!(rig.told.is_empty(), "not yet: something is still to be handed in");
+    let lost = rig.pushes.pop().expect("handed in");
+    rig.tick(14_000);
+    assert!(rig.pushes.is_empty());
+    rig.tick(1_000);
+    assert_eq!(rig.pushes, [lost], "no answer came: again, the same");
+    rig.push();
+    assert_eq!((rig.stored("a1", 1), rig.stored("a1", 2)), (Some(Status::Completed), None));
+    assert!(matches!(&rig.told[..], [Notice::Refused { reason: fm_domain::Reason::RunEnded, .. }, Notice::Shut]), "{:?}", rig.told);
+    rig.tick(600_000);
+    assert!(rig.pushes.is_empty() && rig.disk.0.inflight.is_empty());
+}
+
+#[test]
+fn what_cannot_be_stored_is_handed_in_again_and_too_late_is_the_end_of_it() {
+    let mut rig = with_laeufe(guest("gast", &["l1"]));
+    rig.open("a1");
+    rig.drop_connection();
+    rig.mark("a1", 1, Status::Completed);
+    rig.other(&anna(), end("l1"));
+    rig.beat();
+    rig.tick(60_000);
+    rig.bring();
+    rig.server.journal_mut().fail_in = Some((1, fm_aktion::Fault::Failed("test".into())));
+    rig.push();
+    assert!(rig.told.is_empty() && rig.pushes.is_empty(), "after a while, not at once");
+    rig.tick(15_000);
+    assert_eq!(rig.pushes.len(), 1);
+    rig.server.journal_mut().fail_in = Some((1, fm_aktion::Fault::Quota));
+    rig.push();
+    assert_eq!(rig.told, [Notice::Later]);
+    rig.tick(60_000);
+    assert!(rig.pushes.is_empty(), "the server has used up the day: much later");
+    rig.tick(15 * 60_000);
+    assert_eq!(rig.pushes.len(), 1);
+    rig.told.clear();
+    rig.now += fm_domain::LATE_MS;
+    rig.push();
+    assert_eq!(rig.told, [Notice::Shut]);
+    rig.tick(600_000);
+    assert!(rig.pushes.is_empty() && rig.stored("a1", 1).is_none());
+}
+
+/// More than one push holds: one after the other.
+#[test]
+fn everything_waiting_is_handed_in() {
+    let mut rig = with_laeufe(guest("gast", &["l1"]));
+    rig.open("a1");
+    rig.drop_connection();
+    for n in 0..150 {
+        let (_, dos) = rig.device.note(None, &blatt("a1"), &house(n), None, "Klingel kaputt", None, false, rig.now).expect("may");
+        rig.run(dos);
+    }
+    rig.now += 1;
+    rig.other(&anna(), end("l1"));
+    rig.beat();
+    rig.tick(60_000);
+    rig.bring();
+    rig.push();
+    assert_eq!(rig.told, [Notice::Shut]);
+    let page = rig.server.sheet(&admin(), &blatt("a1"), rig.now).expect("read").page().expect("readable");
+    let mut sheet = fm_domain::Sheet::default();
+    page.lay_over(&mut sheet);
+    assert_eq!(sheet.notes.len(), 150);
+}
+
+/// Asked once whether anything is left to them here: it is, and that settles it.
+#[test]
+fn the_question_whether_the_door_is_shut_is_asked_until_it_is_answered() {
+    let mut rig = Rig::live(anna());
+    let dos = rig.device.frame(ServerMsg::Error { code: fm_protocol::ProtocolError::Forbidden }, rig.now);
+    rig.run(dos);
+    rig.wants_snapshot = false;
+    rig.tick(15_000);
+    assert!(rig.wants_snapshot, "no answer came");
+    rig.bring();
+    rig.tick(15_000);
+    assert!(!rig.wants_snapshot);
+}
+
+/// The Lauf goes on at the very moment the door was shut, and a channel opened before that greets: nothing may be done that is never sent.
+#[test]
+fn a_late_greeting_opens_no_shut_door() {
+    let mut rig = with_laeufe(guest("gast", &["l1"]));
+    rig.open("a1");
+    rig.other(&anna(), end("l1"));
+    rig.beat();
+    rig.bring();
+    assert_eq!(rig.told, [Notice::Shut]);
+    rig.other(&anna(), Body::RunResume { id: LaufId::new("l1"), at: None });
+    rig.beat();
+    rig.run(vec![fm_client::Do::Connect]);
+    assert!(!rig.device.is_live() && rig.device.mark(&blatt("a1"), &house(1), Status::Completed, rig.now).is_err());
 }

@@ -1,5 +1,6 @@
 //! Waiting, as Material 3 Expressive shows it: a shape that turns and keeps changing into the next. The outlines are made by
 //! `scripts/fm-shapes.py` (seven closed outlines with the same number of points, so each can become the next).
+use crate::text::t;
 use leptos::prelude::*;
 
 /// The outlines, each a path on a 48 px grid; the first again at the end, so the loop closes.
@@ -15,7 +16,7 @@ pub enum LoadingSize {
 
 /// The loading indicator. `contained` puts it on a round tonal ground (inside a control, over a picture).
 #[component]
-pub fn Loading(#[prop(optional)] size: LoadingSize, #[prop(optional)] contained: bool, #[prop(default = "Wird geladen")] label: &'static str) -> impl IntoView {
+pub fn Loading(#[prop(optional)] size: LoadingSize, #[prop(optional)] contained: bool, #[prop(optional, into)] label: Option<String>) -> impl IntoView {
     let class = format!(
         "loading{}{}",
         match size {
@@ -33,5 +34,5 @@ pub fn Loading(#[prop(optional)] size: LoadingSize, #[prop(optional)] contained:
         r#"<svg viewBox="0 0 48 48" aria-hidden="true"><path d="{first}"><animate attributeName="d" dur="{}s" repeatCount="indefinite" calcMode="spline" keySplines="{splines}" values="{SHAPES}"/></path></svg>"#,
         steps as f32 * 0.65
     );
-    view! { <span class=class role="progressbar" aria-label=label inner_html=svg></span> }
+    view! { <span class=class role="progressbar" aria-label=label.unwrap_or_else(|| t().allgemein_laedt()) inner_html=svg></span> }
 }

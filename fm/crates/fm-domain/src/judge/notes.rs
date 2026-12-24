@@ -38,6 +38,9 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, input: &NoteIn)
         return Err(Reason::Deleted.into());
     }
     cx.require(Action::Annotate, &resource)?;
+    if !cx.in_time(&input.rev) {
+        return Err(Reason::RunEnded.into());
+    }
     let stored = sheet(sheets, &input.blatt)?;
     match stored.notes.get(&input.id) {
         // a note stays what it was made as: on its key, a Sonder-Marker or not

@@ -93,8 +93,9 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W6 Lauf-Räume: Standort freiwillig, datenschutzfreundlich und sicher teilen, kurze Nachrichten an die Gruppe, Marker mit Nachricht auf der Karte.
 - W7 Berechtigungen überarbeiten. Fertig im Kern und am Server: einzelne Fähigkeiten je Person (`PATCH /v6/grants/:id`, auch in Einladungen), Rechte mit
   Ende, dazu die neuen Fähigkeiten Nachrichten schreiben, Marker setzen und geteilte Standorte sehen. Gäste eines einzelnen Laufs: der Link eines
-  Laufs lässt nur in diesen Lauf, und der Zugang endet mit ihm. Es fehlen die Oberfläche für die
-  Fähigkeiten und der Knopf „Link teilen“ für Mitglieder: der Server lässt sie einladen, die App zeigt ihn bisher nur denen, die Personen verwalten.
+  Laufs lässt nur in diesen Lauf, und der Zugang endet mit ihm; was ohne Netz davor markiert wurde, reicht das Gerät noch 2 Stunden lang nach.
+  Kam davon etwas zu spät, zeigt die App das noch nicht, nur dass der Zugang beendet ist.
+  Es fehlen die Oberfläche für die Fähigkeiten und der Knopf „Link teilen“ für Mitglieder: der Server lässt sie einladen, die App zeigt ihn bisher nur denen, die Personen verwalten.
 - W8 Sicherheit mit Angriffstests prüfen und verbessern.
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.
@@ -137,8 +138,9 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 
 ## R. Umbau nach dem Technik-Manifest
 
-- **Texte nach Fluent**: Katalog `fm/crates/fm-app/i18n/de/` (eine Datei je Bildschirm), Laden in der App, alle festen Texte der Ansichten
-  und `fm-app/src/model/words.rs` umziehen; dazu einen Skill `texte` (Skill `skills-pflegen`). Danach Weblate anbinden.
+- **Texte nach Fluent**: Der Katalog steht (`fm-app/i18n/<sprache>/<bildschirm>.ftl`, Deutsch und Englisch, Aufruf `t().karte_naeher()`, ansehen mit
+  `?sprache=en`). Umgezogen sind Karte, Suche, Navigation und Listen. Es fehlen die Dateien, die `fm-app/src/text/fixed.rs` aufzählt; diese Liste wird
+  nur kürzer. Danach die Sprachwahl in den Einstellungen, ein Skill `texte` (Skill `skills-pflegen`) und Weblate.
 - **JS nach Rust** (neu entworfen, nicht übersetzt; `docs/MANIFEST-TECHNIK.md` §1):
   - `js/store.js` (IndexedDB): typisierte Schlüssel und Fehler; am wichtigsten, weil Ausgang und Kopie daran hängen.
   - `js/derive.js`: Auftragsliste zum Hintergrund-Thread; das Nachrichtenformat wird ein Rust-Typ, `derive-worker.js` bleibt nur Start.

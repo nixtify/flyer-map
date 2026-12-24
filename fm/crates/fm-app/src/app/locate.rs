@@ -1,6 +1,7 @@
 //! Where the device is, on the map: off, looking, shown, or shown and followed (the map keeps the person in the middle until a finger
 //! moves it). The position never leaves the device.
 use super::state::{Camera, Locate, Ui};
+use crate::text::t;
 use leptos::prelude::*;
 use std::cell::RefCell;
 use wasm_bindgen::{closure::Closure, prelude::*};
@@ -65,16 +66,16 @@ fn start(ui: Ui) {
         match code {
             1 => {
                 stop(ui);
-                ui.say("Der Standort ist nicht freigegeben. Erlaube ihn in den Einstellungen des Browsers.");
+                ui.say(t().karte_standort_verboten());
             }
             0 => {
                 stop(ui);
-                ui.say("Dieses Gerät kann seinen Standort nicht bestimmen.");
+                ui.say(t().karte_standort_kann_nicht());
             }
             // not found yet: give up; found before: keep the last one and keep watching
             _ if !found => {
                 stop(ui);
-                ui.say("Der Standort ist gerade nicht zu bestimmen.");
+                ui.say(t().karte_standort_gerade_nicht());
             }
             _ => {}
         }

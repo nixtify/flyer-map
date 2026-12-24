@@ -7,6 +7,7 @@ pub mod map;
 pub mod model;
 pub mod platform;
 pub mod screens;
+pub(crate) mod text;
 pub mod ui;
 
 use leptos::prelude::*;
@@ -90,6 +91,7 @@ pub fn start() {
         let _ = js_sys::Reflect::set(&window(), &"__fmDiag".into(), report.as_ref());
         report.forget();
     }
+    text::start();
     let gallery = window().location().search().is_ok_and(|s| s.contains("baukasten"));
     ui::theme::apply(ui::theme::stored());
     ui::theme::apply_accent(ui::theme::stored_accent());

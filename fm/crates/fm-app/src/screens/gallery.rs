@@ -50,8 +50,12 @@ pub fn Gallery() -> impl IntoView {
     let busy = RwSignal::new(false);
     let filter = RwSignal::new(true);
 
-    let mode_choice =
-        move |m: Mode, icon, label| FabChoice { icon, label, current: Signal::derive(move || mode.get() == m), on_pick: Callback::new(move |()| mode.set(m)) };
+    let mode_choice = move |m: Mode, icon, label: &str| FabChoice {
+        icon,
+        label: label.into(),
+        current: Signal::derive(move || mode.get() == m),
+        on_pick: Callback::new(move |()| mode.set(m)),
+    };
     let mode_icon = Signal::derive(move || match mode.get() {
         Mode::Tap => IconName::Tap,
         Mode::Brush => IconName::Brush,
@@ -223,7 +227,7 @@ pub fn Gallery() -> impl IntoView {
                 <Slider label="Breite des Pinsels" value=width on_change=move |v| width.set(v) />
                 <Tabs
                     label="Studio"
-                    options=vec![(0u8, "Gebiete", Some(IconName::MapPin)), (1u8, "Läufe", Some(IconName::Flag)), (2u8, "Personen", Some(IconName::Users)), (3u8, "Zugänge", Some(IconName::Shield))]
+                    options=vec![(0u8, "Gebiete".into(), Some(IconName::MapPin)), (1u8, "Läufe".into(), Some(IconName::Flag)), (2u8, "Personen".into(), Some(IconName::Users)), (3u8, "Zugänge".into(), Some(IconName::Shield))]
                     value=tab
                     on_change=move |t| tab.set(t)
                 />
@@ -269,7 +273,7 @@ pub fn Gallery() -> impl IntoView {
                     <Button
                         label="Snackbar"
                         tone=Tone::Tonal
-                        on_click=move |()| snack.set(Some(Snack { text: "12 Häuser als erledigt markiert".into(), action: Some(("Zurück", Callback::new(move |()| say("Zurückgenommen")))) }))
+                        on_click=move |()| snack.set(Some(Snack { text: "12 Häuser als erledigt markiert".into(), action: Some(("Zurück".into(), Callback::new(move |()| say("Zurückgenommen")))) }))
                     />
                 </div>
             </Part>

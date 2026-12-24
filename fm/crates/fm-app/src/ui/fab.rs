@@ -1,5 +1,6 @@
 //! The floating action button and the menu it can open into (style/12-fab.css), and the toolbar.
 use super::icon::{Icon, IconName};
+use crate::text::t;
 use leptos::prelude::*;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -69,7 +70,7 @@ pub fn Fab(
 #[derive(Clone)]
 pub struct FabChoice {
     pub icon: IconName,
-    pub label: &'static str,
+    pub label: String,
     /// The choice that is in effect now.
     pub current: Signal<bool>,
     pub on_pick: Callback<()>,
@@ -125,7 +126,7 @@ pub fn FabMenu(
             <button
                 type="button"
                 class=move || fab_class(size, tone.get())
-                aria-label=move || if open.get() { "Schließen".to_string() } else { label.get() }
+                aria-label=move || if open.get() { t().allgemein_schliessen() } else { label.get() }
                 aria-haspopup="menu"
                 aria-expanded=move || open.get().to_string()
                 on:click=move |_| open.update(|o| *o = !*o)
@@ -149,7 +150,7 @@ pub enum ToolbarKind {
 
 /// A few tools that belong together. `vibrant`: on the primary container, for the tools of the task at hand.
 #[component]
-pub fn Toolbar(#[prop(optional)] kind: ToolbarKind, #[prop(optional)] vibrant: bool, #[prop(into)] label: &'static str, children: Children) -> impl IntoView {
+pub fn Toolbar(#[prop(optional)] kind: ToolbarKind, #[prop(optional)] vibrant: bool, #[prop(into)] label: String, children: Children) -> impl IntoView {
     let kind = match kind {
         ToolbarKind::Floating => "",
         ToolbarKind::Upright => " upright",

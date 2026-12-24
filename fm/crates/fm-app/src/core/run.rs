@@ -51,6 +51,8 @@ pub fn run(inner: &mut Inner, dos: Vec<Do>, at: u64, core: Core) -> Vec<Heard> {
                         Ok(p) => next.extend(inner.device.got_sheet(p, at)),
                         Err(r) => next.extend(inner.device.refused(Some(&g), &r, at)),
                     },
+                    // (nobody is ever put out of the try-out)
+                    Do::HandIn(_) => next.extend(inner.device.handed_in(None, at)),
                     // the try-out Aktion lives in memory: there is nothing to keep across a reload
                     Do::SaveOutbox | Do::SaveBase | Do::Tell(_) => {}
                 },
@@ -66,6 +68,7 @@ fn do_name(what: &Do) -> &'static str {
     match what {
         Do::Connect => "sync.connect",
         Do::Send(_) => "sync.send",
+        Do::HandIn(_) => "sync.hand_in",
         Do::FetchSnapshot => "sync.fetch.snapshot",
         Do::FetchSheet(_) => "sync.fetch.sheet",
         Do::SaveOutbox => "store.save.outbox",
