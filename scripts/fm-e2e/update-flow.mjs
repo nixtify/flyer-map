@@ -152,6 +152,20 @@ await page.reload();
 await within('the repaired build', async () => await build() === 'G' && await page.evaluate(() => !document.getElementById('splash')), 30000);
 ok(true, 'after a build that cannot start the next one takes over at once');
 
+// 8. an app from before updates were its own to take: the new build takes over in silence, what somebody writes stays, the next start is new
+host.publish('old', (dir) => writeFileSync(join(dir, 'fm_app.js'), "export default async () => { document.getElementById('splash').remove(); document.body.append(document.createElement('textarea')); };"));
+await comeBack();
+await within('the app of old', async () => await build() === 'old' && await page.locator('textarea').isVisible(), 30000);
+await page.locator('textarea').fill('Hinterhaus, zweiter Eingang');
+const [before] = await appCaches();
+host.publish('H');
+await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
+await within('the new build to take over', async () => { const now = await appCaches(); return now.length === 1 && now[0] !== before; });
+await page.waitForTimeout(500);
+ok(await page.locator('textarea').inputValue() === 'Hinterhaus, zweiter Eingang', 'an old app is not started anew under the hands of somebody');
+await page.reload();
+ok(await build() === 'H', 'its next start is the new build');
+
 assert.equal(errors.filter((e) => !e.includes('damaged on purpose')).length, 0, errors.join(' | '));
 await browser.close();
 host.close();

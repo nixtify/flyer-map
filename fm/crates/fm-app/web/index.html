@@ -42,7 +42,10 @@
           function rescue() {
             if (asked || !reg.waiting || (window.fmUpdates && !document.getElementById('crash'))) return;
             asked = true;
-            workers.addEventListener('controllerchange', function () { location.reload(); });
+            workers.addEventListener('controllerchange', function () {
+              // an app that runs meanwhile is left alone, somebody may be working in it: the next start is the new build
+              if (document.getElementById('splash') || document.getElementById('crash')) location.reload();
+            });
             reg.waiting.postMessage('take-over');
           }
           reg.addEventListener('updatefound', function () { reg.installing.addEventListener('statechange', rescue); });

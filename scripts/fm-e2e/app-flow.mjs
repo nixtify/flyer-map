@@ -41,7 +41,8 @@ const res = await fetch(base + '/v6/organisations', { method: 'POST', headers: {
 const owner = res.headers.get('set-cookie').split(';')[0];
 const org = (await res.json()).organisation.id;
 const aktion = (await call('POST', '/v6/aktionen', { body: { org_id: org, name: 'Frühjahr' }, cookie: owner })).json.aktion.id;
-assert.equal((await call('PUT', `/v7/pieces/${PIECE.name}`, { raw: pieceBytes, cookie: owner })).status, 201);
+// 200: a flow before this one brought the same bytes already
+assert.ok([200, 201].includes((await call('PUT', `/v7/pieces/${PIECE.name}`, { raw: pieceBytes, cookie: owner })).status));
 const pushed = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [
   command({ t: 'gruppe', gruppe: { id: 'nord', name: 'Nord', color: 0, base_rev: 0 } }),
   command({ t: 'gebiet', gebiet: { id: 'nordstadt', art: 'austeilen', gruppe: 'nord', name: 'Nordstadt', ring: PIECE.ring, base_rev: 0 } }),
