@@ -237,6 +237,21 @@ fn the_city_is_large_and_still() {
     assert!(Pair::new(Persona::Admin).messages_in(20) > 0, "in the town people do");
 }
 
+/// There is something to look back on: Läufe that ended days ago, each with the houses done in it (FEATURES.md W11).
+#[test]
+fn the_past_laeufe_are_there_for_everybody_with_their_houses() {
+    for persona in [Persona::Admin, Persona::Member] {
+        let pair = Pair::new(persona);
+        let world = pair.device.world();
+        let of = |id: &str| world.laeufe.get(&fm_domain::LaufId::new(id)).unwrap_or_else(|| panic!("{persona:?} sees {id}"));
+        for id in ["nord-1", "nord-2", "nord-3", "sued-1", "sued-2", "hang-1"] {
+            let lauf = of(id);
+            assert!(lauf.ended_at.is_some_and(|end| pair.now - end > 12 * 60 * 60 * 1000) && lauf.houses > 0, "{id}: {lauf:?}");
+        }
+        assert_eq!((of("nord-1").time(pair.now).ran, of("nord-3").time(pair.now).geschaetzt), (95 * 60_000, 60 * 60_000));
+    }
+}
+
 #[test]
 fn the_answer_that_comes_while_a_gebiet_opens_is_heard() {
     let mut pair = Pair::new(Persona::Admin);
