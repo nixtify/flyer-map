@@ -1,9 +1,10 @@
 //! The page of a Lauf (FEATURES.md P6, U12): which Gebiet, since when and how long, how many houses and people, who set how many. Who may
-//! run it changes how many are counted and who may join, hands on a link to join (an invitation as a member of this Gebiet), and ends it.
+//! run it changes how many are counted and who may join, hands on a link to join (an invitation as a guest), and ends it.
 //! Every offer is a hint from the rights; what happens is the server's to decide.
 use crate::{
     app::{
         actions,
+        rights::may_manage_people,
         state::{Place, Ui},
     },
     core::Core,
@@ -13,7 +14,7 @@ use crate::{
 };
 use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
 use fm_protocol::PeopleAsk;
-use fm_rights::{may_grant, Role, Scope};
+use fm_rights::{Role, Scope};
 use leptos::prelude::*;
 
 #[derive(Clone, PartialEq)]
@@ -32,6 +33,8 @@ struct Seen {
     may_run: bool,
     may_join: bool,
     may_link: bool,
+    /// The server knows the Lauf is open by link, so it will make one.
+    link_ready: bool,
     /// Ended within a day, nothing else runs in its Gebiet, and the person may start one: it can be gone on with (D1).
     may_resume: bool,
     /// The person marks in it already.
@@ -71,8 +74,6 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
                 (name, n)
             })
             .collect();
-        let frame = i.device.aktion();
-        let scope = Scope::Gebiet { org: frame.org.clone(), aktion: frame.aktion.clone(), gebiet: l.blatt.gebiet.clone() };
         Some(Seen {
             gebiet: l.blatt.gebiet.clone(),
             name: g.name.clone(),
@@ -90,24 +91,25 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
                 && i.device.may_in(Action::StartRun, &l.blatt, now)
                 && overview::running_in(world, &l.blatt.gebiet).is_none()
                 && overview::resumable(world, &l.blatt.gebiet, now).is_some_and(|r| &r.id == id),
-            may_link: active && may_grant(&i.device.me().access, now, Role::Member, &scope).is_allowed(),
+            // (the link is shown from the list of invitations, which is for who manages people)
+            may_link: may_manage_people(&i.device, now) && i.device.may_let_in(id, now),
+            link_ready: i.device.lets_in_already(id, now),
             out_with_it: working.as_ref() == Some(&l.blatt.gebiet) && i.device.lauf() == Some(id),
         })
     })
     .flatten()
 }
 
-/// A link to join: an invitation as a member of this Gebiet, handed on by the share sheet (or copied). The guest distributes there, and helpers only
-/// collect (`fm_rights::Role::works_in`).
-fn share_link(core: Core, ui: Ui, gebiet: &GebietId, name: String) {
+/// A link to join: an invitation as a guest of this Lauf, handed on by the share sheet (or copied). The guest is in as long as the Lauf is under way.
+fn share_link(core: Core, ui: Ui, lauf: &LaufId, name: String) {
     let Some(scope) = core.peek(|i| {
         let frame = i.device.aktion();
-        Scope::Gebiet { org: frame.org.clone(), aktion: frame.aktion.clone(), gebiet: gebiet.clone() }
+        Scope::Lauf { org: frame.org.clone(), aktion: frame.aktion.clone(), lauf: lauf.clone() }
     }) else {
         return;
     };
     let before: Vec<String> = core.people(PeopleAsk::List).map(|p| p.invites.into_iter().map(|i| i.id).collect()).unwrap_or_default();
-    match core.people(PeopleAsk::Invite { role: Role::Member, scope, label: "Link zum Lauf".into() }) {
+    match core.people(PeopleAsk::Invite { role: Role::Guest, scope, label: "Link zum Lauf".into() }) {
         // the new invitation is the one that was not there before (the try-out answers at once; a real Aktion a moment later, see `follow`)
         Ok(p) => match p.invites.into_iter().find(|i| !before.contains(&i.id) && !i.code.is_empty()) {
             Some(inv) => {
@@ -150,7 +152,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                 return view! { <Empty icon=IconName::Flag title="Nicht mehr da" text="Diesen Lauf gibt es nicht mehr, oder du siehst ihn nicht." /> }.into_any();
             };
             let id = id.clone();
-            let (g1, g2, g3) = (s.gebiet.clone(), s.gebiet.clone(), s.gebiet.clone());
+            let (g1, g2) = (s.gebiet.clone(), s.gebiet.clone());
             let (i1, i2, i3) = (id.clone(), id.clone(), id.clone());
             let persons = s.persons;
             let name = s.name.clone();
@@ -229,9 +231,9 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                                 }
                             } />
                             <Show when=move || s.may_link && s.join == Join::Link>
-                                <Button label="Link teilen" tone=Tone::Tonal icon=IconName::Link on_click={
-                                    let (g, name) = (g3.clone(), name.clone());
-                                    move |()| share_link(core, ui, &g, name.clone())
+                                <Button label="Link teilen" tone=Tone::Tonal icon=IconName::Link busy=!s.link_ready on_click={
+                                    let (id, name) = (lauf_id.get_value(), name.clone());
+                                    move |()| share_link(core, ui, &id, name.clone())
                                 } />
                             </Show>
                             <Show when=move || s.may_run>

@@ -4,7 +4,10 @@
 //!
 //! Rights that end close the live connections they let in: the handlers that end a grant or a session ask for a kick here, and the app sends it once
 //! the change has been made.
-use super::{route::Part, Ctx};
+use super::{
+    route::{is_id, Part},
+    Ctx,
+};
 use crate::{
     akteur::{
         link::{Link, HEADER},
@@ -14,7 +17,7 @@ use crate::{
     error::{fail, Code, Done, Failure},
 };
 use fm_host::{db::Db, http::request::Request};
-use fm_identity::{may_enter, AccessSet, AktionId, OrgId};
+use fm_identity::{may_enter, AccessSet, AktionId, Grant, LaufId, OrgId};
 
 /// A push of commands may be this large (the protocol bounds the commands; this bounds what is read before they are looked at).
 pub const MAX_BODY: usize = 2 * 1024 * 1024;
@@ -55,6 +58,24 @@ pub async fn forward<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, aktion: &st
         .with_header(HEADER, &link.encode())
         .with_body(c.request.body.clone());
     akteure.call(&row.id, internal).await.map_err(unavailable)
+}
+
+/// The grant a guest joins `lauf` with, by a link of `who`. Only the Akteur knows the Lauf, so it decides (`fm_domain::judge::guest`).
+pub async fn guest<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, who: (&str, &AccessSet), org: &str, aktion: &str, lauf: &LaufId) -> Done<Grant> {
+    let no = || fail(Code::Forbidden, "nobody can be let into this Lauf now");
+    if !is_id(lauf.as_str()) {
+        return Err(no());
+    }
+    let row = aktionen::get(c.db, aktion).await?.filter(|r| r.org_id == org && r.archived_at.is_none());
+    let row = row.filter(|r| may_enter(who.1, c.now(), &OrgId::new(org), &AktionId::new(&r.id))).ok_or_else(|| fail(Code::NotFound, "not found"))?;
+    let link = Link::new(org, &row.id, who.0, "invite", who.1);
+    let request = Request::new("GET", &format!("https://akteur.internal/guest?lauf={lauf}")).with_header(HEADER, &link.encode());
+    let answer = akteure.call(&row.id, request).await.map_err(unavailable)?;
+    match answer.status {
+        200 => serde_json::from_slice(&answer.body).map_err(|e| unavailable(e.to_string())),
+        400..=404 => Err(no()),
+        status => Err(unavailable(format!("status {status}"))),
+    }
 }
 
 /// The link for a live connection (the app upgrades it to a WebSocket at the Akteur).

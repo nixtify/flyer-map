@@ -183,7 +183,7 @@ pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts:
                 id: any_lauf(rng, world, true),
                 blatt: blatt(&any_blatt(rng, world)),
                 persons: rng.below(9) as u16,
-                join: Join::Team,
+                join: *rng.pick(&[Join::Team, Join::Link, Join::Closed]),
                 at: rng.chance(50).then(|| wall(rng)),
             },
         },

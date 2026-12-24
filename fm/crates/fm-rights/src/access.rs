@@ -59,10 +59,12 @@ fn covers(scope: &Scope, resource: &Resource) -> bool {
         Scope::Aktion { aktion, .. } => resource.aktion.as_ref() == Some(aktion),
         Scope::Gruppe { aktion, gruppe, .. } => resource.aktion.as_ref() == Some(aktion) && resource.gruppe.as_ref() == Some(gruppe),
         Scope::Gebiet { aktion, gebiet, .. } => resource.aktion.as_ref() == Some(aktion) && resource.gebiet.as_ref() == Some(gebiet),
+        Scope::Lauf { aktion, lauf, .. } => resource.aktion.as_ref() == Some(aktion) && resource.laeufe.contains(lauf),
     }
 }
 
-/// Is `inner` the same place as `outer` or inside it? (A Gebiet is never known to be inside a Gruppe from the scopes alone.)
+/// Is `inner` the same place as `outer` or inside it? (That a Gebiet is a Gruppe's, or a Lauf in a Gebiet, cannot be known
+/// from the scopes alone.)
 fn contains(outer: &Scope, inner: &Scope) -> bool {
     if outer.org() != inner.org() {
         return false;
@@ -70,7 +72,9 @@ fn contains(outer: &Scope, inner: &Scope) -> bool {
     match (outer, inner) {
         (Scope::Organisation { .. }, _) => true,
         (Scope::Aktion { aktion, .. }, other) => other.aktion() == Some(aktion),
-        (a @ Scope::Gruppe { .. }, b @ Scope::Gruppe { .. }) | (a @ Scope::Gebiet { .. }, b @ Scope::Gebiet { .. }) => a == b,
+        (a @ Scope::Gruppe { .. }, b @ Scope::Gruppe { .. })
+        | (a @ Scope::Gebiet { .. }, b @ Scope::Gebiet { .. })
+        | (a @ Scope::Lauf { .. }, b @ Scope::Lauf { .. }) => a == b,
         _ => false,
     }
 }
@@ -101,10 +105,21 @@ pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource)
                 Decision::Deny(Denial::OutOfScope)
             }
         }
+        Action::Overview => {
+            let whole = |g: &&&Grant| !matches!(g.scope, Scope::Lauf { .. });
+            let sees = resource.aktion.as_ref().is_some_and(|a| active.iter().filter(whole).any(|g| touches(&g.scope, &resource.org, a)));
+            if sees {
+                Decision::Allow
+            } else {
+                Decision::Deny(Denial::OutOfScope)
+            }
+        }
         Action::Outline => {
             let Some(aktion) = resource.aktion.as_ref() else { return Decision::Deny(Denial::OutOfScope) };
             let mut seen = false;
-            for g in active.iter().filter(|g| touches(&g.scope, &resource.org, aktion)) {
+            // (a guest of a Lauf knows of no other Gebiet)
+            let knows = |g: &&&Grant| if matches!(g.scope, Scope::Lauf { .. }) { covers(&g.scope, resource) } else { touches(&g.scope, &resource.org, aktion) };
+            for g in active.iter().filter(knows) {
                 seen = true;
                 if resource.aufgabe.is_none_or(|a| g.role.sees_outlines(a, &g.scope, resource.gruppe.is_some())) {
                     return Decision::Allow;
@@ -137,6 +152,9 @@ pub fn may_enter(access: &AccessSet, now: u64, org: &OrgId, aktion: &AktionId) -
     decide(access, now, Action::Enter, &Resource::aktion(org, aktion)).is_allowed()
 }
 
+/// How long a guest of a Lauf stays one at most (ms), however long the link or the Lauf is there: a day.
+pub const GUEST_MS: u64 = 24 * 60 * 60 * 1000;
+
 /// The grant as the caller may hand it out, or why not. It needs the right to manage people there and a role the giver may hand out. Nobody hands
 /// out more than they have: not a capability they lack there (nor one that
 /// follows from taking a Gebiet over), not in a task they do not work in, and nothing that lasts longer than their own (it is cut to that).
@@ -155,7 +173,7 @@ pub fn hand_out(access: &AccessSet, now: u64, grant: Grant) -> Result<Grant, Den
         return Err(Denial::MissingCapability);
     }
     // until when what is handed out can last: as long as the longest of the own grants that carry each part of it
-    let mut end = u64::MAX;
+    let mut end = if grant.role == Role::Guest { now.saturating_add(GUEST_MS) } else { u64::MAX };
     let mut rests_on = |carries: &dyn Fn(&Grant) -> bool| {
         let longest = own.iter().filter(|g| carries(g)).map(|g| g.not_after.unwrap_or(u64::MAX)).max().ok_or(Denial::CannotHandOut)?;
         end = end.min(longest);
@@ -181,8 +199,41 @@ pub fn may_grant(access: &AccessSet, now: u64, role: Role, scope: &Scope) -> Dec
     hand_out(access, now, Grant::new(role, scope.clone())).map_or_else(Decision::Deny, |_| Decision::Allow)
 }
 
-/// May the caller take this grant away, or change it? Whoever may hand out its role there; what was added to it by somebody with more rights does
-/// not protect it.
+/// The grant with which a guest joins `lauf`, by the link of somebody who works where it is (`resource`): whoever may start Läufe there may let others
+/// in, whether or not they manage people. The guest gets no capability this person lacks there and stays no longer than they do, nor
+/// than [`GUEST_MS`].
+pub fn let_in(access: &AccessSet, now: u64, lauf: Scope, resource: &Resource) -> Result<Grant, Denial> {
+    if let Decision::Deny(denial) = decide(access, now, Action::StartRun, resource) {
+        return Err(denial);
+    }
+    let mut grant = Grant::new(Role::Guest, lauf);
+    if !grant.is_sound() {
+        return Err(Denial::RoleScopeMismatch);
+    }
+    let there = |g: &&Grant| covers(&g.scope, resource) && resource.aufgabe.is_none_or(|a| g.role.works_in(a, &g.scope));
+    let longest = |c: Capability| access.active(now).filter(there).filter(|g| g.has(c)).map(|g| g.not_after.unwrap_or(u64::MAX)).max();
+    let mut end = longest(Capability::StartRun).unwrap_or(now).min(now.saturating_add(GUEST_MS));
+    for capability in Role::Guest.capabilities() {
+        match longest(*capability) {
+            Some(until) => end = end.min(until),
+            // without these a guest is none
+            None if matches!(capability, Capability::Read | Capability::Mark) => return Err(Denial::CannotHandOut),
+            None => grant.minus.push(*capability),
+        }
+    }
+    grant.not_after = Some(end);
+    Ok(grant)
+}
+
+/// May the caller take this grant away, or change it? Whoever manages people there and may hand out its role; which capabilities it has does not matter,
+/// for nothing is given.
 pub fn may_take(access: &AccessSet, now: u64, grant: &Grant) -> Decision {
-    may_grant(access, now, grant.role, &grant.scope)
+    let mut reason = Denial::OutOfScope;
+    for own in access.active(now).filter(|g| contains(&g.scope, &grant.scope)) {
+        if own.has(Capability::ManagePeople) && own.role.may_hand_out().contains(&grant.role) {
+            return Decision::Allow;
+        }
+        reason = if own.has(Capability::ManagePeople) { Denial::CannotHandOut } else { Denial::MissingCapability };
+    }
+    Decision::Deny(reason)
 }

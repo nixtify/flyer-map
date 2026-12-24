@@ -16,10 +16,11 @@ pub(crate) fn scope_words(scope: &Scope, name: impl Fn(&str) -> Option<String>) 
         Scope::Aktion { .. } => "ganze Aktion".into(),
         Scope::Gruppe { gruppe, .. } => format!("Gruppe {}", name(gruppe.as_str()).unwrap_or_else(|| gruppe.to_string())),
         Scope::Gebiet { gebiet, .. } => format!("Gebiet {}", name(gebiet.as_str()).unwrap_or_else(|| gebiet.to_string())),
+        Scope::Lauf { lauf, .. } => name(lauf.as_str()).map_or_else(|| "ein Lauf".into(), |gebiet| format!("Lauf in {gebiet}")),
     }
 }
 
-/// The names of the Gruppen and Gebiete, by id (for the places of rights and invitations).
+/// The names of the Gruppen and Gebiete, and for a Lauf that of its Gebiet, by id (for the places of rights and invitations).
 pub(crate) fn gruppe_namer(core: Core) -> impl Fn(&str) -> Option<String> {
     let names: Vec<(String, String)> = core
         .peek(|i| {
@@ -28,6 +29,7 @@ pub(crate) fn gruppe_namer(core: Core) -> impl Fn(&str) -> Option<String> {
                 .values()
                 .map(|h| (h.value.id.to_string(), h.value.name.clone()))
                 .chain(w.gebiete.values().map(|h| (h.value.id.to_string(), h.value.name.clone())))
+                .chain(w.laeufe.values().filter_map(|l| Some((l.id.to_string(), w.gebiet(&l.blatt.gebiet)?.name.clone()))))
                 .collect()
         })
         .unwrap_or_default();

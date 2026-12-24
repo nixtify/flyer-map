@@ -5,7 +5,7 @@ use fm_client::Notice;
 use fm_domain::{Action, Caller, Reason, Status};
 use fm_rights::AccessSet;
 use fm_testkit::*;
-use rig::Rig;
+use rig::{Rig, PACE};
 
 /// Her rights are changed: the server hangs up, and she goes on with what she has now.
 #[test]
@@ -105,7 +105,7 @@ fn whether_anything_is_left_is_asked_until_it_is_answered() {
     let outs = rig.channel.kick("anna", None);
     rig.route(outs);
     assert!(std::mem::take(&mut rig.wants_snapshot));
-    for _ in 0..40 {
+    for _ in 0..80 {
         rig.now += 500;
         let mut dos = rig.device.tick(rig.now);
         if dos.contains(&fm_client::Do::Connect) {
@@ -155,4 +155,98 @@ fn the_hello_says_what_the_person_may_do_now() {
     assert_eq!(rig.told, [Notice::Shut]);
     rig.tick(600_000);
     assert!(rig.conn.is_none() || !rig.device.is_live(), "it does not try again");
+}
+
+/// The browser does not say why no channel opens. If the last right went while the phone was offline, only the snapshot tells.
+#[test]
+fn a_door_shut_while_the_phone_was_away_is_found_out() {
+    let mut rig = Rig::live(anna());
+    rig.drop_connection();
+    rig.who = stranger();
+    for _ in 0..80 {
+        rig.now += 500;
+        let mut dos = rig.device.tick(rig.now);
+        let tried = dos.contains(&fm_client::Do::Connect);
+        dos.retain(|what| *what != fm_client::Do::Connect);
+        rig.run(dos);
+        if tried {
+            let more = rig.device.disconnected(rig.now);
+            rig.run(more);
+        }
+    }
+    assert!(rig.wants_snapshot, "asked along with a try");
+    rig.bring();
+    assert_eq!(rig.told, [Notice::Shut]);
+}
+
+/// A channel that opens and leads nowhere is tried less and less often, like one that does not open; once the feed ran it starts over.
+#[test]
+fn what_leads_nowhere_is_tried_less_and_less() {
+    let mut rig = Rig::live(anna());
+    let tries = |rig: &mut Rig, greeted: bool, secs: u64| {
+        let mut tries = 0;
+        for _ in 0..secs {
+            rig.now += 1_000;
+            if rig.device.tick(rig.now).contains(&fm_client::Do::Connect) {
+                tries += 1;
+                if greeted {
+                    let _ = rig.device.connected();
+                }
+                let _ = rig.device.disconnected(rig.now);
+            }
+        }
+        tries
+    };
+    rig.drop_connection();
+    let opened = tries(&mut rig, true, 300);
+    assert!((6..=10).contains(&opened), "{opened} tries in five minutes");
+    rig.tick(60_000);
+    rig.bring();
+    assert!(rig.device.is_live());
+    rig.drop_connection();
+    let after = tries(&mut rig, false, 10);
+    assert!((3..=4).contains(&after), "{after} tries in the ten seconds after a new loss");
+}
+
+/// A try that failed asks whether the door is shut. When it is not, everything held stays, and nothing is fetched twice.
+#[test]
+fn a_try_that_failed_costs_nothing_of_what_is_held() {
+    let mut rig = Rig::live(anna());
+    rig.open("a1");
+    rig.mark("a1", 1, Status::Completed);
+    rig.tick(PACE);
+    rig.beat();
+    rig.drop_connection();
+    rig.now += 60_000;
+    assert!(rig.device.tick(rig.now).contains(&fm_client::Do::Connect));
+    let dos = rig.device.disconnected(rig.now);
+    rig.run(dos);
+    // the next one gets through, and the answer to the question comes after it, or before
+    rig.tick(60_000);
+    assert!(rig.device.is_live() && rig.wants_snapshot);
+    rig.wants_snapshot = false;
+    let snapshot = rig.snapshot().expect("let in");
+    assert_eq!(rig.device.got_snapshot(snapshot, rig.now), [], "nothing to store, nothing to fetch again");
+    assert_eq!(rig.device.sheet(&blatt("a1")).expect("kept").marks[&house(1)].status, Status::Completed);
+    rig.tick(20_000);
+    assert!(!rig.wants_snapshot, "answered: not asked again");
+}
+
+/// The channel let the person in again while the no to an earlier question was still on its way.
+#[test]
+fn a_no_from_before_the_person_was_let_in_again_shuts_nothing() {
+    let mut rig = Rig::live(anna());
+    rig.drop_connection();
+    rig.now += 60_000;
+    let _ = rig.device.tick(rig.now);
+    let _ = rig.device.disconnected(rig.now);
+    rig.tick(60_000);
+    assert!(rig.device.is_live() && rig.wants_snapshot);
+    let dos = rig.device.refused(None, &Reason::Forbidden { why: fm_domain::Why::NoGrant }, rig.now);
+    assert!(dos.is_empty());
+    rig.beat();
+    rig.mark("a1", 1, Status::Completed);
+    rig.tick(PACE);
+    rig.beat();
+    assert_eq!(rig.device.waiting(), 0, "the device goes on");
 }

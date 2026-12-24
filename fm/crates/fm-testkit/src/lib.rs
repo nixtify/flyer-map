@@ -64,6 +64,11 @@ pub fn helper(name: &str) -> Caller {
 pub fn viewer() -> Caller {
     person("vera", Role::Viewer, in_aktion())
 }
+/// Joined these Läufe by their links.
+pub fn guest(name: &str, laeufe: &[&str]) -> Caller {
+    let of = |id: &&str| Grant::new(Role::Guest, Scope::Lauf { org: org(), aktion: aktion(), lauf: LaufId::new(*id) });
+    Caller::new(name, AccessSet::new(laeufe.iter().map(of).collect()))
+}
 /// Runs another Aktion of the same Organisation.
 pub fn stranger() -> Caller {
     person("fremd", Role::Admin, Scope::Aktion { org: org(), aktion: AktionId::new("andere") })
@@ -114,6 +119,11 @@ pub fn marks(g: &str, marks: Vec<MarkIn>) -> Body {
 }
 pub fn run_start(id: &str, g: &str) -> Body {
     Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Team, at: None } }
+}
+
+/// A Lauf that others can join by its link.
+pub fn link_lauf(id: &str, g: &str) -> Body {
+    Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Link, at: None } }
 }
 
 /// A command with the given id.

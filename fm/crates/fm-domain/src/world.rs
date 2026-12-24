@@ -75,7 +75,7 @@ impl World {
                     held.value.collected = None;
                 }
             }
-            Event::LaufSet { lauf } | Event::LaufEnded { lauf } => {
+            Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => {
                 if self.laeufe.get(&lauf.id).is_none_or(|old| old.rev <= lauf.rev) {
                     self.laeufe.insert(lauf.id.clone(), lauf.clone());
                 }
