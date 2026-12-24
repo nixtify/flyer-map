@@ -1,6 +1,6 @@
 //! What a person or an Organisation has used of a day.
 use fm_host::{
-    db::{stmt, Db, DbError},
+    db::{stmt, Db, DbError, Stmt},
     params,
 };
 
@@ -13,4 +13,10 @@ pub async fn take<D: Db>(db: &D, key: &str, most: u32, now: u64) -> Result<bool,
     let old = "DELETE FROM quota WHERE key = ? AND day < ?";
     let changed = db.batch(&[stmt(sql, params![key, day, most]), stmt(old, params![key, day])]).await?;
     Ok(changed.first() == Some(&1))
+}
+
+/// Forget what was counted under `<kind>|…` on earlier days: for counts that would tell afterwards who did something.
+pub fn forget_earlier(kind: &str, now: u64) -> Stmt {
+    // `}` follows `|`: the range holds every key of this kind and no other, and reading it needs the primary key only
+    stmt("DELETE FROM quota WHERE key >= ? AND key < ? AND day < ?", params![format!("{kind}|"), format!("{kind}}}"), now / DAY_MS])
 }

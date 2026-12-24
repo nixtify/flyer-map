@@ -188,6 +188,11 @@ Gerät (Browser)                                       Cloudflare
 - **Größe**: Ein Inhalt wird nur bis zur erlaubten Größe gelesen (2 MB, Kartenstück 8 MB), ein Kartenstück erst nach der Rechteprüfung.
 - **Menge** (`fm-directory/src/pieces.rs`): höchstens 200 neue Kartenstücke am Tag je Person und 400 je Organisation, damit niemand die 1 000
   Schreibvorgänge des ganzen Kontos verbraucht (§5a).
+- **Meldungen aus der App** (`fm-directory/src/api/meldungen.rs`): Melden darf, wer die Aktion betreten darf, lesen und abhaken nur, wer sie verwaltet.
+  Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB.
+  Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie,
+  sobald sich jemand anmeldet oder etwas meldet: nach der Uhr läuft hier nichts. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
+  steht in ihnen, welche Person und welche Sitzung an dem Tag gemeldet hat, lesbar nur mit Zugriff auf die Datenbank. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.
 
 ### 4.5 Zwei Links und der Weg zurück
 
@@ -230,7 +235,7 @@ Gerät (Browser)                                       Cloudflare
 Stand der Cloudflare-Dokumentation vom 15.11.2026 (KV vom 28.11.2026). Tageslimits gelten für das ganze Konto, Rücksetzung 00:00 UTC; wer
 sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die davon abhängt, die aktuelle Dokumentation prüfen.
 
-| Grenze (je Tag) | Wert | Antwort der Architektur |
+| Grenze (je Tag, Speicher insgesamt) | Wert | Antwort der Architektur |
 | --- | --- | --- |
 | Zeilen geschrieben, Durable Objects | 100 000 | eine Zeile je Takt: Tabelle `WITHOUT ROWID` (sonst zählt der Textschlüssel als zweite Zeile), Takt als Timer im Speicher (ein Alarm wäre eine Zeile), Sichern in wenigen Blöcken |
 | Zeilen gelesen, Durable Objects | 5 Mio. | Blöcke statt Zeilen |
@@ -238,6 +243,7 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Anfragen, Worker und Durable Objects | je 100 000 | Sync über den WebSocket (20 Nachrichten zählen als eine Anfrage), App als statische Dateien |
 | Rechenzeit je Anfrage | 10 ms | Ableiten auf dem Gerät, schlanker Rand ohne Engine |
 | Zeilen geschrieben, D1 | 100 000 | keine Schreibzugriffe im Normalbetrieb einer Sitzung |
+| Speicher, D1 | 500 MB je Datenbank | nur kleine Zeilen; allein Logs von Meldungen sind groß und zusammen auf 200 MB begrenzt (§4.4) |
 | Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |
 | Größe des Workers | 3 MB gepackt | wird beim Bau gemessen |
 
@@ -261,7 +267,7 @@ Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.
 | 0 | `fm-testkit` | nur für Tests: eine kleine Aktion, fester Zufall |
 | 1 | `fm-aktion` | der Akteur: Takte, Log, Blätter, Sichern, Live-Kanal; über `Journal` |
 | 1 | `fm-client` | das Gerät: Kopie, Ausgang, Sync, Speicherplan |
-| 1 | `fm-directory` | Personen, Anmeldung, Sitzungen, Einladungen, Grants, Audit; über `Db` |
+| 1 | `fm-directory` | Personen, Anmeldung, Sitzungen, Einladungen, Grants, Audit, Meldungen; über `Db` |
 | 1 | `fm-identity` | Einladungscodes, Tokens, TOTP, Passkeys, Wiederherstellung |
 | 1 | `fm-maps`, `fm-engine`, `fm-pack` | Zellen, Ableiten, Stück; Straßen-Engine; Overpass-Anfrage und Bereinigung |
 | 1 | `fm-local` | die Probe-Aktion im Gerät |
