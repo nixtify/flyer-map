@@ -63,6 +63,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P9 Abholen: Sammelgebiet mit Teilgebieten, „Teilgebiet zeichnen“, übernehmen, „Gebiet erledigt“, zurückgeben.
 - Verteilen und Einsammeln getrennt je Gebiet: eigene Markierungen, Läufe und Zuteilung. Kern, Server und Gerät; die Bedienung für das
   Einsammeln in einem Verteilgebiet kommt mit der neuen Oberfläche.
+- Zeitfenster der Aktion, Aufgaben einzeln planen, starten, abschließen und abschalten, Mitgliederzahl je Gruppe: Kern, Server und Gerät; die
+  Bedienung kommt mit der neuen Oberfläche.
 
 **Einstellungen und Diagnose**
 - P1 Akzentfarbe (sieben und eine eigene), Design Hell/Dunkel/Wie Gerät, Straßenkarte ein/aus, Jetzt abgleichen, Version.

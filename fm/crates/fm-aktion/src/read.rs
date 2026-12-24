@@ -54,6 +54,7 @@ impl<J: Journal> Aktion<J> {
         let reads = |blatt: &BlattId| world.gebiete.get(&blatt.gebiet).is_some_and(|h| cx.may_in(Action::Read, &h.value, blatt));
         let recent = |ended: Option<u64>| ended.is_none_or(|at| at.saturating_add(self.config.recent_runs_ms) >= now);
         let seen = World {
+            rahmen: world.rahmen.clone(),
             gruppen: world.gruppen.iter().filter(|(_, h)| !h.deleted).map(|(id, h)| (id.clone(), h.clone())).collect(),
             gebiete: world
                 .gebiete

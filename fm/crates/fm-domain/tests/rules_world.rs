@@ -5,7 +5,7 @@ use fm_domain::{Art, Body, GruppeIn, Reason, RingFault, Verdict, Why};
 use support::*;
 
 fn group(id: &str, name: &str, color: u8, base_rev: u64) -> Body {
-    Body::Gruppe { gruppe: GruppeIn { id: gruppe(id), name: name.into(), color, base_rev } }
+    Body::Gruppe { gruppe: GruppeIn { id: gruppe(id), name: name.into(), color, size: None, base_rev } }
 }
 
 #[test]
@@ -27,6 +27,12 @@ fn gruppen_are_made_by_the_aktion_and_changed_by_their_lead() {
     assert_eq!(b.no(&admin(), group("ost", "Ost", 2, 0)), Reason::Exists, "the id of a deleted Gruppe is never used again");
     assert_eq!(b.no(&admin(), group("ost", "Ost", 2, 2)), Reason::Deleted);
     assert_eq!(b.no(&admin(), area("a9", Art::Austeilen, Some("ost"), None, square(5, 5), 0)), Reason::BadParent, "no Gebiet for a deleted Gruppe");
+    let people = |size| Body::Gruppe { gruppe: GruppeIn { size, ..GruppeIn::of(&b.world.gruppen[&gruppe("nord")].value) } };
+    let (twelve, too_many) = (people(Some(12)), people(Some(1_000)));
+    assert_eq!(b.no(&anna(), twelve.clone()), forbidden(Why::MissingCapability));
+    assert_eq!(b.no(&lead(), too_many), Reason::BadValue);
+    assert_eq!(b.ok(&lead(), twelve), (1, 0), "how many people it has is the lead's to say");
+    assert_eq!(b.world.gruppen[&gruppe("nord")].value.size, Some(12));
     b.frame.limits.max_gruppen = 2;
     assert_eq!(b.no(&admin(), group("west", "West", 1, 0)), Reason::LimitReached { limit: 2 });
 }

@@ -62,10 +62,13 @@ pub fn go_out(core: Core, ui: Ui, gebiet: &GebietId, lauf: Option<LaufId>) {
 
 /// The app was closed while its person was out with a Lauf: they are where they were, marking in it. If it has ended since, they are done.
 pub fn back_out(core: Core, ui: Ui) {
-    let Some(lauf) = core.peek(|i| i.device.outbox().lauf.clone()).flatten() else { return };
+    if !core.peek(|i| i.device.outbox().lauf.is_some()).unwrap_or(false) {
+        return;
+    }
     let there = core.peek(|i| i.device.lauf().and_then(|l| i.device.world().laeufe.get(l)).map(|l| l.blatt.gebiet.clone())).flatten();
     match there {
-        Some(gebiet) => go_out(core, ui, &gebiet, Some(lauf)),
+        // (what is open already, by a link, stays open)
+        Some(gebiet) => work_in(core, ui, &gebiet),
         None => core.join_lauf(None),
     }
 }

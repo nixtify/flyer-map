@@ -3,6 +3,7 @@ use crate::{
     event::Event,
     ids::LaufId,
     model::{Collected, Gebiet, Gruppe, Lauf},
+    rahmen::Rahmen,
 };
 use fm_rights::{GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,8 @@ pub struct Held<T> {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct World {
+    #[serde(default)]
+    pub rahmen: Rahmen,
     pub gruppen: BTreeMap<GruppeId, Held<Gruppe>>,
     pub gebiete: BTreeMap<GebietId, Held<Gebiet>>,
     pub laeufe: BTreeMap<LaufId, Lauf>,
@@ -42,6 +45,11 @@ impl World {
     /// What a world event means. `false`: the event is not about the world (it is about marks or notes).
     pub fn apply(&mut self, event: &Event) -> bool {
         match event {
+            Event::RahmenSet { rahmen } => {
+                if self.rahmen.rev <= rahmen.rev {
+                    self.rahmen = rahmen.clone();
+                }
+            }
             Event::GruppeSet { gruppe } => put(&mut self.gruppen, gruppe.id.clone(), gruppe.clone(), |g| g.rev),
             Event::GruppeRemoved { id, rev } => {
                 if let Some(held) = self.gruppen.get_mut(id).filter(|h| h.value.rev <= *rev) {

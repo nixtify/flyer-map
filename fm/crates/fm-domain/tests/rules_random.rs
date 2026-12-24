@@ -93,6 +93,7 @@ fn whatever_people_send_the_state_makes_sense_and_the_log_is_the_state() {
         "note-set",
         "notes-removed",
         "handed-over",
+        "rahmen-set",
         "gruppe-set",
         "gruppe-removed",
         "gebiet-set",

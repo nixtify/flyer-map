@@ -10,6 +10,7 @@ mod gruppe;
 mod lauf;
 mod marks;
 mod notes;
+mod rahmen;
 pub mod validate;
 
 pub use lauf::{may_join, RESUME_WITHIN_MS};
@@ -110,6 +111,7 @@ pub fn judge(world: &World, sheets: &impl Sheets, cx: &Ctx, clock: &mut ClockSta
     match body {
         Body::Marks { blatt, marks } => marks::run(world, sheets, cx, blatt, marks),
         Body::Note { note } => notes::run(world, sheets, cx, note),
+        Body::Rahmen { rahmen } => Ok(rahmen::set(world, cx, rahmen)?),
         Body::Gruppe { gruppe } => Ok(gruppe::upsert(world, cx, gruppe)?),
         Body::GruppeRemove { id, base_rev } => Ok(gruppe::remove(world, cx, id, *base_rev)?),
         Body::Gebiet { gebiet } => Ok(gebiet::upsert(world, cx, gebiet)?),

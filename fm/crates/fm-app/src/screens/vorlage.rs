@@ -37,7 +37,7 @@ fn carry_out(core: Core, p: &Plan) -> (u32, u32) {
     for (n, team) in p.new_gruppen.iter().enumerate() {
         let id = GruppeId::new(id_from(&team.name, tail + n as u64));
         let color = template::nearest(&team.color, &GRUPPE_COLORS);
-        if step(Body::Gruppe { gruppe: GruppeIn { id: id.clone(), name: team.name.clone(), color, base_rev: 0 } }) {
+        if step(Body::Gruppe { gruppe: GruppeIn { id: id.clone(), name: team.name.clone(), color, size: None, base_rev: 0 } }) {
             gruppen.insert(fold(&team.name), id);
         }
     }

@@ -14,7 +14,7 @@ use crate::{
     world::World,
     BlattId,
 };
-use fm_rights::{Action, Resource};
+use fm_rights::{Action, Aufgabe, Resource};
 
 /// How long after its end a Lauf can be gone on with, and how far back a device may say it started one (ms): a day.
 pub const RESUME_WITHIN_MS: u64 = 24 * 60 * 60 * 1000;
@@ -58,6 +58,12 @@ pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, mark: &MarkIn) -
     (lauf.blatt == *blatt && open_to(lauf, cx) && in_time).then(|| lauf.id.clone())
 }
 
+/// A Lauf is begun, or gone on with, while its task runs.
+fn in_time(world: &World, resource: &Resource, at: u64) -> Result<(), Reason> {
+    let takes = resource.aufgabe.is_some_and(|aufgabe| world.rahmen.takes(aufgabe, at));
+    takes.then_some(()).ok_or(Reason::AufgabeRuht)
+}
+
 fn room_for_one_more(world: &World, cx: &Ctx) -> Result<(), Reason> {
     if world.laeufe.values().filter(|l| active(l)).count() as u32 >= cx.limits.max_active_runs {
         return Err(Reason::LimitReached { limit: cx.limits.max_active_runs });
@@ -94,6 +100,7 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
     }
     room_for_one_more(world, cx)?;
     let at = moment(input.at, cx.now.saturating_sub(RESUME_WITHIN_MS), cx);
+    in_time(world, &resource, at)?;
     let lauf = Lauf {
         id: input.id.clone(),
         blatt: input.blatt.clone(),
@@ -144,8 +151,18 @@ pub(super) fn end(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Resu
     if !active(lauf) {
         return Err(Reason::RunEnded);
     }
+    Ok(Judged::one(ended(lauf, at, cx)))
+}
+
+fn ended(lauf: &Lauf, at: Option<u64>, cx: &Ctx) -> Event {
     let ended_at = Some(moment(at, lauf.changes().last().map_or(0, |c| c.at), cx));
-    Ok(Judged::one(Event::LaufEnded { lauf: Lauf { status: LaufStatus::Ended, ended_at, rev: lauf.rev + 1, ..lauf.clone() } }))
+    Event::LaufEnded { lauf: Lauf { status: LaufStatus::Ended, ended_at, rev: lauf.rev + 1, ..lauf.clone() } }
+}
+
+/// Every Lauf under way in these tasks ends now.
+pub(super) fn end_all(world: &World, cx: &Ctx, tasks: &[Aufgabe]) -> Vec<Event> {
+    let of = |l: &Lauf| world.gebiete.get(&l.blatt.gebiet).and_then(|h| h.value.aufgabe(&l.blatt));
+    world.laeufe.values().filter(|l| active(l) && of(l).is_some_and(|a| tasks.contains(&a))).map(|l| ended(l, None, cx)).collect()
 }
 
 /// Go on with an ended Lauf: who may start one in its Gebiet, within a day of its end. The time in between was a pause.
@@ -163,6 +180,7 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     if at - ended_at > RESUME_WITHIN_MS {
         return Err(Reason::RunEnded);
     }
+    in_time(world, &resource, at)?;
     room_for_one_more(world, cx)?;
     let paused = said_at(lauf.changes(), ended_at, None, Some(true));
     let changes = said_at(paused, at, None, Some(false));

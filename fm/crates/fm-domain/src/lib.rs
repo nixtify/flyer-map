@@ -1,6 +1,6 @@
 //! What an Aktion is (ARCHITEKTUR.md §4.1): its things, the events that change them, and what each event means.
 //!
-//! - [`World`]: the small part (Gruppen, Gebiete, Läufe), always held whole.
+//! - [`World`]: the small part (time window and tasks, Gruppen, Gebiete, Läufe), always held whole.
 //! - [`Sheet`]: the marks and notes of one Gebiet in one task ([`BlattId`]), held only while it is in use.
 //! - [`Event`], [`Entry`]: one numbered thing that happened; [`apply`] is what it means. The state of an Aktion is `apply` over its entries and
 //!   nothing else, on the server and on every device: this is the one copy of that function.
@@ -23,6 +23,7 @@ pub mod limits;
 pub mod map;
 mod model;
 pub mod note;
+mod rahmen;
 mod rights;
 mod sheet;
 mod state;
@@ -34,7 +35,7 @@ pub use answer::{Answer, Reason, Refused, RingFault, Verdict, Why};
 pub use blatt::BlattId;
 pub use caller::Caller;
 pub use clock::OpId;
-pub use command::{Body, Command, GebietIn, GruppeIn, LaufIn, MarkIn, NoteIn};
+pub use command::{Body, Command, GebietIn, GruppeIn, LaufIn, MarkIn, NoteIn, RahmenIn};
 pub use event::{Entry, Event};
 pub use fm_rights::{Action, AktionId, Aufgabe, GebietId, GruppeId, OrgId};
 pub use handle::{handle, Frame, Handled};
@@ -42,6 +43,7 @@ pub use ids::{CommandId, LaufId, NoteId};
 pub use key::{EntityKind, Key};
 pub use limits::Limits;
 pub use model::{Art, Collected, Counts, Gebiet, Gruppe, Join, Lauf, LaufStatus, Notiz, Ring};
+pub use rahmen::{Aufgabenstand, Rahmen, Stand};
 pub use rights::{effective, Ctx};
 pub use sheet::{Mark, Sheet, Tally};
 pub use state::{apply, apply_event, Sheets};
