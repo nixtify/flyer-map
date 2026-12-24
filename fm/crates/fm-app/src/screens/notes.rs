@@ -120,12 +120,12 @@ pub fn NotesSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                                 let gid = g.get_value();
                                 let place = place_of(core, &gid, &n.key);
                                 let headline = match &n.pin {
-                                    Some(pin) => pin.title.clone(),
+                                    Some(pin) => super::pins::pin_name(pin),
                                     None if n.text.is_empty() => n.flag.map_or("Notiz", words::flag).to_string(),
                                     None => n.text.clone(),
                                 };
                                 let place = match &n.pin {
-                                    Some(pin) => format!("{} · {place}", pin.status.label()),
+                                    Some(pin) => format!("{} · {place}", super::pins::status_name(pin.status)),
                                     None => place,
                                 };
                                 let when = n.rev.decode().map(|c| format!(" · {}", overview::clock(c.wall, offset))).unwrap_or_default();

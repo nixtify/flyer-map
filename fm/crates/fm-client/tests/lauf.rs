@@ -229,6 +229,51 @@ fn leaving_a_private_lauf_is_heard_of() {
     assert!(rig.device.outbox().settling.is_empty() && rig.device.world().sammelt("ben").is_none(), "{:?}", rig.device.world().laeufe);
 }
 
+/// The notes of a Gebiet come to a device that shows it when its person begins to collect there, and go when they leave. Its marks stay in sight all along.
+#[test]
+fn notes_come_with_collecting_and_go_with_leaving() {
+    let mut rig = Rig::live(helper("hugo"));
+    let note = |id: &str| {
+        let (id, rev) = (fm_domain::NoteId::new(id), stamp(NOW, id));
+        let note = fm_domain::NoteIn { id, key: house(1), blatt: blatt("h1"), flag: None, text: "Hinterhof".into(), rev, deleted: false, pin: None };
+        Body::Note { note }
+    };
+    rig.other(&admin(), note("before"));
+    rig.other(&admin(), marks("h1", vec![mark(house(1), Status::Completed, stamp(NOW, "x"))]));
+    rig.open("h1");
+    let held = |rig: &Rig| rig.device.sheet(&blatt("h1")).map(|s| (s.marks.len(), s.notes.len()));
+    assert_eq!(held(&rig), Some((1, 0)));
+    let act = |rig: &mut Rig, body| {
+        let (_, dos) = rig.device.act(body, rig.now);
+        rig.run(dos);
+        rig.tick(PACE);
+        rig.beat();
+    };
+    act(&mut rig, collect("s1", "h1"));
+    assert!(!rig.wants_snapshot && rig.wants_sheets == [blatt("h1")], "only this sheet is fetched again");
+    // what comes before the sheet is there is shown, and is not lost with it
+    rig.other(&admin(), note("meanwhile"));
+    rig.mark("h1", 2, Status::Completed);
+    rig.tick(PACE);
+    rig.beat();
+    assert_eq!((held(&rig), rig.status("h1", 2)), (Some((2, 1)), Status::Completed));
+    rig.bring();
+    assert_eq!(held(&rig), Some((2, 2)));
+    act(&mut rig, release("h1"));
+    assert_eq!(held(&rig), Some((2, 0)), "gone at once");
+    assert!(rig.disk.1.as_ref().is_some_and(|b| b.sheets[&blatt("h1")].notes.is_empty()), "from the disk too");
+    // asked for while he was at it, and he left before it came: that page is not taken
+    act(&mut rig, collect("s2", "h1"));
+    assert_eq!(rig.wants_sheets, [blatt("h1")]);
+    let page = rig.page(&blatt("h1")).expect("read");
+    act(&mut rig, release("h1"));
+    let dos = rig.device.got_sheet(page, rig.now);
+    rig.run(dos);
+    assert_eq!(held(&rig), Some((2, 0)));
+    rig.bring();
+    assert_eq!(held(&rig), Some((2, 0)));
+}
+
 /// The app is updated while he holds a Gebiet as version 9 had it, without a network for days: what he had marked there, and marks until the network is
 /// back, arrives. Whether the server had saved that he holds it, or it still stood in the log.
 #[test]
