@@ -36,6 +36,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P4 bearbeiten: umbenennen, Gruppe, neuer Umriss, löschen mit Rückfrage.
 - Karte des Gebiets: vom Gerät bei Overpass (fünf Server nacheinander), Fortschritt je Gebiet unter der Suchleiste, „Ohne Karte“ mit
   „Kartendaten laden“, Diagnose-Befund, wenn die Quelle nicht erreichbar ist.
+- Ein Haus mit mehreren Hausnummern zeigt sie („Marktstraße 5, 5a, Am Wall 2“, ab der fünften „…“); Blöcke mit Innenhof sind Häuser.
 - Fortschritt in Häusern (Erledigt durch alle minus Geht nicht).
 
 **Gruppen und Aktion**

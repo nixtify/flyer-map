@@ -163,7 +163,8 @@ mod streets {
     /// Street a in three pieces with a house on a~1; street b in one piece without a house.
     fn field() -> Field {
         let street = |key: &str, x: f64| Street { key: Key::segment(key), name: "Weg".into(), line: vec![[x, 51.2], [x + 0.0001, 51.2]], path: false };
-        let house = House { key: Key::house("h"), at: [13.00015, 51.20005], ring: Vec::new(), street: Some(1), number: "1".into(), addr: None };
+        let house =
+            House { key: Key::house("h"), at: [13.00015, 51.20005], ring: Vec::new(), street: Some(1), number: "1".into(), addr: None, more: Vec::new() };
         Field { streets: vec![street("a~0", 13.0), street("a~1", 13.0001), street("a~2", 13.0002), street("b", 13.001)], houses: vec![house] }
     }
 

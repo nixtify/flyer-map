@@ -22,6 +22,9 @@ pub struct RawBuilding {
     #[serde(default)]
     pub tags: Tags,
     pub ring: Vec<LngLat>,
+    /// Drawn as a relation: the id is that of the relation.
+    #[serde(default)]
+    pub relation: bool,
 }
 
 #[derive(Deserialize)]
@@ -86,6 +89,13 @@ pub enum Evidence {
     AddressNode,
 }
 
+/// One address: the street it names, when it names one, and the number.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Address {
+    pub street: Option<String>,
+    pub number: String,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct House {
@@ -94,6 +104,9 @@ pub struct House {
     pub source: Source,
     pub number: Option<String>,
     pub street: Option<String>,
+    /// Further addresses inside the building (an entrance each, or the other street of a corner house), beside `street` and `number`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<Address>,
     pub ring: Vec<LngLat>,
     pub center: LngLat,
     pub parent: Option<String>,

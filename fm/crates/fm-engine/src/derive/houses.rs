@@ -15,7 +15,7 @@ pub(super) fn derive_houses(raw: &RawOsm, frame: &Frame, seg_grid: &mut Grid, in
     }
 
     let mut buildings: Vec<&RawBuilding> = raw.buildings.iter().collect();
-    buildings.sort_by_key(|b| b.id);
+    buildings.sort_by_key(|b| (b.id, b.relation));
     let mut houses: Vec<House> = Vec::new();
     let mut scratch: Vec<u32> = Vec::new();
     for building in &buildings {
@@ -57,12 +57,14 @@ pub(super) fn derive_houses(raw: &RawOsm, frame: &Frame, seg_grid: &mut Grid, in
                 continue;
             }
         };
+        let more = more_addresses(building, number.as_deref(), &street, frame, &mut node_grid, &address_nodes, &mut scratch);
         let house = House {
-            id: format!("h{}", building.id),
+            id: format!("{}{}", if building.relation { 'r' } else { 'h' }, building.id),
             osm_id: building.id,
             source: Source::Building,
             number,
             street,
+            more,
             ring: building.ring.clone(),
             center,
             parent: None,
@@ -115,6 +117,7 @@ pub(super) fn derive_houses(raw: &RawOsm, frame: &Frame, seg_grid: &mut Grid, in
             source: Source::AddressNode,
             number: Some(js_trim(&node.tags["addr:housenumber"]).to_string()),
             street: trimmed(&node.tags, "addr:street"),
+            more: Vec::new(),
             ring: vec![[nx - d, ny - d], [nx + d, ny - d], [nx + d, ny + d], [nx - d, ny + d], [nx - d, ny - d]],
             center: node.point,
             parent: None,
@@ -125,4 +128,37 @@ pub(super) fn derive_houses(raw: &RawOsm, frame: &Frame, seg_grid: &mut Grid, in
         houses.push(assign_parent(house, frame, seg_grid, indexed, segments, &mut scratch, diag));
     }
     houses
+}
+
+/// The addresses inside a building that `number` and `street` do not already say, in a fixed order, each once.
+fn more_addresses(
+    building: &RawBuilding,
+    number: Option<&str>,
+    street: &Option<String>,
+    frame: &Frame,
+    node_grid: &mut Grid,
+    nodes: &[&RawAddressNode],
+    scratch: &mut Vec<u32>,
+) -> Vec<Address> {
+    let mut around = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for p in &building.ring {
+        let [x, y] = frame.to_xy(*p);
+        around = [around[0].min(x), around[1].min(y), around[2].max(x), around[3].max(y)];
+    }
+    node_grid.search(around, scratch);
+    // "5;7" or "5, 7" says 5 and 7
+    let said: Vec<&str> = number.unwrap_or("").split([';', ',']).map(js_trim).chain(number).collect();
+    let mut more: Vec<Address> = scratch
+        .iter()
+        .map(|&i| nodes[i as usize])
+        .filter(|node| point_in_ring(node.point, &building.ring))
+        .filter_map(|node| {
+            let street = non_empty(trimmed(&node.tags, "addr:street")).or_else(|| street.clone());
+            Some(Address { street, number: non_empty(trimmed(&node.tags, "addr:housenumber"))? })
+        })
+        .filter(|a| a.street != *street || !said.contains(&a.number.as_str()))
+        .collect();
+    more.sort();
+    more.dedup();
+    more
 }

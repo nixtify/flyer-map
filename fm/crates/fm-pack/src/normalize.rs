@@ -1,9 +1,9 @@
 //! An Overpass answer cleaned up into the raw pack: roads, closed building rings, address nodes. Bad elements are counted, never thrown on,
 //! never silently kept; only an answer that is not an element list (or an element JavaScript could not even walk) fails.
-use crate::plan::LngLat;
+use crate::{outline::outline, plan::LngLat};
 use serde::{Serialize, Serializer};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A number as `JSON.stringify` writes it (whole numbers without `.0`), so both sides compare equal after parsing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,6 +48,9 @@ pub struct Building {
     pub tags: Vec<(String, String)>,
     #[serde(serialize_with = "js_points")]
     pub ring: Vec<LngLat>,
+    /// Drawn as a relation (several ways make its outline): its id counts among the relations, not among the ways.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub relation: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -187,6 +190,17 @@ fn point_of(g: &Value) -> LngLat {
     }
 }
 
+/// The ways that make the outline of a relation (all but its holes), as lines, and their ids.
+fn outer_ways(relation: &Value) -> (Vec<Vec<LngLat>>, Vec<f64>) {
+    let members = relation.get("members").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let is = |m: &Value, key: &str, what: &str| m.get(key).and_then(Value::as_str) == Some(what);
+    members
+        .iter()
+        .filter(|m| is(m, "type", "way") && !is(m, "role", "inner"))
+        .filter_map(|m| Some((m.get("geometry")?.as_array()?.iter().map(point_of).collect(), number(m.get("ref")))))
+        .unzip()
+}
+
 pub fn normalize(response: &Value) -> Result<(RawOsm, PackStats), NormalizeError> {
     let Some(elements) = response.get("elements").and_then(Value::as_array).filter(|_| response.is_object()) else { return Err(NormalizeError::NotElements) };
     let mut stats = PackStats { elements: elements.len(), ..PackStats::default() };
@@ -195,6 +209,7 @@ pub fn normalize(response: &Value) -> Result<(RawOsm, PackStats), NormalizeError
         None => stats.dropped.push((reason, 1)),
     };
     let (mut ways, mut buildings, mut addresses) = (ById::new(), ById::new(), ById::new());
+    let mut relations: ById<(Building, Vec<f64>)> = ById::new();
     for element in elements {
         let Some(id) = element.as_object().and_then(|o| o.get("id")).and_then(Value::as_f64) else {
             drop("no_id");
@@ -236,14 +251,35 @@ pub fn normalize(response: &Value) -> Result<(RawOsm, PackStats), NormalizeError
                         drop("building_ring_open");
                         continue;
                     }
-                    buildings.set(id, Building { id: JsNum(id), tags, ring: coords });
+                    buildings.set(id, Building { id: JsNum(id), tags, ring: coords, relation: false });
                 }
+            }
+            Some("relation") => {
+                if tag(&tags, "building").is_none() {
+                    continue;
+                }
+                let (lines, ids) = outer_ways(element);
+                let Some(ring) = outline(&lines).filter(|r| r.iter().all(|p| valid(*p))) else {
+                    drop("relation_no_outline");
+                    continue;
+                };
+                relations.set(id, (Building { id: JsNum(id), tags, ring, relation: true }, ids));
             }
             _ => {}
         }
     }
+    let mut buildings = buildings.items;
+    // a way of the outline that is a building itself already stands for it: one house, one key
+    let known: HashSet<u64> = buildings.iter().map(|b| b.id.0.to_bits()).collect();
+    for (building, ids) in relations.items {
+        if ids.iter().any(|id| known.contains(&id.to_bits())) {
+            drop("relation_way_is_building");
+        } else {
+            buildings.push(building);
+        }
+    }
     stats.ways = ways.items.len();
-    stats.buildings = buildings.items.len();
+    stats.buildings = buildings.len();
     stats.addresses = addresses.items.len();
-    Ok((RawOsm { ways: ways.items, buildings: buildings.items, addresses: addresses.items }, stats))
+    Ok((RawOsm { ways: ways.items, buildings, addresses: addresses.items }, stats))
 }

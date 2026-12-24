@@ -203,8 +203,15 @@ fn ends_a_hair_apart_still_meet() {
 fn a_street_is_all_its_pieces_and_bare_without_houses() {
     let street =
         |key: &str, x: f64| fm_field::Street { key: fm_domain::Key::segment(key), name: "Weg".into(), line: vec![[x, 51.2], [x + 0.0001, 51.2]], path: false };
-    let house =
-        fm_field::House { key: fm_domain::Key::house("h1"), at: [13.00015, 51.20005], ring: Vec::new(), street: Some(2), number: "1".into(), addr: None };
+    let house = fm_field::House {
+        key: fm_domain::Key::house("h1"),
+        at: [13.00015, 51.20005],
+        ring: Vec::new(),
+        street: Some(2),
+        number: "1".into(),
+        addr: None,
+        more: Vec::new(),
+    };
     // out of order on purpose: the pieces come in the order of the field, the street is in the order of its pieces
     let field = Field { streets: vec![street("a~2", 13.0002), street("a~0", 13.0), street("a~1", 13.0001), street("b", 13.001)], houses: vec![house] };
     let index = Index::new(&field);
@@ -222,4 +229,19 @@ fn a_street_is_all_its_pieces_and_bare_without_houses() {
     // a triangle whose box holds the middle of b, but not the triangle itself
     let slant = vec![[13.0009, 51.1999], [13.0013, 51.2009], [13.0009, 51.2009], [13.0009, 51.1999]];
     assert!(index.streets_in(&slant).is_empty());
+}
+
+#[test]
+fn a_house_with_several_numbers_says_the_first_of_them_and_stays_one_line() {
+    let mut field = block_field();
+    let house = &mut field.houses[0];
+    (house.addr, house.number) = (Some("Marktstraße".into()), "5".into());
+    let more = |street: Option<&str>, number: &str| fm_field::Address { street: street.map(String::from), number: number.into() };
+    house.more = vec![more(None, "5a"), more(Some("Am Wall"), "2")];
+    assert_eq!(field.address(&field.houses[0]), "Marktstraße 5, 5a, Am Wall 2");
+    field.houses[0].more.extend([more(None, "7"), more(None, "9")]);
+    assert_eq!(field.address(&field.houses[0]), "Marktstraße 5, 5a, Am Wall 2, 7, …");
+    // the further ones come along when a Gebiet is cut out
+    let part = field.within(&town::blocks(0, 0, 2, 2));
+    assert_eq!(part.houses[0].more.len(), 4);
 }

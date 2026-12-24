@@ -2,9 +2,10 @@
 //! cell (`fm_engine`), and turned into houses and street pieces with keys the server accepts.
 use crate::piece::{Piece, PieceHouse, PieceStreet, FORMAT};
 use fm_domain::{map::CellId, Key};
+use fm_field::Address;
 
 /// The derivation, as named in a pin: the engine's own version and this crate's way of using it.
-pub const ENGINE: &str = "engine-v5.6/maps-1";
+pub const ENGINE: &str = "engine-v5.7/maps-2";
 /// Raw data is fetched this far around a cell, so that the streets of houses near its edge are there to be found.
 const MARGIN_M: f64 = 160.0;
 
@@ -53,6 +54,7 @@ pub fn derive(answer: &serde_json::Value, cell: CellId) -> Result<Piece, MapErro
                 street: street.filter(Key::is_wire_valid),
                 number: h.number.clone().unwrap_or_default(),
                 addr: h.street.clone(),
+                more: h.more.iter().map(|a| Address { street: a.street.clone().filter(|s| h.street.as_ref() != Some(s)), number: a.number.clone() }).collect(),
             }
         })
         .filter(|h| h.key.is_wire_valid())

@@ -25,7 +25,7 @@ pub fn assemble(pieces: &[Piece], ring: &[[f64; 2]]) -> Field {
             let street = h.street.as_ref().and_then(|k| at.get(k).copied());
             // the address the house names, unless it is the name of its piece anyway
             let addr = h.addr.clone().filter(|a| street.is_none_or(|s| field.streets[s as usize].name != *a));
-            field.houses.push(House { key: h.key.clone(), at: h.at, ring: h.ring.clone(), street, number: h.number.clone(), addr });
+            field.houses.push(House { key: h.key.clone(), at: h.at, ring: h.ring.clone(), street, number: h.number.clone(), addr, more: h.more.clone() });
         }
     }
     field.within(ring)
@@ -68,7 +68,7 @@ mod tests {
     fn house(key: &str, at: [f64; 2], street: Option<&str>, addr: Option<&str>) -> PieceHouse {
         let d = 0.00005;
         let ring = vec![[at[0] - d, at[1] - d], [at[0] + d, at[1] - d], [at[0] + d, at[1] + d], [at[0] - d, at[1] + d], [at[0] - d, at[1] - d]];
-        PieceHouse { key: Key::house(key), at, ring, street: street.map(Key::segment), number: "1".into(), addr: addr.map(String::from) }
+        PieceHouse { key: Key::house(key), at, ring, street: street.map(Key::segment), number: "1".into(), addr: addr.map(String::from), more: Vec::new() }
     }
 
     #[test]

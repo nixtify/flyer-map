@@ -1,0 +1,120 @@
+//! What real places have and the made-up one has not: several addresses in one building, and buildings drawn as relations.
+use fm_domain::map::CellId;
+use fm_field::Address;
+use fm_maps::{derive, Piece, PieceHouse};
+use serde_json::{json, Value};
+
+const CELL: CellId = CellId { x: 433, y: 2560 };
+/// One step is about 7 m by 11 m.
+fn at(x: f64, y: f64) -> Value {
+    json!({ "lon": 13.005 + x * 0.0001, "lat": 51.205 + y * 0.0001 })
+}
+fn line(points: &[(f64, f64)]) -> Vec<Value> {
+    points.iter().map(|p| at(p.0, p.1)).collect()
+}
+fn road() -> Value {
+    json!({"type": "way", "id": 1, "nodes": [11, 12], "tags": {"highway": "residential", "name": "Marktstraße"}, "geometry": line(&[(-5.0, 0.0), (20.0, 0.0)])})
+}
+fn building(id: i64, x: f64, tags: Value) -> Value {
+    json!({"type": "way", "id": id, "tags": tags, "geometry": line(&[(x, 1.0), (x + 3.0, 1.0), (x + 3.0, 3.0), (x, 3.0), (x, 1.0)])})
+}
+fn entrance(id: i64, x: f64, street: Option<&str>, number: &str) -> Value {
+    let mut node = at(x, 2.0);
+    node["type"] = "node".into();
+    node["id"] = id.into();
+    node["tags"] = json!({ "addr:housenumber": number });
+    if let Some(s) = street {
+        node["tags"]["addr:street"] = s.into();
+    }
+    node
+}
+fn piece(elements: Vec<Value>) -> Piece {
+    derive(&json!({ "elements": elements }), CELL).unwrap()
+}
+fn house<'a>(piece: &'a Piece, key: &str) -> &'a PieceHouse {
+    piece.houses.iter().find(|h| h.key.as_str() == key).unwrap_or_else(|| panic!("{key} is missing: {:?}", piece.houses))
+}
+fn more(street: Option<&str>, number: &str) -> Address {
+    Address { street: street.map(String::from), number: number.into() }
+}
+
+#[test]
+fn a_building_keeps_every_address_inside_it_once_and_stays_one_house() {
+    let piece = piece(vec![
+        road(),
+        building(5, 0.0, json!({"building": "yes", "addr:street": "Marktstraße", "addr:housenumber": "5;7"})),
+        entrance(101, 2.5, Some("Am Wall"), "2"),
+        entrance(102, 0.5, Some("Marktstraße"), "7"),
+        entrance(103, 1.0, None, "5a"),
+        entrance(104, 1.5, Some("Marktstraße"), "5a"),
+        entrance(105, 9.0, Some("Marktstraße"), "11"),
+    ]);
+    let h = house(&piece, "h:h5");
+    assert_eq!(h.number, "5;7");
+    assert_eq!(h.more, vec![more(Some("Am Wall"), "2"), more(None, "5a")], "5 and 7 are said already, 5a is there once, 11 stands outside");
+    assert_eq!(piece.houses.len(), 2, "and 11 is a house of its own");
+}
+
+#[test]
+fn of_several_entrances_one_is_the_address_and_the_others_are_kept() {
+    let piece = piece(vec![
+        road(),
+        building(5, 0.0, json!({"building": "apartments"})),
+        entrance(101, 0.3, Some("Marktstraße"), "1"),
+        entrance(102, 1.4, Some("Marktstraße"), "3"),
+        entrance(103, 2.8, Some("Marktstraße"), "5"),
+    ]);
+    let h = house(&piece, "h:h5");
+    assert_eq!((h.number.as_str(), h.more.clone()), ("3", vec![more(None, "1"), more(None, "5")]), "the one nearest the middle comes first");
+    assert_eq!(piece.houses.len(), 1);
+}
+
+#[test]
+fn an_address_in_the_corner_a_building_leaves_free_is_not_inside_it() {
+    let corner = json!({"type": "way", "id": 5, "tags": {"building": "yes", "addr:street": "Marktstraße", "addr:housenumber": "5"},
+        "geometry": line(&[(0.0, 1.0), (6.0, 1.0), (6.0, 2.0), (0.0, 6.0), (0.0, 1.0)])});
+    let piece = piece(vec![
+        road(),
+        corner,
+        entrance(101, 1.0, None, "5a"),
+        json!({"type": "node", "id": 102, "lon": at(5.5, 5.5)["lon"], "lat": at(5.5, 5.5)["lat"], "tags": {"addr:housenumber": "7", "addr:street": "Marktstraße"}}),
+    ]);
+    assert_eq!(house(&piece, "h:h5").more, vec![more(None, "5a")]);
+    assert_eq!(piece.houses.len(), 2);
+}
+
+fn relation(ways: Vec<Value>) -> Value {
+    json!({"type": "relation", "id": 5, "tags": {"type": "multipolygon", "building": "apartments", "addr:street": "Marktstraße", "addr:housenumber": "9"}, "members": ways})
+}
+
+#[test]
+fn a_building_drawn_as_a_relation_is_a_house_with_a_key_of_its_own() {
+    let piece = piece(vec![
+        road(),
+        // the same number as the relation: ways and relations count on their own
+        building(5, 10.0, json!({"building": "house", "addr:housenumber": "1"})),
+        relation(vec![
+            json!({"type": "way", "ref": 71, "role": "outer", "geometry": line(&[(0.0, 1.0), (4.0, 1.0), (4.0, 4.0)])}),
+            json!({"type": "way", "ref": 72, "role": "outer", "geometry": line(&[(0.0, 1.0), (0.0, 4.0), (4.0, 4.0)])}),
+            json!({"type": "way", "ref": 73, "role": "inner", "geometry": line(&[(1.0, 2.0), (3.0, 2.0), (3.0, 3.0), (1.0, 2.0)])}),
+        ]),
+        // a house in the courtyard is the hole of the relation and stays a house of its own
+        json!({"type": "way", "id": 73, "tags": {"building": "house"}, "geometry": line(&[(1.0, 2.0), (3.0, 2.0), (3.0, 3.0), (1.0, 2.0)])}),
+    ]);
+    house(&piece, "h:h73");
+    let h = house(&piece, "h:r5");
+    assert_eq!((h.number.as_str(), h.ring.len()), ("9", 5));
+    assert!(h.key.is_wire_valid() && h.street.is_some());
+    assert_eq!(house(&piece, "h:h5").number, "1");
+}
+
+#[test]
+fn a_relation_around_a_building_that_is_there_already_is_not_a_second_house() {
+    let outer = line(&[(0.0, 1.0), (3.0, 1.0), (3.0, 3.0), (0.0, 3.0), (0.0, 1.0)]);
+    let piece = piece(vec![
+        road(),
+        relation(vec![json!({"type": "way", "ref": 6, "role": "outer", "geometry": outer})]),
+        building(6, 0.0, json!({"building": "house", "addr:housenumber": "9"})),
+    ]);
+    assert_eq!(piece.houses.iter().map(|h| h.key.as_str()).collect::<Vec<_>>(), vec!["h:h6"]);
+}

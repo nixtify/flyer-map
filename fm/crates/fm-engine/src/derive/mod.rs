@@ -1,5 +1,5 @@
 //! Derive the delivery network from raw OSM: ways become street pieces, buildings and address nodes become houses, each house gets its street.
-//! One file per step; this one only runs them in order. Byte-compatible with the TypeScript engine of v5 it was ported from.
+//! One file per step; this one only runs them in order. It began as a port of the TypeScript engine of v5; since v5.7 it also takes buildings drawn as relations and every address inside a building.
 mod houses;
 mod index;
 mod parent;
@@ -18,7 +18,7 @@ use text::{bump, non_empty, normalize_name, trimmed, vertex_key};
 
 pub use text::js_trim;
 
-pub const ENGINE_VERSION: &str = "v5.6";
+pub const ENGINE_VERSION: &str = "v5.7";
 pub const CHUNK_METERS: f64 = 10.0;
 const MAX_PARENT_DISTANCE: f64 = 45.0;
 const MAX_NAMED_PARENT_DISTANCE: f64 = 80.0;
