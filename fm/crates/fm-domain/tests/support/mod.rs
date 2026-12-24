@@ -81,3 +81,11 @@ impl Bench {
         &self.sheets[&blatt(g)]
     }
 }
+
+pub fn forbidden(why: fm_domain::Why) -> fm_domain::Reason {
+    fm_domain::Reason::Forbidden { why }
+}
+/// One house marked in a sheet.
+pub fn one(sheet: &str, n: usize, status: fm_domain::Status, wall: u64, node: &str) -> Body {
+    marks(sheet, vec![mark(house(n), status, stamp(wall, node))])
+}

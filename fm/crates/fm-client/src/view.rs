@@ -10,7 +10,7 @@ use fm_rights::Action;
 impl Device {
     /// The Lauf the person is out with on this device, while it is under way.
     pub fn lauf(&self) -> Option<&fm_domain::LaufId> {
-        self.lauf.as_ref().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.status == fm_domain::LaufStatus::Active))
+        self.out.lauf.as_ref().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.status == fm_domain::LaufStatus::Active))
     }
     /// The world, with this device's pending commands judged ahead.
     pub fn world(&self) -> &World {
@@ -86,7 +86,7 @@ impl Device {
         let mut sheet = self.base.sheets.get(blatt)?.clone();
         let by = &self.me.principal;
         for mark in self.overlay.marks.get(blatt).into_iter().flat_map(|m| m.values()) {
-            sheet.put_mark(&mark.key, Mark { status: mark.status, op: mark.op.clone(), by: by.clone(), removed: false });
+            sheet.put_mark(&mark.key, Mark { status: mark.status, op: mark.op.clone(), by: by.clone(), lauf: mark.lauf.clone(), removed: false });
         }
         for n in self.overlay.notes.values().filter(|n| &n.blatt == blatt) {
             let (flag, text, pin) = if n.deleted { (None, String::new(), None) } else { (n.flag, n.text.clone(), n.pin.clone()) };

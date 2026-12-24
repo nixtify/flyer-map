@@ -103,13 +103,17 @@ pub fn collected_by(body: Body, group: &str) -> Body {
     Body::Gebiet { gebiet: GebietIn { einsammeln: Some(gruppe(group)), ..gebiet } }
 }
 pub fn mark(key: Key, status: Status, op: OpId) -> MarkIn {
-    MarkIn { key, status, op }
+    MarkIn { key, status, op, lauf: None }
+}
+/// The same edit, made while out with a Lauf.
+pub fn in_lauf(id: &str, mark: MarkIn) -> MarkIn {
+    MarkIn { lauf: Some(LaufId::new(id)), ..mark }
 }
 pub fn marks(g: &str, marks: Vec<MarkIn>) -> Body {
     Body::Marks { blatt: blatt(g), marks }
 }
 pub fn run_start(id: &str, g: &str) -> Body {
-    Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Team } }
+    Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Team, at: None } }
 }
 
 /// A command with the given id.

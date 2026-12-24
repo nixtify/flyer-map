@@ -62,7 +62,7 @@ fn gebiet(local: &mut Local, n: i64, pieces: &mut BTreeMap<String, Piece>, now: 
     let marks: Vec<MarkIn> = (0u64..)
         .zip(&field.houses)
         .filter(|_| local.roll(100) < DONE)
-        .map(|(i, house)| MarkIn { key: house.key.clone(), status: Status::Completed, op: stamp("p-kim", now - 60 * 60 * 1000 + i, 0) })
+        .map(|(i, house)| MarkIn { key: house.key.clone(), status: Status::Completed, op: stamp("p-kim", now - 60 * 60 * 1000 + i, 0), lauf: None })
         .collect();
     for chunk in marks.chunks(fm_domain::limits::MAX_MARKS) {
         put(local, "p-kim", Body::Marks { blatt: BlattId::own(&id), marks: chunk.to_vec() }, now);

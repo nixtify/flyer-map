@@ -66,9 +66,9 @@ pub fn resumable<'w>(world: &'w World, gebiet: &GebietId, now: u64) -> Option<&'
         .max_by_key(|l| l.ended_at)
 }
 
-/// The Lauf under way in a Gebiet.
+/// The Lauf under way in a Gebiet; of several, the one that began last.
 pub fn running_in<'w>(world: &'w World, gebiet: &GebietId) -> Option<&'w Lauf> {
-    world.laeufe.values().find(|l| l.blatt == BlattId::own(gebiet) && l.status == LaufStatus::Active)
+    running(world).into_iter().find(|l| l.blatt == BlattId::own(gebiet))
 }
 
 /// "14:05": the clock time of a moment, in the time zone of the device (`offset_min` east of UTC).

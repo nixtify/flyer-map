@@ -11,6 +11,7 @@ pub(crate) struct Other {
     /// The houses still to go to, in the order of the walk.
     todo: Vec<Key>,
     counter: u32,
+    lauf: Option<LaufId>,
 }
 
 impl Other {
@@ -19,8 +20,8 @@ impl Other {
         let conn = 2 + local.others.len() as u64;
         let _ = local.channel.connect(&local.server, conn, who.clone(), now);
         let _ = local.channel.frame(&mut local.server, conn, ClientFrame::new(ClientMsg::Subscribe { since: None }), now);
-        let _ = local.channel.frame(&mut local.server, conn, ClientFrame::new(ClientMsg::Presence { lauf }), now);
-        Other { who, conn, blatt: BlattId::own(&gebiet), todo, counter: 0 }
+        let _ = local.channel.frame(&mut local.server, conn, ClientFrame::new(ClientMsg::Presence { lauf: lauf.clone() }), now);
+        Other { who, conn, blatt: BlattId::own(&gebiet), todo, counter: 0, lauf }
     }
 }
 
@@ -53,7 +54,7 @@ pub(crate) fn work(local: &mut Local, now: u64) {
         let Some(key) = next else { continue };
         other.counter += 1;
         let status = if other.counter.is_multiple_of(9) { Status::Later } else { Status::Completed };
-        let mark = MarkIn { key, status, op: stamp(&other.who.principal, now, other.counter) };
+        let mark = MarkIn { key, status, op: stamp(&other.who.principal, now, other.counter), lauf: other.lauf.clone() };
         let (conn, principal) = (other.conn, other.who.principal.clone());
         let cid = local.next_cid(&principal);
         let frame = ClientFrame::new(ClientMsg::Commands { commands: vec![Command { cid, body: Body::Marks { blatt, marks: vec![mark] } }] });

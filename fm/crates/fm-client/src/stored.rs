@@ -1,7 +1,7 @@
 //! What a device keeps across restarts, in two pieces with different urgency. The outbox is written at once whenever it changes: an edit the
 //! person has seen take effect must survive the app being killed. The base is written now and then: losing some of it only means catching up
 //! from a little further back.
-use fm_domain::{BlattId, Command, Key, MarkIn, NoteId, NoteIn, OpId, Sheet, Tally, World};
+use fm_domain::{BlattId, Command, Key, LaufId, MarkIn, NoteId, NoteIn, OpId, Sheet, Tally, World};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -12,6 +12,9 @@ pub struct StoredOutbox {
     pub clock: Option<OpId>,
     /// Counts the command ids this device has given.
     pub next_cid: u64,
+    /// The Lauf the person is out with: what they mark is made in it, also after the app was closed.
+    #[serde(default)]
+    pub lauf: Option<LaufId>,
     /// Marks gathered for the next beat: per sheet and key the newest.
     pub marks: BTreeMap<BlattId, BTreeMap<Key, MarkIn>>,
     /// Notes gathered for the next beat: per note the newest.

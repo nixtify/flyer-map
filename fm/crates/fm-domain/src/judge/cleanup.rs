@@ -1,6 +1,6 @@
 //! Removing marks and notes for good, and handing them from one Gebiet to another, in every task: a house that leaves a Gebiet leaves it for all. Both leave tombstones stamped by the server, each later than
 //! the stamp it removes ([`Removal`]): an edit that was known then cannot bring the removed thing back, in whatever order it arrives.
-use super::{sheet, Judged, Recount, Removal, J};
+use super::{sheet, Judged, Removal, J};
 use crate::{
     answer::Reason,
     blatt::BlattId,
@@ -88,8 +88,7 @@ pub(super) fn clean(
             events.extend(ids.chunks(MAX_KEYS).map(|c| Event::NotesRemoved { blatt: blatt.clone(), ids: c.to_vec(), rev: rev.clone() }));
         }
     }
-    let recount = heaps.iter().map(|(blatt, ..)| Recount::all(blatt)).collect();
-    Ok(Judged { events, applied: would.marks + would.notes, recount, ..Judged::default() })
+    Ok(Judged { events, applied: would.marks + would.notes, ..Judged::default() })
 }
 
 /// Give the marks and notes on `keys` that are in `from` to `to`. A mark keeps its stamp and its author.
@@ -121,8 +120,7 @@ pub(super) fn hand_over(world: &World, sheets: &impl Sheets, cx: &Ctx, clock: &m
     }
     let removal = Removal::new(clock, cx.now);
     let events = heaps.iter().flat_map(|h| h.events(&removal)).collect();
-    let recount = heaps.iter().flat_map(|h| [Recount::all(&h.from), Recount::all(&h.to)]).collect();
-    Ok(Judged { events, applied, stale, recount, ..Judged::default() })
+    Ok(Judged { events, applied, stale, ..Judged::default() })
 }
 
 fn fits(sheet: &Sheet, marks: usize, notes: usize, cx: &Ctx) -> Result<(), Reason> {
@@ -151,6 +149,7 @@ impl Heap<'_> {
             status: m.status,
             op: m.op.clone(),
             by: Some(m.by.clone()),
+            lauf: m.lauf.clone(),
         };
         let mut events: Vec<Event> = self.marks.iter().map(arrive).collect();
         events.extend(self.notes.iter().map(|n| Event::NoteSet { note: Notiz { blatt: self.to.clone(), ..(*n).clone() } }));

@@ -207,7 +207,7 @@ pub fn Marker(core: Core, ui: Ui) -> impl IntoView {
                                         })}
                                         {resume.map(|(id, since)| view! {
                                             <Row headline="Weitermachen" support=format!("Lauf von {since}") lead=Lead::Primary(IconName::Repeat) on_click=move |()| {
-                                                if crate::screens::gebiet::act_ok(core, ui, fm_domain::Body::RunResume { id: id.clone() }) {
+                                                if crate::screens::gebiet::act_ok(core, ui, fm_domain::Body::RunResume { id: id.clone(), at: None }) {
                                                     go(core, ui, &g4, Some(id.clone()));
                                                 }
                                             } />

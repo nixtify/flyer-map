@@ -16,7 +16,7 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Gruppe | Ein Team in einer Aktion, mit Farbe. Hat Gebiete. |
 | Gebiet | Eine Fläche mit Umriss, darin Häuser und Straßenstücke. Gilt für beide Aufgaben oder ist nur zum Einsammeln gezeichnet (Art `Abholen`). |
 | Sammelgebiet, Teilgebiet | Abholen: ein Sammelgebiet ist in Teilgebiete geschnitten, die Helfer übernehmen und abarbeiten. |
-| Lauf | Ein Einsatz in einem Gebiet für eine Aufgabe, mit Zeitfenster; Personen machen mit. |
+| Lauf | Ein Einsatz in einem Gebiet für eine Aufgabe, mit Uhr, Pausen und Personenzahl. Mehrere je Gebiet sind möglich, auch zugleich. |
 | Markierung, Status | Der Stand eines Hauses oder Straßenstücks: Offen, Erledigt, Später, Geht nicht. |
 | Hinweis, Notiz, Sonder-Marker | Schalter und Text an einem Haus oder Gebiet; ein Sonder-Marker ist eine Notiz mit Titel und eigenem Status (etwas abzuholen). |
 | Rollen | Inhaber (Organisation), Leitung der Aktion, Gruppenleitung, Mitglied, Helfer (nur Einsammeln), Zuschauen. |
@@ -104,6 +104,10 @@ Gerät (Browser)                                       Cloudflare
   und Aufgabe in einem Blatt. Das Blatt der Aufgabe, für die ein Gebiet gezeichnet ist, heißt wie das Gebiet, das zweite trägt den Zusatz
   `!e` (`BlattId`). So überschreiben sich Verteilen und Einsammeln nie. Aufräumen und Umziehen
   gelten dagegen dem Gebiet und damit beiden Blättern, die genannte Zahl zählt beide. Ein Entfernen bekommt je Eintrag den Stempel, der genau ihn schlägt.
+- **Uhr eines Laufs**: gespeichert sind nur die Zeitpunkte, an denen sich Personenzahl oder Pause ändert (`Lauf.uhr`). Laufzeit und Personenstunden
+  rechnet `Lauf::time` daraus. Den Zeitpunkt nennt das Gerät, der Server lässt nur Mögliches zu. Nichts tickt, also geht ohne Netz nichts verloren.
+- **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. Passt die Angabe nicht (anderes Gebiet, geschlossen, nach dem Ende), gilt
+  die Markierung trotzdem, nur ohne Lauf. Die Häuser eines Laufs zählt `handle` beim Anwenden der Ereignisse mit, über alle Blätter.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein

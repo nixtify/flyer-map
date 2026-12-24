@@ -95,6 +95,12 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
     let done = local.server.commit();
     debug_assert!(done.answers.iter().all(|(_, a)| a.verdict.is_accepted()), "the Gebiete are drawn by the rules: {:?}", done.answers);
     pin_maps(local, now);
+    // a Lauf under way in the Nordstadt, opened by its Lead
+    let began = now - 50 * 60 * 1000;
+    let lauf = LaufId::new("lauf-nordstadt");
+    let blatt = BlattId::own(&GebietId::new("nordstadt"));
+    let run = LaufIn { id: lauf.clone(), blatt, persons: 3, join: Join::Team, at: Some(began) };
+    put(local, "p-lea", Body::RunStart { run }, now);
     // the work so far: in the last hours, by the people of the Gruppe
     for plan in PLANS.iter().filter(|p| p.done > 0) {
         let field = field_of(local, plan);
@@ -112,7 +118,8 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
             };
             let who = n % workers.len();
             let wall = now - 3 * 60 * 60 * 1000 + n as u64 * 9_000;
-            marks.push((who, MarkIn { key: house.key.clone(), status, op: stamp(workers[who], wall, 0) }));
+            let in_it = plan.id == "nordstadt" && wall >= began;
+            marks.push((who, MarkIn { key: house.key.clone(), status, op: stamp(workers[who], wall, 0), lauf: in_it.then(|| lauf.clone()) }));
         }
         for (w, worker) in workers.iter().enumerate() {
             let mine: Vec<MarkIn> = marks.iter().filter(|(who, _)| *who == w).map(|(_, m)| m.clone()).collect();
@@ -121,9 +128,6 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
             }
         }
     }
-    // a Lauf under way in the Nordstadt, opened by its Lead
-    let run = LaufIn { id: LaufId::new("lauf-nordstadt"), blatt: BlattId::own(&GebietId::new("nordstadt")), persons: 3, join: Join::Team };
-    put(local, "p-lea", Body::RunStart { run }, now - 50 * 60 * 1000);
     let done = local.server.commit();
     debug_assert!(done.answers.iter().all(|(_, a)| a.verdict.is_accepted()), "the try-out Aktion is furnished by the rules: {:?}", done.answers);
     // the others: they connect, say where they are, and work on through the open houses

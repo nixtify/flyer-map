@@ -5,12 +5,6 @@ mod support;
 use fm_domain::{Art, Body, Counts, GebietIn, LaufId, Reason, Sheet, Status, Verdict, Why};
 use support::*;
 
-fn forbidden(why: Why) -> Reason {
-    Reason::Forbidden { why }
-}
-fn one(sheet: &str, n: usize, status: Status, wall: u64, node: &str) -> Body {
-    marks(sheet, vec![mark(house(n), status, stamp(wall, node))])
-}
 /// The Gebiet `a1` as the furniture has it (distributed by nord), collected in by `group`.
 fn collect_a1_by(group: Option<&str>, base_rev: u64) -> Body {
     let Body::Gebiet { gebiet } = area("a1", Art::Austeilen, Some("nord"), None, square(0, 0), base_rev) else { unreachable!() };
@@ -96,11 +90,11 @@ fn each_task_has_its_own_lauf_and_the_houses_are_counted_apart() {
     b.ok(&anna(), run_start("l1", "a1"));
     b.ok(&ben(), run_start("l2", "a1!e"));
     b.now = NOW + 1_000;
-    b.ok(&anna(), marks("a1", (1..=3).map(|n| mark(house(n), Status::Completed, stamp(NOW + 500, "anna"))).collect()));
-    b.ok(&ben(), one("a1!e", 1, Status::Completed, NOW + 600, "ben"));
+    b.ok(&anna(), marks("a1", (1..=3).map(|n| in_lauf("l1", mark(house(n), Status::Completed, stamp(NOW + 500, "anna")))).collect()));
+    b.ok(&ben(), marks("a1!e", vec![in_lauf("l2", mark(house(1), Status::Completed, stamp(NOW + 600, "ben")))]));
     let houses = |b: &Bench, id: &str| b.world.laeufe[&LaufId::new(id)].houses;
     assert_eq!((houses(&b, "l1"), houses(&b, "l2")), (3, 1));
-    assert_eq!(b.no(&anna(), Body::RunEnd { id: LaufId::new("l2") }), forbidden(Why::OutOfScope));
+    assert_eq!(b.no(&anna(), Body::RunEnd { id: LaufId::new("l2"), at: None }), forbidden(Why::OutOfScope));
 }
 
 #[test]

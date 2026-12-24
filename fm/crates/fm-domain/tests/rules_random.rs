@@ -24,13 +24,14 @@ fn check(b: &Bench) {
         assert!(g.collected.is_none() || children(&g.id) == 0, "only a Gebiet without sub-areas is taken over");
     }
     assert!(b.world.gebiete.values().filter(|h| h.deleted).all(|h| h.value.collected.is_none()), "what somebody holds is not deleted");
-    let mut busy = BTreeSet::new();
     for lauf in b.world.laeufe.values() {
-        let counted = b.sheets.get(&lauf.blatt).map_or(0, |s| s.done_between(lauf.started_at, lauf.ended_at));
-        assert_eq!(lauf.houses, counted, "{} says what the marks say", lauf.id);
-        if lauf.status == LaufStatus::Active {
-            assert!(live(&lauf.blatt.gebiet).is_some() && busy.insert(&lauf.blatt), "one running Lauf per task of a live Gebiet");
-        }
+        let counted = b.sheets.values().map(|s| s.marks.keys().filter(|key| s.counts_for(key) == Some(&lauf.id)).count()).sum::<usize>();
+        assert_eq!(lauf.houses as usize, counted, "{} says what the marks say, wherever they are now", lauf.id);
+        let uhr = lauf.changes();
+        assert!(uhr.windows(2).all(|w| w[0].at < w[1].at), "{uhr:?}");
+        assert!((uhr[0].at, uhr[uhr.len() - 1].persons) == (lauf.started_at, lauf.persons) && uhr[uhr.len() - 1].at <= lauf.ended_at.unwrap_or(b.now));
+        assert!(lauf.ended_at.is_some() == (lauf.status == LaufStatus::Ended));
+        assert!(lauf.ended_at.is_some() || live(&lauf.blatt.gebiet).is_some(), "what runs, runs in a live Gebiet");
     }
     for sheet in b.sheets.values() {
         assert!(sheet.marks.iter().all(|(key, m)| key.is_wire_valid() && (!m.removed || m.status == Status::Open)));

@@ -8,6 +8,7 @@ use crate::{
     model::{Art, Counts, Gebiet, Join, Ring},
     note::{Flag, Pin},
     status::Status,
+    uhr::Change,
 };
 use fm_rights::{GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,9 @@ pub struct MarkIn {
     pub key: Key,
     pub status: Status,
     pub op: OpId,
+    /// The Lauf the person was in when they made it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lauf: Option<LaufId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +96,9 @@ pub struct LaufIn {
     pub blatt: BlattId,
     pub persons: u16,
     pub join: Join,
+    /// When it began, by the server's clock as the device knows it (ms): a device can have been offline. Likewise in the other commands of a Lauf.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -133,21 +140,35 @@ pub enum Body {
     RunStart {
         run: LaufIn,
     },
-    /// Change what is counted by hand (`persons`) or who may join; what is absent stays.
+    /// Change what is counted by hand (`persons`), who may join, or pause and go on; what is absent stays.
     RunUpdate {
         id: LaufId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         persons: Option<u16>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         join: Option<Join>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        paused: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<u64>,
     },
     RunEnd {
         id: LaufId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<u64>,
     },
-    /// Go on with an ended Lauf (FEATURES.md D1, "nachtragen"): it runs again, and what was marked since its end counts with it. Only within a day
-    /// of its end, and only while no other Lauf runs there.
+    /// Go on with an ended Lauf (FEATURES.md D1, "nachtragen"): it runs again, and the time in between was a pause. Only within a day of its end.
     RunResume {
         id: LaufId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<u64>,
+    },
+    /// Put the clock of a Lauf right: all its changes anew, and its end if it has ended.
+    RunCorrect {
+        id: LaufId,
+        uhr: Vec<Change>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ended_at: Option<u64>,
     },
     /// Remove marks and notes of a Gebiet for good, in all its tasks (tombstones remain). Without `keys`: every orphan of a deleted Gebiet; with `keys`: those of a
     /// live or deleted Gebiet. `expect` must equal what would be removed: the person has seen the numbers and agreed to them.
@@ -173,6 +194,16 @@ pub enum Body {
 }
 
 impl Body {
+    /// Say when it happens, if it matters and is not said yet: the clock of a Lauf goes by the moment on the device, not by when the server hears.
+    pub fn happens_at(&mut self, now: u64) {
+        match self {
+            Body::RunStart { run: LaufIn { at, .. } } | Body::RunUpdate { at, .. } | Body::RunEnd { at, .. } | Body::RunResume { at, .. } => {
+                at.get_or_insert(now);
+            }
+            _ => {}
+        }
+    }
+
     /// A short stable name, for counters and logs (no data in it).
     pub fn kind(&self) -> &'static str {
         match self {
@@ -188,6 +219,7 @@ impl Body {
             Body::RunUpdate { .. } => "run-update",
             Body::RunEnd { .. } => "run-end",
             Body::RunResume { .. } => "run-resume",
+            Body::RunCorrect { .. } => "run-correct",
             Body::Cleanup { .. } => "cleanup",
             Body::Move { .. } => "move",
             Body::MapPin { .. } => "map-pin",

@@ -201,7 +201,7 @@ impl Device {
         // the Lauf the person joined before the server knew it (started on this device a moment ago): say it again now that it is there
         let mut say_lauf = false;
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
-            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf } if lauf.rev == 1 && self.lauf.as_ref() == Some(&lauf.id));
+            say_lauf |= matches!(&entry.event, Event::LaufSet { lauf } if lauf.rev == 1 && self.out.lauf.as_ref() == Some(&lauf.id));
             // a sheet that is being fetched: keep the entry until the page is here and says how far it reaches
             if let Some(opening) = entry.event.sheet().and_then(|b| self.opening.get_mut(b)) {
                 opening.kept.push(entry);
@@ -213,7 +213,7 @@ impl Device {
         self.base.cursor = self.base.cursor.max(head);
         let mut out = vec![Do::SaveBase];
         if say_lauf && self.link == Link::Live {
-            out.push(Do::Send(ClientMsg::Presence { lauf: self.lauf.clone() }));
+            out.push(Do::Send(ClientMsg::Presence { lauf: self.out.lauf.clone() }));
         }
         let settling = self.out.settling.len();
         self.out.settling.retain(|(at, _)| *at > self.base.cursor);

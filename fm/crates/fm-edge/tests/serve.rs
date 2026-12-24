@@ -17,7 +17,7 @@ fn body(commands: Vec<fm_domain::Body>) -> Vec<u8> {
 }
 
 fn mark_in(n: usize, status: fm_domain::Status, t: u64) -> fm_domain::MarkIn {
-    fm_domain::MarkIn { key: house(n), status, op: stamp(NOW + t, "anna") }
+    fm_domain::MarkIn { key: house(n), status, op: stamp(NOW + t, "anna"), lauf: None }
 }
 
 fn parse(bytes: &[u8]) -> Value {

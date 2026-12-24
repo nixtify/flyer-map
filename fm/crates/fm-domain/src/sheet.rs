@@ -4,7 +4,7 @@
 use crate::{
     clock::OpId,
     event::Event,
-    ids::NoteId,
+    ids::{LaufId, NoteId},
     key::{EntityKind, Key},
     model::{Counts, Notiz},
     status::Status,
@@ -22,6 +22,9 @@ pub struct Mark {
     pub status: Status,
     pub op: OpId,
     pub by: String,
+    /// The Lauf it was made in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lauf: Option<LaufId>,
     /// Cleaned away or handed over: `op` is then the stamp of that.
     #[serde(default, skip_serializing_if = "is_false")]
     pub removed: bool,
@@ -73,7 +76,7 @@ impl Sheet {
 
     fn remove_marks(&mut self, keys: &[Key], rev: &OpId, by: &str) {
         for key in keys {
-            self.put_mark(key, Mark { status: Status::Open, op: rev.clone(), by: by.to_string(), removed: true });
+            self.put_mark(key, Mark { status: Status::Open, op: rev.clone(), by: by.to_string(), lauf: None, removed: true });
         }
     }
 
@@ -92,9 +95,9 @@ impl Sheet {
     /// What an event about this sheet means. `by` is who caused the entry.
     pub fn apply(&mut self, by: &str, event: &Event) {
         match event {
-            Event::MarkSet { key, status, op, by: author, .. } => {
+            Event::MarkSet { key, status, op, by: author, lauf, .. } => {
                 let by = author.as_deref().unwrap_or(by).to_string();
-                self.put_mark(key, Mark { status: *status, op: op.clone(), by, removed: false });
+                self.put_mark(key, Mark { status: *status, op: op.clone(), by, lauf: lauf.clone(), removed: false });
             }
             Event::MarksRemoved { keys, rev, .. } => self.remove_marks(keys, rev, by),
             Event::NoteSet { note } => {
@@ -141,9 +144,9 @@ impl Sheet {
         Counts { marks: self.live_marks().count() as u32, notes: self.notes.values().filter(|n| !n.deleted).count() as u32 }
     }
 
-    /// Houses that stand completed by an edit stamped within `[from, to]` (ms; open-ended when `to` is `None`): what a Lauf has done.
-    pub fn done_between(&self, from: u64, to: Option<u64>) -> u32 {
-        let within = |op: &OpId| op.decode().is_some_and(|c| c.wall >= from && to.is_none_or(|end| c.wall <= end));
-        self.live_marks().filter(|(key, m)| m.status == Status::Completed && key.kind() == Some(EntityKind::House) && within(&m.op)).count() as u32
+    /// The Lauf a key counts for: the one its mark was made in, if it is a house and stands completed.
+    pub fn counts_for(&self, key: &Key) -> Option<&LaufId> {
+        let mark = self.marks.get(key).filter(|m| !m.removed && m.status == Status::Completed && key.kind() == Some(EntityKind::House))?;
+        mark.lauf.as_ref()
     }
 }

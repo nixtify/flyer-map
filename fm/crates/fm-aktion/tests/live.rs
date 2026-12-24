@@ -202,7 +202,7 @@ fn only_who_may_be_in_a_lauf_is_told_to_be_in_it() {
     live.say(BEN, ClientMsg::Presence { lauf: l1() });
     live.say(HUGO, ClientMsg::Presence { lauf: l1() });
     assert_eq!(in_lauf(&live.commit(), ADMIN), "anna@l1", "ben is of another Gruppe, hugo does not see Austeilen");
-    live.send(ADMIN, Body::RunEnd { id: fm_domain::LaufId::new("l1") });
+    live.send(ADMIN, Body::RunEnd { id: fm_domain::LaufId::new("l1"), at: None });
     let out = live.commit();
     assert_eq!(told(&out, ADMIN), "answers[ok], entries[lauf-ended], presence[admin anna ben hugo]");
     assert_eq!(in_lauf(&out, ADMIN), "", "an ended Lauf has nobody in it");

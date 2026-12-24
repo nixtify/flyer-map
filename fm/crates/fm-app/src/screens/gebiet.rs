@@ -159,16 +159,16 @@ pub fn GebietSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                                     <div class="row">
                                         <IconButton icon=IconName::Minus label="Eine Person weniger" tone=Tone::Tonal disabled=persons <= 1 on_click={
                                             let id = id.clone();
-                                            move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None }, "")
+                                            move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None, paused: None, at: None }, "")
                                         } />
                                         <IconButton icon=IconName::Plus label="Eine Person mehr" tone=Tone::Tonal on_click={
                                             let id = id.clone();
-                                            move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None }, "")
+                                            move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None, paused: None, at: None }, "")
                                         } />
                                         <span class="grow"></span>
                                         <Button label="Lauf beenden" tone=Tone::Danger on_click={
                                             let id = id2.clone();
-                                            move |()| act(core, ui, Body::RunEnd { id: id.clone() }, "Lauf beendet")
+                                            move |()| act(core, ui, Body::RunEnd { id: id.clone(), at: None }, "Lauf beendet")
                                         } />
                                     </div>
                                 </Show>

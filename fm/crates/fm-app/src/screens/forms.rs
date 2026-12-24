@@ -145,7 +145,13 @@ pub fn StartLauf(core: Core, ui: Ui, gebiet: GebietId, then_mark: bool) -> impl 
     let tail = crate::core::now();
     let g = gebiet.clone();
     let body = Memo::new(move |_| Body::RunStart {
-        run: LaufIn { id: LaufId::new(format!("lauf-{:x}", tail % 0xffffff)), blatt: BlattId::own(&g), persons: persons.get() as u16, join: join.get() },
+        run: LaufIn {
+            id: LaufId::new(format!("lauf-{:x}", tail % 0xffffff)),
+            blatt: BlattId::own(&g),
+            persons: persons.get() as u16,
+            join: join.get(),
+            at: None,
+        },
     });
     let verdict = Memo::new(move |_| {
         core.rev.track();

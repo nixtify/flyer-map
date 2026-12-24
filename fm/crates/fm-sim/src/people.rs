@@ -13,6 +13,13 @@ impl Sim {
             let dos = if self.rng.chance(80) { self.phones[p].device.open(&g, now) } else { self.phones[p].device.close(&g) };
             return self.perform(p, dos);
         }
+        if self.rng.chance(4) {
+            // out with a Lauf, or home again
+            let laeufe: Vec<_> = world.laeufe.keys().cloned().collect();
+            let lauf = (!laeufe.is_empty() && self.rng.chance(80)).then(|| self.rng.pick(&laeufe).clone());
+            let dos = self.phones[p].device.join(lauf);
+            return self.perform(p, dos);
+        }
         let who = self.phones[p].who.clone();
         let counts = |g: &str, keys: Option<&[Key]>| held_in(|blatt| self.phones[p].device.sheet(blatt), g, keys);
         let server_now = self.now;

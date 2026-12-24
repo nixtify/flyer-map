@@ -44,20 +44,6 @@ impl From<Reason> for No {
 
 pub(crate) type J<T> = Result<T, No>;
 
-/// Marks of a sheet stamped within `[lo, hi]` (ms) changed: its Läufe whose window meets that span must be counted again.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Recount {
-    pub blatt: BlattId,
-    pub lo: u64,
-    pub hi: u64,
-}
-
-impl Recount {
-    pub(crate) fn all(blatt: &BlattId) -> Recount {
-        Recount { blatt: blatt.clone(), lo: 0, hi: u64::MAX }
-    }
-}
-
 /// What a command does.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Judged {
@@ -72,7 +58,6 @@ pub struct Judged {
     pub orphans: Option<Counts>,
     /// The command changes who may read a Gebiet (it is given to another Gruppe).
     pub rights_moved: bool,
-    pub recount: Vec<Recount>,
 }
 
 impl Judged {
@@ -131,10 +116,13 @@ pub fn judge(world: &World, sheets: &impl Sheets, cx: &Ctx, clock: &mut ClockSta
         Body::GebietRemove { id, base_rev } => gebiet::remove(world, sheets, cx, id, *base_rev),
         Body::Collect { gebiet } => Ok(collect::take(world, cx, gebiet)?),
         Body::Release { gebiet } => Ok(collect::give_back(world, cx, gebiet)?),
-        Body::RunStart { run } => lauf::start(world, sheets, cx, run),
-        Body::RunUpdate { id, persons, join } => Ok(lauf::update(world, cx, id, *persons, *join)?),
-        Body::RunEnd { id } => lauf::end(world, sheets, cx, id),
-        Body::RunResume { id } => lauf::resume(world, sheets, cx, id),
+        Body::RunStart { run } => Ok(lauf::start(world, cx, run)?),
+        Body::RunUpdate { id, persons, join, paused, at } => {
+            Ok(lauf::update(world, cx, id, lauf::Update { persons: *persons, join: *join, paused: *paused, at: *at })?)
+        }
+        Body::RunEnd { id, at } => Ok(lauf::end(world, cx, id, *at)?),
+        Body::RunResume { id, at } => Ok(lauf::resume(world, cx, id, *at)?),
+        Body::RunCorrect { id, uhr, ended_at } => Ok(lauf::correct(world, cx, id, uhr, *ended_at)?),
         Body::Cleanup { gebiet, keys, expect } => cleanup::clean(world, sheets, cx, clock, gebiet, keys.as_deref(), *expect),
         Body::Move { from, to, keys } => cleanup::hand_over(world, sheets, cx, clock, from, to, keys),
         Body::MapPin { gebiet, base_rev, map } => Ok(gebiet::pin(world, cx, gebiet, *base_rev, map)?),

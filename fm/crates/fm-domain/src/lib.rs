@@ -27,6 +27,7 @@ mod rights;
 mod sheet;
 mod state;
 pub mod status;
+mod uhr;
 mod world;
 
 pub use answer::{Answer, Reason, Refused, RingFault, Verdict, Why};
@@ -45,4 +46,5 @@ pub use rights::{effective, Ctx};
 pub use sheet::{Mark, Sheet, Tally};
 pub use state::{apply, apply_event, Sheets};
 pub use status::Status;
+pub use uhr::{Change, LaufTime};
 pub use world::{Held, World};

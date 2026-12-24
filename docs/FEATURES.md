@@ -46,7 +46,9 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 
 **Läufe**
 - P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen, beenden. B10: Mitglieder starten Läufe.
-- D1 Fortsetzen: ein beendeter Lauf lässt sich einen Tag lang fortsetzen; was seitdem markiert wurde, zählt mit.
+- D1 Fortsetzen: ein beendeter Lauf lässt sich einen Tag lang fortsetzen; die Zeit dazwischen gilt als Pause.
+- Uhr mit Pausen, Personenzahl über die Zeit, Zeiten nachträglich berichtigen, mehrere Läufe zugleich in einem Gebiet. Kern, Server und
+  Gerät; Pause und Berichtigen bekommen ihre Knöpfe mit der neuen Oberfläche.
 - B11 Läufe erscheinen ohne Neuladen. B15: Listen zeigen nachkommende Zahlen.
 
 **Team und Zugang**

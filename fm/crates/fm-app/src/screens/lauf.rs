@@ -48,16 +48,17 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         let now = crate::core::now();
         let offset = -(js_sys::Date::new_0().get_timezone_offset() as i64);
         let active = l.status == LaufStatus::Active;
-        let end = l.ended_at.unwrap_or(now);
+        // pauses do not count
+        let ran = lauf::duration(l.time(i.device.server_time(now)).ran);
         let when = match l.ended_at {
-            Some(e) => format!("{} bis {} · {}", overview::clock(l.started_at, offset), overview::clock(e, offset), lauf::duration(l.started_at, end)),
-            None => format!("seit {} · {}", overview::clock(l.started_at, offset), lauf::duration(l.started_at, end)),
+            Some(e) => format!("{} bis {} · {ran}", overview::clock(l.started_at, offset), overview::clock(e, offset)),
+            None => format!("seit {} · {ran}", overview::clock(l.started_at, offset)),
         };
         let me = i.device.me().principal.clone();
         let sheet = i.device.sheet(&l.blatt);
         let held = sheet.is_some();
         let who = sheet
-            .map(|s| lauf::who_did(&s, l, now))
+            .map(|s| lauf::who_did(&s, id))
             .unwrap_or_default()
             .into_iter()
             .map(|(p, n)| {
@@ -187,12 +188,12 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                             <span class="label grow">"Personen gezählt"</span>
                             <IconButton icon=IconName::Minus label="Eine Person weniger" tone=Tone::Tonal disabled=persons <= 1 on_click={
                                 let id = i1.clone();
-                                move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None }, "")
+                                move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None, paused: None, at: None }, "")
                             } />
                             <span class="title tabular">{persons}</span>
                             <IconButton icon=IconName::Plus label="Eine Person mehr" tone=Tone::Tonal on_click={
                                 let id = i2.clone();
-                                move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None }, "")
+                                move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None, paused: None, at: None }, "")
                             } />
                         </div>
                         <Choice
@@ -202,13 +203,13 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                             value=Signal::derive(move || s.join)
                             on_change={
                                 let id = i3.clone();
-                                move |j| act(core, ui, Body::RunUpdate { id: id.clone(), persons: None, join: Some(j) }, "")
+                                move |j| act(core, ui, Body::RunUpdate { id: id.clone(), persons: None, join: Some(j), paused: None, at: None }, "")
                             }
                         />
                     </Show>
                     <div class="stack">
                         <Show when=move || s.may_resume>
-                            <Button label="Fortsetzen" tone=Tone::Filled size=Size::M block=true icon=IconName::Repeat on_click=move |()| act(core, ui, Body::RunResume { id: lauf_id.get_value() }, "Lauf geht weiter") />
+                            <Button label="Fortsetzen" tone=Tone::Filled size=Size::M block=true icon=IconName::Repeat on_click=move |()| act(core, ui, Body::RunResume { id: lauf_id.get_value(), at: None }, "Lauf geht weiter") />
                         </Show>
                         <Show when=move || s.may_join && !s.working_here>
                             <Button label="Mitmachen" tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click={
@@ -248,7 +249,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
             <Button label="Abbrechen" tone=Tone::Text on_click=move |()| ending.set(false) />
             <Button label="Beenden" tone=Tone::Danger on_click=move |()| {
                 ending.set(false);
-                act(core, ui, Body::RunEnd { id: lauf_id.get_value() }, "Lauf beendet");
+                act(core, ui, Body::RunEnd { id: lauf_id.get_value(), at: None }, "Lauf beendet");
             } />
         </Dialog>
     }

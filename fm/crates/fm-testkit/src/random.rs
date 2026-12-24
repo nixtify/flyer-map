@@ -60,6 +60,23 @@ fn any_lauf(rng: &mut Rng, world: &World, fresh: bool) -> LaufId {
     LaufId::new(format!("l{}", if fresh || n == 0 { n } else { rng.below(n) }))
 }
 
+/// Something about a Lauf that is there: its people, a pause, its end, going on, its clock put right.
+fn run_change(rng: &mut Rng, world: &World, wall: u64) -> Body {
+    let (id, at) = (any_lauf(rng, world, false), rng.chance(70).then_some(wall));
+    match rng.below(10) {
+        0..=2 => Body::RunUpdate { id, persons: Some(rng.below(9) as u16), join: None, paused: None, at },
+        3 => Body::RunUpdate { id, persons: None, join: None, paused: Some(rng.chance(50)), at },
+        4..=6 => Body::RunEnd { id, at },
+        7..=8 => Body::RunResume { id, at },
+        _ => {
+            let lauf = world.laeufe.get(&id);
+            let mut uhr = lauf.map(|l| l.changes()).unwrap_or_default();
+            uhr.iter_mut().take(1).for_each(|c| c.at -= rng.below(5_000) as u64);
+            Body::RunCorrect { id, uhr, ended_at: lauf.and_then(|l| l.ended_at) }
+        }
+    }
+}
+
 /// The revision a device would send: mostly the one that is current, sometimes one that is not.
 fn base_rev(rng: &mut Rng, current: Option<u64>) -> u64 {
     match current {
@@ -107,7 +124,9 @@ pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts:
     let wall = |rng: &mut Rng| now + rng.below(6_000) as u64 - 3_000;
     match rng.below(100) {
         0..=39 => {
-            let batch = (0..1 + rng.below(4)).map(|_| mark(house(rng.below(9)), *rng.pick(&Status::ALL), stamp(wall(rng), &who.principal))).collect();
+            let lauf = rng.chance(60).then(|| any_lauf(rng, world, false));
+            let one = |rng: &mut Rng| MarkIn { lauf: lauf.clone(), ..mark(house(rng.below(9)), *rng.pick(&Status::ALL), stamp(wall(rng), &who.principal)) };
+            let batch = (0..1 + rng.below(4)).map(|_| one(rng)).collect();
             marks(&any_blatt(rng, world), batch)
         }
         40..=47 => {
@@ -144,10 +163,12 @@ pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts:
         70..=74 => Body::Collect { gebiet: gebiet(&any_gebiet(rng, world)) },
         75..=78 => Body::Release { gebiet: gebiet(&any_gebiet(rng, world)) },
         79..=83 => Body::RunStart {
-            run: LaufIn { id: any_lauf(rng, world, true), blatt: blatt(&any_blatt(rng, world)), persons: rng.below(9) as u16, join: Join::Team },
+            run: LaufIn { id: any_lauf(rng, world, true), blatt: blatt(&any_blatt(rng, world)), persons: rng.below(9) as u16, join: Join::Team, at: None },
         },
-        84..=85 => Body::RunUpdate { id: any_lauf(rng, world, false), persons: Some(rng.below(9) as u16), join: None },
-        86..=89 => Body::RunEnd { id: any_lauf(rng, world, false) },
+        84..=89 => {
+            let at = wall(rng);
+            run_change(rng, world, at)
+        }
         90..=95 => {
             // also the orphans of a Gebiet that was deleted
             let g = if rng.chance(30) { rng.pick(&["a1", "a2", "h1"]).to_string() } else { any_gebiet(rng, world) };
