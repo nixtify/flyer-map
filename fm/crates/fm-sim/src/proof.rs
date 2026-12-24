@@ -4,11 +4,11 @@ use fm_domain::{BlattId, Sheet, World};
 use fm_testkit::admin;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What is there: a device keeps what was deleted as a tombstone, the server shows only what a Lauf still names.
-fn live(world: &World) -> World {
+/// What a device shows, next to the truth: it keeps what was deleted as a tombstone, of which the server names only what a Lauf still needs.
+fn without_forgotten(world: &World, truth: &World) -> World {
     let mut world = world.clone();
-    world.gruppen.retain(|_, h| !h.deleted);
-    world.gebiete.retain(|_, h| !h.deleted);
+    world.gruppen.retain(|id, h| !h.deleted || truth.gruppen.contains_key(id));
+    world.gebiete.retain(|id, h| !h.deleted || truth.gebiete.contains_key(id));
     world
 }
 
@@ -29,8 +29,8 @@ impl Sim {
     fn shows_the_truth(&mut self, p: usize, run: &str) {
         let who = self.phones[p].who.clone();
         let name = format!("{run}, phone {p} ({})", who.principal);
-        let truth = live(&self.truth(&who));
-        assert_eq!(live(self.phones[p].device.world()), truth, "{name}: the world");
+        let truth = self.truth(&who);
+        assert_eq!(without_forgotten(self.phones[p].device.world(), &truth), truth, "{name}: the world");
         let opened: Vec<BlattId> = self.phones[p].device.opened().into_iter().cloned().collect();
         for g in &opened {
             match self.true_sheet(&who, g) {

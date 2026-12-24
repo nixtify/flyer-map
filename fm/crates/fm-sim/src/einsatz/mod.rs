@@ -204,9 +204,10 @@ impl Einsatz {
                 let right = match notice {
                     Notice::Rejected { body: Body::Collect(..), reason, .. } if elsewhere(reason) => true,
                     Notice::Rejected { reason: Reason::NotCollected, .. } => turned_away,
-                    Notice::Rejected { reason: Reason::RunEnded, .. } if helper => true,
                     Notice::Rejected { reason, .. } if forbidden(reason) => turned_away || lost_a_gebiet.contains(&p),
-                    Notice::Rejected { body: Body::Note { note }, reason: Reason::RunEnded, .. } => guest && self.after_the_end(&note.blatt, &note.rev),
+                    Notice::Rejected { body: Body::Note { note }, reason: Reason::RunEnded, .. } => {
+                        (guest || helper) && self.after_the_end(&note.blatt, &note.rev)
+                    }
                     Notice::Rejected { body: Body::Gebiet { .. }, reason: Reason::RevMismatch { .. }, .. } => p == admin_no(0),
                     // looked at below, with their stamps
                     Notice::Refused { .. } => true,
@@ -217,17 +218,16 @@ impl Einsatz {
                     wrong.push(format!("phone {p} ({}): {notice:?}", phone.who.principal));
                 }
             }
-            let ended = |g: &BlattId, op: &OpId| helper || guest && self.after_the_end(g, op);
+            let ended = |g: &BlattId, op: &OpId| (guest || helper) && self.after_the_end(g, op);
             let marks = phone.refused.iter().filter(|(g, op, reason)| !(*reason == Reason::RunEnded && ended(g, op)));
             wrong.extend(marks.map(|m| format!("phone {p} ({}): {m:?}", phone.who.principal)));
         }
         wrong
     }
 
-    /// Was it done after the first Lauf of this Gebiet had ended?
+    /// Was it done after a Lauf of this Gebiet had ended?
     fn after_the_end(&self, g: &BlattId, op: &OpId) -> bool {
-        let laeufe = &self.sim.server.world().laeufe;
-        let end = (1..=GRUPPEN).filter_map(|n| laeufe.get(&lauf(n))).find(|l| l.blatt == *g).and_then(|l| l.ended_at);
-        op.decode().is_some_and(|c| end.is_some_and(|end| c.wall > end))
+        let mut ends = self.sim.server.world().laeufe.values().filter(|l| l.blatt == *g).filter_map(|l| l.ended_at);
+        op.decode().is_some_and(|c| ends.any(|end| c.wall > end))
     }
 }
