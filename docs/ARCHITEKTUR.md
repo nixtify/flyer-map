@@ -136,6 +136,11 @@ Gerät (Browser)                                       Cloudflare
   In einen anderen Lauf im selben Gebiet kommt ein Gast nicht. Ein Gast sieht das Gebiet des Laufs und die Personen darin, sonst nichts der Aktion.
   Hereinlassen darf, wer dort Läufe starten darf, wenn der Lauf „Mit Link“ offen ist. Den Lauf kennt nur der Akteur, also fragt das Verzeichnis ihn beim
   Erstellen und beim Einlösen (`judge::guest`); der Gast bekommt nichts, was dem Einladenden dort fehlt.
+- **Nachreichen**: War das Gerät eines Gastes beim Ende ohne Netz, nimmt der Akteur noch 2 Stunden lang (`LATE_MS`) an, was es davor markiert oder
+  notiert hat, sonst nichts. Es zählt der Stempel der Änderung; was danach liegt, wird einzeln abgelehnt. Lesen und Verbinden bleiben zu. Das Gerät
+  gibt seinen Ausgang deshalb über HTTP ab (`Do::HandIn`, `POST push`) und sagt erst danach, dass der Zugang beendet ist. Ein geschlossener Lauf nimmt
+  nichts mehr an. Frist und Stempel rechnen ab dem gemeldeten Ende. Der Stempel kommt vom Gerät: geht dessen Uhr falsch und hatte es seit dem Start der
+  App kein Netz, wird Richtiges abgelehnt oder etwas Späteres angenommen, beides nur im Gebiet des Laufs.
 
 ### 4.2 Das Gerät als Kopie
 

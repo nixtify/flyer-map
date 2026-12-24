@@ -5,6 +5,7 @@ use crate::{
     answer::{Reason, Why},
     blatt::BlattId,
     caller::Caller,
+    clock::OpId,
     event::Event,
     ids::LaufId,
     limits::Limits,
@@ -39,6 +40,19 @@ pub fn lets_guests_in(lauf: &Lauf) -> bool {
     lauf.status == LaufStatus::Active && lauf.join != Join::Closed
 }
 
+/// How long after the end of a Lauf its guests may still hand in what they did in it (ms): two hours. (The number is the owner's, 2026-12-24.)
+pub const LATE_MS: u64 = 2 * 60 * 60 * 1000;
+
+/// The Läufe of this Aktion that let the caller in and ended a short while ago, with the grant. (One that was closed put its guests out on purpose.)
+fn ended_lately<'a>(caller: &'a Caller, world: &'a World, aktion: &'a AktionId, now: u64) -> impl Iterator<Item = (&'a Grant, &'a Lauf, u64)> {
+    caller.access.active(now).filter_map(move |grant| {
+        let Scope::Lauf { aktion: own, lauf, .. } = &grant.scope else { return None };
+        let lauf = world.laeufe.get(lauf).filter(|l| own == aktion && l.join != Join::Closed)?;
+        let end = lauf.ended_at.filter(|end| now.saturating_sub(*end) <= LATE_MS)?;
+        Some((grant, lauf, end))
+    })
+}
+
 /// What one command, or one reader, is judged with.
 pub struct Ctx<'a> {
     pub org: &'a OrgId,
@@ -48,6 +62,8 @@ pub struct Ctx<'a> {
     pub access: AccessSet,
     /// The Läufe the caller is a guest of, and where they are.
     guest_of: Vec<(LaufId, BlattId)>,
+    /// The caller hands in what they did in a Lauf that ended then ([`Ctx::handing_in`]).
+    until: Option<u64>,
     pub now: u64,
     pub limits: &'a Limits,
 }
@@ -70,7 +86,28 @@ impl<'a> Ctx<'a> {
             Scope::Lauf { lauf, .. } => world.laeufe.get(lauf).map(|l| (l.id.clone(), l.blatt.clone())),
             _ => None,
         });
-        Ctx { org, aktion, principal: &caller.principal, guest_of: guest_of.collect(), access, now, limits }
+        Ctx { org, aktion, principal: &caller.principal, guest_of: guest_of.collect(), until: None, access, now, limits }
+    }
+    /// The same caller handing something in for `blatt`: who could not do `action` there now, but was a guest of a Lauf there that ended a short while
+    /// ago, has the rights of then, for what was done until then ([`Ctx::in_time`]). They read nothing with it: only a command is judged so.
+    pub(crate) fn handing_in(mut self, caller: &Caller, world: &World, blatt: &BlattId, action: Action) -> Ctx<'a> {
+        if world.gebiet(&blatt.gebiet).is_some_and(|g| self.may_in(action, g, blatt)) {
+            return self;
+        }
+        for (grant, lauf, end) in ended_lately(caller, world, self.aktion, self.now).filter(|(_, lauf, _)| lauf.blatt == *blatt) {
+            self.access.grants.push(grant.clone());
+            self.guest_of.push((lauf.id.clone(), lauf.blatt.clone()));
+            self.until = self.until.max(Some(end));
+        }
+        self
+    }
+    /// Whether something stamped `op` still counts for a caller who hands it in after the end of their Lauf.
+    pub(crate) fn in_time(&self, op: &OpId) -> bool {
+        self.until.is_none_or(|end| op.decode().is_some_and(|c| c.wall <= end))
+    }
+    /// May the caller send anything at all: whoever may come in, and for a while whoever could until their Lauf ended.
+    pub fn may_send(&self, caller: &Caller, world: &World) -> bool {
+        self.enter().is_ok() || ended_lately(caller, world, self.aktion, self.now).next().is_some()
     }
     pub fn aktion_resource(&self) -> Resource {
         Resource::aktion(self.org, self.aktion)

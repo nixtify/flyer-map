@@ -207,6 +207,24 @@ impl Remote {
         });
     }
 
+    /// The last commands of a person who is no longer let in, by the way that needs no channel.
+    pub fn hand_in(&self, core: Core, commands: &[fm_domain::Command]) {
+        let path = self.path("push");
+        let body = serde_json::to_vec(&fm_protocol::Push { commands: commands.to_vec() }).unwrap_or_default();
+        wasm_bindgen_futures::spawn_local(async move {
+            match net::call("POST", &path, Some(body), true).await {
+                Ok((200, bytes)) => {
+                    if let Ok(pushed) = serde_json::from_slice::<fm_protocol::Pushed>(&bytes) {
+                        core.feed(move |inner, at| inner.device.handed_in(Some(pushed.answers), at));
+                    }
+                }
+                Ok((400 | 401 | 403 | 404 | 413, _)) => core.feed(|inner, at| inner.device.handed_in(None, at)),
+                // anything else: the device hands it in again
+                _ => {}
+            }
+        });
+    }
+
     pub fn fetch_sheet(&self, core: Core, blatt: BlattId) {
         let path = format!("{}?gebiet={blatt}", self.path("marks"));
         wasm_bindgen_futures::spawn_local(async move {
@@ -259,6 +277,7 @@ pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::
     match what {
         Do::Connect => remote.connect(core),
         Do::Send(msg) => remote.send(msg),
+        Do::HandIn(commands) => remote.hand_in(core, &commands),
         Do::FetchSnapshot => remote.fetch_snapshot(core),
         Do::FetchSheet(g) => remote.fetch_sheet(core, g),
         Do::SaveOutbox => {

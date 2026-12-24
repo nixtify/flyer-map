@@ -19,12 +19,14 @@ pub fn frame() -> Frame {
 enum Fetch {
     Snapshot,
     Sheet(BlattId),
+    HandIn(Vec<fm_domain::Command>),
 }
 
 /// The answer to a fetch, on its way to the phone (it can be overtaken by frames of the channel).
 enum Arrival {
     Snapshot(Result<Snapshot, Reason>),
     Sheet(BlattId, Result<SheetPage, Reason>),
+    HandedIn(Option<Vec<fm_domain::Answer>>),
 }
 
 /// One device, the person holding it, and what lies between it and the server.
@@ -201,6 +203,7 @@ impl Sim {
                         self.phones[p].up.push_back(msg);
                     }
                 }
+                Do::HandIn(commands) => self.phones[p].fetches.push_back(Fetch::HandIn(commands)),
                 Do::FetchSnapshot => self.phones[p].fetches.push_back(Fetch::Snapshot),
                 Do::FetchSheet(g) => self.phones[p].fetches.push_back(Fetch::Sheet(g)),
                 Do::SaveOutbox => self.phones[p].disk_out = self.phones[p].device.outbox().clone(),
@@ -223,6 +226,15 @@ impl Sim {
                         }
                         Notice::Refused { blatt, key, .. } => {
                             phone.made.remove(&(blatt.clone(), key.clone()));
+                        }
+                        // what nobody hears any more is not lost unseen: the person knows they are out
+                        Notice::Shut => {
+                            let out = phone.device.outbox();
+                            let sent = |g: &BlattId, op: &OpId| {
+                                out.inflight.iter().any(|c| matches!(&c.body, Body::Marks { blatt, marks } if blatt == g && marks.iter().any(|m| m.op == *op)))
+                            };
+                            let waiting = |g: &BlattId, key: &Key| out.marks.get(g).is_some_and(|marks| marks.contains_key(key));
+                            phone.made.retain(|(g, key), (op, _)| !sent(g, op) && !waiting(g, key));
                         }
                         _ => {}
                     }
@@ -259,6 +271,18 @@ impl Sim {
         let who = self.phones[p].who.clone();
         let arrival = match fetch {
             Fetch::Snapshot => Arrival::Snapshot(self.server.snapshot(&who, self.now)),
+            Fetch::HandIn(commands) => {
+                let heard = self.server.ctx(&who, self.now).may_send(&who, self.server.world());
+                Arrival::HandedIn(heard.then(|| {
+                    for command in commands {
+                        self.server.submit(0, &who, command, self.now);
+                    }
+                    let (outs, answers) = self.channel.commit_answering(&mut self.server, self.now, Some(0));
+                    self.route(outs);
+                    self.count("handed in after the end");
+                    answers
+                }))
+            }
             Fetch::Sheet(g) => {
                 let page = self.server.sheet(&who, &g, self.now).map(|bytes| bytes.page().expect("a readable page"));
                 Arrival::Sheet(g, page)
@@ -277,6 +301,7 @@ impl Sim {
         let dos = match arrival {
             Arrival::Snapshot(Ok(snapshot)) => device.got_snapshot(snapshot, now),
             Arrival::Snapshot(Err(reason)) => device.refused(None, &reason, now),
+            Arrival::HandedIn(answers) => device.handed_in(answers, now),
             Arrival::Sheet(_, Ok(page)) => device.got_sheet(page, now),
             Arrival::Sheet(g, Err(reason)) => device.refused(Some(&g), &reason, now),
         };

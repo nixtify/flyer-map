@@ -129,3 +129,25 @@ fn whom_a_lauf_lets_in_is_the_akteurs_to_say() {
     assert_eq!(serde_json::from_slice::<fm_rights::Grant>(&given.body).unwrap(), grant);
     assert_eq!((ask(&ben(), "l1").status, ask(&viewer(), "l1").status, ask(&anna(), "l9").status), (403, 403, 404));
 }
+
+/// A guest whose Lauf ended has no channel any more and reads nothing, but what they did in it is still taken for a while.
+#[test]
+fn after_the_end_of_the_lauf_its_guest_pushes_and_reads_nothing() {
+    let (mut a, mut ch) = open();
+    serve(&mut a, &mut ch, &admin(), Part::Push, &body(furniture()), NOW);
+    let say = |cid: &str, what| json!({ "commands": [command(cid, what)] }).to_string().into_bytes();
+    serve(&mut a, &mut ch, &anna(), Part::Push, &say("l", link_lauf("l1", "a1")), NOW);
+    serve(&mut a, &mut ch, &anna(), Part::Push, &say("e", fm_domain::Body::RunEnd { id: fm_domain::LaufId::new("l1"), at: None }), NOW + 10);
+    let gast = guest("gast", &["l1"]);
+    let late = say("m", marks("a1", vec![mark_in(1, fm_domain::Status::Completed, 5)]));
+    let served = serve(&mut a, &mut ch, &gast, Part::Push, &late, NOW + 1_000);
+    let pushed: fm_protocol::Pushed = serde_json::from_slice(&served.body).unwrap();
+    assert!(served.status == 200 && matches!(&pushed.answers[0].verdict, fm_domain::Verdict::Accepted { refused, .. } if refused.is_empty()));
+    for closed in [Part::Snapshot, Part::Sheet(blatt("a1")), Part::Catchup(0)] {
+        assert_eq!(serve(&mut a, &mut ch, &gast, closed, b"", NOW + 1_000).status, 403);
+    }
+    let mut past = gast.clone();
+    past.access.grants[0].not_after = Some(NOW + 999);
+    assert_eq!(serve(&mut a, &mut ch, &past, Part::Push, &late, NOW + 1_000).status, 403, "the access itself ran out");
+    assert_eq!(serve(&mut a, &mut ch, &gast, Part::Push, &late, NOW + 11 + fm_domain::LATE_MS).status, 403);
+}

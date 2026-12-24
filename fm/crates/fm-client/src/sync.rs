@@ -1,7 +1,7 @@
 //! The device's side of the channel: connecting, the feed, sending on the beat, catching up, starting over.
-use crate::device::{Device, Do, Link, Notice, Opening};
+use crate::device::{Device, Do, Door, Link, Notice, Opening};
 use crate::stored::FORM;
-use fm_domain::{apply, BlattId, Body, Command, CommandId, Entry, Event, Reason, Sheet, Verdict};
+use fm_domain::{apply, Answer, BlattId, Body, Command, CommandId, Entry, Event, Reason, Sheet, Verdict};
 use fm_protocol::{ClientMsg, ProtocolError, ServerMsg, SheetPage, Snapshot, MAX_COMMANDS};
 use fm_rights::{AccessSet, Action};
 use std::collections::BTreeSet;
@@ -53,8 +53,10 @@ impl Device {
 
     /// Time passes. Call this about once a second, and whenever the person did something.
     pub fn tick(&mut self, now: u64) -> Vec<Do> {
-        if self.shut {
-            return Vec::new();
+        match self.door {
+            Door::Open => {}
+            Door::HandingIn { at } if now.saturating_sub(at) >= ASK_AGAIN_MS && now >= self.hold_until => return self.hand_in(now),
+            _ => return Vec::new(),
         }
         let mut out = Vec::new();
         // a right ran out: what it let the person see goes, whether or not the server has anything to tell
@@ -102,6 +104,47 @@ impl Device {
         out
     }
 
+    /// Nothing is left to the person here. What they did and nobody has heard of is handed in first: a guest may have been without a network when the
+    /// Lauf ended.
+    pub(crate) fn leave(&mut self, now: u64) -> Vec<Do> {
+        self.link = Link::Down { retry_at: u64::MAX };
+        self.online.clear();
+        // from here on nothing more is done: it would never be sent
+        self.me.access = AccessSet::default();
+        self.hand_in(now)
+    }
+
+    fn hand_in(&mut self, now: u64) -> Vec<Do> {
+        if self.out.inflight.is_empty() {
+            let commands = self.gather();
+            self.out.inflight.extend(commands);
+        }
+        if self.out.inflight.is_empty() {
+            self.door = Door::Shut;
+            return vec![Do::Tell(Notice::Shut)];
+        }
+        self.door = Door::HandingIn { at: now };
+        vec![Do::HandIn(self.out.inflight.iter().take(MAX_COMMANDS).cloned().collect()), Do::SaveOutbox]
+    }
+
+    /// The answers to what was handed in. `None`: it is not even heard any more; it stays in the outbox, should the person be let in again.
+    pub fn handed_in(&mut self, answers: Option<Vec<Answer>>, now: u64) -> Vec<Do> {
+        if !matches!(self.door, Door::HandingIn { .. }) {
+            return Vec::new();
+        }
+        let Some(answers) = answers else {
+            self.door = Door::Shut;
+            return vec![Do::Tell(Notice::Shut)];
+        };
+        let before = self.out.inflight.len();
+        let mut out = self.frame(ServerMsg::Answers { answers, head: self.base.cursor }, now);
+        // what could not be stored is handed in again after a while
+        if !std::mem::take(&mut self.resend) && self.out.inflight.len() < before {
+            out.extend(self.hand_in(now));
+        }
+        out
+    }
+
     /// What goes out with this beat: the waiting commands in order, then marks (per sheet, in batches the protocol allows), then notes. What
     /// does not fit into one frame waits for the next beat.
     fn gather(&mut self) -> Vec<Command> {
@@ -132,6 +175,8 @@ impl Device {
     /// A frame from the server.
     pub fn frame(&mut self, msg: ServerMsg, now: u64) -> Vec<Do> {
         match msg {
+            // a channel that was opening while the door was shut: it is, until the app is started again
+            ServerMsg::Hello { .. } if self.door != Door::Open => Vec::new(),
             ServerMsg::Hello { head, floor, server_now, pace_ms, you, sight } => {
                 self.fresh |= you.principal != self.me.principal;
                 self.me = fm_domain::Caller::new(you.principal, you.access);
@@ -209,7 +254,7 @@ impl Device {
                 Vec::new()
             }
             ServerMsg::Error { code: ProtocolError::Version } => {
-                self.shut = true;
+                self.door = Door::Shut;
                 vec![Do::Tell(Notice::Update)]
             }
             ServerMsg::Error { code: ProtocolError::Forbidden } => {
