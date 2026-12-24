@@ -34,16 +34,6 @@ fn serde_wasm(v: &JsValue) -> Option<serde_json::Value> {
     serde_json::from_str(&text).ok()
 }
 
-/// The street map under ours, on request (P1): again whenever the style was put on anew.
-pub fn basemap(ui: crate::app::state::Ui, epoch: leptos::prelude::RwSignal<u32>) {
-    use leptos::prelude::*;
-    Effect::new(move |_| {
-        epoch.track();
-        let on = ui.basemap.get();
-        with(|h| bridge::basemap(&h.map, on));
-    });
-}
-
 /// The houses with a hint or note on them carry a ring, and the Sonder-Marker stand as points (P8): again whenever the notes or the houses
 /// change.
 pub fn notes(core: crate::core::Core, ui: crate::app::state::Ui, drawn: leptos::prelude::RwSignal<u32>) {

@@ -52,8 +52,12 @@ const invite = await call('POST', '/v6/invites', { body: { role: 'member', scope
 
 const browser = await chromium.launch();
 const errors = [];
+const street = { up: false };
+const STREET_STYLE = { version: 8, sources: { probe: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } }, layers: [{ id: 'probe-ground', type: 'background', paint: { 'background-color': '#eeeeee' } }, { id: 'probe-roads', type: 'line', source: 'probe' }] };
 async function device(width, height) {
   const context = await browser.newContext({ viewport: { width, height } });
+  // the street map under ours is another site: here a small one stands in for it, once `street.up` is set (until then nobody answers)
+  await context.route('https://tiles.openfreemap.org/**', (r) => (street.up ? r.fulfill({ json: STREET_STYLE }) : r.abort()));
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   // every refused request is looked at: only "who is signed in?" before signing in may answer 401
@@ -85,7 +89,19 @@ await lea.page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-hou
   console.log('  state:', JSON.stringify(await lea.page.evaluate(() => ({ houses: window.__fmMap?.querySourceFeatures('fm-houses').length, dots: window.__fmMap?.querySourceFeatures('fm-dots').length, zoom: window.__fmMap?.getZoom(), sheet: document.querySelector('.sheet.open h2')?.textContent, bar: !!document.querySelector('.workbar[role=region]') }))));
   throw e;
 });
-ok(true, 'the houses came from KV');
+ok(true, 'the houses came from KV, and are drawn while the street map does not answer');
+// it answers after all: laid under everything of ours, without a reload
+street.up = true;
+await lea.page.waitForFunction(() => window.__fmMap.getLayer('probe-roads'), null, { timeout: 90000 });
+const order = await lea.page.evaluate(() => window.__fmMap.getStyle().layers.map((l) => l.id));
+ok(order.indexOf('ground') < order.indexOf('probe-ground') && order.indexOf('probe-roads') < order.findIndex((id) => id === 'base-casing'), `the street map lies between our ground and our layers (${order.join(' ')})`);
+// another colour scheme is another style: ours and the street map are put on again
+for (const colorScheme of ['dark', 'light']) {
+  await lea.page.evaluate(() => window.__fmMap.removeLayer('probe-roads'));
+  await lea.page.emulateMedia({ colorScheme });
+  await lea.page.waitForFunction((d) => document.documentElement.dataset.theme === d && window.__fmMap.getLayer('probe-roads') && window.__fmMap.querySourceFeatures('fm-houses').length > 20, colorScheme, { timeout: 15000 });
+}
+ok(true, 'houses and street map come back with another colour scheme');
 await lea.page.evaluate(() => window.__fmMap.jumpTo({ zoom: 17.3, center: window.__fmMap.getCenter() }));
 await sleep(800);
 const target = await lea.page.evaluate(() => {
