@@ -196,7 +196,9 @@ fn what_is_not_on_the_earth_or_joins_to_nothing_is_no_piece() {
     let house_at = |x: u64| forged(1, &[&[0, 1, 0, 0, 0], &varint(x), &[0, 1]]);
     assert!(read(&house_at(2 * 1_800_000_000)).is_ok());
     assert_eq!(read(&house_at(2 * 1_800_000_001)), Err(MapError::Unreadable));
+    // the largest and the smallest number there is
     assert_eq!(read(&house_at(u64::MAX - 1)), Err(MapError::Unreadable));
+    assert_eq!(read(&house_at(u64::MAX)), Err(MapError::Unreadable));
     // a street whose first part goes on where the one before it ended
     assert_eq!(read(&forged(1, &[&[1, 0, 0, 0, 0, 1, 1, 0]])), Err(MapError::Unreadable));
     assert!(read(&forged(1, &[&[1, 0, 0, 0, 0, 1, 0, 0]])).is_ok());
