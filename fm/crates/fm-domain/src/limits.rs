@@ -25,7 +25,7 @@ pub const PAST_SKEW_MS: u64 = 60 * 24 * 60 * 60 * 1000;
 pub struct Limits {
     pub max_gruppen: u32,
     pub max_gebiete: u32,
-    /// Marks per Gebiet (tombstones count): a person with the right to mark cannot grow the storage without end by inventing keys.
+    /// Marks per Gebiet (tombstones count, and so does what lies beneath a mark): a person with the right to mark cannot grow the storage without end by inventing keys.
     pub max_marks_per_gebiet: u32,
     pub max_notes_per_gebiet: u32,
     pub max_active_runs: u32,

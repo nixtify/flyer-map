@@ -28,9 +28,12 @@ pub struct Part {
     /// The marks made in a Lauf, by their position in `m`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub l: BTreeMap<LaufId, Vec<u32>>,
-    /// What lies beneath the marks: `(the position in m, status, stamp, person, removed, the Lauf)`.
+    /// What lies beneath the marks: `(the position in m, status, stamp, person, removed, the position of its Lauf in r)`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub d: Vec<(u32, u8, OpId, u32, u8, Option<LaufId>)>,
+    pub d: Vec<(u32, u8, OpId, u32, u8, Option<u32>)>,
+    /// The Läufe named in `d`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub r: Vec<LaufId>,
     /// What was said about Läufe of the sheet; all of it is in part 0.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub g: Geltungen,
@@ -51,27 +54,34 @@ pub fn part_of_note(id: &NoteId, parts: u32) -> u32 {
     (fnv(id.as_str()) % u64::from(parts.max(1))) as u32
 }
 
+/// The names of a part, each listed once and then spoken of by its position.
+#[derive(Default)]
+struct Named(BTreeMap<String, u32>);
+
+impl Named {
+    fn place<T: Clone + std::fmt::Display>(&mut self, name: &T, list: &mut Vec<T>) -> u32 {
+        let next = list.len() as u32;
+        let at = *self.0.entry(name.to_string()).or_insert(next);
+        if at == next {
+            list.push(name.clone());
+        }
+        at
+    }
+}
+
 /// The parts `wanted` of a sheet cut into `parts` parts.
 pub fn cut(sheet: &Sheet, parts: u32, wanted: impl Fn(u32) -> bool) -> BTreeMap<u32, Part> {
     let mut out: BTreeMap<u32, Part> = (0..parts.max(1)).filter(|p| wanted(*p)).map(|p| (p, Part { v: VERSION, ..Part::default() })).collect();
-    let mut people: BTreeMap<u32, BTreeMap<String, u32>> = BTreeMap::new();
+    let mut named: BTreeMap<u32, (Named, Named)> = BTreeMap::new();
     for (key, mark) in &sheet.marks {
         let number = part_of_key(key, parts);
         let Some(part) = out.get_mut(&number) else { continue };
-        let known = people.entry(number).or_default();
-        let mut person = |by: &'_ str, list: &mut Vec<String>| match known.get(by) {
-            Some(at) => *at,
-            None => {
-                list.push(by.to_string());
-                let at = list.len() as u32 - 1;
-                known.insert(by.to_string(), at);
-                at
-            }
-        };
-        let (at, by) = (part.m.len() as u32, person(&mark.by, &mut part.by));
+        let (people, laeufe) = named.entry(number).or_default();
+        let (at, by) = (part.m.len() as u32, people.place(&mark.by, &mut part.by));
         for s in &mark.darunter {
-            let by = person(&s.by, &mut part.by);
-            part.d.push((at, s.status.index() as u8, s.op.clone(), by, u8::from(s.removed), s.lauf.clone()));
+            let by = people.place(&s.by, &mut part.by);
+            let lauf = s.lauf.as_ref().map(|lauf| laeufe.place(lauf, &mut part.r));
+            part.d.push((at, s.status.index() as u8, s.op.clone(), by, u8::from(s.removed), lauf));
         }
         if let Some(lauf) = &mark.lauf {
             part.l.entry(lauf.clone()).or_default().push(at);
@@ -90,7 +100,7 @@ pub fn cut(sheet: &Sheet, parts: u32, wanted: impl Fn(u32) -> bool) -> BTreeMap<
 }
 
 impl Part {
-    /// Lay this part over a sheet. `false`: the part is not one of ours (another version, a status or a person that does not exist).
+    /// Lay this part over a sheet. `false`: the part is not one of ours (another version, a status, a person or a Lauf that does not exist).
     pub fn lay_over(self, sheet: &mut Sheet) -> bool {
         if self.v != VERSION {
             return false;
@@ -102,6 +112,10 @@ impl Part {
         };
         let mut beneath: BTreeMap<u32, Vec<Schicht>> = BTreeMap::new();
         for (at, status, op, person, removed, lauf) in self.d {
+            let lauf = match lauf.map(|at| self.r.get(at as usize)) {
+                Some(None) => return false,
+                known => known.flatten().cloned(),
+            };
             let Some(layer) = layer(status, op, person, removed, lauf) else { return false };
             beneath.entry(at).or_default().push(layer);
         }

@@ -133,7 +133,9 @@ Gerät (Browser)                                       Cloudflare
   zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Löschen lässt die Häuser stehen; war er zurückgenommen, sind seine Markierungen
   danach endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Was nach seinem Ende markiert wurde, zählt wie immer ohne Lauf.
   Zieht ein Haus in ein anderes Gebiet um, nimmt es seine Schichten mit. Der Lauf merkt sich das Blatt (`Lauf.auch`) und wird auch dort zurückgenommen.
-  Grenze: Markiert ein Gerät dasselbe Haus ohne Netz in zwei Läufen, kommt nur die letzte Markierung an.
+  Aufräumen entfernt auch, was gerade nicht zählt. Die Grenze der Markierungen je Gebiet zählt jede Schicht. Grenzen: Markiert ein Gerät dasselbe Haus ohne
+  Netz in zwei Läufen, kommt nur die letzte Markierung an. Lagen auf einem Haus schon fünf Schichten, ist vergessen, was darunter war. Ist ein Lauf gelöscht,
+  können seine Gäste nichts mehr nachreichen.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein

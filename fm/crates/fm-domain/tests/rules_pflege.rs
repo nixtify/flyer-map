@@ -1,7 +1,7 @@
 //! A Lauf as a whole in the hands of the lead: its name, taking it back and counting it again, deleting it.
 mod support;
 
-use fm_domain::{judge, Body, Counts, Ctx, Event, LaufId, MarkIn, Reason, Status, Verdict, Why};
+use fm_domain::{judge, Body, Caller, Counts, Ctx, Event, LaufId, MarkIn, Reason, Status, Verdict, Why};
 use support::*;
 
 fn l(id: &str) -> LaufId {
@@ -218,10 +218,49 @@ fn a_house_goes_along_while_its_lauf_is_taken_back() {
 #[test]
 fn what_is_cleaned_away_stays_away_whatever_happens_to_its_lauf() {
     let mut b = two_laeufe();
+    // (house 1 by a phone whose clock is ahead of the server's)
+    b.ok(&anna(), done_in("l2", 1, NOW + 1_999, "ahead"));
+    b.now = NOW + 1_500;
     b.ok(&lead(), withdraw("l2"));
-    b.ok(&admin(), Body::Cleanup { gebiet: gebiet("a1"), keys: Some(vec![house(1)]), expect: Counts { marks: 1, notes: 0 } });
+    let clean = |keys: &[usize], marks| Body::Cleanup {
+        gebiet: gebiet("a1"),
+        keys: Some(keys.iter().map(|n| house(*n)).collect()),
+        expect: Counts { marks, notes: 0 },
+    };
+    b.ok(&admin(), clean(&[1], 1));
+    b.ok(&admin(), clean(&[2], 0));
     b.ok(&lead(), count_again("l2"));
-    assert_eq!(completed(&b), [2, 3], "house 1 was done in l2 too, but is cleaned away");
+    assert_eq!((completed(&b), houses(&b)), (vec![3], (0, 0)), "done in l2 too, but cleaned away while it did not count");
+}
+
+/// Known houses are no way around the limit: every further Lauf on them takes room too.
+#[test]
+fn what_lies_beneath_counts_for_the_limit() {
+    let mut b = two_laeufe();
+    assert_eq!(b.sheet("a1").layers(), 4);
+    b.frame.limits.max_marks_per_gebiet = 5;
+    b.ok(&anna(), run_start("l3", "a1"));
+    b.ok(&anna(), done_in("l3", 1, NOW + 2_000, "anna"));
+    assert_eq!(b.no(&anna(), done_in("l3", 2, NOW + 2_000, "anna")), Reason::LimitReached { limit: 5 });
+    b.ok(&anna(), done_in("l3", 1, NOW + 2_001, "anna"));
+    b.ok(&anna(), one("a1", 1, Status::Later, NOW + 2_002, "anna"));
+    // nor is handing them over
+    b.ok(&admin(), done_in("l3", 2, NOW + 2_003, "admin"));
+    b.frame.limits.max_marks_per_gebiet = 1;
+    let over = Body::Move { from: gebiet("a1"), to: gebiet("a2"), keys: vec![house(2)] };
+    assert_eq!(b.no(&admin(), over), Reason::LimitReached { limit: 1 });
+}
+
+/// Who heard of the Lauf hears that it is gone, and nobody else.
+#[test]
+fn that_a_lauf_is_gone_reaches_who_knew_of_it() {
+    let mut b = two_laeufe();
+    let gone = remove(&b, "l1");
+    let events = b.run(&lead(), gone).events;
+    let event = events.iter().find(|e| matches!(e, Event::LaufRemoved { .. })).expect("gone");
+    let sees = |who: &Caller| Ctx::new(&b.frame.org, &b.frame.aktion, who, &b.world, b.now, &b.frame.limits).sees(&b.world, event);
+    assert!(sees(&admin()) && sees(&lead()) && sees(&anna()) && sees(&ben()), "an ended Lauf is everybody's to see");
+    assert!(!sees(&guest("gast", &["l2"])) && !sees(&stranger()));
 }
 
 #[test]

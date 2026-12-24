@@ -7,7 +7,7 @@ use crate::{
     ids::{LaufId, NoteId},
     key::{EntityKind, Key},
     model::{Counts, Notiz},
-    schicht::{Geltung, Geltungen, Schicht},
+    schicht::{Geltung, Geltungen, Schicht, MAX_LAYERS},
     status::Status,
 };
 use serde::{Deserialize, Serialize};
@@ -71,7 +71,12 @@ impl Sheet {
 
     /// How many layers the marks have in all (the size of what is stored of them).
     pub fn layers(&self) -> usize {
-        self.marks.values().map(|m| m.darunter.len().max(1) + usize::from(!m.is_hidden() && !m.darunter.is_empty())).sum()
+        self.marks.values().map(Mark::layers).sum()
+    }
+
+    /// Would the sheet hold more than `limit` layers with so many more? (Counted only when it comes near: this is asked with every mark.)
+    pub(crate) fn outgrows(&self, limit: u32, more: usize) -> bool {
+        more > 0 && self.marks.len() * MAX_LAYERS + more > limit as usize && self.layers() + more > limit as usize
     }
 
     /// Hear whether what was marked in a Lauf counts. The later word stands.

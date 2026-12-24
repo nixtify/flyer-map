@@ -93,6 +93,11 @@ impl Mark {
         self.darunter.iter().map(|s| &s.op).chain([&self.op]).max().unwrap_or(&self.op)
     }
 
+    /// How many layers are kept of the key (what is empty takes no room).
+    pub(crate) fn layers(&self) -> usize {
+        self.darunter.len() + usize::from(!self.op.as_str().is_empty())
+    }
+
     /// Nothing counts, but there is something that would if its Lauf did.
     pub(crate) fn is_hidden(&self) -> bool {
         self.removed && !self.darunter.is_empty()

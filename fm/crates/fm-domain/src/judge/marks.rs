@@ -64,18 +64,18 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
     }
     // against what is held (a tombstone is held too: an edit older than the removal stays removed)
     let mut winners: Vec<(&MarkIn, Option<LaufId>)> = Vec::new();
-    let mut new_rows = 0u32;
+    let mut more = 0;
     for (_, mark) in newest.values() {
         let lauf = lauf::of_mark(world, cx, blatt, &resource, mark);
         let new = Mark { status: mark.status, op: mark.op.clone(), by: cx.principal.to_string(), lauf: lauf.clone(), removed: false, darunter: Vec::new() };
-        if stored.with_mark(&mark.key, new).is_none() {
+        let Some(new) = stored.with_mark(&mark.key, new) else {
             done.stale += 1;
             continue;
-        }
-        new_rows += u32::from(!stored.marks.contains_key(&mark.key));
+        };
+        more += new.layers() - stored.marks.get(&mark.key).map_or(0, Mark::layers).min(new.layers());
         winners.push((mark, lauf));
     }
-    if new_rows > 0 && (stored.marks.len() as u32).saturating_add(new_rows) > cx.limits.max_marks_per_gebiet {
+    if stored.outgrows(cx.limits.max_marks_per_gebiet, more) {
         return Err(Reason::LimitReached { limit: cx.limits.max_marks_per_gebiet }.into());
     }
     // oldest stamp first: the order in the log is the order of the race
