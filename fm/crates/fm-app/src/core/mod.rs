@@ -9,6 +9,7 @@ pub(crate) mod net;
 pub mod passkey;
 pub mod remote;
 mod run;
+pub mod scan;
 pub mod source;
 pub(crate) mod store;
 

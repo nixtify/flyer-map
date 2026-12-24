@@ -60,6 +60,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   erscheinen sofort.
 - P7 Aktivität: je Person „heute N Häuser“ und wann zuletzt, die letzten Änderungen.
 - Anmelden mit Passwort oder Passkey; Beitreten per Code oder Link (`#code=…`).
+- Einladung als QR-Code zeigen und in der App scannen (Startseite), auch für schon Angemeldete. Der Code wird erkannt, ob getippt, als ganzer
+  Link eingefügt oder gescannt; ohne Kamera oder ohne Erlaubnis bleibt das Feld.
 - W7a Schalter je Team: die Teamleitung stellt ein, was Mitglieder dürfen (Markieren, Notizen, Läufe starten, Personenzahl, Gäste einladen, beendete
   Läufe berichtigen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
 

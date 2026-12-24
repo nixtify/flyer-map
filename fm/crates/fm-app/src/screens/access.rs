@@ -6,6 +6,7 @@ use crate::{
     core::Core,
     model::{search::fits, words},
     screens::people::{ask, gruppe_namer, scope_words},
+    text::t,
     ui::*,
 };
 use fm_protocol::{display_code, Invite, PeopleAsk, Person};
@@ -179,6 +180,7 @@ pub fn InviteSheet(core: Core, ui: Ui) -> impl IntoView {
                 view! {
                     <div class="stack invite-made">
                         <span class="label">{what}</span>
+                        <QrCode text=crate::platform::join_link(&display_code(&inv.code)) label=t().beitreten_qr() />
                         <p class="invite-code code-text" aria-label="Einladungscode">{display_code(&inv.code)}</p>
                         <div class="button-row">
                             <Button label="Link teilen" tone=Tone::Filled icon=IconName::Link on_click=move |()| hand_on(ui, &c1, true) />
