@@ -5,9 +5,18 @@ use web_sys::{Request, RequestCredentials, RequestInit, Response};
 
 /// What came back: the status, and the body as bytes. `Err` when nothing came back (no network, no server).
 pub async fn call(method: &str, path: &str, body: Option<Vec<u8>>, json: bool) -> Result<(u16, Vec<u8>), String> {
+    counted(method, path, body, json, None).await
+}
+
+/// A GET that is given up after `wait_ms`, for what can be had in another way too.
+pub async fn get_within(path: &str, wait_ms: u32) -> Result<(u16, Vec<u8>), String> {
+    counted("GET", path, None, false, Some(wait_ms)).await
+}
+
+async fn counted(method: &str, path: &str, body: Option<Vec<u8>>, json: bool, wait_ms: Option<u32>) -> Result<(u16, Vec<u8>), String> {
     let route = format!("{method} {}", route(path));
     let started = crate::diag::now();
-    let out = fetch(method, path, body, json).await;
+    let out = fetch(method, path, body, json, wait_ms).await;
     let ms = crate::diag::now() - started;
     match &out {
         Ok((status, bytes)) => {
@@ -93,13 +102,17 @@ pub fn route(path: &str) -> String {
     path.split('/').map(|part| if part.is_empty() || WORDS.contains(&part) { part } else { ":id" }).collect::<Vec<_>>().join("/")
 }
 
-async fn fetch(method: &str, path: &str, body: Option<Vec<u8>>, json: bool) -> Result<(u16, Vec<u8>), String> {
+async fn fetch(method: &str, path: &str, body: Option<Vec<u8>>, json: bool, wait_ms: Option<u32>) -> Result<(u16, Vec<u8>), String> {
     let init = RequestInit::new();
     init.set_method(method);
     init.set_credentials(RequestCredentials::SameOrigin);
     if let Some(bytes) = body {
         init.set_body(&js_sys::Uint8Array::from(bytes.as_slice()).into());
     }
+    let _limit = match wait_ms {
+        Some(ms) => Some(Limit::on(&init, ms).ok_or("no window")?),
+        None => None,
+    };
     let request = Request::new_with_str_and_init(path, &init).map_err(|e| format!("{e:?}"))?;
     if json {
         let _ = request.headers().set("content-type", "application/json");
@@ -120,6 +133,37 @@ async fn read(request: &Request) -> Result<(u16, Vec<u8>), JsValue> {
 pub enum Failed {
     TimedOut,
     Other,
+}
+
+/// Gives a request up after a while; dropped, it no longer does.
+struct Limit {
+    passed: std::rc::Rc<std::cell::Cell<bool>>,
+    id: i32,
+    _timer: wasm_bindgen::closure::Closure<dyn FnMut()>,
+}
+
+impl Limit {
+    fn on(init: &RequestInit, wait_ms: u32) -> Option<Limit> {
+        let window = web_sys::window()?;
+        let abort = web_sys::AbortController::new().ok()?;
+        init.set_signal(Some(&abort.signal()));
+        let passed = std::rc::Rc::new(std::cell::Cell::new(false));
+        let flag = passed.clone();
+        let timer = wasm_bindgen::closure::Closure::once(move || {
+            flag.set(true);
+            abort.abort();
+        });
+        let id = window.set_timeout_with_callback_and_timeout_and_arguments_0(timer.as_ref().unchecked_ref(), wait_ms as i32).ok()?;
+        Some(Limit { passed, id, _timer: timer })
+    }
+}
+
+impl Drop for Limit {
+    fn drop(&mut self) {
+        if let Some(window) = web_sys::window() {
+            window.clear_timeout_with_handle(self.id);
+        }
+    }
 }
 
 /// A form POST to another site (the map source): without cookies, given up after `wait_ms`. Counted like every request, as "extern".
@@ -154,12 +198,10 @@ pub async fn source(url: &str, form: String, wait_ms: u32) -> Result<(u16, Vec<u
 /// A request to another site: without cookies, given up after `wait_ms`; a POST when there is a form, else a GET. Not counted here: what a
 /// failure means for the work is known to who asks (`net.failed` is about our own server and the map source).
 pub async fn elsewhere(url: &str, form: Option<String>, wait_ms: u32) -> Result<(u16, Vec<u8>), Failed> {
-    let window = web_sys::window().ok_or(Failed::Other)?;
-    let abort = web_sys::AbortController::new().map_err(|_| Failed::Other)?;
     let init = RequestInit::new();
     init.set_method(if form.is_some() { "POST" } else { "GET" });
     init.set_credentials(RequestCredentials::Omit);
-    init.set_signal(Some(&abort.signal()));
+    let limit = Limit::on(&init, wait_ms).ok_or(Failed::Other)?;
     if let Some(form) = &form {
         init.set_body(&form.into());
     }
@@ -167,17 +209,7 @@ pub async fn elsewhere(url: &str, form: Option<String>, wait_ms: u32) -> Result<
     if form.is_some() {
         let _ = request.headers().set("content-type", "application/x-www-form-urlencoded");
     }
-    let timed_out = std::rc::Rc::new(std::cell::Cell::new(false));
-    let (flag, stop) = (timed_out.clone(), abort.clone());
-    let timer = wasm_bindgen::closure::Closure::once(move || {
-        flag.set(true);
-        stop.abort();
-    });
-    let id = window.set_timeout_with_callback_and_timeout_and_arguments_0(timer.as_ref().unchecked_ref(), wait_ms as i32).unwrap_or(0);
-    let out = read(&request).await;
-    window.clear_timeout_with_handle(id);
-    drop(timer);
-    out.map_err(|_| if timed_out.get() { Failed::TimedOut } else { Failed::Other })
+    read(&request).await.map_err(|_| if limit.passed.get() { Failed::TimedOut } else { Failed::Other })
 }
 
 /// A JSON request; the answer parsed as JSON (`Null` when it is none).
@@ -196,6 +228,7 @@ mod tests {
         assert_eq!(super::route("/v6/invites/redeem"), "/v6/invites/redeem");
         // an id that looks like a word is an id all the same
         assert_eq!(super::route("/v6/aktionen/fruehjahr/snapshot"), "/v6/aktionen/:id/snapshot");
+        assert_eq!(super::route("/v7/karte/b/27_160.json"), "/v7/karte/:id/:id", "it names a place");
         assert_eq!(super::route("/pieces/c12.34.fm"), "/pieces/:id");
         assert_eq!(super::route("https://example.org/api/interpreter"), "extern");
     }
