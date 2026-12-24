@@ -1,23 +1,24 @@
-//! The only place where the rules ask for rights. Every question goes to `fm_rights::decide` with the `Resource` the thing really is (its world and
+//! The only place where the rules ask for rights. Every question goes to `fm_rights::decide` with the `Resource` the thing really is (its task and
 //! Gruppe as held, never as the device claims). There is no second rule set here, only two translations: from "this command on that thing" to a
 //! question, and from the state to the rights that follow from it ([`effective`]).
 use crate::{
     answer::{Reason, Why},
+    blatt::BlattId,
     caller::Caller,
     event::Event,
     limits::Limits,
     model::Gebiet,
     world::{Held, World},
 };
-use fm_rights::{decide, AccessSet, Action, AktionId, Art, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Role, Scope};
+use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Role, Scope};
 
-/// The grants of a caller plus those that follow from the state of the Aktion: whoever has taken a Gebiet over (Abholen) works in it as a Helper
+/// The grants of a caller plus those that follow from the state of the Aktion: whoever has taken a Gebiet over collects in it as a Helper
 /// for as long as they hold it and still have the right that let them take it. Nothing is stored for this; giving the Gebiet back ends it.
 pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId, now: u64) -> AccessSet {
     let mut grants = caller.access.grants.clone();
     for g in world.gebiete.values().filter(|h| !h.deleted).map(|h| &h.value) {
         if g.collected.as_ref().is_some_and(|c| c.by == caller.principal) {
-            let resource = Resource::gebiet(org, aktion, &g.id, g.art, g.gruppe.as_ref());
+            let resource = Resource::gebiet(org, aktion, &g.id, Aufgabe::Einsammeln, g.einsammeln.as_ref());
             if decide(&caller.access, now, Action::Collect, &resource).is_allowed() {
                 grants.push(Grant::new(Role::Helper, Scope::Gebiet { org: org.clone(), aktion: aktion.clone(), gebiet: g.id.clone() }));
             }
@@ -42,7 +43,7 @@ pub(crate) fn why(denial: Denial) -> Why {
         Denial::NoGrant => Why::NoGrant,
         Denial::Expired => Why::Expired,
         Denial::OutOfScope => Why::OutOfScope,
-        Denial::WrongArt => Why::WrongArt,
+        Denial::WrongAufgabe => Why::WrongArt,
         // the last two come from handing out roles, which is not a question asked here
         Denial::MissingCapability | Denial::RoleScopeMismatch | Denial::CannotHandOut => Why::MissingCapability,
     }
@@ -58,12 +59,13 @@ impl<'a> Ctx<'a> {
     pub fn gruppe_resource(&self, id: &GruppeId) -> Resource {
         Resource::gruppe(self.org, self.aktion, id)
     }
-    /// A Gebiet of the given world and Gruppe (the Gruppe only counts for Austeilen).
-    pub fn area_resource(&self, id: &GebietId, art: Art, gruppe: Option<&GruppeId>) -> Resource {
-        Resource::gebiet(self.org, self.aktion, id, art, gruppe)
+    /// A Gebiet in one task, with the Gruppe it is given to for that.
+    pub fn resource(&self, g: &Gebiet, aufgabe: Aufgabe) -> Resource {
+        Resource::gebiet(self.org, self.aktion, &g.id, aufgabe, g.zuteilung(aufgabe))
     }
+    /// A Gebiet as such (its outline and name): what is asked in the task it was drawn for.
     pub fn gebiet_resource(&self, g: &Gebiet) -> Resource {
-        self.area_resource(&g.id, g.art, g.gruppe.as_ref())
+        self.resource(g, g.own())
     }
     pub fn decide(&self, action: Action, resource: &Resource) -> Decision {
         decide(&self.access, self.now, action, resource)
@@ -81,23 +83,38 @@ impl<'a> Ctx<'a> {
     pub fn may(&self, action: Action, g: &Gebiet) -> bool {
         self.decide(action, &self.gebiet_resource(g)).is_allowed()
     }
+    /// The same question about one sheet of the Gebiet. (No to a sheet it does not have.)
+    pub fn may_in(&self, action: Action, g: &Gebiet, blatt: &BlattId) -> bool {
+        g.aufgabe(blatt).is_some_and(|aufgabe| self.decide(action, &self.resource(g, aufgabe)).is_allowed())
+    }
+    /// May the caller know of the Gebiet (see its outline)? Yes, if they work in any of its tasks.
+    pub fn knows(&self, g: &Gebiet) -> bool {
+        g.blaetter().iter().any(|(aufgabe, _)| self.decide(Action::Outline, &self.resource(g, *aufgabe)).is_allowed())
+    }
 
     /// The Gebiet (also a deleted one), if the caller may know of it (may see its outline). Whoever may not gets the same answer as for a Gebiet
     /// that is not there, so that ids cannot be probed.
     pub fn visible<'w>(&self, world: &'w World, id: &GebietId) -> Result<&'w Held<Gebiet>, Reason> {
         crate::judge::validate::id(id.as_str())?;
-        world.gebiete.get(id).filter(|held| self.may(Action::Outline, &held.value)).ok_or(Reason::NotFound)
+        world.gebiete.get(id).filter(|held| self.knows(&held.value)).ok_or(Reason::NotFound)
     }
 
-    /// May the caller be told of this event? Marks, notes and Läufe of a Gebiet need the right to read it, the outline of a Gebiet and who took
+    /// The Gebiet a sheet belongs to and what a right in that task is asked about. A sheet the Gebiet does not have is not there.
+    pub fn sheet<'w>(&self, world: &'w World, blatt: &BlattId) -> Result<(&'w Held<Gebiet>, Resource), Reason> {
+        let held = self.visible(world, &blatt.gebiet)?;
+        let aufgabe = held.value.aufgabe(blatt).ok_or(Reason::NotFound)?;
+        Ok((held, self.resource(&held.value, aufgabe)))
+    }
+
+    /// May the caller be told of this event? Marks, notes and Läufe need the right to read their sheet, the outline of a Gebiet and who took
     /// it over need the right to see its outline, Gruppen the right to be in the Aktion. Asked after the event is applied.
     pub fn sees(&self, world: &World, event: &Event) -> bool {
         let Some(id) = event.gebiet() else { return self.enter().is_ok() };
         let Some(held) = world.gebiete.get(id) else { return false };
-        let action = match event {
-            Event::GebietSet { .. } | Event::GebietRemoved { .. } | Event::Collected { .. } | Event::Released { .. } => Action::Outline,
-            _ => Action::Read,
+        let sheet = match event {
+            Event::LaufSet { lauf } | Event::LaufEnded { lauf } => Some(&lauf.blatt),
+            _ => event.sheet(),
         };
-        self.may(action, &held.value)
+        sheet.map_or_else(|| self.knows(&held.value), |blatt| self.may_in(Action::Read, &held.value, blatt))
     }
 }

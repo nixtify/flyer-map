@@ -18,7 +18,7 @@ use crate::{
     },
     ui::*,
 };
-use fm_domain::{Action, GebietId};
+use fm_domain::{Action, BlattId, GebietId};
 use leptos::prelude::*;
 
 /// How many Gebiete the panel lists; the rest is one tap away on the page of the Gebiete.
@@ -49,7 +49,7 @@ pub fn Startfeld(core: Core, ui: Ui, runs: Memo<Vec<Run>>) -> impl IntoView {
                     .filter(|h| !h.deleted && i.device.may(Action::Mark, &h.value.id, now))
                     .map(|h| {
                         let (g, houses) = (&h.value, overview::houses(&h.value));
-                        let p = Progress::of(&i.device.tally(&g.id), houses).percent();
+                        let p = Progress::of(&i.device.tally(&BlattId::own(&g.id)), houses).percent();
                         (g.id.clone(), g.name.clone(), format!("{} · {p} % fertig", words::houses(houses)), p)
                     })
                     .collect()

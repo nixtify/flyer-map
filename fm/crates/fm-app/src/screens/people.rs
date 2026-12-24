@@ -5,6 +5,7 @@ use crate::{
     model::{search::fits, words},
     ui::*,
 };
+use fm_domain::BlattId;
 use fm_protocol::{PeopleAsk, Person};
 use fm_rights::{may_grant, Grant, Scope};
 use leptos::prelude::*;
@@ -86,7 +87,7 @@ fn hold_all(core: Core, ui: Ui) {
                 .collect()
         })
         .unwrap_or_default();
-    let fresh: Vec<_> = ids.into_iter().filter(|g| !core.peek(|i| i.device.opened().contains(g)).unwrap_or(true)).collect();
+    let fresh: Vec<_> = ids.into_iter().filter(|g| !core.peek(|i| i.device.opened().contains(&BlattId::own(g))).unwrap_or(true)).collect();
     for g in &fresh {
         core.open(g);
     }
@@ -105,7 +106,7 @@ fn activity(core: Core) -> (std::collections::BTreeMap<String, crate::model::act
     let since = crate::model::activity::start_of_day(crate::core::now(), offset);
     core.read(|i| {
         let ids: Vec<_> = i.device.opened().into_iter().cloned().collect();
-        let sheets: Vec<(fm_domain::GebietId, fm_domain::Sheet)> = ids.into_iter().filter_map(|g| i.device.sheet(&g).map(|s| (g, s))).collect();
+        let sheets: Vec<(BlattId, fm_domain::Sheet)> = ids.into_iter().filter_map(|g| i.device.sheet(&g).map(|s| (g, s))).collect();
         (crate::model::activity::days(sheets.iter().map(|(_, s)| s), since), crate::model::activity::latest(sheets.iter().map(|(g, s)| (g, s)), 8))
     })
     .unwrap_or_default()

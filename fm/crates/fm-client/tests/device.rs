@@ -3,7 +3,7 @@
 mod rig;
 
 use fm_aktion::Fault;
-use fm_client::Notice;
+use fm_client::{Do, Notice};
 use fm_domain::{Action, Art, Body, Caller, GruppeIn, Reason, Status};
 use fm_protocol::{ClientMsg, ProtocolError, ServerMsg};
 use fm_testkit::*;
@@ -15,7 +15,7 @@ fn a_mark_shows_at_once_goes_out_with_the_beat_and_stays_shown_until_it_is_confi
     rig.open("a1");
     rig.mark("a1", 1, Status::Completed);
     assert_eq!(
-        (rig.status("a1", 1), rig.device.waiting(), rig.device.tally(&gebiet("a1")).houses),
+        (rig.status("a1", 1), rig.device.waiting(), rig.device.tally(&blatt("a1")).houses),
         (Status::Completed, 1, [0, 1, 0, 0]),
         "seen at once, counted at once"
     );
@@ -34,7 +34,7 @@ fn a_mark_shows_at_once_goes_out_with_the_beat_and_stays_shown_until_it_is_confi
     rig.beat();
     assert_eq!((rig.status("a1", 1), rig.device.waiting(), rig.stored("a1", 1)), (Status::Later, 0, Some(Status::Later)));
     assert!(rig.device.outbox().settling.is_empty() && rig.device.cursor() == rig.server.head());
-    assert!(rig.device.mark(&gebiet("a2"), &house(1), Status::Completed, rig.now).is_err(), "not offered where she may not mark");
+    assert!(rig.device.mark(&blatt("a2"), &house(1), Status::Completed, rig.now).is_err(), "not offered where she may not mark");
     assert!(rig.device.may(Action::Mark, &gebiet("a1"), rig.now) && !rig.device.may(Action::Mark, &gebiet("a2"), rig.now));
 }
 
@@ -78,15 +78,15 @@ fn offline_edits_survive_the_app_being_killed_and_what_was_sent_goes_out_again_a
 #[test]
 fn a_page_that_arrives_late_is_completed_by_what_came_meanwhile() {
     let mut rig = Rig::live(anna());
-    let dos = rig.device.open(&gebiet("a1"), rig.now);
+    let dos = rig.device.open(&blatt("a1"), rig.now);
     rig.run(dos);
     // the page is read on the server now and travels slowly
-    let page = rig.page(&gebiet("a1")).expect("page");
+    let page = rig.page(&blatt("a1")).expect("page");
     rig.wants_sheets.clear();
     rig.other(&admin(), marks("a1", vec![mark(house(7), Status::Completed, stamp(rig.now, "adm"))]));
     rig.beat();
-    assert_eq!(rig.device.sheet(&gebiet("a1")), None, "the entry came over the channel; the sheet is not here yet");
-    let dos = rig.device.got_sheet(page);
+    assert_eq!(rig.device.sheet(&blatt("a1")), None, "the entry came over the channel; the sheet is not here yet");
+    let dos = rig.device.got_sheet(page, rig.now);
     rig.run(dos);
     assert_eq!(rig.status("a1", 7), Status::Completed, "the page did not hold the entry; it was kept and follows the page");
 }
@@ -104,7 +104,7 @@ fn the_same_entries_again_change_nothing() {
     // the frame with the taking arrives a second time
     entries.truncate(1);
     assert_eq!(entries[0].event.kind(), "collected");
-    let dos = rig.device.frame(ServerMsg::Entries { entries, head: head + 1 }, rig.now);
+    let dos = rig.device.frame(ServerMsg::Entries { from: head, entries, head: head + 1 }, rig.now);
     rig.run(dos);
     assert_eq!(rig.device.world().gebiet(&gebiet("h1")).and_then(|g| g.collected.clone()), None, "an entry it has is skipped: the Gebiet is not taken again");
     assert_eq!(rig.device.cursor(), rig.server.head());
@@ -130,7 +130,7 @@ fn when_what_she_may_read_changes_the_device_starts_over_even_if_the_app_is_kill
     assert!(rig.wants_snapshot, "killed before the snapshot came: it asks again instead of going on with what it holds");
     rig.bring();
     assert_eq!(rig.device.world().laeufe.len(), 1);
-    assert!(rig.device.is_live() && !rig.device.base().stale && rig.device.sheet(&gebiet("a1")).is_some(), "and the sheets it held are fetched again");
+    assert!(rig.device.is_live() && !rig.device.base().stale && rig.device.sheet(&blatt("a1")).is_some(), "and the sheets it held are fetched again");
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn the_hello_says_what_the_person_may_do_now() {
     rig.tick(60_000);
     assert!(rig.wants_snapshot, "other rights: nothing held is known to be hers to see");
     rig.bring();
-    assert!(!rig.device.may(Action::Mark, &gebiet("a1"), rig.now) && rig.device.mark(&gebiet("a1"), &house(1), Status::Completed, rig.now).is_err());
+    assert!(!rig.device.may(Action::Mark, &gebiet("a1"), rig.now) && rig.device.mark(&blatt("a1"), &house(1), Status::Completed, rig.now).is_err());
     // and then she was removed altogether
     rig.drop_connection();
     rig.who = stranger();
@@ -291,7 +291,7 @@ fn joining_a_lauf_just_started_on_this_device_counts_once_the_server_has_it() {
 fn a_sheet_let_go_while_a_command_needs_it_keeps_the_command_shown() {
     let mut rig = Rig::live(lead());
     let l1 = fm_domain::LaufId::new("l1");
-    let a1 = fm_domain::GebietId::new("a1");
+    let a1 = blatt("a1");
     // the page of the Lauf holds the sheet of its Gebiet
     let dos = rig.device.open(&a1, rig.now);
     rig.run(dos);
@@ -329,14 +329,124 @@ fn a_sonder_marker_shows_at_once_and_is_one_once_the_server_has_it() {
     let mut rig = Rig::live(anna());
     rig.open("a1");
     let pin = Pin { title: "Altpapier".into(), status: PinStatus::Open };
-    let (id, dos) = rig.device.note(None, &gebiet("a1"), &house(1), None, "Hof", Some(&pin), false, rig.now).expect("taken");
+    let (id, dos) = rig.device.note(None, &blatt("a1"), &house(1), None, "Hof", Some(&pin), false, rig.now).expect("taken");
     rig.run(dos);
-    let shown = |rig: &Rig| rig.device.sheet(&gebiet("a1")).and_then(|s| s.notes.get(&id).and_then(|n| n.pin.clone()));
+    let shown = |rig: &Rig| rig.device.sheet(&blatt("a1")).and_then(|s| s.notes.get(&id).and_then(|n| n.pin.clone()));
     assert_eq!(shown(&rig), Some(pin.clone()), "shown at once");
     rig.tick(PACE);
     rig.beat();
     rig.beat();
     assert_eq!((rig.device.waiting(), shown(&rig)), (0, Some(pin.clone())), "and as the server has it");
     let whole = fm_domain::Key::new("a:a1");
-    assert_eq!(rig.device.note(None, &gebiet("a1"), &whole, None, "", Some(&pin), false, rig.now).err(), Some(Reason::BadKey), "not on a whole Gebiet");
+    assert_eq!(rig.device.note(None, &blatt("a1"), &whole, None, "", Some(&pin), false, rig.now).err(), Some(Reason::BadKey), "not on a whole Gebiet");
+}
+
+/// Deleting asks what is left behind, in both tasks. The device rarely holds both sheets; the Gebiet is gone from its view all the same.
+#[test]
+fn a_deleted_gebiet_is_gone_at_once_though_its_sheets_are_not_held() {
+    let mut rig = Rig::live(admin());
+    let (_, dos) = rig.device.act(Body::GebietRemove { id: gebiet("a1"), base_rev: 1 }, rig.now);
+    rig.run(dos);
+    assert!(rig.device.opened().is_empty() && rig.device.world().gebiet(&gebiet("a1")).is_none());
+}
+
+/// Distributing and collecting in the same Gebiet, on one device: two sheets, opened and marked apart.
+#[test]
+fn a_device_works_in_both_tasks_of_a_gebiet() {
+    let mut rig = Rig::live(admin());
+    rig.open("a1");
+    rig.open("a1!e");
+    rig.mark("a1", 1, Status::Completed);
+    rig.mark("a1!e", 1, Status::Later);
+    let shown = |rig: &Rig| (rig.status("a1", 1), rig.status("a1!e", 1));
+    assert_eq!(shown(&rig), (Status::Completed, Status::Later), "at once");
+    rig.tick(PACE);
+    rig.beat();
+    rig.beat();
+    assert_eq!((shown(&rig), rig.device.waiting()), ((Status::Completed, Status::Later), 0), "and once the server has it");
+}
+
+/// A Gebiet that is taken from her Gruppe while her phone is away: she may not even be told, and the device still learns that it holds too much.
+#[test]
+fn a_gebiet_that_left_her_sight_while_she_was_away_is_gone() {
+    let mut rig = Rig::live(anna());
+    let h = |group: Option<&str>, rev| {
+        let body = area("h", Art::Abholen, None, None, square(0, 2), rev);
+        group.map_or(body.clone(), |g| fm_testkit::collected_by(body, g))
+    };
+    rig.other(&admin(), h(Some("nord"), 1));
+    rig.beat();
+    rig.bring();
+    assert!(rig.device.world().gebiet(&gebiet("h")).is_some());
+    rig.drop_connection();
+    rig.other(&admin(), h(None, 2));
+    rig.beat();
+    rig.tick(60_000);
+    rig.bring();
+    assert!(rig.device.is_live() && rig.device.world().gebiet(&gebiet("h")).is_none());
+}
+
+/// The rules of sight changed with an update: the copy an older app stored is made anew once, though nothing in the log says so.
+#[test]
+fn a_copy_made_by_older_rules_of_sight_is_made_anew() {
+    let mut rig = Rig::live(anna());
+    rig.drop_connection();
+    let old = rig.disk.1.as_mut().expect("a stored copy");
+    old.sight = 0;
+    old.world.gebiete.remove(&gebiet("a2"));
+    rig.restart();
+    rig.tick(60_000);
+    rig.bring();
+    assert!(rig.device.is_live() && rig.device.world().gebiet(&gebiet("a2")).is_some());
+    rig.drop_connection();
+    rig.tick(60_000);
+    assert!(!rig.wants_snapshot && rig.device.is_live(), "once");
+}
+
+/// A page read while she might read the Gebiet and overtaken by the news that she no longer may is not kept.
+#[test]
+fn a_page_overtaken_by_the_loss_of_the_gebiet_is_dropped() {
+    let mut rig = Rig::live(anna());
+    let dos = rig.device.open(&blatt("a1"), rig.now);
+    rig.run(dos);
+    let page = rig.page(&blatt("a1")).expect("page");
+    rig.wants_sheets.clear();
+    rig.other(&admin(), area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 1));
+    rig.beat();
+    rig.bring();
+    // asked for by the person before the news was in, answered after it
+    let dos = rig.device.open(&blatt("a1"), rig.now);
+    rig.run(dos);
+    rig.wants_sheets.clear();
+    let dos = rig.device.got_sheet(page, rig.now);
+    rig.run(dos);
+    assert!(rig.device.opened().is_empty(), "{:?}", rig.device.opened());
+}
+
+/// The feed says from where it continues. A device whose copy ends earlier (an older snapshot arrived after newer entries) asks for the rest
+/// instead of stepping over it.
+#[test]
+fn a_gap_in_the_feed_is_asked_for() {
+    let mut rig = Rig::live(anna());
+    let before = rig.device.cursor();
+    let dos = rig.device.frame(ServerMsg::Entries { from: before + 2, entries: vec![], head: before + 3 }, rig.now);
+    assert_eq!(dos, vec![Do::Send(ClientMsg::Subscribe { since: Some(before) })]);
+    assert_eq!(rig.device.cursor(), before, "nothing is skipped");
+}
+
+/// A Gebiet that came to her Gruppe and was deleted while she was away: its Lauf is still told.
+#[test]
+fn a_gebiet_that_came_and_went_while_she_was_away_leaves_its_lauf() {
+    let mut rig = Rig::live(anna());
+    rig.other(&admin(), run_start("l1", "a2"));
+    rig.beat();
+    rig.other(&admin(), Body::RunEnd { id: fm_domain::LaufId("l1".into()) });
+    rig.beat();
+    rig.drop_connection();
+    rig.other(&admin(), area("a2", Art::Austeilen, Some("nord"), None, square(1, 0), 1));
+    rig.other(&admin(), Body::GebietRemove { id: gebiet("a2"), base_rev: 2 });
+    rig.beat();
+    rig.tick(60_000);
+    rig.bring();
+    assert!(rig.device.world().laeufe.contains_key(&fm_domain::LaufId("l1".into())));
 }

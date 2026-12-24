@@ -1,5 +1,5 @@
 //! What a device reads: the world as it may see it, a sheet, the entries it missed.
-use fm_domain::{block::Part, Entry, GebietId, Sheet, Tally, World};
+use fm_domain::{block::Part, BlattId, Entry, Sheet, Tally, World};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -12,15 +12,16 @@ pub struct Snapshot {
     pub floor: u64,
     pub server_now: u64,
     pub world: World,
-    /// Live marks by status of every Gebiet the caller may read.
-    pub tallies: BTreeMap<GebietId, Tally>,
+    /// Live marks by status of every sheet the caller may read.
+    pub tallies: BTreeMap<BlattId, Tally>,
 }
 
-/// The marks and notes of one Gebiet: the parts as the server stores them, and the entries about this Gebiet that came after they were stored.
+/// The marks and notes of one Gebiet in one task: the parts as the server stores them, and the entries about them that came after they were stored.
 /// Laid over each other in any order and then followed by `tail` in order, they are the sheet at `head`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SheetPage {
-    pub gebiet: GebietId,
+    #[serde(rename = "gebiet")]
+    pub blatt: BlattId,
     pub head: u64,
     pub parts: Vec<Part>,
     pub tail: Vec<Entry>,

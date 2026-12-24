@@ -25,7 +25,7 @@ fn refusal(d: Denial) -> crate::error::Failure {
     match d {
         Denial::RoleScopeMismatch => fail(Code::InvalidRequest, "this role does not fit that place"),
         Denial::OutOfScope | Denial::NoGrant | Denial::Expired => fail(Code::NotFound, "not found"),
-        Denial::WrongArt | Denial::MissingCapability | Denial::CannotHandOut => fail(Code::Forbidden, "not allowed"),
+        Denial::WrongAufgabe | Denial::MissingCapability | Denial::CannotHandOut => fail(Code::Forbidden, "not allowed"),
     }
 }
 

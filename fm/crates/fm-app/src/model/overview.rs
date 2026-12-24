@@ -1,6 +1,6 @@
 //! The numbers the screens show about a Gebiet and the Läufe, worked out from the device's state.
 use crate::model::words;
-use fm_domain::{Art, Gebiet, GebietId, Lauf, LaufStatus, Status, Tally, World};
+use fm_domain::{Art, BlattId, Gebiet, GebietId, Lauf, LaufStatus, Status, Tally, World};
 use fm_rights::Role;
 
 /// How far a Gebiet is.
@@ -59,14 +59,16 @@ pub fn resumable<'w>(world: &'w World, gebiet: &GebietId, now: u64) -> Option<&'
         .laeufe
         .values()
         .filter(|l| {
-            &l.gebiet == gebiet && l.status == LaufStatus::Ended && l.ended_at.is_some_and(|e| now.saturating_sub(e) <= fm_domain::judge::RESUME_WITHIN_MS)
+            l.blatt == BlattId::own(gebiet)
+                && l.status == LaufStatus::Ended
+                && l.ended_at.is_some_and(|e| now.saturating_sub(e) <= fm_domain::judge::RESUME_WITHIN_MS)
         })
         .max_by_key(|l| l.ended_at)
 }
 
 /// The Lauf under way in a Gebiet.
 pub fn running_in<'w>(world: &'w World, gebiet: &GebietId) -> Option<&'w Lauf> {
-    world.laeufe.values().find(|l| &l.gebiet == gebiet && l.status == LaufStatus::Active)
+    world.laeufe.values().find(|l| l.blatt == BlattId::own(gebiet) && l.status == LaufStatus::Active)
 }
 
 /// "14:05": the clock time of a moment, in the time zone of the device (`offset_min` east of UTC).

@@ -1,7 +1,7 @@
 //! The keeping: a beat is one stored row, answers come only once it is stored, a waking server has exactly what was stored, a failed write means
 //! nothing happened, and the same command twice happens once. And the numbers the free plan of the host counts stay where they are.
 use fm_aktion::{Aktion, Committed, Config, Fault, MemJournal};
-use fm_domain::{Body, Caller, Frame, GebietId, Limits, Reason, Sheet, Status, Verdict};
+use fm_domain::{BlattId, Body, Caller, Frame, Limits, Reason, Sheet, Status, Verdict};
 use fm_protocol::Snapshot;
 use fm_testkit::*;
 use std::collections::BTreeMap;
@@ -51,10 +51,10 @@ fn one(g: &str, n: usize, wall: u64) -> Body {
 }
 
 /// Everything an admin can read: the world and every sheet.
-fn all_of(aktion: &mut Aktion<MemJournal>) -> (Snapshot, BTreeMap<GebietId, Sheet>) {
+fn all_of(aktion: &mut Aktion<MemJournal>) -> (Snapshot, BTreeMap<BlattId, Sheet>) {
     let snapshot = aktion.snapshot(&admin(), NOW).expect("snapshot");
     let mut sheets = BTreeMap::new();
-    for id in snapshot.world.gebiete.keys() {
+    for id in snapshot.tallies.keys() {
         let mut sheet = Sheet::default();
         assert!(aktion.sheet(&admin(), id, NOW).expect("sheet").page().expect("readable").lay_over(&mut sheet));
         sheets.insert(id.clone(), sheet);

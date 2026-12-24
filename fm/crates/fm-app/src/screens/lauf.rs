@@ -11,7 +11,7 @@ use crate::{
     screens::gebiet::act,
     ui::*,
 };
-use fm_domain::{Action, Body, GebietId, Join, LaufId, LaufStatus};
+use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
 use fm_protocol::PeopleAsk;
 use fm_rights::{may_grant, Role, Scope};
 use leptos::prelude::*;
@@ -44,7 +44,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
     core.read(|i| {
         let world = i.device.world();
         let l = world.laeufe.get(id)?;
-        let g = world.gebiet(&l.gebiet)?;
+        let g = world.gebiet(&l.blatt.gebiet)?;
         let now = crate::core::now();
         let offset = -(js_sys::Date::new_0().get_timezone_offset() as i64);
         let active = l.status == LaufStatus::Active;
@@ -54,7 +54,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             None => format!("seit {} · {}", overview::clock(l.started_at, offset), lauf::duration(l.started_at, end)),
         };
         let me = i.device.me().principal.clone();
-        let sheet = i.device.sheet(&l.gebiet);
+        let sheet = i.device.sheet(&l.blatt);
         let held = sheet.is_some();
         let who = sheet
             .map(|s| lauf::who_did(&s, l, now))
@@ -70,9 +70,9 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             })
             .collect();
         let frame = i.device.aktion();
-        let scope = Scope::Gebiet { org: frame.org.clone(), aktion: frame.aktion.clone(), gebiet: l.gebiet.clone() };
+        let scope = Scope::Gebiet { org: frame.org.clone(), aktion: frame.aktion.clone(), gebiet: l.blatt.gebiet.clone() };
         Some(Seen {
-            gebiet: l.gebiet.clone(),
+            gebiet: l.blatt.gebiet.clone(),
             name: g.name.clone(),
             active,
             when,
@@ -82,21 +82,21 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             join: l.join,
             who,
             held,
-            may_run: active && i.device.may(Action::StartRun, &l.gebiet, now),
+            may_run: active && i.device.may_in(Action::StartRun, &l.blatt, now),
             may_join: active && i.device.may_join(id, now),
             may_resume: !active
-                && i.device.may(Action::StartRun, &l.gebiet, now)
-                && overview::running_in(world, &l.gebiet).is_none()
-                && overview::resumable(world, &l.gebiet, now).is_some_and(|r| &r.id == id),
+                && i.device.may_in(Action::StartRun, &l.blatt, now)
+                && overview::running_in(world, &l.blatt.gebiet).is_none()
+                && overview::resumable(world, &l.blatt.gebiet, now).is_some_and(|r| &r.id == id),
             may_link: active && may_grant(&i.device.me().access, now, Role::Member, &scope).is_allowed(),
-            working_here: working.as_ref() == Some(&l.gebiet),
+            working_here: working.as_ref() == Some(&l.blatt.gebiet),
         })
     })
     .flatten()
 }
 
-/// A link to join: an invitation as a member of this Gebiet (helpers only collect, `fm_rights::Role::works_in`), handed on by the share
-/// sheet (or copied).
+/// A link to join: an invitation as a member of this Gebiet, handed on by the share sheet (or copied). The guest distributes there, and helpers only
+/// collect (`fm_rights::Role::works_in`).
 fn share_link(core: Core, ui: Ui, gebiet: &GebietId, name: String) {
     let Some(scope) = core.peek(|i| {
         let frame = i.device.aktion();
@@ -127,9 +127,9 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     let id = lauf.clone();
     let info = Memo::new(move |_| seen(core, ui, &id));
     // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
-    let gebiet = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.gebiet.clone())).flatten();
+    let gebiet = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.gebiet.clone())).flatten();
     if let Some(g) = gebiet {
-        let held = core.peek(|i| i.device.opened().contains(&g)).unwrap_or(false);
+        let held = core.peek(|i| i.device.opened().contains(&BlattId::own(&g))).unwrap_or(false);
         if !held {
             core.open(&g);
             on_cleanup(move || {

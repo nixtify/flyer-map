@@ -1,8 +1,9 @@
-//! Removing marks and notes for good, and handing them from one Gebiet to another. Both leave tombstones stamped by the server, each later than
+//! Removing marks and notes for good, and handing them from one Gebiet to another, in every task: a house that leaves a Gebiet leaves it for all. Both leave tombstones stamped by the server, each later than
 //! the stamp it removes ([`Removal`]): an edit that was known then cannot bring the removed thing back, in whatever order it arrives.
 use super::{sheet, Judged, Recount, Removal, J};
 use crate::{
     answer::Reason,
+    blatt::BlattId,
     clock::{ClockState, OpId},
     event::Event,
     ids::NoteId,
@@ -67,20 +68,28 @@ pub(super) fn clean(
         None => None,
         Some(list) => Some(distinct(list, |k| k.is_wire_valid() || is_note_key(k.as_str()))?),
     };
-    let (marks, notes) = found(sheet(sheets, gebiet)?, wanted.as_ref());
-    let would = Counts { marks: marks.len() as u32, notes: notes.len() as u32 };
+    let mut heaps = Vec::new();
+    for (_, blatt) in held.value.blaetter() {
+        let (marks, notes) = found(sheet(sheets, &blatt)?, wanted.as_ref());
+        heaps.push((blatt, marks, notes));
+    }
+    let would = heaps.iter().fold(Counts::default(), |sum, (_, marks, notes)| sum + Counts { marks: marks.len() as u32, notes: notes.len() as u32 });
     if would != expect {
         return Err(Reason::ConfirmMismatch { marks: would.marks, notes: would.notes }.into());
     }
     if would == Counts::default() {
         return Ok(Judged::unchanged());
     }
+    let removal = Removal::new(clock, cx.now);
     let mut events = Vec::new();
-    for (rev, (keys, ids)) in by_stamp(&Removal::new(clock, cx.now), &marks, &notes) {
-        events.extend(keys.chunks(MAX_KEYS).map(|c| Event::MarksRemoved { gebiet: gebiet.clone(), keys: c.to_vec(), rev: rev.clone() }));
-        events.extend(ids.chunks(MAX_KEYS).map(|c| Event::NotesRemoved { gebiet: gebiet.clone(), ids: c.to_vec(), rev: rev.clone() }));
+    for (blatt, marks, notes) in &heaps {
+        for (rev, (keys, ids)) in by_stamp(&removal, marks, notes) {
+            events.extend(keys.chunks(MAX_KEYS).map(|c| Event::MarksRemoved { blatt: blatt.clone(), keys: c.to_vec(), rev: rev.clone() }));
+            events.extend(ids.chunks(MAX_KEYS).map(|c| Event::NotesRemoved { blatt: blatt.clone(), ids: c.to_vec(), rev: rev.clone() }));
+        }
     }
-    Ok(Judged { events, applied: would.marks + would.notes, recount: vec![Recount::all(gebiet)], ..Judged::default() })
+    let recount = heaps.iter().map(|(blatt, ..)| Recount::all(blatt)).collect();
+    Ok(Judged { events, applied: would.marks + would.notes, recount, ..Judged::default() })
 }
 
 /// Give the marks and notes on `keys` that are in `from` to `to`. A mark keeps its stamp and its author.
@@ -98,29 +107,60 @@ pub(super) fn hand_over(world: &World, sheets: &impl Sheets, cx: &Ctx, clock: &m
     if source.value.art != target.value.art {
         return Err(Reason::WrongArt.into());
     }
-    let (old, new) = (sheet(sheets, from)?, sheet(sheets, to)?);
-    let (marks, notes) = found(old, Some(&keys));
-    let fits = |held: usize, more: usize, limit: u32| (held as u32).saturating_add(more as u32) <= limit;
-    if !fits(new.marks.len(), marks.len(), cx.limits.max_marks_per_gebiet) {
-        return Err(Reason::LimitReached { limit: cx.limits.max_marks_per_gebiet }.into());
+    let mut heaps = Vec::new();
+    for ((_, from), (_, to)) in source.value.blaetter().into_iter().zip(target.value.blaetter()) {
+        let (marks, notes) = found(sheet(sheets, &from)?, Some(&keys));
+        fits(sheet(sheets, &to)?, marks.len(), notes.len(), cx)?;
+        heaps.push(Heap { from, to, marks, notes });
     }
-    if !fits(new.notes.len(), notes.len(), cx.limits.max_notes_per_gebiet) {
-        return Err(Reason::LimitReached { limit: cx.limits.max_notes_per_gebiet }.into());
-    }
-    let (applied, stale) = ((marks.len() + notes.len()) as u32, (keys.len() - marks.len()) as u32);
+    let marked: BTreeSet<&Key> = heaps.iter().flat_map(|h| h.marks.iter().map(|(key, _)| *key)).collect();
+    let stale = keys.iter().filter(|key| !marked.contains(*key)).count() as u32;
+    let applied = heaps.iter().map(|h| h.marks.len() + h.notes.len()).sum::<usize>() as u32;
     if applied == 0 {
         return Ok(Judged { stale, ..Judged::default() });
     }
-    let arrive =
-        |(key, m): &(&Key, &Mark)| Event::MarkSet { gebiet: to.clone(), key: (*key).clone(), status: m.status, op: m.op.clone(), by: Some(m.by.clone()) };
-    let mut events: Vec<Event> = marks.iter().map(arrive).collect();
-    events.extend(notes.iter().map(|n| Event::NoteSet { note: Notiz { gebiet: to.clone(), ..(*n).clone() } }));
-    for (rev, (keys, ids)) in by_stamp(&Removal::new(clock, cx.now), &marks, &notes) {
-        for part in 0..keys.len().max(ids.len()).div_ceil(MAX_KEYS) {
-            let (keys, notes) =
-                (keys.iter().skip(part * MAX_KEYS).take(MAX_KEYS).cloned().collect(), ids.iter().skip(part * MAX_KEYS).take(MAX_KEYS).cloned().collect());
-            events.push(Event::HandedOver { from: from.clone(), to: to.clone(), keys, notes, rev: rev.clone() });
+    let removal = Removal::new(clock, cx.now);
+    let events = heaps.iter().flat_map(|h| h.events(&removal)).collect();
+    let recount = heaps.iter().flat_map(|h| [Recount::all(&h.from), Recount::all(&h.to)]).collect();
+    Ok(Judged { events, applied, stale, recount, ..Judged::default() })
+}
+
+fn fits(sheet: &Sheet, marks: usize, notes: usize, cx: &Ctx) -> Result<(), Reason> {
+    for (held, more, limit) in [(sheet.marks.len(), marks, cx.limits.max_marks_per_gebiet), (sheet.notes.len(), notes, cx.limits.max_notes_per_gebiet)] {
+        if (held as u32).saturating_add(more as u32) > limit {
+            return Err(Reason::LimitReached { limit });
         }
     }
-    Ok(Judged { events, applied, stale, recount: vec![Recount::all(from), Recount::all(to)], ..Judged::default() })
+    Ok(())
+}
+
+/// What goes from one sheet to the sheet of the same task in another Gebiet.
+struct Heap<'s> {
+    from: BlattId,
+    to: BlattId,
+    marks: Vec<(&'s Key, &'s Mark)>,
+    notes: Vec<&'s Notiz>,
+}
+
+impl Heap<'_> {
+    /// Everything arrives in the new sheet, then the old one is told what left it.
+    fn events(&self, removal: &Removal) -> Vec<Event> {
+        let arrive = |(key, m): &(&Key, &Mark)| Event::MarkSet {
+            blatt: self.to.clone(),
+            key: (*key).clone(),
+            status: m.status,
+            op: m.op.clone(),
+            by: Some(m.by.clone()),
+        };
+        let mut events: Vec<Event> = self.marks.iter().map(arrive).collect();
+        events.extend(self.notes.iter().map(|n| Event::NoteSet { note: Notiz { blatt: self.to.clone(), ..(*n).clone() } }));
+        for (rev, (keys, ids)) in by_stamp(removal, &self.marks, &self.notes) {
+            for part in 0..keys.len().max(ids.len()).div_ceil(MAX_KEYS) {
+                let keys = keys.iter().skip(part * MAX_KEYS).take(MAX_KEYS).cloned().collect();
+                let notes = ids.iter().skip(part * MAX_KEYS).take(MAX_KEYS).cloned().collect();
+                events.push(Event::HandedOver { from: self.from.clone(), to: self.to.clone(), keys, notes, rev: rev.clone() });
+            }
+        }
+        events
+    }
 }

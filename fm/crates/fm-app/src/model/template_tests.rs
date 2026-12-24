@@ -13,6 +13,7 @@ fn world() -> World {
     let gebiet = |id: &str, name: &str, art: Art, gruppe: Option<&str>, parent: Option<&str>, x: f64| Gebiet {
         id: GebietId::new(id),
         art,
+        einsammeln: None,
         gruppe: gruppe.map(GruppeId::new),
         parent: parent.map(GebietId::new),
         name: name.into(),

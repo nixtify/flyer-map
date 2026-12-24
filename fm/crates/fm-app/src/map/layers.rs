@@ -337,7 +337,7 @@ mod tests {
         let note = |id: &str, key: Key, pin: Option<PinStatus>, deleted: bool| Notiz {
             id: NoteId::new(id),
             key,
-            gebiet: GebietId::new("g"),
+            blatt: fm_domain::BlattId::own(&GebietId::new("g")),
             flag: None,
             text: String::new(),
             rev: OpId::new("x"),

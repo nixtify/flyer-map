@@ -4,7 +4,7 @@
 //! A server that sleeps forgets this. What it must know again on waking is one [`ConnState`] per connection, which the host keeps with the socket
 //! (not in the storage: nothing is written for a connection).
 use crate::{aktion::Aktion, journal::Journal};
-use fm_domain::{Caller, GebietId, LaufId, Reason, Tally};
+use fm_domain::{BlattId, Caller, LaufId, Reason, Tally};
 use fm_protocol::{Catchup, ClientFrame, ClientMsg, Online, ProtocolError, ServerMsg, You, MAX_COMMANDS, MAX_PAGE_ENTRIES};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,8 +34,8 @@ struct Conn {
     caller: Caller,
     subscribed: bool,
     lauf: Option<LaufId>,
-    /// The Gebiete the device may know of and whether it may read them, as of the last time that was looked at.
-    sight: BTreeMap<GebietId, bool>,
+    /// The sheets of the Gebiete the device may know of and whether it may read them, as of the last time that was looked at.
+    sight: BTreeMap<BlattId, bool>,
 }
 
 impl Conn {
@@ -159,12 +159,15 @@ impl Channel {
                 conn.sight = aktion.sight(&conn.caller, now);
                 let mut out = vec![Out::Store(id, conn.state())];
                 let (mut from, mut starts_over) = (since.unwrap_or(aktion.head()), false);
+                let mut told = from;
                 // everything the device missed, in pages; a device too far behind starts over
                 loop {
                     match aktion.catchup(&conn.caller, from, MAX_PAGE_ENTRIES, now) {
                         Ok(Catchup::Entries { entries, next, head, more }) => {
                             if !entries.is_empty() || !more {
-                                out.push(Out::Send(id, ServerMsg::Entries { entries, head: if more { next } else { head } }));
+                                let upto = if more { next } else { head };
+                                out.push(Out::Send(id, ServerMsg::Entries { from: told, entries, head: upto }));
+                                told = upto;
                             }
                             if !more {
                                 break;
@@ -186,7 +189,7 @@ impl Channel {
                 }
                 // how far every Gebiet it may read is: progress is not in the log, so a device that was away has to be told (one that starts
                 // over reads it in its snapshot)
-                let tallies: BTreeMap<GebietId, Tally> = conn.sight.iter().filter(|(_, read)| **read).map(|(g, _)| (g.clone(), aktion.tally(g))).collect();
+                let tallies: BTreeMap<BlattId, Tally> = conn.sight.iter().filter(|(_, read)| **read).map(|(g, _)| (g.clone(), aktion.tally(g))).collect();
                 if !tallies.is_empty() && !starts_over {
                     out.push(Out::Send(id, ServerMsg::Progress { tallies }));
                 }
@@ -224,8 +227,9 @@ impl Channel {
                 out.push(Out::Send(id, ServerMsg::Answers { answers, head: done.head }));
             }
         }
-        let touched: BTreeSet<&GebietId> = done.entries.iter().filter(|e| crate::state::of_sheet(&e.event)).filter_map(|e| e.event.gebiet()).collect();
-        let tallies: BTreeMap<GebietId, Tally> = touched.into_iter().map(|g| (g.clone(), aktion.tally(g))).collect();
+        let from = done.entries.first().map_or(done.head, |e| e.seq - 1);
+        let touched: BTreeSet<&BlattId> = done.entries.iter().filter_map(|e| e.event.sheet()).collect();
+        let tallies: BTreeMap<BlattId, Tally> = touched.into_iter().map(|g| (g.clone(), aktion.tally(g))).collect();
         for (id, conn) in self.conns.iter_mut().filter(|(_, c)| c.subscribed) {
             if done.rights_moved {
                 // what it may see changed. Losing sight means it holds what it may no longer have; gaining sight means there are things of
@@ -241,9 +245,9 @@ impl Channel {
             let cx = aktion.ctx(&conn.caller, now);
             let entries: Vec<_> = done.entries.iter().filter(|e| cx.sees(aktion.world(), &e.event)).cloned().collect();
             if !done.entries.is_empty() {
-                out.push(Out::Send(*id, ServerMsg::Entries { entries, head: done.head }));
+                out.push(Out::Send(*id, ServerMsg::Entries { from, entries, head: done.head }));
             }
-            let seen: BTreeMap<GebietId, Tally> = tallies.iter().filter(|(g, _)| conn.sight.get(*g) == Some(&true)).map(|(g, t)| (g.clone(), *t)).collect();
+            let seen: BTreeMap<BlattId, Tally> = tallies.iter().filter(|(g, _)| conn.sight.get(*g) == Some(&true)).map(|(g, t)| (g.clone(), *t)).collect();
             if !seen.is_empty() {
                 out.push(Out::Send(*id, ServerMsg::Progress { tallies: seen }));
             }

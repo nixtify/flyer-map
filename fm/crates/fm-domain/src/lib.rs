@@ -1,7 +1,7 @@
 //! What an Aktion is (ARCHITEKTUR.md §4.1): its things, the events that change them, and what each event means.
 //!
 //! - [`World`]: the small part (Gruppen, Gebiete, Läufe), always held whole.
-//! - [`Sheet`]: the marks and notes of one Gebiet, held only while the Gebiet is in use.
+//! - [`Sheet`]: the marks and notes of one Gebiet in one task ([`BlattId`]), held only while it is in use.
 //! - [`Event`], [`Entry`]: one numbered thing that happened; [`apply`] is what it means. The state of an Aktion is `apply` over its entries and
 //!   nothing else, on the server and on every device: this is the one copy of that function.
 //! - [`Command`], [`judge::judge`]: what a device asks, and the rules that turn it into events or a [`Reason`]. [`handle`] is both in one step.
@@ -9,6 +9,7 @@
 //!
 //! Everything here is pure. Time comes in as milliseconds, stamps come from the clock of whoever made the edit.
 mod answer;
+mod blatt;
 pub mod block;
 mod caller;
 pub mod clock;
@@ -29,16 +30,17 @@ pub mod status;
 mod world;
 
 pub use answer::{Answer, Reason, Refused, RingFault, Verdict, Why};
+pub use blatt::BlattId;
 pub use caller::Caller;
 pub use clock::OpId;
 pub use command::{Body, Command, GebietIn, GruppeIn, LaufIn, MarkIn, NoteIn};
 pub use event::{Entry, Event};
-pub use fm_rights::{Action, AktionId, Art, GebietId, GruppeId, OrgId};
+pub use fm_rights::{Action, AktionId, Aufgabe, GebietId, GruppeId, OrgId};
 pub use handle::{handle, Frame, Handled};
 pub use ids::{CommandId, LaufId, NoteId};
 pub use key::{EntityKind, Key};
 pub use limits::Limits;
-pub use model::{Collected, Counts, Gebiet, Gruppe, Join, Lauf, LaufStatus, Notiz, Ring};
+pub use model::{Art, Collected, Counts, Gebiet, Gruppe, Join, Lauf, LaufStatus, Notiz, Ring};
 pub use rights::{effective, Ctx};
 pub use sheet::{Mark, Sheet, Tally};
 pub use state::{apply, apply_event, Sheets};

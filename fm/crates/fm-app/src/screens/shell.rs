@@ -41,7 +41,7 @@ fn title(core: Core, place: &Place) -> String {
         Place::Lauf(id) => core
             .read(|i| {
                 let w = i.device.world();
-                w.laeufe.get(id).and_then(|l| w.gebiet(&l.gebiet)).map(|g| format!("Lauf in {}", g.name))
+                w.laeufe.get(id).and_then(|l| w.gebiet(&l.blatt.gebiet)).map(|g| format!("Lauf in {}", g.name))
             })
             .flatten()
             .unwrap_or_else(|| "Lauf".into()),

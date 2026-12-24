@@ -48,7 +48,7 @@ pub fn run(inner: &mut Inner, dos: Vec<Do>, at: u64, core: Core) -> Vec<Heard> {
                         Err(r) => next.extend(inner.device.refused(None, &r)),
                     },
                     Do::FetchSheet(g) => match local.sheet(&g, at) {
-                        Ok(p) => next.extend(inner.device.got_sheet(p)),
+                        Ok(p) => next.extend(inner.device.got_sheet(p, at)),
                         Err(r) => next.extend(inner.device.refused(Some(&g), &r)),
                     },
                     // the try-out Aktion lives in memory: there is nothing to keep across a reload

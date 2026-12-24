@@ -2,6 +2,7 @@
 //! (a Durable Object) keeps them in one table with one key; there is nothing here a rule could hide in.
 //!
 //! The free plan of the host counts every row written. [`MemJournal`] counts the same way, so tests can hold the numbers down.
+use fm_domain::BlattId;
 use std::collections::BTreeMap;
 
 /// Why the storage did not do it. Nothing was written.
@@ -26,8 +27,8 @@ pub fn log_key(slot: u64) -> String {
     format!("l/{slot:05}")
 }
 
-pub fn sheet_key(gebiet: &str, part: u32) -> String {
-    format!("s/{gebiet}/{part:04}")
+pub fn sheet_key(blatt: &BlattId, part: u32) -> String {
+    format!("s/{blatt}/{part:04}")
 }
 
 /// A journal in memory, for tests and for the simulation: it counts rows as the host's plan does, and fails when told to.

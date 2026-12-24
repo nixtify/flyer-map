@@ -44,7 +44,7 @@ fn told(out: &[Out], id: u64) -> String {
         }
         ServerMsg::Resync { .. } => "resync".into(),
         ServerMsg::Presence { online } => format!("presence[{}]", online.iter().map(|o| o.principal.as_str()).collect::<Vec<_>>().join(" ")),
-        ServerMsg::Progress { tallies } => format!("progress[{}]", tallies.keys().map(|g| g.as_str()).collect::<Vec<_>>().join(" ")),
+        ServerMsg::Progress { tallies } => format!("progress[{}]", tallies.keys().map(|b| b.to_string()).collect::<Vec<_>>().join(" ")),
         ServerMsg::Pace { .. } => "pace".into(),
         ServerMsg::Error { code } => format!("error[{code:?}]"),
     };
@@ -107,7 +107,7 @@ fn each_device_is_told_what_it_may_know() {
         "her mark and the new outline; not ben's marks, nothing of Abholen"
     );
     assert_eq!(told(&out, BEN), "answers[ok no], entries[mark-set gebiet-set], progress[a2]");
-    assert_eq!(told(&out, HUGO), "entries[mark-set], progress[h1]", "a Helper reads the world of Abholen");
+    assert_eq!(told(&out, HUGO), "entries[gebiet-set mark-set], progress[h1]", "a Helper may collect in every Gebiet, and hears nothing of the distributing");
     let quiet = live.commit();
     assert!(quiet.is_empty(), "nothing happened, nothing is said");
 }
@@ -120,7 +120,7 @@ fn whoever_sees_more_or_less_than_before_starts_over_and_nobody_else_does() {
     assert_eq!(told(&out, ANNA), "resync", "a1 was her Gruppe's: she may no longer read it");
     assert_eq!(told(&out, BEN), "resync", "ben gains it, and with it things he was never told (a Lauf in it, how far it is)");
     assert_eq!(told(&out, ADMIN), "answers[ok], entries[gebiet-set]");
-    assert_eq!(told(&out, HUGO), "entries[]", "nothing for him to see, but he learns where the log stands");
+    assert_eq!(told(&out, HUGO), "entries[gebiet-set]", "who distributes there is nothing to him: he keeps what he has");
     live.send(ADMIN, one("a1", 1));
     let out = live.commit();
     assert_eq!((told(&out, ANNA), told(&out, BEN)), ("entries[]".into(), "entries[mark-set], progress[a1]".into()));

@@ -3,7 +3,7 @@
 use super::{net, Core};
 use super::{store, Heard};
 use fm_client::{Do, StoredOutbox};
-use fm_domain::{GebietId, Reason};
+use fm_domain::{BlattId, Reason};
 use fm_protocol::{ClientFrame, ClientMsg, ServerFrame, SheetPage, Snapshot};
 use std::{
     cell::RefCell,
@@ -206,17 +206,17 @@ impl Remote {
         });
     }
 
-    pub fn fetch_sheet(&self, core: Core, gebiet: GebietId) {
-        let path = format!("{}?gebiet={}", self.path("marks"), gebiet.as_str());
+    pub fn fetch_sheet(&self, core: Core, blatt: BlattId) {
+        let path = format!("{}?gebiet={blatt}", self.path("marks"));
         wasm_bindgen_futures::spawn_local(async move {
             match net::call("GET", &path, None, false).await {
                 Ok((200, bytes)) => {
                     if let Ok(page) = serde_json::from_slice::<SheetPage>(&bytes) {
-                        core.feed(move |inner, _| inner.device.got_sheet(page));
+                        core.feed(move |inner, at| inner.device.got_sheet(page, at));
                     }
                 }
-                Ok((403, _)) => core.feed(move |inner, _| inner.device.refused(Some(&gebiet), &Reason::Forbidden { why: fm_domain::Why::OutOfScope })),
-                Ok((404, _)) => core.feed(move |inner, _| inner.device.refused(Some(&gebiet), &Reason::NotFound)),
+                Ok((403, _)) => core.feed(move |inner, _| inner.device.refused(Some(&blatt), &Reason::Forbidden { why: fm_domain::Why::OutOfScope })),
+                Ok((404, _)) => core.feed(move |inner, _| inner.device.refused(Some(&blatt), &Reason::NotFound)),
                 _ => {}
             }
         });

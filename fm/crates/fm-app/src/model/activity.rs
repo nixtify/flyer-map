@@ -1,6 +1,6 @@
 //! What the team did (FEATURES.md P7, as v5): per person how many houses since a moment (today) and when last, and the latest changes. From
 //! the marks the device holds, by the time stamp of each mark; a mark counts for whoever set it last. Pure, tested without a browser.
-use fm_domain::{EntityKind, GebietId, Key, Sheet, Status};
+use fm_domain::{BlattId, EntityKind, GebietId, Key, Sheet, Status};
 use std::collections::BTreeMap;
 
 /// One person's day: houses set since the moment asked, and the time of the last one (ms).
@@ -41,14 +41,13 @@ pub fn days<'a>(sheets: impl IntoIterator<Item = &'a Sheet>, since: u64) -> BTre
 }
 
 /// The latest `n` changes to houses in these sheets, newest first.
-pub fn latest<'a>(sheets: impl IntoIterator<Item = (&'a GebietId, &'a Sheet)>, n: usize) -> Vec<Change> {
+pub fn latest<'a>(sheets: impl IntoIterator<Item = (&'a BlattId, &'a Sheet)>, n: usize) -> Vec<Change> {
     let mut all: Vec<Change> = sheets
         .into_iter()
         .flat_map(|(g, s)| {
-            s.marks
-                .iter()
-                .filter(|(k, m)| !m.removed && k.kind() == Some(EntityKind::House))
-                .filter_map(move |(k, m)| Some(Change { gebiet: g.clone(), key: k.clone(), status: m.status, by: m.by.clone(), at: m.op.decode()?.wall }))
+            s.marks.iter().filter(|(k, m)| !m.removed && k.kind() == Some(EntityKind::House)).filter_map(move |(k, m)| {
+                Some(Change { gebiet: g.gebiet.clone(), key: k.clone(), status: m.status, by: m.by.clone(), at: m.op.decode()?.wall })
+            })
         })
         .collect();
     all.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.key.cmp(&b.key)));
@@ -86,7 +85,7 @@ mod tests {
         let d = days([&a, &b], 1_000);
         assert_eq!(d["anna"], Day { houses: 2, last: 3_000 });
         assert_eq!(d["ben"], Day { houses: 1, last: 2_000 });
-        let (ga, gb) = (GebietId::new("a"), GebietId::new("b"));
+        let (ga, gb) = (BlattId::own(&GebietId::new("a")), BlattId::own(&GebietId::new("b")));
         let l = latest([(&ga, &a), (&gb, &b)], 3);
         assert_eq!(l.iter().map(|c| (c.key.as_str(), c.at)).collect::<Vec<_>>(), [("h:2", 3_000), ("h:3", 2_000), ("h:5", 2_000)]);
     }

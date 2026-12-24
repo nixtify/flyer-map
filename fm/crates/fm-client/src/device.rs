@@ -1,6 +1,6 @@
 //! The device's side of one Aktion: its state, and what a person does to it.
 use crate::{
-    pending::{of_world, Overlay},
+    pending::{of_world, Looking, Overlay},
     stored::{StoredBase, StoredOutbox},
     Config,
 };
@@ -9,7 +9,7 @@ use fm_domain::{
     handle,
     judge::{validate, SERVER},
     note::{clean_pin, clean_text, is_note_key, Flag, Pin},
-    Body, Caller, Command, CommandId, Ctx, Entry, Frame, GebietId, Key, MarkIn, NoteId, NoteIn, Reason, Sheet, Sheets, Status, World,
+    BlattId, Body, Caller, Command, CommandId, Ctx, Entry, Frame, Key, MarkIn, NoteId, NoteIn, Reason, Status, World,
 };
 use fm_protocol::{ClientMsg, Online};
 use fm_rights::Action;
@@ -23,8 +23,8 @@ pub enum Do {
     Send(ClientMsg),
     /// Fetch the snapshot; hand it to [`Device::got_snapshot`]. What is not brought is asked for again after a while.
     FetchSnapshot,
-    /// Fetch the sheet of a Gebiet; hand it to [`Device::got_sheet`].
-    FetchSheet(GebietId),
+    /// Fetch a sheet; hand it to [`Device::got_sheet`].
+    FetchSheet(BlattId),
     /// The outbox changed: store [`Device::outbox`] now.
     SaveOutbox,
     /// The confirmed copy changed: store [`Device::base`] soon.
@@ -38,7 +38,7 @@ pub enum Notice {
     /// A command was refused for good; what it showed is gone from the view. `body` is what was asked, so that the person can be told what.
     Rejected { cid: CommandId, body: Body, reason: Reason },
     /// One mark of a batch was refused on its own.
-    Refused { gebiet: GebietId, key: Key, reason: Reason },
+    Refused { blatt: BlattId, key: Key, reason: Reason },
     /// The server speaks another version of the protocol: the app must be updated. Edits are kept.
     Update,
     /// The person may no longer enter this Aktion.
@@ -59,18 +59,6 @@ pub(crate) enum Link {
     Live,
 }
 
-/// Sheets that can be read and not written: for judging a command ahead of the server without touching the confirmed copy.
-struct Looking<'a>(&'a BTreeMap<GebietId, Sheet>);
-
-impl Sheets for Looking<'_> {
-    fn get(&self, gebiet: &GebietId) -> Option<&Sheet> {
-        self.0.get(gebiet)
-    }
-    fn get_mut(&mut self, _: &GebietId) -> Option<&mut Sheet> {
-        None
-    }
-}
-
 pub struct Device {
     pub(crate) frame: Frame,
     pub(crate) me: Caller,
@@ -82,13 +70,13 @@ pub struct Device {
     pub(crate) overlay: Overlay,
     /// The world with the pending world commands judged ahead.
     pub(crate) seen: World,
-    /// Gebiete whose sheet is being fetched, and the entries about them that came meanwhile.
-    pub(crate) opening: BTreeMap<GebietId, Vec<Entry>>,
+    /// Sheets that are being fetched, and the entries about them that came meanwhile.
+    pub(crate) opening: BTreeMap<BlattId, Vec<Entry>>,
     /// Let go by the person while a pending command may still need them (the rules of some commands read the sheet): kept until nothing is
     /// pending, so that what such a command does stays shown.
-    pub(crate) closing: BTreeSet<GebietId>,
+    pub(crate) closing: BTreeSet<BlattId>,
     /// What was asked of the host and not answered, and when: `None` is the snapshot.
-    pub(crate) asked: BTreeMap<Option<GebietId>, u64>,
+    pub(crate) asked: BTreeMap<Option<BlattId>, u64>,
     pub(crate) link: Link,
     pub(crate) fresh: bool,
     pub(crate) pace_ms: u32,
@@ -186,18 +174,18 @@ impl Device {
     }
 
     /// Set the status of a house or street piece. Shows at once; goes to the server with the next beat.
-    pub fn mark(&mut self, gebiet: &GebietId, key: &Key, status: Status, now: u64) -> Result<Vec<Do>, Reason> {
+    pub fn mark(&mut self, blatt: &BlattId, key: &Key, status: Status, now: u64) -> Result<Vec<Do>, Reason> {
         if !key.is_wire_valid() {
             return Err(Reason::BadKey);
         }
         let cx = self.ctx(now);
-        let held = cx.visible(&self.seen, gebiet)?;
+        let (held, resource) = cx.sheet(&self.seen, blatt)?;
         if held.deleted {
             return Err(Reason::Deleted);
         }
-        cx.require(Action::Mark, &cx.gebiet_resource(&held.value))?;
+        cx.require(Action::Mark, &resource)?;
         let mark = MarkIn { key: key.clone(), status, op: self.stamp(now) };
-        self.out.marks.entry(gebiet.clone()).or_default().insert(key.clone(), mark);
+        self.out.marks.entry(blatt.clone()).or_default().insert(key.clone(), mark);
         self.relay();
         Ok(vec![Do::SaveOutbox])
     }
@@ -208,7 +196,7 @@ impl Device {
     pub fn note(
         &mut self,
         id: Option<NoteId>,
-        gebiet: &GebietId,
+        blatt: &BlattId,
         key: &Key,
         flag: Option<Flag>,
         text: &str,
@@ -228,14 +216,14 @@ impl Device {
             return Err(Reason::BadText);
         }
         let cx = self.ctx(now);
-        let held = cx.visible(&self.seen, gebiet)?;
+        let (held, resource) = cx.sheet(&self.seen, blatt)?;
         if held.deleted {
             return Err(Reason::Deleted);
         }
-        cx.require(Action::Annotate, &cx.gebiet_resource(&held.value))?;
+        cx.require(Action::Annotate, &resource)?;
         let rev = self.stamp(now);
         let id = id.unwrap_or_else(|| NoteId::new(rev.as_str()));
-        self.out.notes.insert(id.clone(), NoteIn { id: id.clone(), key: key.clone(), gebiet: gebiet.clone(), flag, text, rev, deleted, pin });
+        self.out.notes.insert(id.clone(), NoteIn { id: id.clone(), key: key.clone(), blatt: blatt.clone(), flag, text, rev, deleted, pin });
         self.relay();
         Ok((id, vec![Do::SaveOutbox]))
     }
@@ -265,26 +253,26 @@ impl Device {
         }
     }
 
-    /// Start to hold the marks and notes of a Gebiet (the person opened it).
-    pub fn open(&mut self, gebiet: &GebietId, now: u64) -> Vec<Do> {
-        self.closing.remove(gebiet);
-        if self.base.sheets.contains_key(gebiet) || self.opening.contains_key(gebiet) || validate::id(gebiet.as_str()).is_err() {
+    /// Start to hold the marks and notes of a Gebiet in one task (the person opened it).
+    pub fn open(&mut self, blatt: &BlattId, now: u64) -> Vec<Do> {
+        self.closing.remove(blatt);
+        if self.base.sheets.contains_key(blatt) || self.opening.contains_key(blatt) || validate::id(blatt.gebiet.as_str()).is_err() {
             return Vec::new();
         }
-        self.opening.insert(gebiet.clone(), Vec::new());
-        self.asked.insert(Some(gebiet.clone()), now);
-        vec![Do::FetchSheet(gebiet.clone())]
+        self.opening.insert(blatt.clone(), Vec::new());
+        self.asked.insert(Some(blatt.clone()), now);
+        vec![Do::FetchSheet(blatt.clone())]
     }
 
     /// Let the marks and notes of a Gebiet go (it is no longer shown). Pending edits in it stay pending.
-    pub fn close(&mut self, gebiet: &GebietId) -> Vec<Do> {
-        self.opening.remove(gebiet);
-        self.asked.remove(&Some(gebiet.clone()));
-        if self.base.sheets.contains_key(gebiet) && self.world_pending() {
-            self.closing.insert(gebiet.clone());
+    pub fn close(&mut self, blatt: &BlattId) -> Vec<Do> {
+        self.opening.remove(blatt);
+        self.asked.remove(&Some(blatt.clone()));
+        if self.base.sheets.contains_key(blatt) && self.world_pending() {
+            self.closing.insert(blatt.clone());
             return Vec::new();
         }
-        if self.base.sheets.remove(gebiet).is_some() {
+        if self.base.sheets.remove(blatt).is_some() {
             return vec![Do::SaveBase];
         }
         Vec::new()
@@ -292,11 +280,11 @@ impl Device {
 
     /// The host asked for a sheet (or, with `None`, the snapshot) and the server said no. A sheet the person may not read is no longer asked
     /// for; without access to the Aktion the device stops. Any other failure needs no word: what was not brought is asked for again.
-    pub fn refused(&mut self, what: Option<&GebietId>, reason: &Reason) -> Vec<Do> {
+    pub fn refused(&mut self, what: Option<&BlattId>, reason: &Reason) -> Vec<Do> {
         match (what, reason) {
-            (Some(gebiet), Reason::Forbidden { .. } | Reason::NotFound) => {
-                self.opening.remove(gebiet);
-                self.asked.remove(&Some(gebiet.clone()));
+            (Some(blatt), Reason::Forbidden { .. } | Reason::NotFound) => {
+                self.opening.remove(blatt);
+                self.asked.remove(&Some(blatt.clone()));
                 Vec::new()
             }
             (None, Reason::Forbidden { .. }) => {
@@ -307,8 +295,8 @@ impl Device {
         }
     }
 
-    /// The Gebiete whose sheet is held or being fetched.
-    pub fn opened(&self) -> BTreeSet<&GebietId> {
+    /// The sheets that are held or being fetched.
+    pub fn opened(&self) -> BTreeSet<&BlattId> {
         self.base.sheets.keys().chain(self.opening.keys()).collect()
     }
 }

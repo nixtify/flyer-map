@@ -10,7 +10,7 @@ mod people;
 pub use people::Persona;
 
 use fm_aktion::{Aktion, Channel, Config, MemJournal, Out};
-use fm_domain::{AktionId, Caller, Frame, GebietId, Limits, OrgId, Reason};
+use fm_domain::{AktionId, BlattId, Caller, Frame, Limits, OrgId, Reason};
 use fm_protocol::{ClientFrame, ClientMsg, Invite, Person, ServerMsg, SheetPage, Snapshot};
 
 /// The beat of the try-out server. Shorter than a real one: nobody pays for it, and waiting teaches nothing.
@@ -130,10 +130,10 @@ impl Local {
         self.server.snapshot(&self.me, now)
     }
 
-    pub fn sheet(&mut self, gebiet: &GebietId, now: u64) -> Result<SheetPage, Reason> {
+    pub fn sheet(&mut self, blatt: &BlattId, now: u64) -> Result<SheetPage, Reason> {
         let outs = self.channel.commit(&mut self.server, now);
         let _ = self.mine(outs);
-        self.server.sheet(&self.me, gebiet, now)?.page().ok_or(Reason::Storage)
+        self.server.sheet(&self.me, blatt, now)?.page().ok_or(Reason::Storage)
     }
 
     pub(crate) fn roll(&mut self, below: u64) -> u64 {

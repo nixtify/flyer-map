@@ -28,9 +28,15 @@ pub fn runs(core: Core) -> Memo<Vec<Run>> {
             overview::running(world)
                 .into_iter()
                 .filter_map(|l| {
-                    let g = world.gebiet(&l.gebiet)?;
+                    let g = world.gebiet(&l.blatt.gebiet)?;
                     let here = i.device.online().iter().filter(|o| o.lauf.as_ref() == Some(&l.id)).count();
-                    Some(Run { lauf: l.id.clone(), gebiet: l.gebiet.clone(), name: g.name.clone(), out: here.max(usize::from(l.persons)), houses: l.houses })
+                    Some(Run {
+                        lauf: l.id.clone(),
+                        gebiet: l.blatt.gebiet.clone(),
+                        name: g.name.clone(),
+                        out: here.max(usize::from(l.persons)),
+                        houses: l.houses,
+                    })
                 })
                 .collect::<Vec<_>>()
         })

@@ -16,6 +16,7 @@ pub use lauf::{may_join, RESUME_WITHIN_MS};
 
 use crate::{
     answer::{Reason, Refused},
+    blatt::BlattId,
     clock::{encode_clock, tick, ClockState, OpId},
     command::Body,
     event::Event,
@@ -25,15 +26,14 @@ use crate::{
     state::Sheets,
     world::World,
 };
-use fm_rights::GebietId;
 
 /// Why `judge` did not decide.
 #[derive(Clone, Debug, PartialEq)]
 pub enum No {
     /// The command is refused; nothing happens.
     Reason(Reason),
-    /// The sheet of this Gebiet is needed and not held: load it and ask again.
-    Sheet(GebietId),
+    /// This sheet is needed and not held: load it and ask again.
+    Sheet(BlattId),
 }
 
 impl From<Reason> for No {
@@ -44,17 +44,17 @@ impl From<Reason> for No {
 
 pub(crate) type J<T> = Result<T, No>;
 
-/// Marks of a Gebiet stamped within `[lo, hi]` (ms) changed: the Läufe of the Gebiet whose window meets that span must be counted again.
+/// Marks of a sheet stamped within `[lo, hi]` (ms) changed: its Läufe whose window meets that span must be counted again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recount {
-    pub gebiet: GebietId,
+    pub blatt: BlattId,
     pub lo: u64,
     pub hi: u64,
 }
 
 impl Recount {
-    pub(crate) fn all(gebiet: &GebietId) -> Recount {
-        Recount { gebiet: gebiet.clone(), lo: 0, hi: u64::MAX }
+    pub(crate) fn all(blatt: &BlattId) -> Recount {
+        Recount { blatt: blatt.clone(), lo: 0, hi: u64::MAX }
     }
 }
 
@@ -70,7 +70,7 @@ pub struct Judged {
     pub refused: Vec<Refused>,
     /// A Gebiet is deleted: what then hangs on it without an owner.
     pub orphans: Option<Counts>,
-    /// The command changes who may read a Gebiet (it goes to another Gruppe).
+    /// The command changes who may read a Gebiet (it is given to another Gruppe).
     pub rights_moved: bool,
     pub recount: Vec<Recount>,
 }
@@ -85,8 +85,8 @@ impl Judged {
     }
 }
 
-pub(crate) fn sheet<'s>(sheets: &'s impl Sheets, gebiet: &GebietId) -> J<&'s Sheet> {
-    sheets.get(gebiet).ok_or_else(|| No::Sheet(gebiet.clone()))
+pub(crate) fn sheet<'s>(sheets: &'s impl Sheets, blatt: &BlattId) -> J<&'s Sheet> {
+    sheets.get(blatt).ok_or_else(|| No::Sheet(blatt.clone()))
 }
 
 /// The stamps that remove things. What was stamped before the server's own time is removed with one stamp of the server's clock. What is stamped
@@ -123,7 +123,7 @@ pub const SERVER: &str = "srv";
 /// Decide one command of a caller who may enter the Aktion. `clock` is the server's own clock (it stamps what it removes).
 pub fn judge(world: &World, sheets: &impl Sheets, cx: &Ctx, clock: &mut ClockState, body: &Body) -> J<Judged> {
     match body {
-        Body::Marks { gebiet, marks } => marks::run(world, sheets, cx, gebiet, marks),
+        Body::Marks { blatt, marks } => marks::run(world, sheets, cx, blatt, marks),
         Body::Note { note } => notes::run(world, sheets, cx, note),
         Body::Gruppe { gruppe } => Ok(gruppe::upsert(world, cx, gruppe)?),
         Body::GruppeRemove { id, base_rev } => Ok(gruppe::remove(world, cx, id, *base_rev)?),

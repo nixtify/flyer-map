@@ -1,4 +1,4 @@
-//! Läufe: shared outings in one Gebiet. One at a time per Gebiet; what it has done is counted from the marks (see `handle::recount`).
+//! Läufe: shared outings in one Gebiet for one task. One at a time per Gebiet and task; what it has done is counted from the marks (see `handle::recount`).
 use super::{sheet, validate, Judged, J};
 use crate::{
     answer::Reason,
@@ -17,12 +17,11 @@ fn active(lauf: &Lauf) -> bool {
     lauf.status == LaufStatus::Active
 }
 
-/// The Lauf and the Gebiet it is in, as the thing the right is asked about. A Lauf in a Gebiet the caller may not know of is not there.
+/// The Lauf and the place it is in, as the thing the right is asked about. A Lauf in a Gebiet the caller may not know of is not there.
 fn find<'w>(world: &'w World, cx: &Ctx, id: &LaufId) -> Result<(&'w Lauf, Resource), Reason> {
     validate::id(id.as_str())?;
     let lauf = world.laeufe.get(id).ok_or(Reason::NotFound)?;
-    let held = cx.visible(world, &lauf.gebiet)?;
-    Ok((lauf, cx.gebiet_resource(&held.value)))
+    Ok((lauf, cx.sheet(world, &lauf.blatt)?.1))
 }
 
 /// Whether the caller may be in the Lauf, that is: tell the others they are out with it while they mark. It must be under way, the caller must
@@ -45,24 +44,24 @@ pub(super) fn start(world: &World, sheets: &impl Sheets, cx: &Ctx, input: &LaufI
     if input.persons > MAX_PERSONS {
         return Err(Reason::BadValue.into());
     }
-    let held = cx.visible(world, &input.gebiet)?;
-    cx.require(Action::StartRun, &cx.gebiet_resource(&held.value))?;
+    let (held, resource) = cx.sheet(world, &input.blatt)?;
+    cx.require(Action::StartRun, &resource)?;
     if held.deleted {
         return Err(Reason::Deleted.into());
     }
     if world.laeufe.contains_key(&input.id) {
         return Err(Reason::Exists.into());
     }
-    if world.laeufe.values().any(|l| active(l) && l.gebiet == input.gebiet) {
+    if world.laeufe.values().any(|l| active(l) && l.blatt == input.blatt) {
         return Err(Reason::RunActive.into());
     }
     if world.laeufe.values().filter(|l| active(l)).count() as u32 >= cx.limits.max_active_runs {
         return Err(Reason::LimitReached { limit: cx.limits.max_active_runs }.into());
     }
-    let houses = sheet(sheets, &input.gebiet)?.done_between(cx.now, None);
+    let houses = sheet(sheets, &input.blatt)?.done_between(cx.now, None);
     let lauf = Lauf {
         id: input.id.clone(),
-        gebiet: input.gebiet.clone(),
+        blatt: input.blatt.clone(),
         persons: input.persons,
         join: input.join,
         status: LaufStatus::Active,
@@ -98,7 +97,7 @@ pub(super) fn end(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufId) ->
         return Err(Reason::RunEnded.into());
     }
     let ended_at = cx.now.max(lauf.started_at);
-    let houses = sheet(sheets, &lauf.gebiet)?.done_between(lauf.started_at, Some(ended_at));
+    let houses = sheet(sheets, &lauf.blatt)?.done_between(lauf.started_at, Some(ended_at));
     let ended = Lauf { status: LaufStatus::Ended, ended_at: Some(ended_at), houses, rev: lauf.rev + 1, ..lauf.clone() };
     Ok(Judged::one(Event::LaufEnded { lauf: ended }))
 }
@@ -116,13 +115,13 @@ pub(super) fn resume(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufId)
     if lauf.ended_at.is_none_or(|end| cx.now.saturating_sub(end) > RESUME_WITHIN_MS) {
         return Err(Reason::RunEnded.into());
     }
-    if world.laeufe.values().any(|l| active(l) && l.gebiet == lauf.gebiet) {
+    if world.laeufe.values().any(|l| active(l) && l.blatt == lauf.blatt) {
         return Err(Reason::RunActive.into());
     }
     if world.laeufe.values().filter(|l| active(l)).count() as u32 >= cx.limits.max_active_runs {
         return Err(Reason::LimitReached { limit: cx.limits.max_active_runs }.into());
     }
-    let houses = sheet(sheets, &lauf.gebiet)?.done_between(lauf.started_at, None);
+    let houses = sheet(sheets, &lauf.blatt)?.done_between(lauf.started_at, None);
     let going = Lauf { status: LaufStatus::Active, ended_at: None, houses, rev: lauf.rev + 1, ..lauf.clone() };
     Ok(Judged::one(Event::LaufSet { lauf: going }))
 }

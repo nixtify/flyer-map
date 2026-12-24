@@ -2,6 +2,7 @@
 //! runs for every command, and what a device runs to show its own edits before the server has answered.
 use crate::{
     answer::{Reason, Verdict, Why},
+    blatt::BlattId,
     caller::Caller,
     clock::ClockState,
     command::Body,
@@ -13,7 +14,7 @@ use crate::{
     state::{apply_event, Sheets},
     world::World,
 };
-use fm_rights::{AktionId, GebietId, OrgId};
+use fm_rights::{AktionId, OrgId};
 
 /// The Aktion a command is for, and the bounds the host has set for it.
 #[derive(Clone, Debug)]
@@ -39,11 +40,11 @@ impl Handled {
     }
 }
 
-/// The Läufe of a Gebiet whose window meets the span, counted again from the marks: the houses that stand completed by an edit stamped within the
+/// The Läufe of a sheet whose window meets the span, counted again from the marks: the houses that stand completed by an edit stamped within the
 /// window. Counted, never added up, so a repeated delivery, an edit that arrives late or an edit undone cannot skew it.
 fn recount(world: &World, sheets: &impl Sheets, span: &Recount) -> Vec<Event> {
-    let Some(sheet) = sheets.get(&span.gebiet) else { return Vec::new() };
-    let meets = |l: &Lauf| l.gebiet == span.gebiet && l.started_at <= span.hi && l.ended_at.is_none_or(|end| end >= span.lo);
+    let Some(sheet) = sheets.get(&span.blatt) else { return Vec::new() };
+    let meets = |l: &Lauf| l.blatt == span.blatt && l.started_at <= span.hi && l.ended_at.is_none_or(|end| end >= span.lo);
     let mut events = Vec::new();
     for lauf in world.laeufe.values().filter(|l| meets(l)) {
         let houses = sheet.done_between(lauf.started_at, lauf.ended_at);
@@ -56,7 +57,7 @@ fn recount(world: &World, sheets: &impl Sheets, span: &Recount) -> Vec<Event> {
 
 /// Do one command of `caller` at server time `now` (ms), or refuse it. All or nothing: a refused command changed nothing.
 ///
-/// `Err(gebiet)`: the sheet of that Gebiet is needed and not held. Nothing changed; load it and call again.
+/// `Err(blatt)`: that sheet is needed and not held. Nothing changed; load it and call again.
 pub fn handle(
     world: &mut World,
     sheets: &mut impl Sheets,
@@ -65,7 +66,7 @@ pub fn handle(
     clock: &mut ClockState,
     now: u64,
     body: &Body,
-) -> Result<Handled, GebietId> {
+) -> Result<Handled, BlattId> {
     if !caller.is_valid() {
         return Ok(Handled::refused(Reason::Forbidden { why: Why::NoGrant }));
     }
@@ -76,7 +77,7 @@ pub fn handle(
     let mut judged = match judge(world, sheets, &cx, clock, body) {
         Ok(judged) => judged,
         Err(No::Reason(reason)) => return Ok(Handled::refused(reason)),
-        Err(No::Sheet(gebiet)) => return Err(gebiet),
+        Err(No::Sheet(blatt)) => return Err(blatt),
     };
     for event in &judged.events {
         apply_event(world, sheets, &caller.principal, event);

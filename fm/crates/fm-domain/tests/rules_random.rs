@@ -2,7 +2,7 @@
 //! nothing, and in the end the events alone, applied to an empty state, must give the same state: the log is the state.
 mod support;
 
-use fm_domain::{apply_event, Art, Counts, GebietId, Key, LaufStatus, Sheet, Status, Verdict, World};
+use fm_domain::{apply_event, Art, Aufgabe, BlattId, GebietId, Key, LaufStatus, Sheet, Status, Verdict, World};
 use std::collections::{BTreeMap, BTreeSet};
 use support::*;
 
@@ -15,18 +15,21 @@ fn check(b: &Bench) {
         if let Some(group) = &g.gruppe {
             assert!(g.art == Art::Austeilen && b.world.gruppe(group).is_some(), "{} belongs to a Gruppe that is there", g.id);
         }
+        if let Some(group) = g.zuteilung(Aufgabe::Einsammeln) {
+            assert!(b.world.gruppe(group).is_some() && g.collected.is_none(), "{} is collected in by a Gruppe that is there, or by a Helper", g.id);
+        }
         if let Some(parent) = &g.parent {
             assert!(g.art == Art::Abholen && live(parent).is_some_and(|p| p.art == Art::Abholen && p.parent.is_none()), "{} lies in a live main area", g.id);
         }
-        assert!(g.collected.is_none() || (g.art == Art::Abholen && children(&g.id) == 0), "only a Gebiet without sub-areas is taken over");
+        assert!(g.collected.is_none() || children(&g.id) == 0, "only a Gebiet without sub-areas is taken over");
     }
-    assert!(b.world.gebiete.values().filter(|h| h.deleted).all(|h| h.value.collected.is_none() || h.value.art == Art::Abholen));
+    assert!(b.world.gebiete.values().filter(|h| h.deleted).all(|h| h.value.collected.is_none()), "what somebody holds is not deleted");
     let mut busy = BTreeSet::new();
     for lauf in b.world.laeufe.values() {
-        let counted = b.sheets.get(&lauf.gebiet).map_or(0, |s| s.done_between(lauf.started_at, lauf.ended_at));
+        let counted = b.sheets.get(&lauf.blatt).map_or(0, |s| s.done_between(lauf.started_at, lauf.ended_at));
         assert_eq!(lauf.houses, counted, "{} says what the marks say", lauf.id);
         if lauf.status == LaufStatus::Active {
-            assert!(live(&lauf.gebiet).is_some() && busy.insert(&lauf.gebiet), "one running Lauf per live Gebiet");
+            assert!(live(&lauf.blatt.gebiet).is_some() && busy.insert(&lauf.blatt), "one running Lauf per task of a live Gebiet");
         }
     }
     for sheet in b.sheets.values() {
@@ -43,20 +46,14 @@ fn run(seed: u64, steps: usize) -> (usize, BTreeSet<&'static str>) {
     for _ in 0..steps {
         b.now += rng.below(2_000) as u64;
         let who = rng.pick(&people).clone();
-        let counts = |g: &str, keys: Option<&[Key]>| {
-            let on = |key: &Key| keys.is_none_or(|k| k.contains(key));
-            b.sheets.get(&gebiet(g)).map_or(Counts::default(), |sheet| Counts {
-                marks: sheet.live_marks().filter(|(k, _)| on(k)).count() as u32,
-                notes: sheet.notes.values().filter(|n| !n.deleted && on(&n.key)).count() as u32,
-            })
-        };
+        let counts = |g: &str, keys: Option<&[Key]>| held_in(|blatt| b.sheets.get(blatt).cloned(), g, keys);
         let body = random_body(&mut rng, &b.world, b.now, &who, &counts);
         let before = (b.world.clone(), b.sheets.clone(), b.log.len());
         let handled = b.run(&who, body.clone());
         match handled.verdict {
             Verdict::Accepted { .. } => accepted += 1,
             Verdict::Rejected { .. } => {
-                let written = |sheets: &BTreeMap<GebietId, Sheet>| {
+                let written = |sheets: &BTreeMap<BlattId, Sheet>| {
                     sheets.iter().filter(|(_, s)| **s != Sheet::default()).map(|(g, s)| (g.clone(), s.clone())).collect::<Vec<_>>()
                 };
                 assert!(
@@ -69,7 +66,7 @@ fn run(seed: u64, steps: usize) -> (usize, BTreeSet<&'static str>) {
     }
     // the log is the state
     let mut world = World::default();
-    let mut sheets: BTreeMap<GebietId, Sheet> = b.world.gebiete.keys().map(|id| (id.clone(), Sheet::default())).collect();
+    let mut sheets: BTreeMap<BlattId, Sheet> = b.world.gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| (blatt, Sheet::default())).collect();
     for (by, event) in &b.log {
         apply_event(&mut world, &mut sheets, by, event);
     }
@@ -84,11 +81,11 @@ fn run(seed: u64, steps: usize) -> (usize, BTreeSet<&'static str>) {
 fn whatever_people_send_the_state_makes_sense_and_the_log_is_the_state() {
     let (mut accepted, mut kinds) = (0, BTreeSet::new());
     for seed in [1, 0xBEEF, 0x1234_5678, 42, 7_777_777] {
-        let (n, seen) = run(seed, 600);
+        let (n, seen) = run(seed, 900);
         accepted += n;
         kinds.extend(seen);
     }
-    assert!(accepted > 600, "the run is not all refusals: {accepted} of 3000 accepted");
+    assert!(accepted > 700, "the run is not all refusals: {accepted} of 4500 accepted");
     let all = [
         "mark-set",
         "marks-removed",

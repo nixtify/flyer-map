@@ -13,10 +13,10 @@ mod resource;
 mod role;
 mod scope;
 
-pub use access::{arts_of, decide, may_enter, may_grant, AccessSet, Decision, Denial};
+pub use access::{decide, may_enter, may_grant, AccessSet, Decision, Denial};
 pub use action::Action;
 pub use grant::Grant;
 pub use ids::{AktionId, GebietId, GruppeId, OrgId};
-pub use resource::{Art, Resource};
+pub use resource::{Aufgabe, Resource};
 pub use role::{Capability, Role};
 pub use scope::{Scope, ScopeColumns};

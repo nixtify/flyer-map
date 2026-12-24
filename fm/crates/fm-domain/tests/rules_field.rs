@@ -21,8 +21,8 @@ fn marking_needs_the_right_in_that_gebiet_and_who_may_not_see_it_learns_nothing(
     assert_eq!(b.no(&anna(), one("a2", 1, Status::Completed, NOW, "anna")), forbidden(Why::OutOfScope), "a member of another Gruppe");
     assert_eq!(b.no(&viewer(), one("a1", 1, Status::Later, NOW + 1, "vera")), forbidden(Why::MissingCapability));
     assert_eq!(b.no(&stranger(), one("a1", 1, Status::Later, NOW + 1, "x")), forbidden(Why::OutOfScope), "runs another Aktion");
-    assert_eq!(b.no(&helper("hugo"), one("a1", 1, Status::Later, NOW + 1, "h")), Reason::NotFound, "a Helper does not see the world of Austeilen");
-    assert_eq!(b.no(&anna(), one("h1", 1, Status::Later, NOW + 1, "anna")), Reason::NotFound, "nor a Member that of Abholen");
+    assert_eq!(b.no(&helper("hugo"), one("a1", 1, Status::Later, NOW + 1, "h")), forbidden(Why::WrongArt), "a Helper collects; distributing is not theirs");
+    assert_eq!(b.no(&anna(), one("h1", 1, Status::Later, NOW + 1, "anna")), Reason::NotFound, "what is left to the Helpers does not concern a Member");
     assert_eq!(b.no(&anna(), one("nope", 1, Status::Later, NOW + 1, "anna")), Reason::NotFound);
     assert_eq!(b.no(&anna(), marks("a1", vec![])), Reason::BadValue);
     let many = (0..501).map(|n| mark(house(n), Status::Completed, stamp(NOW, "anna"))).collect();
@@ -62,13 +62,13 @@ fn each_edit_of_a_batch_is_judged_on_its_own_and_sending_it_again_changes_nothin
 }
 
 fn note(id: &str, key: Key, g: &str, text: &str, flag: Option<Flag>, wall: u64, deleted: bool) -> Body {
-    Body::Note { note: NoteIn { id: NoteId::new(id), key, gebiet: gebiet(g), flag, text: text.into(), rev: stamp(wall, "anna"), deleted, pin: None } }
+    Body::Note { note: NoteIn { id: NoteId::new(id), key, blatt: blatt(g), flag, text: text.into(), rev: stamp(wall, "anna"), deleted, pin: None } }
 }
 
 fn pin(id: &str, key: Key, title: &str, status: PinStatus, wall: u64) -> Body {
     let pin = Some(Pin { title: title.into(), status });
     Body::Note {
-        note: NoteIn { id: NoteId::new(id), key, gebiet: gebiet("a1"), flag: None, text: " Hinterhof ".into(), rev: stamp(wall, "anna"), deleted: false, pin },
+        note: NoteIn { id: NoteId::new(id), key, blatt: blatt("a1"), flag: None, text: " Hinterhof ".into(), rev: stamp(wall, "anna"), deleted: false, pin },
     }
 }
 
@@ -119,7 +119,6 @@ fn whoever_took_a_gebiet_over_works_in_it_until_it_is_given_back() {
     let work = |who: &str, wall: u64| one("h1", 1, Status::Completed, wall, who);
     assert_eq!(b.no(&hugo, work("hugo", NOW)), forbidden(Why::MissingCapability), "looking is not working");
     assert_eq!(b.no(&hugo, Body::Collect { gebiet: gebiet("h") }), Reason::NotLeaf);
-    assert_eq!(b.no(&hugo, Body::Collect { gebiet: gebiet("a1") }), Reason::NotFound);
     assert_eq!(b.no(&anna(), Body::Collect { gebiet: gebiet("h1") }), Reason::NotFound);
     assert_eq!(b.ok(&hugo, Body::Collect { gebiet: gebiet("h1") }), (1, 0));
     assert_eq!(b.no(&heidi, Body::Collect { gebiet: gebiet("h1") }), Reason::NotFree);
@@ -234,7 +233,7 @@ fn marks_handed_to_another_gebiet_keep_their_stamp_and_author() {
             note: NoteIn {
                 id: NoteId::new("n1"),
                 key: house(3),
-                gebiet: gebiet("a1"),
+                blatt: blatt("a1"),
                 flag: None,
                 text: "Klingel".into(),
                 rev: stamp(NOW, "anna"),
@@ -251,7 +250,7 @@ fn marks_handed_to_another_gebiet_keep_their_stamp_and_author() {
     assert_eq!(b.ok(&admin(), hand("a1", "a3")), (2, 1), "the mark and the note on it; nothing was on the other key");
     let arrived = &b.sheet("a3").marks[&house(3)];
     assert_eq!((arrived.by.as_str(), &arrived.op, arrived.status), ("anna", &stamp(NOW + 100, "anna"), Status::Completed));
-    assert_eq!(b.sheet("a3").notes[&NoteId::new("n1")].gebiet, gebiet("a3"));
+    assert_eq!(b.sheet("a3").notes[&NoteId::new("n1")].blatt, blatt("a3"));
     assert_eq!(b.sheet("a1").counts(), Counts::default());
     assert_eq!(b.world.laeufe[&LaufId::new("l1")].houses, 1, "the Lauf of the new Gebiet counts what arrived (it was done within its window)");
     assert_eq!(b.ok(&admin(), hand("a1", "a3")), (0, 2), "again: nothing left to hand over");

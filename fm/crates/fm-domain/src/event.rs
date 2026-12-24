@@ -1,9 +1,10 @@
 //! The log. Every change of the state of an Aktion is one numbered [`Entry`]; the state is a function of the entries alone ([`crate::apply`]).
 //!
-//! Every event is about one Gebiet (or about Gruppen), so that "who is told" is one question about one thing. A hand-over between two Gebiete is
+//! Every event is about one Gebiet, or one sheet of it (or about Gruppen), so that "who is told" is one question about one thing. A hand-over between two Gebiete is
 //! therefore two kinds of event: the marks and notes arrive in the new Gebiet as `MarkSet` and `NoteSet`, and the old Gebiet is told what left it
 //! (`HandedOver`).
 use crate::{
+    blatt::BlattId,
     clock::OpId,
     ids::NoteId,
     key::Key,
@@ -17,10 +18,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum Event {
-    /// The winner of a race on `key` in `gebiet`. Who made it is the `by` of the entry, unless `by` here names someone else: a mark that is handed
+    /// The winner of a race on `key` in `blatt`. Who made it is the `by` of the entry, unless `by` here names someone else: a mark that is handed
     /// over to another Gebiet keeps its author.
     MarkSet {
-        gebiet: GebietId,
+        #[serde(rename = "gebiet")]
+        blatt: BlattId,
         key: Key,
         status: Status,
         op: OpId,
@@ -29,7 +31,8 @@ pub enum Event {
     },
     /// Marks cleaned away. They stay as tombstones stamped `rev` by the server: an older edit that arrives later does not bring them back.
     MarksRemoved {
-        gebiet: GebietId,
+        #[serde(rename = "gebiet")]
+        blatt: BlattId,
         keys: Vec<Key>,
         rev: OpId,
     },
@@ -37,15 +40,16 @@ pub enum Event {
         note: Notiz,
     },
     NotesRemoved {
-        gebiet: GebietId,
+        #[serde(rename = "gebiet")]
+        blatt: BlattId,
         ids: Vec<NoteId>,
         rev: OpId,
     },
     /// Marks on `keys` and the notes `notes` left `from` for `to`. They arrive in `to` as `MarkSet` and `NoteSet`, which only those who read `to`
     /// are shown; this event is for `from`, where they become tombstones stamped `rev`.
     HandedOver {
-        from: GebietId,
-        to: GebietId,
+        from: BlattId,
+        to: BlattId,
         keys: Vec<Key>,
         notes: Vec<NoteId>,
         rev: OpId,
@@ -59,6 +63,10 @@ pub enum Event {
     },
     GebietSet {
         gebiet: Gebiet,
+        /// It was given to another Gruppe with this (for either task): somebody who knew of it may no longer. Whoever may not be told of this
+        /// event cannot know whether they are one of them, and starts over.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        moved: bool,
     },
     GebietRemoved {
         id: GebietId,
@@ -116,17 +124,23 @@ impl Event {
     /// The Gebiet the event is about, when it is about one (rights are decided on it); `None` for Gruppen.
     pub fn gebiet(&self) -> Option<&GebietId> {
         match self {
-            Event::MarkSet { gebiet, .. }
-            | Event::MarksRemoved { gebiet, .. }
-            | Event::NotesRemoved { gebiet, .. }
-            | Event::HandedOver { from: gebiet, .. }
-            | Event::Collected { gebiet, .. }
-            | Event::Released { gebiet } => Some(gebiet),
-            Event::NoteSet { note } => Some(&note.gebiet),
-            Event::GebietSet { gebiet } => Some(&gebiet.id),
+            Event::Collected { gebiet, .. } | Event::Released { gebiet } => Some(gebiet),
+            Event::GebietSet { gebiet, .. } => Some(&gebiet.id),
             Event::GebietRemoved { id, .. } => Some(id),
-            Event::LaufSet { lauf } | Event::LaufEnded { lauf } => Some(&lauf.gebiet),
+            Event::LaufSet { lauf } | Event::LaufEnded { lauf } => Some(&lauf.blatt.gebiet),
             Event::GruppeSet { .. } | Event::GruppeRemoved { .. } => None,
+            _ => self.sheet().map(|blatt| &blatt.gebiet),
+        }
+    }
+
+    /// The sheet whose marks or notes the event changes; `None` for what happens in the world.
+    pub fn sheet(&self) -> Option<&BlattId> {
+        match self {
+            Event::MarkSet { blatt, .. } | Event::MarksRemoved { blatt, .. } | Event::NotesRemoved { blatt, .. } | Event::HandedOver { from: blatt, .. } => {
+                Some(blatt)
+            }
+            Event::NoteSet { note } => Some(&note.blatt),
+            _ => None,
         }
     }
 }

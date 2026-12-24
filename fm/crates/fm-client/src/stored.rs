@@ -1,7 +1,7 @@
 //! What a device keeps across restarts, in two pieces with different urgency. The outbox is written at once whenever it changes: an edit the
 //! person has seen take effect must survive the app being killed. The base is written now and then: losing some of it only means catching up
 //! from a little further back.
-use fm_domain::{Command, GebietId, Key, MarkIn, NoteId, NoteIn, OpId, Sheet, Tally, World};
+use fm_domain::{BlattId, Command, Key, MarkIn, NoteId, NoteIn, OpId, Sheet, Tally, World};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -12,8 +12,8 @@ pub struct StoredOutbox {
     pub clock: Option<OpId>,
     /// Counts the command ids this device has given.
     pub next_cid: u64,
-    /// Marks gathered for the next beat: per Gebiet and key the newest.
-    pub marks: BTreeMap<GebietId, BTreeMap<Key, MarkIn>>,
+    /// Marks gathered for the next beat: per sheet and key the newest.
+    pub marks: BTreeMap<BlattId, BTreeMap<Key, MarkIn>>,
     /// Notes gathered for the next beat: per note the newest.
     pub notes: BTreeMap<NoteId, NoteIn>,
     /// Other commands waiting for the next beat, in the order they were given.
@@ -24,6 +24,10 @@ pub struct StoredOutbox {
     pub settling: Vec<(u64, Command)>,
 }
 
+/// Counts up when the rules change who sees what: a copy made by older rules lacks things (or holds too many), and no entry of the log says so.
+/// 1: Helpers see every Gebiet they can collect in.
+pub const SIGHT: u32 = 1;
+
 /// The confirmed copy.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct StoredBase {
@@ -31,10 +35,13 @@ pub struct StoredBase {
     /// anything else. Kept with the copy, so that an app killed before the snapshot came still knows.
     #[serde(default)]
     pub stale: bool,
+    /// By which rules of sight the server chose what is in it ([`SIGHT`]).
+    #[serde(default)]
+    pub sight: u32,
     pub cursor: u64,
     pub world: World,
-    pub sheets: BTreeMap<GebietId, Sheet>,
-    pub tallies: BTreeMap<GebietId, Tally>,
+    pub sheets: BTreeMap<BlattId, Sheet>,
+    pub tallies: BTreeMap<BlattId, Tally>,
 }
 
 /// At most this many answered edits are held back for a stored copy that does not catch up (a device that cannot write its copy at all).

@@ -14,7 +14,7 @@ use crate::{
     screens::{nav::tab_name, people::People},
     ui::*,
 };
-use fm_domain::{Body, GebietId, GruppeId, GruppeIn, LaufStatus};
+use fm_domain::{BlattId, Body, GebietId, GruppeId, GruppeIn, LaufStatus};
 use leptos::prelude::*;
 
 /// The list of the chosen section under its title: beside the map on a desktop, a page of its own on a phone or tablet (where the team page
@@ -140,7 +140,7 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
                     .filter(|h| !h.deleted && h.value.gruppe == gid && search::fits(&format!("{} {title}", h.value.name), &q))
                     .map(|h| {
                         let houses = overview::houses(&h.value);
-                        let tally = core.peek(|i| i.device.tally(&h.value.id)).unwrap_or_default();
+                        let tally = core.peek(|i| i.device.tally(&BlattId::own(&h.value.id))).unwrap_or_default();
                         Line { id: h.value.id.clone(), name: h.value.name.clone(), houses, progress: Progress::of(&tally, houses) }
                     })
                     .collect();
@@ -261,7 +261,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                 .laeufe
                 .values()
                 .filter_map(|l| {
-                    let g = world.gebiet(&l.gebiet)?;
+                    let g = world.gebiet(&l.blatt.gebiet)?;
                     let active = l.status == LaufStatus::Active;
                     let when = match l.ended_at {
                         Some(end) => format!("{} bis {}", overview::clock(l.started_at, offset), overview::clock(end, offset)),

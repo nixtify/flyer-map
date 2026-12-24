@@ -5,7 +5,7 @@ use super::{
     tools::{self, Hit},
 };
 use crate::core::Core;
-use fm_domain::{Action, GebietId, Key, Status};
+use fm_domain::{Action, BlattId, GebietId, Key, Status};
 use fm_field::{geo, LngLat};
 use leptos::prelude::*;
 
@@ -69,7 +69,8 @@ pub fn stop_working(core: Core, ui: Ui) {
 pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle: bool) {
     let paint = ui.paint.get_untracked();
     let started = crate::diag::now();
-    let Some(change) = core.peek(|i| tools::change(gebiet, keys, paint, toggle, |k| i.device.status(gebiet, k))).flatten() else { return };
+    let blatt = BlattId::own(gebiet);
+    let Some(change) = core.peek(|i| tools::change(gebiet, keys, paint, toggle, |k| i.device.status(&blatt, k))).flatten() else { return };
     let marked = core.mark(gebiet, &change.keys, change.status);
     // how long from the finger to the colour (the device's part), how many, with which tool
     let tool = format!("{:?}", ui.tool.get_untracked()).to_lowercase();
@@ -249,7 +250,7 @@ pub fn stroke(core: Core, ui: Ui, line: Vec<LngLat>, m_per_px: f64) {
 
 /// Set one house from its sheet.
 pub fn set_house(core: Core, ui: Ui, gebiet: &GebietId, key: &Key, status: Status) {
-    let now = core.peek(|i| i.device.status(gebiet, key)).unwrap_or(Status::Open);
+    let now = core.peek(|i| i.device.status(&BlattId::own(gebiet), key)).unwrap_or(Status::Open);
     let status = if now == status { Status::Open } else { status };
     let before = ui.paint.get_untracked();
     ui.paint.set(status);

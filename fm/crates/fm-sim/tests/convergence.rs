@@ -1,6 +1,6 @@
 //! The proof the architecture rests on: after any weather, every device shows exactly what the server would show its person, and no edit a
 //! person saw take effect is lost.
-use fm_domain::{GebietId, Sheet, World};
+use fm_domain::{BlattId, Sheet, World};
 use fm_sim::Sim;
 use fm_testkit::*;
 
@@ -28,14 +28,14 @@ fn run(seed: u64, steps: usize) -> Sim {
         let name = format!("seed {seed}, phone {p} ({})", who.principal);
         let truth = sim.truth(&who);
         assert_eq!(live(sim.phones[p].device.world()), truth, "{name}: the world");
-        let opened: Vec<GebietId> = sim.phones[p].device.opened().into_iter().cloned().collect();
+        let opened: Vec<BlattId> = sim.phones[p].device.opened().into_iter().cloned().collect();
         for g in &opened {
             match sim.true_sheet(&who, g) {
                 Ok(sheet) => assert_eq!(sim.phones[p].device.sheet(g), Some(sheet), "{name}: the sheet of {g}"),
                 Err(_) => assert_eq!(sim.phones[p].device.sheet(g), None, "{name}: holds {g}, which it may not read"),
             }
         }
-        let readable: Vec<GebietId> = sim.server.snapshot(&who, sim.now).map(|s| s.tallies.into_keys().collect()).unwrap_or_default();
+        let readable: Vec<BlattId> = sim.server.snapshot(&who, sim.now).map(|s| s.tallies.into_keys().collect()).unwrap_or_default();
         for g in &readable {
             assert_eq!(sim.phones[p].device.tally(g), sim.server.tally(g), "{name}: how far {g} is");
         }

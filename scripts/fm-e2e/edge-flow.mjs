@@ -100,6 +100,15 @@ console.log(`  answer after ${waited} ms (beat 4000 ms)`);
 const progress = await until('progress after the beat', () => of(kim.inbox, 'progress').find((p) => p.tallies.a1 && p.tallies.a1.houses.some((n) => n > 0)));
 is(progress.tallies.a1.houses, [0, 1, 1, 1], 'how far the Gebiet is, told to who may read it');
 
+// the other task of the same Gebiet: the owner collects at a house that is distributed; Mio, whose Gruppe only distributes there, learns nothing
+const collected = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'marks', gebiet: 'a1!e', marks: [{ key: 'h:1', status: 'later', op: stamp('kim') }] })] } });
+is(collected.json.answers[0].verdict.t, 'accepted', 'marked for collecting');
+const sheetOf = async (sheet, cookie) => (await call('GET', `/v6/aktionen/${aktion}/marks?gebiet=${sheet}`, { cookie }));
+const statusOf = (r) => r.json.tail.map((e) => e.event).findLast((e) => e.key === 'h:1')?.status;
+is([statusOf(await sheetOf('a1', owner)), statusOf(await sheetOf('a1!e', owner))], ['completed', 'later'], 'one house, two tasks, two marks');
+is((await sheetOf('a1!e', member)).status, 403, 'who distributes does not read what is collected');
+ok(!entries(mio.inbox).some((e) => e.event.gebiet === 'a1!e'), 'nor hears of it');
+
 // 4. pieces of map in Workers KV: named by their bytes, written by who may draw, read by anyone who can name them. The edge checks the name
 //    and the head of a piece, not the whole of it (10 ms of CPU); a device reads a piece whole when it loads it.
 const piece = Buffer.from(JSON.stringify({ v: 1, cell: { x: 433, y: 2560 }, engine: 'e2e', streets: [], houses: [] }));

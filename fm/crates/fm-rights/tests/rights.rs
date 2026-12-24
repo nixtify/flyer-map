@@ -1,6 +1,6 @@
 //! The rights model as scenarios (one per role and attack) and as properties over random grant sets (fixed seed).
 use fm_rights::{
-    decide, may_enter, may_grant, AccessSet, Action, AktionId, Art, Capability, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Role, Scope,
+    decide, may_enter, may_grant, AccessSet, Action, AktionId, Aufgabe, Capability, Decision, Denial, GebietId, Grant, GruppeId, OrgId, Resource, Role, Scope,
 };
 
 fn org() -> OrgId {
@@ -30,12 +30,12 @@ fn at_gebiet(a: &str, x: &str) -> Scope {
 fn set(grants: Vec<Grant>) -> AccessSet {
     AccessSet::new(grants)
 }
-/// A Austeilen-Gebiet of Gruppe `g`.
+/// A Gebiet that Gruppe `g` distributes in.
 fn verteil(a: &str, x: &str, g: &str) -> Resource {
-    Resource::gebiet(&org(), &aktion(a), &gebiet(x), Art::Austeilen, Some(&gruppe(g)))
+    Resource::gebiet(&org(), &aktion(a), &gebiet(x), Aufgabe::Verteilen, Some(&gruppe(g)))
 }
 fn abhol(a: &str, x: &str) -> Resource {
-    Resource::gebiet(&org(), &aktion(a), &gebiet(x), Art::Abholen, None)
+    Resource::gebiet(&org(), &aktion(a), &gebiet(x), Aufgabe::Einsammeln, None)
 }
 const NOW: u64 = 1_000;
 
@@ -57,8 +57,27 @@ fn a_member_sees_the_outlines_of_the_other_gruppen_but_not_their_marks() {
     assert!(decide(&me, NOW, Action::Enter, &Resource::aktion(&org(), &aktion("a1"))).is_allowed());
     assert!(decide(&me, NOW, Action::Outline, &verteil("a1", "x2", "sued")).is_allowed());
     assert_eq!(decide(&me, NOW, Action::Read, &verteil("a1", "x2", "sued")), Decision::Deny(Denial::OutOfScope));
-    assert_eq!(decide(&me, NOW, Action::Outline, &abhol("a1", "h1")), Decision::Deny(Denial::WrongArt), "Abholen is another world");
+    assert_eq!(decide(&me, NOW, Action::Outline, &abhol("a1", "h1")), Decision::Deny(Denial::WrongAufgabe), "Abholen is another world");
     assert!(!may_enter(&me, NOW, &org(), &aktion("a2")));
+}
+
+#[test]
+fn a_gruppe_collects_where_the_gebiet_is_given_to_it() {
+    let me = set(vec![Grant::new(Role::Member, at_gruppe("a1", "nord"))]);
+    let collect = |x: &str, g: &str| Resource::gebiet(&org(), &aktion("a1"), &gebiet(x), Aufgabe::Einsammeln, Some(&gruppe(g)));
+    assert!(decide(&me, NOW, Action::Mark, &collect("x1", "nord")).is_allowed());
+    assert_eq!(decide(&me, NOW, Action::Read, &collect("x1", "sued")), Decision::Deny(Denial::OutOfScope));
+    assert!(decide(&me, NOW, Action::Outline, &collect("x1", "sued")).is_allowed(), "the outlines of what Gruppen work in are known to all of them");
+}
+
+/// The link of a Lauf invites as a Member of its Gebiet: to distribute there, not to read or change what is collected.
+#[test]
+fn a_guest_of_one_gebiet_only_distributes() {
+    let guest = set(vec![Grant::new(Role::Member, at_gebiet("a1", "x1"))]);
+    assert!(decide(&guest, NOW, Action::Mark, &verteil("a1", "x1", "nord")).is_allowed());
+    for action in [Action::Read, Action::Mark, Action::Annotate, Action::StartRun] {
+        assert_eq!(decide(&guest, NOW, action, &abhol("a1", "x1")), Decision::Deny(Denial::WrongAufgabe), "{action:?}");
+    }
 }
 
 #[test]
@@ -66,7 +85,7 @@ fn a_helper_takes_a_gebiet_over_and_marks_only_there() {
     let invited = set(vec![Grant::new(Role::Helper, at_aktion("a1"))]);
     assert!(decide(&invited, NOW, Action::Collect, &abhol("a1", "h1")).is_allowed());
     assert_eq!(decide(&invited, NOW, Action::Mark, &abhol("a1", "h1")), Decision::Deny(Denial::MissingCapability), "invited, not yet taken over");
-    assert_eq!(decide(&invited, NOW, Action::Read, &verteil("a1", "x1", "nord")), Decision::Deny(Denial::WrongArt));
+    assert_eq!(decide(&invited, NOW, Action::Read, &verteil("a1", "x1", "nord")), Decision::Deny(Denial::WrongAufgabe));
     let working = set(vec![Grant::new(Role::Helper, at_aktion("a1")), Grant::new(Role::Helper, at_gebiet("a1", "h1"))]);
     assert!(decide(&working, NOW, Action::Mark, &abhol("a1", "h1")).is_allowed());
     assert_eq!(decide(&working, NOW, Action::Mark, &abhol("a1", "h2")), Decision::Deny(Denial::MissingCapability), "only the Gebiet taken over");
@@ -148,8 +167,8 @@ fn random_resource(r: &mut Lcg) -> Resource {
     match r.next() % 4 {
         0 => Resource::aktion(&org(), &a),
         1 => Resource::gruppe(&org(), &a, &gruppe(r.pick(&["g1", "g2", "g3"]))),
-        2 => Resource::gebiet(&org(), &a, &gebiet(r.pick(&["x1", "x2", "x3"])), Art::Austeilen, Some(&gruppe(r.pick(&["g1", "g2", "g3"])))),
-        _ => Resource::gebiet(&org(), &a, &gebiet(r.pick(&["x1", "x2", "x3"])), Art::Abholen, None),
+        2 => Resource::gebiet(&org(), &a, &gebiet(r.pick(&["x1", "x2", "x3"])), Aufgabe::Verteilen, Some(&gruppe(r.pick(&["g1", "g2", "g3"])))),
+        _ => Resource::gebiet(&org(), &a, &gebiet(r.pick(&["x1", "x2", "x3"])), Aufgabe::Einsammeln, None),
     }
 }
 
@@ -208,15 +227,15 @@ fn a_grant_in_one_place_never_reaches_another() {
 }
 
 #[test]
-fn nobody_works_in_the_wrong_world() {
+fn nobody_works_in_the_wrong_task() {
     let mut r = Lcg(63);
     for _ in 0..4000 {
         let g = random_grant(&mut r);
         let res = random_resource(&mut r);
         for action in [Action::Mark, Action::Annotate, Action::DrawArea, Action::Collect, Action::Read] {
             if decide(&set(vec![g.clone()]), 0, action, &res).is_allowed() {
-                if let Some(art) = res.art {
-                    assert!(g.role.works_in(art), "{:?} allowed {action:?} in {art:?}", g.role);
+                if let Some(aufgabe) = res.aufgabe {
+                    assert!(g.role.works_in(aufgabe, &g.scope), "{:?} allowed {action:?} in {aufgabe:?}", g.role);
                 }
             }
         }

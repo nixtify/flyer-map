@@ -1,0 +1,182 @@
+//! The random source, and what the people of the small Aktion might send next.
+use crate::*;
+use fm_domain::{note::Flag, Counts, NoteId, NoteIn, Sheet, World};
+
+/// xorshift64*: small, fixed, good enough to shuffle and to choose.
+pub struct Rng(pub u64);
+
+impl Rng {
+    pub fn draw(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+    pub fn below(&mut self, n: usize) -> usize {
+        (self.draw() % n as u64) as usize
+    }
+    pub fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        &items[self.below(items.len())]
+    }
+    pub fn chance(&mut self, percent: usize) -> bool {
+        self.below(100) < percent
+    }
+    pub fn shuffle<T>(&mut self, items: &mut [T]) {
+        for i in (1..items.len()).rev() {
+            items.swap(i, self.below(i + 1));
+        }
+    }
+}
+
+const AUSTEILEN: [&str; 4] = ["a1", "a2", "a3", "a4"];
+const SUBS: [&str; 3] = ["h1", "h2", "h3"];
+const GRUPPEN: [&str; 3] = ["nord", "sued", "ost"];
+
+/// Ids are never used again, so a place whose Gebiet (or Gruppe) was deleted gets the next id: `a1`, `a1.1`, `a1.2`, …
+fn current(taken: impl Fn(&str) -> bool, place: &str) -> String {
+    (0..).map(|n| if n == 0 { place.to_string() } else { format!("{place}.{n}") }).find(|id| !taken(id)).unwrap_or_default()
+}
+fn place(world: &World, place: &str) -> String {
+    current(|id| world.gebiete.get(&gebiet(id)).is_some_and(|h| h.deleted), place)
+}
+fn team(world: &World, name: &str) -> String {
+    current(|id| world.gruppen.get(&gruppe(id)).is_some_and(|h| h.deleted), name)
+}
+fn any_gebiet(rng: &mut Rng, world: &World) -> String {
+    place(world, rng.pick(&["a1", "a2", "a3", "a4", "h", "h1", "h2", "h3"]))
+}
+/// A sheet: mostly that of the task the Gebiet was drawn for, sometimes the one for collecting (which not every Gebiet has).
+fn any_blatt(rng: &mut Rng, world: &World) -> String {
+    let id = any_gebiet(rng, world);
+    if rng.chance(25) {
+        format!("{id}!e")
+    } else {
+        id
+    }
+}
+/// A Lauf that is there (mostly), or the id the next one gets.
+fn any_lauf(rng: &mut Rng, world: &World, fresh: bool) -> LaufId {
+    let n = world.laeufe.len();
+    LaufId::new(format!("l{}", if fresh || n == 0 { n } else { rng.below(n) }))
+}
+
+/// The revision a device would send: mostly the one that is current, sometimes one that is not.
+fn base_rev(rng: &mut Rng, current: Option<u64>) -> u64 {
+    match current {
+        Some(rev) if rng.chance(85) => rev,
+        Some(rev) => rev.saturating_sub(1),
+        None => 0,
+    }
+}
+
+/// Given to a Gruppe for collecting, now and then.
+fn sometimes_collected(rng: &mut Rng, world: &World, body: Body) -> Body {
+    if rng.chance(40) {
+        collected_by(body, &team(world, rng.pick(&GRUPPEN)))
+    } else {
+        body
+    }
+}
+
+fn gebiet_body(rng: &mut Rng, world: &World) -> Body {
+    let rev_of = |id: &str| world.gebiete.get(&gebiet(id)).map(|h| h.value.rev);
+    if rng.chance(55) {
+        let i = rng.below(4);
+        let id = place(world, AUSTEILEN[i]);
+        // sometimes drawn over the neighbour's place
+        let ring = square(if rng.chance(12) { (i as u32 + 1) % 4 } else { i as u32 }, 0);
+        let gruppe = rng.chance(85).then(|| team(world, rng.pick(&GRUPPEN)));
+        let body = area(&id, Art::Austeilen, gruppe.as_deref(), None, ring, base_rev(rng, rev_of(&id)));
+        sometimes_collected(rng, world, body)
+    } else if rng.chance(25) {
+        let id = place(world, "h");
+        let body = area(&id, Art::Abholen, None, None, square(0, 2), base_rev(rng, rev_of(&id)));
+        sometimes_collected(rng, world, body)
+    } else {
+        let i = rng.below(3);
+        let id = place(world, SUBS[i]);
+        let ring = if rng.chance(10) { inner(1, 2, 0) } else { inner(0, 2, if rng.chance(12) { (i as u32 + 1) % 3 } else { i as u32 }) };
+        let body = area(&id, Art::Abholen, None, Some(&place(world, "h")), ring, base_rev(rng, rev_of(&id)));
+        sometimes_collected(rng, world, body)
+    }
+}
+
+/// What the people of the small Aktion might send next, sensible or not. `counts` says how many live marks and notes a Gebiet holds in all
+/// tasks on some keys (on all, for `None`): what a device shows before a clean-up, and so what it sends as agreed.
+pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts: &dyn Fn(&str, Option<&[Key]>) -> Counts) -> Body {
+    let wall = |rng: &mut Rng| now + rng.below(6_000) as u64 - 3_000;
+    match rng.below(100) {
+        0..=39 => {
+            let batch = (0..1 + rng.below(4)).map(|_| mark(house(rng.below(9)), *rng.pick(&Status::ALL), stamp(wall(rng), &who.principal))).collect();
+            marks(&any_blatt(rng, world), batch)
+        }
+        40..=47 => {
+            let g = any_blatt(rng, world);
+            let n = rng.below(5);
+            // notes n3 and n4 are Sonder-Marker (by their id, so that an edit of one stays one; no draw of its own keeps the runs as they were)
+            let pin = (n >= 3).then(|| fm_domain::note::Pin { title: "Kiste".into(), status: fm_domain::note::PinStatus::ALL[n % 4] });
+            let note = NoteIn {
+                id: NoteId::new(format!("n{n}")),
+                key: house(rng.below(3)),
+                blatt: blatt(&g),
+                flag: rng.chance(50).then_some(Flag::Info),
+                text: if rng.chance(80) { "Hinweis".into() } else { String::new() },
+                rev: stamp(wall(rng), &who.principal),
+                deleted: rng.chance(15),
+                pin,
+            };
+            Body::Note { note }
+        }
+        48..=52 => {
+            let id = team(world, rng.pick(&GRUPPEN));
+            let rev = base_rev(rng, world.gruppen.get(&gruppe(&id)).map(|h| h.value.rev));
+            Body::Gruppe { gruppe: GruppeIn { id: gruppe(&id), name: format!("{id} {}", rng.below(3)), color: rng.below(32) as u8, base_rev: rev } }
+        }
+        53..=54 => {
+            let id = team(world, rng.pick(&GRUPPEN));
+            Body::GruppeRemove { id: gruppe(&id), base_rev: base_rev(rng, world.gruppen.get(&gruppe(&id)).map(|h| h.value.rev)) }
+        }
+        55..=66 => gebiet_body(rng, world),
+        67..=69 => {
+            let id = any_gebiet(rng, world);
+            Body::GebietRemove { id: gebiet(&id), base_rev: base_rev(rng, world.gebiete.get(&gebiet(&id)).map(|h| h.value.rev)) }
+        }
+        70..=74 => Body::Collect { gebiet: gebiet(&any_gebiet(rng, world)) },
+        75..=78 => Body::Release { gebiet: gebiet(&any_gebiet(rng, world)) },
+        79..=83 => Body::RunStart {
+            run: LaufIn { id: any_lauf(rng, world, true), blatt: blatt(&any_blatt(rng, world)), persons: rng.below(9) as u16, join: Join::Team },
+        },
+        84..=85 => Body::RunUpdate { id: any_lauf(rng, world, false), persons: Some(rng.below(9) as u16), join: None },
+        86..=89 => Body::RunEnd { id: any_lauf(rng, world, false) },
+        90..=95 => {
+            // also the orphans of a Gebiet that was deleted
+            let g = if rng.chance(30) { rng.pick(&["a1", "a2", "h1"]).to_string() } else { any_gebiet(rng, world) };
+            let keys: Option<Vec<Key>> = rng.chance(70).then(|| (0..1 + rng.below(3)).map(|_| house(rng.below(9))).collect());
+            let mut expect = counts(&g, keys.as_deref());
+            expect.marks += u32::from(rng.chance(10));
+            Body::Cleanup { gebiet: gebiet(&g), keys, expect }
+        }
+        _ => Body::Move {
+            from: gebiet(&any_gebiet(rng, world)),
+            to: gebiet(&any_gebiet(rng, world)),
+            keys: (0..1 + rng.below(4)).map(|_| house(rng.below(9))).collect(),
+        },
+    }
+}
+
+/// How much a Gebiet holds in all its tasks, on some keys or on all: what [`random_body`] asks.
+pub fn held_in(sheet: impl Fn(&BlattId) -> Option<Sheet>, g: &str, keys: Option<&[Key]>) -> Counts {
+    let on = |key: &Key| keys.is_none_or(|k| k.contains(key));
+    let held = [blatt(g), blatt(&format!("{g}!e"))].into_iter().filter_map(|b| sheet(&b));
+    held.fold(Counts::default(), |sum, s| {
+        sum + Counts {
+            marks: s.live_marks().filter(|(k, _)| on(k)).count() as u32,
+            notes: s.notes.values().filter(|n| !n.deleted && on(&n.key)).count() as u32,
+        }
+    })
+}
+
+/// The people who send in a random run: more of those who may do something.
+pub fn crowd() -> Vec<Caller> {
+    vec![admin(), admin(), admin(), lead(), anna(), anna(), ben(), helper("hugo"), helper("heidi"), viewer(), stranger()]
+}

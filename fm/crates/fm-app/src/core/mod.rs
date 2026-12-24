@@ -13,7 +13,7 @@ pub mod source;
 pub(crate) mod store;
 
 use fm_client::{Device, Do};
-use fm_domain::{Body, CommandId, GebietId, Key, NoteId, Reason, Status};
+use fm_domain::{BlattId, Body, CommandId, GebietId, Key, NoteId, Reason, Status};
 use fm_field::{Field, Index};
 use fm_local::{Local, Persona};
 pub use heard::{snack_of, Heard};
@@ -197,10 +197,11 @@ impl Core {
     }
 
     pub fn mark(self, gebiet: &GebietId, keys: &[Key], status: Status) -> Result<(), Reason> {
+        let blatt = BlattId::own(gebiet);
         self.change(|inner, at| {
             let mut dos = Vec::new();
             for key in keys {
-                match inner.device.mark(gebiet, key, status, at) {
+                match inner.device.mark(&blatt, key, status, at) {
                     Ok(more) => dos.extend(more),
                     Err(reason) => return (Err(reason), dos),
                 }
@@ -221,7 +222,7 @@ impl Core {
         pin: Option<&fm_domain::note::Pin>,
         deleted: bool,
     ) -> Result<NoteId, Reason> {
-        self.change(|inner, at| match inner.device.note(id, gebiet, key, flag, text, pin, deleted, at) {
+        self.change(|inner, at| match inner.device.note(id, &BlattId::own(gebiet), key, flag, text, pin, deleted, at) {
             Ok((id, dos)) => (Ok(id), dos),
             Err(reason) => (Err(reason), Vec::new()),
         })
@@ -238,11 +239,11 @@ impl Core {
     }
 
     pub fn open(self, gebiet: &GebietId) {
-        let _ = self.change(|inner, at| ((), inner.device.open(gebiet, at)));
+        let _ = self.change(|inner, at| ((), inner.device.open(&BlattId::own(gebiet), at)));
     }
 
     pub fn close(self, gebiet: &GebietId) {
-        let _ = self.change(|inner, _| ((), inner.device.close(gebiet)));
+        let _ = self.change(|inner, _| ((), inner.device.close(&BlattId::own(gebiet))));
     }
 
     /// Out with this Lauf, or with none: the others see it (FEATURES.md N5).

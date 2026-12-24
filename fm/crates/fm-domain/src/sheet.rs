@@ -1,4 +1,4 @@
-//! The marks and notes of one Gebiet. Each mark is a register: of all edits of a key the one with the newest stamp is the state, whatever the order
+//! The marks and notes of one Gebiet in one task. Each mark is a register: of all edits of a key the one with the newest stamp is the state, whatever the order
 //! and however often they arrive. A removed mark is a register too (a tombstone with the stamp of its removal), so the rule has no exception and
 //! two sheets of the same Gebiet can be laid over each other ([`Sheet::merge`]) in any order.
 use crate::{
@@ -89,7 +89,7 @@ impl Sheet {
         }
     }
 
-    /// What an event about this Gebiet's marks and notes means. `by` is who caused the entry.
+    /// What an event about this sheet means. `by` is who caused the entry.
     pub fn apply(&mut self, by: &str, event: &Event) {
         match event {
             Event::MarkSet { key, status, op, by: author, .. } => {
@@ -109,7 +109,7 @@ impl Sheet {
         }
     }
 
-    /// Lay another sheet of the same Gebiet over this one: per key and per note the newer stamp stays.
+    /// Lay another copy of the same sheet over this one: per key and per note the newer stamp stays.
     pub fn merge(&mut self, other: Sheet) {
         for (key, mark) in other.marks {
             self.put_mark(&key, mark);

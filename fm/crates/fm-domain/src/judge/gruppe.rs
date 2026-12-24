@@ -1,7 +1,7 @@
 //! Gruppen: the teams of an Aktion. Creating and deleting one is a matter of the Aktion, changing one a matter of that Gruppe.
 use super::{validate, Judged};
 use crate::{answer::Reason, command::GruppeIn, event::Event, limits::COLORS, model::Gruppe, rights::Ctx, world::World};
-use fm_rights::{Action, GruppeId};
+use fm_rights::{Action, Aufgabe, GruppeId};
 
 pub(super) fn upsert(world: &World, cx: &Ctx, input: &GruppeIn) -> Result<Judged, Reason> {
     validate::id(input.id.as_str())?;
@@ -46,7 +46,7 @@ pub(super) fn remove(world: &World, cx: &Ctx, id: &GruppeId, base_rev: u64) -> R
     if held.value.rev != base_rev {
         return Err(Reason::RevMismatch { current: held.value.rev });
     }
-    if world.gebiete.values().any(|h| !h.deleted && h.value.gruppe.as_ref() == Some(id)) {
+    if world.gebiete.values().any(|h| !h.deleted && Aufgabe::ALL.iter().any(|a| h.value.zuteilung(*a) == Some(id))) {
         return Err(Reason::HasChildren);
     }
     Ok(Judged::one(Event::GruppeRemoved { id: id.clone(), rev: held.value.rev + 1 }))

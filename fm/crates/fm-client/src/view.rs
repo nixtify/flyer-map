@@ -3,7 +3,7 @@ use crate::{
     device::{Device, Link},
     stored::{StoredBase, StoredOutbox},
 };
-use fm_domain::{GebietId, Key, Mark, Notiz, Sheet, Status, Tally, World};
+use fm_domain::{BlattId, GebietId, Key, Mark, Notiz, Sheet, Status, Tally, World};
 use fm_protocol::Online;
 use fm_rights::Action;
 
@@ -55,20 +55,24 @@ impl Device {
         self.asked.len()
     }
 
-    /// May the person do this in that Gebiet (as far as the device knows)? For offering or greying out; the server decides.
     /// May the person be in this Lauf (the rule the server asks before it tells the others)?
     pub fn may_join(&self, lauf: &fm_domain::LaufId, now: u64) -> bool {
         fm_domain::judge::may_join(&self.seen, &self.ctx(now), lauf).is_ok()
     }
+    /// May the person do this to that Gebiet as such, its outline and name (as far as the device knows)? For offering or greying out; the server
+    /// decides.
     pub fn may(&self, action: Action, gebiet: &GebietId, now: u64) -> bool {
-        let cx = self.ctx(now);
-        self.seen.gebiet(gebiet).is_some_and(|g| cx.may(action, g))
+        self.seen.gebiet(gebiet).is_some_and(|g| self.ctx(now).may(action, g))
+    }
+    /// The same about what is worked in it in one task.
+    pub fn may_in(&self, action: Action, blatt: &BlattId, now: u64) -> bool {
+        self.seen.gebiet(&blatt.gebiet).is_some_and(|g| self.ctx(now).may_in(action, g, blatt))
     }
 
     /// The status of a house or street piece as the person sees it now.
-    pub fn status(&self, gebiet: &GebietId, key: &Key) -> Status {
-        let confirmed = self.base.sheets.get(gebiet).and_then(|s| s.marks.get(key));
-        let pending = self.overlay.marks.get(gebiet).and_then(|m| m.get(key));
+    pub fn status(&self, blatt: &BlattId, key: &Key) -> Status {
+        let confirmed = self.base.sheets.get(blatt).and_then(|s| s.marks.get(key));
+        let pending = self.overlay.marks.get(blatt).and_then(|m| m.get(key));
         match (confirmed, pending) {
             (Some(c), Some(p)) if c.op >= p.op => c.status,
             (_, Some(p)) => p.status,
@@ -77,19 +81,19 @@ impl Device {
         }
     }
 
-    /// The marks and notes of an opened Gebiet with the pending edits laid over them; `None` while the sheet is not held.
-    pub fn sheet(&self, gebiet: &GebietId) -> Option<Sheet> {
-        let mut sheet = self.base.sheets.get(gebiet)?.clone();
+    /// The marks and notes of an opened sheet with the pending edits laid over them; `None` while the sheet is not held.
+    pub fn sheet(&self, blatt: &BlattId) -> Option<Sheet> {
+        let mut sheet = self.base.sheets.get(blatt)?.clone();
         let by = &self.me.principal;
-        for mark in self.overlay.marks.get(gebiet).into_iter().flat_map(|m| m.values()) {
+        for mark in self.overlay.marks.get(blatt).into_iter().flat_map(|m| m.values()) {
             sheet.put_mark(&mark.key, Mark { status: mark.status, op: mark.op.clone(), by: by.clone(), removed: false });
         }
-        for n in self.overlay.notes.values().filter(|n| &n.gebiet == gebiet) {
+        for n in self.overlay.notes.values().filter(|n| &n.blatt == blatt) {
             let (flag, text, pin) = if n.deleted { (None, String::new(), None) } else { (n.flag, n.text.clone(), n.pin.clone()) };
             sheet.put_note(Notiz {
                 id: n.id.clone(),
                 key: n.key.clone(),
-                gebiet: n.gebiet.clone(),
+                blatt: n.blatt.clone(),
                 flag,
                 text,
                 rev: n.rev.clone(),
@@ -101,8 +105,8 @@ impl Device {
         Some(sheet)
     }
 
-    /// How far a Gebiet is: counted from its sheet when that is held (pending edits included), else as the server last said.
-    pub fn tally(&self, gebiet: &GebietId) -> Tally {
-        self.sheet(gebiet).map(|s| s.tally()).or_else(|| self.base.tallies.get(gebiet).copied()).unwrap_or_default()
+    /// How far a Gebiet is in one task: counted from its sheet when that is held (pending edits included), else as the server last said.
+    pub fn tally(&self, blatt: &BlattId) -> Tally {
+        self.sheet(blatt).map(|s| s.tally()).or_else(|| self.base.tallies.get(blatt).copied()).unwrap_or_default()
     }
 }

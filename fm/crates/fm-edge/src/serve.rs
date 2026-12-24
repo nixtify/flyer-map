@@ -1,8 +1,8 @@
-//! What the Durable Object of an Aktion answers over HTTP: the snapshot, the sheet of a Gebiet, what happened since a position, and commands
+//! What the Durable Object of an Aktion answers over HTTP: the snapshot, a sheet, what happened since a position, and commands
 //! pushed by a device that has no socket (their answers come back in the same request, once they are stored). The paths are those the edge
 //! of 6 forwards to (`fm_directory::api::route::Part`).
 use fm_aktion::{Aktion, Channel, Journal, Out};
-use fm_domain::{Caller, Command, GebietId, Reason};
+use fm_domain::{BlattId, Caller, Command, Reason};
 use fm_protocol::{MAX_COMMANDS, MAX_PAGE_ENTRIES};
 use serde::Deserialize;
 use serde_json::json;
@@ -14,9 +14,12 @@ pub const HTTP: u64 = 0;
 pub enum Part {
     Push,
     Snapshot,
-    Sheet(GebietId),
+    Sheet(BlattId),
     Catchup(u64),
 }
+
+/// The longest name of a sheet: an id and the suffix of the second task.
+const MAX_BLATT: usize = 66;
 
 fn query<'a>(q: &'a str, name: &str) -> Option<&'a str> {
     q.split('&').filter_map(|p| p.split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| v)
@@ -28,7 +31,7 @@ pub fn part(path_and_query: &str) -> Option<Part> {
     match path {
         "/push" => Some(Part::Push),
         "/snapshot" => Some(Part::Snapshot),
-        "/marks" => query(q, "gebiet").filter(|g| !g.is_empty() && g.len() <= 64).map(|g| Part::Sheet(GebietId::new(g))),
+        "/marks" => query(q, "gebiet").filter(|g| !g.is_empty() && g.len() <= MAX_BLATT).map(|g| Part::Sheet(BlattId::from(g.to_string()))),
         "/catchup" => query(q, "since").and_then(|s| s.parse().ok()).map(Part::Catchup),
         _ => None,
     }
@@ -80,7 +83,7 @@ fn answer<J: Journal>(aktion: &mut Aktion<J>, channel: &mut Channel, caller: &Ca
             Ok(s) => json_of(200, serde_json::to_value(s).unwrap_or_default()),
             Err(r) => refused(&r),
         },
-        Part::Sheet(g) => match aktion.sheet(caller, &g, now) {
+        Part::Sheet(blatt) => match aktion.sheet(caller, &blatt, now) {
             Ok(bytes) => Served { status: 200, body: bytes.to_json(), outs: Vec::new() },
             Err(r) => refused(&r),
         },

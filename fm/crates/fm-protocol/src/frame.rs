@@ -1,6 +1,6 @@
 //! The live channel: one WebSocket per device and Aktion.
 use crate::VERSION;
-use fm_domain::{Answer, Command, Entry, GebietId, LaufId, Tally};
+use fm_domain::{Answer, BlattId, Command, Entry, LaufId, Tally};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -50,8 +50,14 @@ pub enum ServerMsg {
     /// The first frame after connecting. `pace_ms` is the beat: a device sends what it has gathered when the server's time passes a multiple of
     /// it, so that the edits of all devices arrive together and are stored as one.
     Hello { head: u64, floor: u64, server_now: u64, pace_ms: u32, you: You },
-    /// New entries the device may see, oldest first. `head` is where the log stands.
-    Entries { entries: Vec<Entry>, head: u64 },
+    /// Everything after position `from` up to `head` that the device may see, oldest first. A device whose copy ends before `from` has missed
+    /// something (a page of an older snapshot overtook it, say) and asks again from where it stands.
+    Entries {
+        #[serde(default)]
+        from: u64,
+        entries: Vec<Entry>,
+        head: u64,
+    },
     /// The answers to commands of this device. What they did is stored and lies at or before `head`.
     Answers { answers: Vec<Answer>, head: u64 },
     /// The device is too far behind, or what it may see has changed: take a snapshot.
@@ -59,7 +65,7 @@ pub enum ServerMsg {
     /// Who is there. Passing: not part of the log.
     Presence { online: Vec<Online> },
     /// How far Gebiete are (live marks by status). Passing: not part of the log.
-    Progress { tallies: BTreeMap<GebietId, Tally> },
+    Progress { tallies: BTreeMap<BlattId, Tally> },
     /// The server changes the beat.
     Pace { pace_ms: u32 },
     /// The channel cannot go on.
