@@ -65,6 +65,9 @@ fn run(seed: u64, steps: usize) -> Sim {
             if lauf.is_some_and(|lauf| matches!(sheet.geltung.get(&lauf), Some(Geltung::Weg { .. }))) {
                 continue;
             }
+            if sim.phones[p].is_unheard(&g, &key, &op) {
+                continue;
+            }
             let Some(held) = sheet.marks.get(&key) else { panic!("{lost} (the server holds nothing)") };
             if held.op == op {
                 assert!(held.status == status && !held.removed, "{lost} (the stamp is there, the status is not)");

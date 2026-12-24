@@ -3,7 +3,7 @@
 //! sockets, the clock and the disk are played. Every choice comes from one seed.
 use fm_aktion::{Aktion, Channel, Config, ConnState, Fault, MemJournal, Out};
 use fm_client::{Device, Do, Notice, StoredBase, StoredOutbox};
-use fm_domain::{BlattId, Body, Caller, Frame, Key, LaufId, Limits, OpId, Reason, Sheet, Status};
+use fm_domain::{BlattId, Body, Caller, Command, Frame, Key, LaufId, Limits, OpId, Reason, Sheet, Status};
 use fm_protocol::{ClientMsg, ServerMsg, SheetPage, Snapshot};
 use fm_rights::AccessSet;
 use fm_testkit::{admin, aktion, command, furniture, org, Rng, NOW};
@@ -47,12 +47,27 @@ pub struct Phone {
     disk_out: StoredOutbox,
     disk_base: Option<StoredBase>,
     /// The last thing the person set each mark to here (unless they were told it is refused), and the stamp it got.
+    /// And the Lauf the server counts it in, which the phone need not know ([`Sim::count_along`]).
     pub made: BTreeMap<(BlattId, Key), (OpId, Status, Option<LaufId>)>,
     /// The newest stamp the phone ever gave: its stamps only go up, whatever happens to its clock or to the app.
     newest: Option<OpId>,
     pub notices: Vec<Notice>,
     /// The sheets the person opened, did not close, and could read all the time since.
     pub open: BTreeSet<BlattId>,
+}
+
+/// Is this mark still on the phone, for the server to answer?
+fn unsent(device: &Device, blatt: &BlattId, key: &Key, op: &OpId) -> bool {
+    let out = device.outbox();
+    let sent = |c: &Command| matches!(&c.body, Body::Marks { blatt: to, marks } if to == blatt && marks.iter().any(|m| m.op == *op));
+    out.inflight.iter().chain(&out.queue).any(sent) || out.marks.get(blatt).is_some_and(|marks| marks.contains_key(key))
+}
+
+impl Phone {
+    /// Made after the person was told that nobody hears them any more, and kept in case somebody does again.
+    pub fn is_unheard(&self, blatt: &BlattId, key: &Key, op: &OpId) -> bool {
+        self.device.is_shut() && unsent(&self.device, blatt, key, op)
+    }
 }
 
 pub struct Sim {
@@ -229,12 +244,8 @@ impl Sim {
                         }
                         // what nobody hears any more is not lost unseen: the person knows they are out
                         Notice::Shut => {
-                            let out = phone.device.outbox();
-                            let sent = |g: &BlattId, op: &OpId| {
-                                out.inflight.iter().any(|c| matches!(&c.body, Body::Marks { blatt, marks } if blatt == g && marks.iter().any(|m| m.op == *op)))
-                            };
-                            let waiting = |g: &BlattId, key: &Key| out.marks.get(g).is_some_and(|marks| marks.contains_key(key));
-                            phone.made.retain(|(g, key), (op, ..)| !sent(g, op) && !waiting(g, key));
+                            let device = &phone.device;
+                            phone.made.retain(|(blatt, key), (op, ..)| !unsent(device, blatt, key, op));
                         }
                         _ => {}
                     }
@@ -248,7 +259,25 @@ impl Sim {
         phone.open.retain(|g| phone.device.may_in(fm_domain::Action::Read, g, now));
     }
 
+    /// Whoever collects along marks in that Lauf, whatever their phone calls it: noted while the server has the Lauf, for it may be thrown away later,
+    /// and another one begin.
+    pub(crate) fn count_along(&mut self) {
+        let world = self.server.world();
+        for phone in &mut self.phones {
+            for ((blatt, _), (op, _, lauf)) in &mut phone.made {
+                let at = op.decode().expect("a stamp of a phone").wall;
+                let along = world.laeufe.values().find(|l| l.blatt == *blatt && l.was_dabei(&phone.who.principal, at));
+                if let Some(along) =
+                    along.filter(|_| lauf.as_ref().is_none_or(|own| world.laeufe.get(own).is_none_or(|l| l.blatt != *blatt) && !world.laeufe_weg.contains(own)))
+                {
+                    *lauf = Some(along.id.clone());
+                }
+            }
+        }
+    }
+
     fn commit(&mut self) {
+        self.count_along();
         if self.rough && self.rng.chance(6) {
             self.server.journal_mut().fail_in = Some((1, if self.rng.chance(30) { Fault::Quota } else { Fault::Failed("sim".into()) }));
             self.count("storage faults");
