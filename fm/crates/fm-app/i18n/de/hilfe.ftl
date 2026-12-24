@@ -42,7 +42,7 @@ hilfe-zuruecknehmen-auch = rückgängig undo fehler falsch
 hilfe-doppelt = Zwei markieren dasselbe Haus?
 hilfe-doppelt-antwort = Dann gilt die neuere Markierung.
 hilfe-doppelt-auch = konflikt überschrieben gleichzeitig
-hilfe-gesperrt = Warum kann ich nichts markieren?
+hilfe-gesperrt = Warum geht Markieren nicht?
 hilfe-gesperrt-antwort = Das Gebiet gehört einer anderen Gruppe, oder du darfst nur zuschauen. Die Leitung kann dich passend einladen.
 hilfe-gesperrt-abholen = Markieren kannst du nur in einem Teilgebiet, das du übernommen hast. Öffne es und tippe auf „Übernehmen“.
 hilfe-gesperrt-auch = rechte darf nicht gesperrt fremd
@@ -63,7 +63,7 @@ hilfe-gast = Wie lange bin ich dabei?
 hilfe-gast-antwort = Bis der Lauf endet. Was du ohne Netz markiert hast, kommt noch zwei Stunden danach an.
 hilfe-gast-auch = gast zugang ende
 
-hilfe-abholen = Wie übernehme ich ein Teilgebiet?
+hilfe-abholen = Wie bekomme ich ein Teilgebiet?
 hilfe-abholen-antwort = Öffne ein freies Teilgebiet und tippe auf „Übernehmen“. Mit „Zurückgeben“ wird es wieder frei.
 hilfe-abholen-auch = abholen einsammeln helfer
 hilfe-abholen-fertig = Wie melde ich es fertig?

@@ -265,7 +265,7 @@ mod tests {
         let helper = as_role(Role::Helper);
         assert_eq!(answer(&helper, &t().hilfe_anfangen()), Some(t().hilfe_anfangen_abholen()));
         assert_eq!(answer(&helper, &t().hilfe_gesperrt()), Some(t().hilfe_gesperrt_abholen()));
-        // one who was invited into a Gruppe may mark there right away
+        // one who was invited into a single Gebiet may mark there right away
         let settled = Reader::of(|c| Role::Helper.capabilities_at(2).contains(&c), false, true, false);
         assert_eq!(answer(&settled, &t().hilfe_anfangen()), Some(t().hilfe_anfangen_antwort()));
         assert_eq!(answer(&settled, &t().hilfe_gesperrt()), Some(t().hilfe_gesperrt_abholen()));
