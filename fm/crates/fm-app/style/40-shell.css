@@ -100,10 +100,11 @@
 .rail .btn { --h: 2.75rem; }
 
 /* ---- where the map comes from (src/screens/credit.rs): one quiet line under everything at the bottom, as high as the gap --foot that
-   the bars and messages leave free. It stays when the map is on request (bare): the licence asks for it. ---- */
+   the bars and messages leave free. What does not fit (a narrow screen, a wide font) drops out from the end as a whole name. It stays when the map is on request (bare): the licence asks for it. ---- */
 .credit {
-  position: absolute; z-index: 10; bottom: var(--safe-bottom); inset-inline-start: calc(var(--start) + var(--safe-left)); display: flex;
-  padding-inline: 0.25rem; border-radius: var(--shape-sm); background: color-mix(in srgb, var(--surface) 75%, transparent); color: var(--on-surface);
+  position: absolute; z-index: 10; bottom: var(--safe-bottom); inset-inline-start: calc(var(--start) + var(--safe-left));
+  max-width: calc(100% - var(--start) - var(--end) - var(--safe-left) - var(--safe-right)); height: 1rem; display: flex; flex-wrap: wrap; overflow: clip;
+  box-sizing: border-box; padding-inline: 0.25rem; border-radius: var(--shape-sm); background: color-mix(in srgb, var(--surface) 75%, transparent); color: var(--on-surface);
   font: var(--type-label-s); white-space: nowrap; transition: inset-inline-start var(--move);
 }
 .credit a { padding-inline: 0.25rem; color: inherit; text-decoration: none; }

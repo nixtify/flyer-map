@@ -118,7 +118,17 @@ ok(sources.length === 3 && sources.some((n) => n.startsWith('© OpenMapTiles '))
 await lea.page.setViewportSize({ width: 360, height: 780 });
 await lea.page.waitForSelector('.shell.phone .bench');
 await sleep(600);
-ok((await credits(lea.page)).length === 3, 'and on a small phone beside the bar for marking');
+const must = async () => { const c = await credits(lea.page); return c.includes(OSM) && c.some((n) => n.startsWith('© OpenMapTiles ')); };
+ok(await must(), 'and on a small phone what the licences ask for stands free under the bar for marking');
+// the width of the line is the device's font: the narrowest phone with a font much wider than ours
+await lea.page.setViewportSize({ width: 320, height: 640 });
+const spread = (by) => lea.page.evaluate((v) => { document.querySelector('.credit').style.letterSpacing = v; }, by);
+await spread('0.125rem');
+await sleep(300);
+ok(await must(), 'also on the narrowest phone with a wide font');
+await spread('');
+await lea.page.setViewportSize({ width: 360, height: 780 });
+await sleep(300);
 if (process.env.SHOTS) await lea.page.screenshot({ path: `${process.env.SHOTS}/quellen-360.png` });
 await lea.page.setViewportSize({ width: 1440, height: 900 });
 await lea.page.waitForSelector('.shell.desktop');
