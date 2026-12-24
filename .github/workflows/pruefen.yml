@@ -4,8 +4,8 @@ name: Prüfen
 
 on:
   pull_request:
-    # edited: the target of a stacked pull request moved to main. ready_for_review: a draft runs nothing, the minutes of GitHub are few; it is
-    # checked on the author's machine and, together with the others that are ready, in the pull request that brings them to main
+    # edited: the target of a stacked pull request moved to main. ready_for_review: a draft runs nothing (many are
+    # open at once, and only so many jobs run beside each other); its author checks it until it is ready
     types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_dispatch:
 

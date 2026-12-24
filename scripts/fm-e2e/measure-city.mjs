@@ -114,6 +114,9 @@ async function stroke(tool) {
   await page.waitForTimeout(300);
   const b = await metrics();
   const out = { feeds: await feeds(), ms: Math.round((b.TaskDuration - a.TaskDuration) * 1000) };
+  // else a tool that no longer takes hold would pass as one that costs nothing
+  const drawn = await page.evaluate(() => { const c = document.querySelector('canvas.fm-ink'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v > 0); });
+  assert.ok(drawn, `${tool}: the stroke is on its canvas`);
   await page.mouse.up();
   await page.waitForTimeout(3200);
   console.log(`${tool}, ${STEPS} steps with the finger down: map fed ${sum(out.feeds)} times ${JSON.stringify(out.feeds)}, main thread ${out.ms} ms`);
