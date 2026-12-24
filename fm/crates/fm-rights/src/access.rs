@@ -199,12 +199,14 @@ pub fn may_grant(access: &AccessSet, now: u64, role: Role, scope: &Scope) -> Dec
     hand_out(access, now, Grant::new(role, scope.clone())).map_or_else(Decision::Deny, |_| Decision::Allow)
 }
 
-/// The grant with which a guest joins `lauf`, by the link of somebody who works where it is (`resource`): whoever may start Läufe there may let others
+/// The grant with which a guest joins `lauf`, by the link of somebody who works where it is (`resource`): whoever may start Läufe there and let others
 /// in, whether or not they manage people. The guest gets no capability this person lacks there and stays no longer than they do, nor
 /// than [`GUEST_MS`].
 pub fn let_in(access: &AccessSet, now: u64, lauf: Scope, resource: &Resource) -> Result<Grant, Denial> {
-    if let Decision::Deny(denial) = decide(access, now, Action::StartRun, resource) {
-        return Err(denial);
+    for action in [Action::StartRun, Action::LetIn] {
+        if let Decision::Deny(denial) = decide(access, now, action, resource) {
+            return Err(denial);
+        }
     }
     let mut grant = Grant::new(Role::Guest, lauf);
     if !grant.is_sound() {
@@ -212,7 +214,8 @@ pub fn let_in(access: &AccessSet, now: u64, lauf: Scope, resource: &Resource) ->
     }
     let there = |g: &&Grant| covers(&g.scope, resource) && resource.aufgabe.is_none_or(|a| g.role.works_in(a, &g.scope));
     let longest = |c: Capability| access.active(now).filter(there).filter(|g| g.has(c)).map(|g| g.not_after.unwrap_or(u64::MAX)).max();
-    let mut end = longest(Capability::StartRun).unwrap_or(now).min(now.saturating_add(GUEST_MS));
+    let own = longest(Capability::StartRun).min(longest(Capability::LetIn)).unwrap_or(now);
+    let mut end = own.min(now.saturating_add(GUEST_MS));
     for capability in Role::Guest.capabilities() {
         match longest(*capability) {
             Some(until) => end = end.min(until),

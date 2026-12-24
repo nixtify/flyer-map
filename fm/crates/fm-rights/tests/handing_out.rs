@@ -97,6 +97,9 @@ fn a_guest_is_let_in_by_who_may_start_a_lauf_there() {
     assert_eq!(ask(member().until(5_000)), Ok(guest.clone().until(5_000)));
     assert_eq!(ask(Grant { minus: vec![Capability::SeeLocations], ..member() }), Ok(Grant { minus: vec![Capability::SeeLocations], ..guest.clone() }));
     assert_eq!(ask(Grant { minus: vec![Capability::Mark], ..member() }), Err(Denial::CannotHandOut));
+    for needed in [Capability::StartRun, Capability::LetIn] {
+        assert_eq!(ask(Grant { minus: vec![needed], ..member() }), Err(Denial::MissingCapability), "{needed:?}");
+    }
     assert_eq!(ask(Grant::new(Role::Member, at_gruppe("a1", "sued"))), Err(Denial::OutOfScope));
     assert_eq!(ask(Grant::new(Role::Viewer, at_aktion("a1"))), Err(Denial::MissingCapability));
     let inside = Resource { laeufe: vec![LaufId::new("l1")], ..there.clone() };

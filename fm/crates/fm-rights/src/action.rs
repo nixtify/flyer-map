@@ -22,6 +22,9 @@ pub enum Action {
     WriteMessages,
     SetMarkers,
     SeeLocations,
+    CountPersons,
+    LetIn,
+    EditEnded,
 }
 
 impl Action {
@@ -42,6 +45,9 @@ impl Action {
             Action::WriteMessages => Capability::WriteMessages,
             Action::SetMarkers => Capability::SetMarkers,
             Action::SeeLocations => Capability::SeeLocations,
+            Action::CountPersons => Capability::CountPersons,
+            Action::LetIn => Capability::LetIn,
+            Action::EditEnded => Capability::EditEnded,
         })
     }
 }

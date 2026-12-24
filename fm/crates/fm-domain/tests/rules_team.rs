@@ -1,0 +1,169 @@
+//! What the lead of a Gruppe lets its Members do: the switches, whom they reach and whom not.
+mod support;
+
+use fm_domain::{judge, Aufgabe, Body, Change, Ctx, GruppeIn, Join, LaufId, LaufIn, Reason, Status, Why};
+use fm_rights::{Capability, Grant, Role, Scope};
+use std::collections::BTreeMap;
+use support::*;
+
+/// The Gruppe with exactly these switches.
+fn switch(b: &Bench, id: &str, schalter: &[(Capability, bool)]) -> Body {
+    let held = &b.world.gruppen[&gruppe(id)].value;
+    Body::Gruppe { gruppe: GruppeIn { schalter: Some(schalter.iter().copied().collect()), ..GruppeIn::of(held) } }
+}
+fn persons(n: u16) -> Body {
+    Body::RunUpdate { id: LaufId::new("l1"), persons: Some(n), join: None, paused: None, at: None }
+}
+fn may_let_in(b: &Bench, who: &fm_domain::Caller) -> bool {
+    let cx = Ctx::new(&b.frame.org, &b.frame.aktion, who, &b.world, b.now, &b.frame.limits);
+    judge::guest(&b.world, &cx, &LaufId::new("l1")).is_ok()
+}
+const NOT_ALLOWED: Reason = Reason::Forbidden { why: Why::MissingCapability };
+
+#[test]
+fn the_lead_switches_what_the_members_may() {
+    let mut b = Bench::furnished();
+    b.ok(&lead(), run_start("l1", "a1"));
+    b.ok(&anna(), one("a1", 1, Status::Completed, NOW, "anna"));
+    b.ok(&anna(), persons(3));
+    assert!(may_let_in(&b, &anna()));
+
+    let off = switch(&b, "nord", &[(Capability::Mark, false)]);
+    assert_eq!(b.no(&anna(), off.clone()), NOT_ALLOWED, "a Member switches nothing");
+    assert!(b.run(&lead(), off).rights_moved, "whoever may no longer mark leaves the Lauf they were in");
+    assert_eq!(b.no(&anna(), one("a1", 2, Status::Completed, NOW, "anna")), NOT_ALLOWED);
+    b.ok(&anna(), persons(4));
+    b.ok(&lead(), one("a1", 2, Status::Completed, NOW, "lea"));
+
+    let off = switch(&b, "nord", &[(Capability::CountPersons, false)]);
+    b.ok(&lead(), off);
+    b.ok(&anna(), one("a1", 3, Status::Completed, NOW, "anna"));
+    assert_eq!(b.no(&anna(), persons(5)), NOT_ALLOWED);
+    let pause = |persons| Body::RunUpdate { id: LaufId::new("l1"), persons, join: None, paused: Some(true), at: None };
+    assert_eq!(b.no(&anna(), pause(Some(5))), NOT_ALLOWED, "not along with something else either");
+    b.ok(&anna(), pause(None));
+
+    let off = switch(&b, "nord", &[(Capability::StartRun, false)]);
+    b.ok(&lead(), off);
+    assert_eq!(b.no(&anna(), run_start("l2", "a1")), NOT_ALLOWED);
+    assert_eq!(b.no(&anna(), Body::RunEnd { id: LaufId::new("l1"), at: None }), NOT_ALLOWED);
+    b.ok(&anna(), persons(5));
+    assert!(!may_let_in(&b, &anna()), "guests come from who may start a Lauf");
+
+    let off = switch(&b, "nord", &[(Capability::LetIn, false)]);
+    b.ok(&lead(), off);
+    assert!(!may_let_in(&b, &anna()) && may_let_in(&b, &lead()));
+    b.ok(&anna(), run_start("l2", "a1"));
+}
+
+#[test]
+fn changing_an_ended_lauf_is_the_leads_until_it_is_switched_on() {
+    let mut b = Bench::furnished();
+    b.ok(&anna(), run_start("l1", "a1"));
+    b.now = NOW + 1_000_000;
+    b.ok(&anna(), Body::RunEnd { id: LaufId::new("l1"), at: None });
+    let with = |b: &Bench, persons| {
+        let lauf = &b.world.laeufe[&LaufId::new("l1")];
+        Body::RunCorrect { id: lauf.id.clone(), seen: lauf.changes(), uhr: vec![Change { at: NOW, persons, paused: false }], ended_at: lauf.ended_at }
+    };
+    let (four, five) = (with(&b, 4), with(&b, 5));
+    assert_eq!(b.no(&anna(), four.clone()), NOT_ALLOWED);
+    b.ok(&lead(), four);
+    assert_eq!(b.no(&anna(), five), NOT_ALLOWED);
+    let on = switch(&b, "nord", &[(Capability::EditEnded, true)]);
+    b.ok(&lead(), on);
+    let five = with(&b, 5);
+    b.ok(&anna(), five);
+    assert_eq!(b.world.laeufe[&LaufId::new("l1")].persons, 5);
+}
+
+#[test]
+fn switches_reach_the_members_of_that_gruppe_and_nobody_else() {
+    let mut b = Bench::furnished();
+    let off = switch(&b, "nord", &[(Capability::Mark, false)]);
+    b.ok(&lead(), off);
+    let mark = |n, who: &str, sheet: &str| one(sheet, n, Status::Completed, NOW, who);
+    for who in [lead(), admin()] {
+        b.ok(&who, mark(1, &who.principal, "a1"));
+    }
+    b.ok(&ben(), mark(1, "ben", "a2"));
+    // somebody invited into one Gebiet of the Gruppe works for it
+    let mut into_one = anna();
+    into_one.access.grants[0].scope = Scope::Gebiet { org: org(), aktion: aktion(), gebiet: gebiet("a1") };
+    assert_eq!(b.no(&into_one, mark(2, "anna", "a1")), NOT_ALLOWED);
+    // a guest has what who let them in had, not what the Members have
+    b.ok(&lead(), run_start("l1", "a1"));
+    b.ok(&guest("gast", &["l1"]), mark(3, "gast", "a1"));
+    // what was said for one person counts more than what holds for all
+    let mut trusted = anna();
+    trusted.access.grants[0].plus.push(Capability::Mark);
+    b.ok(&trusted, mark(4, "anna", "a1"));
+    let on = switch(&b, "nord", &[(Capability::EditEnded, true)]);
+    b.ok(&lead(), on);
+    let mut short = anna();
+    short.access.grants[0].minus.push(Capability::EditEnded);
+    let clock = Body::RunCorrect { id: LaufId::new("l1"), seen: Vec::new(), uhr: Vec::new(), ended_at: None };
+    assert_eq!(b.no(&short, clock.clone()), NOT_ALLOWED);
+    assert_ne!(b.no(&anna(), clock), NOT_ALLOWED);
+}
+
+/// Switched off at home means switched off in the open Lauf of another Gruppe too, but it takes nobody out of it.
+#[test]
+fn a_switch_goes_along_into_a_lauf_for_all_and_moves_no_sight() {
+    let mut b = Bench::furnished();
+    let LaufIn { id, blatt, persons, at, .. } = match run_start("l1", "a2") {
+        Body::RunStart { run } => run,
+        other => panic!("{other:?}"),
+    };
+    b.ok(&ben(), Body::RunStart { run: LaufIn { id, blatt, persons, at, join: Join::Alle } });
+    b.ok(&anna(), one("a2", 1, Status::Completed, NOW, "anna"));
+    let off = switch(&b, "nord", &[(Capability::Mark, false)]);
+    b.ok(&lead(), off);
+    assert_eq!(b.no(&anna(), one("a2", 2, Status::Completed, NOW, "anna")), NOT_ALLOWED);
+    let who = anna();
+    let cx = Ctx::new(&b.frame.org, &b.frame.aktion, &who, &b.world, b.now, &b.frame.limits);
+    let a2 = &b.world.gebiete[&gebiet("a2")].value;
+    assert!(cx.may_in(fm_domain::Action::Read, a2, &a2.blatt(Aufgabe::Verteilen).unwrap()));
+}
+
+#[test]
+fn only_what_differs_is_kept_and_only_what_a_team_may_decide() {
+    let mut b = Bench::furnished();
+    let kept = |b: &Bench| b.world.gruppen[&gruppe("nord")].value.schalter.clone();
+    let same = switch(&b, "nord", &[(Capability::Mark, true), (Capability::EditEnded, false)]);
+    assert_eq!(b.ok(&lead(), same), (0, 1), "the standard said again is nothing");
+    let some = switch(&b, "nord", &[(Capability::Mark, false), (Capability::LetIn, true), (Capability::EditEnded, true)]);
+    b.ok(&lead(), some);
+    let differs = BTreeMap::from([(Capability::Mark, false), (Capability::EditEnded, true)]);
+    assert_eq!(kept(&b), differs);
+    // a device that says nothing about them (an edit of the name) leaves them
+    let renamed = Body::Gruppe { gruppe: GruppeIn { name: "Norden".into(), ..GruppeIn::of(&b.world.gruppen[&gruppe("nord")].value) } };
+    assert!(!b.run(&lead(), renamed).rights_moved);
+    assert_eq!(kept(&b), differs);
+    for c in Capability::ALL.into_iter().filter(|c| !Capability::OF_A_TEAM.contains(c)) {
+        let more = switch(&b, "nord", &[(c, true)]);
+        assert_eq!(b.no(&lead(), more), Reason::BadValue, "{c:?} is not the lead's to give");
+    }
+    let none = switch(&b, "nord", &[]);
+    b.ok(&lead(), none);
+    assert!(kept(&b).is_empty());
+}
+
+#[test]
+fn a_gruppe_stored_before_there_were_switches_has_the_standard() {
+    let old = r#"{"id":"nord","name":"Nord","color":1,"rev":3}"#;
+    let mut gruppe: fm_domain::Gruppe = serde_json::from_str(old).unwrap();
+    assert!(gruppe.schalter.is_empty());
+    assert_eq!(serde_json::to_string(&gruppe).unwrap(), old, "and is written as before");
+    gruppe.schalter.insert(Capability::EditEnded, true);
+    let text = serde_json::to_string(&gruppe).unwrap();
+    assert!(text.contains(r#""schalter":{"edit-ended":true}"#), "{text}");
+    assert_eq!(serde_json::from_str::<fm_domain::Gruppe>(&text).unwrap(), gruppe);
+}
+
+/// What the switches can do, the lead can do: nobody gives what they lack.
+#[test]
+fn a_lead_has_everything_a_team_can_be_given() {
+    let lead = Grant::new(Role::Lead, lead().access.grants[0].scope.clone());
+    assert!(Capability::OF_A_TEAM.into_iter().all(|c| lead.has(c)));
+}

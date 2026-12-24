@@ -9,7 +9,17 @@ use crate::{
     rights::Ctx,
     world::World,
 };
-use fm_rights::{Action, Aufgabe, GruppeId};
+use fm_rights::{Action, Aufgabe, Capability, GruppeId, Role};
+use std::collections::BTreeMap;
+
+/// The switches as they are kept: only what the lead of a Gruppe switches, and only where it differs from the standard.
+fn schalter(wanted: &BTreeMap<Capability, bool>) -> Result<BTreeMap<Capability, bool>, Reason> {
+    if !wanted.keys().all(|c| Capability::OF_A_TEAM.contains(c)) {
+        return Err(Reason::BadValue);
+    }
+    let standard = Role::Member.capabilities();
+    Ok(wanted.iter().filter(|(c, on)| standard.contains(c) != **on).map(|(c, on)| (*c, *on)).collect())
+}
 
 pub(super) fn upsert(world: &World, cx: &Ctx, input: &GruppeIn) -> Result<Judged, Reason> {
     validate::id(input.id.as_str())?;
@@ -20,7 +30,10 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GruppeIn) -> Result<Judged
     if input.size.is_some_and(|n| n > MAX_PERSONS) {
         return Err(Reason::BadValue);
     }
-    let set = |rev| Judged::one(Event::GruppeSet { gruppe: Gruppe { id: input.id.clone(), name: name.clone(), color: input.color, size: input.size, rev } });
+    let wanted = input.schalter.as_ref().map(schalter).transpose()?;
+    let set = |schalter: BTreeMap<Capability, bool>, rev| {
+        Judged::one(Event::GruppeSet { gruppe: Gruppe { id: input.id.clone(), name: name.clone(), color: input.color, size: input.size, schalter, rev } })
+    };
     let stored = world.gruppen.get(&input.id);
     if input.base_rev == 0 {
         cx.require(Action::ManageGroup, &cx.aktion_resource())?;
@@ -31,7 +44,7 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GruppeIn) -> Result<Judged
         if live >= cx.limits.max_gruppen {
             return Err(Reason::LimitReached { limit: cx.limits.max_gruppen });
         }
-        return Ok(set(1));
+        return Ok(set(wanted.unwrap_or_default(), 1));
     }
     cx.require(Action::ManageGroup, &cx.gruppe_resource(&input.id))?;
     let held = stored.ok_or(Reason::NotFound)?;
@@ -42,10 +55,13 @@ pub(super) fn upsert(world: &World, cx: &Ctx, input: &GruppeIn) -> Result<Judged
     if old.rev != input.base_rev {
         return Err(Reason::RevMismatch { current: old.rev });
     }
-    if old.name == name && old.color == input.color && old.size == input.size {
+    let schalter = wanted.unwrap_or_else(|| old.schalter.clone());
+    let switched = schalter != old.schalter;
+    if old.name == name && old.color == input.color && old.size == input.size && !switched {
         return Ok(Judged::unchanged());
     }
-    Ok(set(old.rev + 1))
+    // (whoever may no longer mark is out of the Lauf they were in)
+    Ok(Judged { rights_moved: switched, ..set(schalter, old.rev + 1) })
 }
 
 pub(super) fn remove(world: &World, cx: &Ctx, id: &GruppeId, base_rev: u64) -> Result<Judged, Reason> {
