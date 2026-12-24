@@ -254,4 +254,10 @@ impl DurableObject for AktionObject {
     async fn websocket_error(&self, ws: WebSocket, _error: worker::Error) -> Result<()> {
         self.0.gone(&ws)
     }
+
+    /// The first builds of version 8 kept the beat as an alarm, and one that was set then still rings once. There is nothing left for it to do,
+    /// but without a handler it would end the whole instance. Can go together with `DoJournal::adopt_first_table`.
+    async fn alarm(&self) -> Result<Response> {
+        Response::ok("ok")
+    }
 }

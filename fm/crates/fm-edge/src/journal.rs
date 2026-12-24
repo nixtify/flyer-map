@@ -56,9 +56,12 @@ impl DoJournal {
     }
 
     /// The first builds of version 8 kept the blocks in an ordinary table, `blocks`. An Aktion from then is taken over once, when its object
-    /// first wakes. Can go when no such object is left (before the release of version 8).
+    /// first wakes. Only into an empty table: if the old build ran again in between (a deployment taken back), what lies here is the older and
+    /// longer history, and the other table is left as it is. Can go when no such object is left (before the release of version 8), together with
+    /// the alarm in `object.rs`.
     fn adopt_first_table(&self) -> Result<(), Fault> {
-        if self.run("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'blocks'", &[])?.rows.length() == 0 {
+        let old_table = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'blocks' AND NOT EXISTS (SELECT 1 FROM block)";
+        if self.run(old_table, &[])?.rows.length() == 0 {
             return Ok(());
         }
         self.all_or_nothing(|this| {
