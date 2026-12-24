@@ -59,6 +59,13 @@ pub(crate) enum Link {
     Live,
 }
 
+/// A sheet on its way: where the copy ended when it was asked for, and the entries about it that came since.
+#[derive(Clone, Debug)]
+pub(crate) struct Opening {
+    pub since: u64,
+    pub kept: Vec<Entry>,
+}
+
 pub struct Device {
     pub(crate) frame: Frame,
     pub(crate) me: Caller,
@@ -71,7 +78,7 @@ pub struct Device {
     /// The world with the pending world commands judged ahead.
     pub(crate) seen: World,
     /// Sheets that are being fetched, and the entries about them that came meanwhile.
-    pub(crate) opening: BTreeMap<BlattId, Vec<Entry>>,
+    pub(crate) opening: BTreeMap<BlattId, Opening>,
     /// Let go by the person while a pending command may still need them (the rules of some commands read the sheet): kept until nothing is
     /// pending, so that what such a command does stays shown.
     pub(crate) closing: BTreeSet<BlattId>,
@@ -259,7 +266,7 @@ impl Device {
         if self.base.sheets.contains_key(blatt) || self.opening.contains_key(blatt) || validate::id(blatt.gebiet.as_str()).is_err() {
             return Vec::new();
         }
-        self.opening.insert(blatt.clone(), Vec::new());
+        self.opening.insert(blatt.clone(), Opening { since: self.base.cursor, kept: Vec::new() });
         self.asked.insert(Some(blatt.clone()), now);
         vec![Do::FetchSheet(blatt.clone())]
     }

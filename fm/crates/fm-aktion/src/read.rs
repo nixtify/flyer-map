@@ -5,7 +5,7 @@ use crate::{
     record::Beat,
 };
 use fm_domain::{block::Part, BlattId, Caller, Ctx, Entry, Event, Held, LaufStatus, Reason, World};
-use fm_protocol::{Catchup, SheetPage, Snapshot, MAX_PAGE_ENTRIES};
+use fm_protocol::{Catchup, SheetPage, Snapshot, MAX_PAGE_ENTRIES, SIGHT};
 use fm_rights::Action;
 use std::collections::BTreeMap;
 
@@ -70,7 +70,7 @@ impl<J: Journal> Aktion<J> {
         };
         let blaetter = seen.gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| blatt);
         let tallies: BTreeMap<_, _> = blaetter.filter(reads).map(|blatt| (blatt.clone(), self.state.tally(&blatt))).collect();
-        Ok(Snapshot { head: self.state.head, floor: self.state.floor, server_now: now, world: seen, tallies })
+        Ok(Snapshot { head: self.state.head, floor: self.state.floor, server_now: now, world: seen, tallies, sight: SIGHT })
     }
 
     /// A sheet the caller may read (also of a deleted Gebiet: its orphans are what a clean-up shows).

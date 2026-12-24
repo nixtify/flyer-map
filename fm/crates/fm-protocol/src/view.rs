@@ -14,6 +14,9 @@ pub struct Snapshot {
     pub world: World,
     /// Live marks by status of every sheet the caller may read.
     pub tallies: BTreeMap<BlattId, Tally>,
+    /// The rules it was cut by ([`crate::SIGHT`]).
+    #[serde(default)]
+    pub sight: u32,
 }
 
 /// The marks and notes of one Gebiet in one task: the parts as the server stores them, and the entries about them that came after they were stored.

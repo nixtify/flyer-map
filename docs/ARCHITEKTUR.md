@@ -135,8 +135,10 @@ Gerät (Browser)                                       Cloudflare
 - **Aufholen** ab Nummer `n`; liegt `n` hinter der verdichteten Stelle, kommt ein billiges `Resync` (Welt und Blätter der sichtbaren Gebiete).
   Jede Lieferung nennt die Nummer, ab der sie gilt. Endet die Kopie davor, fragt das Gerät nach, statt eine Lücke zu überspringen.
 - **Was jemand nicht mehr sehen darf, verschwindet**: ging ein Gebiet inzwischen an eine andere Gruppe (`moved`) und darf das Gerät das Ereignis nicht
-  mehr erfahren, kommt ebenfalls `Resync`. Ändern sich die Regeln der Sicht mit einer neuen Version, zählt `SIGHT` hoch, und jedes Gerät holt
+  mehr erfahren, kommt ebenfalls `Resync`. Ändern sich die Regeln der Sicht mit einer neuen Version, zählt `SIGHT` hoch: der Server nennt den Stand beim Verbinden, und jedes Gerät holt
   seine Kopie einmal neu.
+- **Ein Blatt kommt als eigene Anfrage** und kann den Strom überholen oder von ihm überholt werden. Das Gerät merkt sich, wo seine Kopie bei der Frage
+  stand, sammelt, was seitdem kam, und nimmt keine Seite an, die älter ist.
 - **Rechtewechsel**: jedes Gerät, dessen Sicht sich ändert, startet neu; Rechte, die sich in Abwesenheit geändert haben, sagt der Server beim
   Verbinden.
 - **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.

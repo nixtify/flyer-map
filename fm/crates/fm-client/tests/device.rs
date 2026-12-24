@@ -403,21 +403,21 @@ fn a_copy_made_by_older_rules_of_sight_is_made_anew() {
     assert!(!rig.wants_snapshot && rig.device.is_live(), "once");
 }
 
-/// A page read while she might read the Gebiet and overtaken by the news that she no longer may is not kept.
+/// A page read while the Gebiet was hers for a moment, and overtaken by the news that it is not, is not kept.
 #[test]
 fn a_page_overtaken_by_the_loss_of_the_gebiet_is_dropped() {
     let mut rig = Rig::live(anna());
-    let dos = rig.device.open(&blatt("a1"), rig.now);
+    let dos = rig.device.open(&blatt("a2"), rig.now);
     rig.run(dos);
-    let page = rig.page(&blatt("a1")).expect("page");
     rig.wants_sheets.clear();
-    rig.other(&admin(), area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 1));
+    rig.drop_connection();
+    let given = |group: &str, rev| area("a2", Art::Austeilen, Some(group), None, square(1, 0), rev);
+    rig.other(&admin(), given("nord", 1));
+    let page = rig.page(&blatt("a2")).expect("hers for a moment");
+    rig.other(&admin(), given("sued", 2));
     rig.beat();
-    rig.bring();
-    // asked for by the person before the news was in, answered after it
-    let dos = rig.device.open(&blatt("a1"), rig.now);
-    rig.run(dos);
-    rig.wants_sheets.clear();
+    rig.tick(1_000);
+    assert!(rig.device.is_live(), "she heard of both");
     let dos = rig.device.got_sheet(page, rig.now);
     rig.run(dos);
     assert!(rig.device.opened().is_empty(), "{:?}", rig.device.opened());
@@ -449,4 +449,45 @@ fn a_gebiet_that_came_and_went_while_she_was_away_leaves_its_lauf() {
     rig.tick(60_000);
     rig.bring();
     assert!(rig.device.world().laeufe.contains_key(&fm_domain::LaufId("l1".into())));
+}
+
+/// A page asked for before a snapshot and arriving after it is not taken for the one asked for since: what came in between is in neither.
+#[test]
+fn a_page_from_before_it_was_asked_for_is_not_taken() {
+    let mut rig = Rig::live(anna());
+    let dos = rig.device.open(&blatt("a1"), rig.now);
+    rig.run(dos);
+    let old = rig.page(&blatt("a1")).expect("page");
+    rig.other(&admin(), marks("a1", vec![mark(house(7), Status::Completed, stamp(rig.now, "adm"))]));
+    rig.beat();
+    let snapshot = rig.snapshot().expect("snapshot");
+    let dos = rig.device.frame(ServerMsg::Resync { head: snapshot.head, floor: 0 }, rig.now);
+    rig.run(dos);
+    let dos = rig.device.got_snapshot(snapshot, rig.now);
+    rig.run(dos);
+    let dos = rig.device.got_sheet(old, rig.now);
+    rig.run(dos);
+    assert_eq!(rig.device.sheet(&blatt("a1")), None, "still on its way");
+    rig.bring();
+    assert_eq!(rig.status("a1", 7), Status::Completed);
+}
+
+/// The Gebiet came and went while she was away, and a page fetched in between reached her first.
+#[test]
+fn a_page_of_a_gebiet_that_came_and_went_unheard_does_not_stay() {
+    let mut rig = Rig::live(anna());
+    let dos = rig.device.open(&blatt("a2"), rig.now);
+    rig.run(dos);
+    rig.wants_sheets.clear();
+    rig.drop_connection();
+    let given = |group: &str, rev| area("a2", Art::Austeilen, Some(group), None, square(1, 0), rev);
+    rig.other(&admin(), given("nord", 1));
+    let page = rig.page(&blatt("a2")).expect("hers for a moment");
+    let dos = rig.device.got_sheet(page, rig.now);
+    rig.run(dos);
+    rig.other(&admin(), given("sued", 2));
+    rig.beat();
+    rig.tick(60_000);
+    rig.bring();
+    assert!(rig.device.is_live() && rig.device.opened().is_empty(), "{:?}", rig.device.opened());
 }

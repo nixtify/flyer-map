@@ -5,7 +5,7 @@
 //! (not in the storage: nothing is written for a connection).
 use crate::{aktion::Aktion, journal::Journal};
 use fm_domain::{BlattId, Caller, LaufId, Reason, Tally};
-use fm_protocol::{Catchup, ClientFrame, ClientMsg, Online, ProtocolError, ServerMsg, You, MAX_COMMANDS, MAX_PAGE_ENTRIES};
+use fm_protocol::{Catchup, ClientFrame, ClientMsg, Online, ProtocolError, ServerMsg, You, MAX_COMMANDS, MAX_PAGE_ENTRIES, SIGHT};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -91,6 +91,7 @@ impl Channel {
             server_now: now,
             pace_ms: self.pace_ms,
             you: You { principal: caller.principal.clone(), access: caller.access.clone() },
+            sight: SIGHT,
         };
         let conn = Conn { sight: aktion.sight(&caller, now), caller, subscribed: false, lauf: None };
         let out = vec![Out::Store(id, conn.state()), Out::Send(id, hello)];
