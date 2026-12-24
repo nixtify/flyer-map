@@ -113,9 +113,14 @@ pub enum Reason {
     HasChildren,
     /// The Gebiet is taken over (Abholen) or has a Lauf running.
     InUse,
-    /// The Gebiet is taken already (Collect), or nobody has it (Release).
+    /// Others collect in the Gebiet: it is given to their Gruppe.
     NotFree,
+    /// The caller does not collect there.
     NotCollected,
+    /// The caller collects in another Gebiet already.
+    Elsewhere,
+    /// Somebody said that the Gebiet is done: that is taken back first.
+    GebietFertig,
     /// Only a Gebiet without sub-areas can be taken over.
     NotLeaf,
     /// The task is not running (switched off, planned or closed): nothing is marked in it and no Lauf begun.
@@ -165,6 +170,8 @@ impl Reason {
             Reason::InUse => "in_use",
             Reason::NotFree => "not_free",
             Reason::NotCollected => "not_collected",
+            Reason::Elsewhere => "elsewhere",
+            Reason::GebietFertig => "gebiet_fertig",
             Reason::NotLeaf => "not_leaf",
             Reason::AufgabeRuht => "aufgabe_ruht",
             Reason::RunActive => "run_active",

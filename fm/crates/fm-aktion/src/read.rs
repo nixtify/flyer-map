@@ -69,6 +69,7 @@ impl<J: Journal> Aktion<J> {
                 .filter(|(_, l)| cx.sees_lauf(world, l) && (l.status == LaufStatus::Active || recent(l.ended_at)))
                 .map(|(id, l)| (id.clone(), l.clone()))
                 .collect(),
+            fertig: world.fertig.iter().filter(|(blatt, _)| reads(blatt)).map(|(blatt, fertig)| (blatt.clone(), fertig.clone())).collect(),
             // (who starts one draws a fresh id; the server minds the rest)
             laeufe_weg: Default::default(),
         };

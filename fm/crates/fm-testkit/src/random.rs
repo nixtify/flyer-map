@@ -195,8 +195,15 @@ pub fn random_body(rng: &mut Rng, world: &World, now: u64, who: &Caller, counts:
             let id = any_gebiet(rng, world);
             Body::GebietRemove { id: gebiet(&id), base_rev: base_rev(rng, world.gebiete.get(&gebiet(&id)).map(|h| h.value.rev)) }
         }
-        70..=74 => Body::Collect { gebiet: gebiet(&any_gebiet(rng, world)) },
-        75..=78 => Body::Release { gebiet: gebiet(&any_gebiet(rng, world)) },
+        70..=74 => {
+            let (id, g) = (any_lauf(rng, world, true), any_gebiet(rng, world));
+            Body::Collect(CollectIn { gebiet: gebiet(&g), lauf: id, persons: rng.below(4) as u16, at: rng.chance(30).then(|| wall(rng)) })
+        }
+        75..=76 => Body::Release { gebiet: gebiet(&any_gebiet(rng, world)), at: rng.chance(30).then(|| wall(rng)) },
+        77..=78 => {
+            let (blatt, fertig) = (blatt(&any_blatt(rng, world)), rng.chance(50));
+            Body::Fertig(FertigIn { blatt, fertig, at: rng.chance(30).then(|| wall(rng)), geschaetzt: 0 })
+        }
         79..=83 => Body::RunStart {
             run: LaufIn {
                 id: any_lauf(rng, world, true),
