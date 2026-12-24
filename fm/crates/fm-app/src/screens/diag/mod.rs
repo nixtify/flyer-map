@@ -103,6 +103,10 @@ pub fn Diagnose(core: Core, ui: Ui) -> impl IntoView {
                 }).collect_view()}
             </div>
             {move || {
+                // the log is made once and follows by itself: made anew every second it would forget its filters
+                if tab.get() == Tab::Log {
+                    return view! { <log::Log events=Memo::new(move |_| now.with(|s| s.as_ref().map(|s| s.report.events.clone()).unwrap_or_default())) /> }.into_any();
+                }
                 let Some(s) = now.get() else { return view! { <p class="body muted">"Die Diagnose ist nicht eingerichtet."</p> }.into_any() };
                 match tab.get() {
                     Tab::Status => view! { <Status core=core ui=ui snap=s /> }.into_any(),
@@ -111,7 +115,8 @@ pub fn Diagnose(core: Core, ui: Ui) -> impl IntoView {
                     Tab::Netz => parts::net(&s).into_any(),
                     Tab::Karte => parts::map(&s).into_any(),
                     Tab::Markieren => parts::marking(&s).into_any(),
-                    Tab::Log => view! { <log::Log events=s.report.events.clone() /> }.into_any(),
+                    // above
+                    Tab::Log => ().into_any(),
                 }
             }}
         </div>

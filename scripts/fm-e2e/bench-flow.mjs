@@ -1108,6 +1108,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok(lines >= 3 && await page.locator('.diag-line', { hasText: 'Gebiet geöffnet' }).count() >= 1, `diag: the log (${lines} lines)`);
   await page.locator('.diag').getByRole('button', { name: 'Fehler', exact: true }).click();
   ok(await page.locator('.diag-line.error').count() >= 1 && await page.locator('.diag-line:not(.error)').count() === 0, 'diag: the log by level');
+  await page.waitForTimeout(1300);
+  ok(await page.locator('.diag-line:not(.error)').count() === 0, 'diag: and it stays filtered while the panel looks again');
   // the report: copied, and nothing in it names a person or a place
   await tab('Status');
   await page.getByRole('button', { name: 'Bericht kopieren' }).click();
@@ -1126,7 +1128,21 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('button', { name: 'Diagnose' }).click();
   await tab('Log');
   await page.locator('.diag').getByRole('button', { name: 'Vorherige Sitzung' }).click();
-  ok(await page.locator('.diag-line.error').count() >= 1, 'diag: the previous session keeps its faults');
+  await page.locator('.diag-line', { hasText: 'Gebiet geöffnet' }).first().waitFor();
+  ok(await page.locator('.diag-line.error').count() === 1, 'diag: the previous session is there whole, its fault once');
+  // put away: what is new goes to the device, with what the page before could only set aside
+  await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+  await page.waitForFunction(() => localStorage.getItem('fm-diag-tail') === '');
+  const kept = await page.evaluate(() => new Promise((done) => {
+    indexedDB.open('fm7').onsuccess = (e) => {
+      const s = e.target.result.transaction('kept').objectStore('kept');
+      const range = IDBKeyRange.bound('log/', 'log0');
+      const [keys, texts] = [s.getAllKeys(range), s.getAll(range)];
+      s.transaction.oncomplete = () => { e.target.result.close(); done({ keys: keys.result, text: texts.result.join('') }); };
+    };
+  }));
+  ok(kept.keys.length >= 1 && /"step":"mark\.tap"/.test(kept.text), `diag: the device keeps the log, with the steps (${kept.keys.join(', ')})`);
+  ok(!/Kim|Albrecht|51\.2013|13\.0061|example|nordstadt/i.test(kept.text), 'diag: and it names no person, place, address or id either');
   ok(errors.length <= 1, `diag: no other errors: ${errors.join(' | ')}`);
   await context.close();
   // diagnose mode: the readout on the map

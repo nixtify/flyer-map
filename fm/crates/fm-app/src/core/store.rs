@@ -8,7 +8,7 @@
 use super::{Inner, Server, INNER};
 use fm_client::StoredBase;
 use std::{cell::Cell, time::Duration};
-use wasm_bindgen::{prelude::*, JsCast};
+use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(module = "/js/store.js")]
 extern "C" {
@@ -29,6 +29,7 @@ const SMALL: usize = 512 * 1024;
 thread_local! {
     /// A write of the copy is due.
     static DUE: Cell<bool> = const { Cell::new(false) };
+    static LISTENING: Cell<bool> = const { Cell::new(false) };
     /// The outbox last went to the device whole.
     static SAFE: Cell<bool> = const { Cell::new(true) };
 }
@@ -73,30 +74,11 @@ pub fn keep_base_soon(stale_key: &str, stale: bool) {
     if DUE.replace(true) {
         return;
     }
-    flush_when_hidden();
+    // closed or put away within the gathering second: write what is due now, not never
+    if !LISTENING.replace(true) {
+        crate::platform::on_put_away(write_base);
+    }
     leptos::prelude::set_timeout(write_base, GATHER);
-}
-
-/// The app is closed or put away within the gathering second: write what is due now, not never.
-fn flush_when_hidden() {
-    thread_local! {
-        static LISTENING: Cell<bool> = const { Cell::new(false) };
-    }
-    if LISTENING.replace(true) {
-        return;
-    }
-    let Some(window) = web_sys::window() else { return };
-    let flush = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(|e: web_sys::Event| {
-        let hidden = web_sys::window().and_then(|w| w.document()).is_some_and(|d| d.hidden());
-        if e.type_() == "pagehide" || hidden {
-            write_base();
-        }
-    });
-    let f = flush.as_ref().unchecked_ref();
-    let _ = window.add_event_listener_with_callback("pagehide", f);
-    let _ = window.add_event_listener_with_callback("visibilitychange", f);
-    // for the life of the page
-    flush.forget();
 }
 
 fn write_base() {
@@ -191,7 +173,8 @@ pub fn unsent(person: &str) -> usize {
         .sum()
 }
 
-/// Take everything `person` kept on this device off it (signing out on a shared device). The pieces of map stay: they are no one's.
+/// Take everything `person` kept on this device off it (signing out on a shared device), and the log with it. The pieces of map stay: they are no
+/// one's.
 pub async fn forget(person: &str) {
     if let Some(store) = local() {
         for k in keys_of(&store, person) {
@@ -201,4 +184,5 @@ pub async fn forget(person: &str) {
     if supported() {
         let _ = remove_prefix(&format!("fm7/base/{person}/")).await;
     }
+    crate::diag::forget().await;
 }
