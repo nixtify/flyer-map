@@ -1,0 +1,26 @@
+# What every job that builds Rust does first: small builds, and the tools and builds of earlier runs. One place, so that all jobs share one
+# cache: the run on `main` (deploy.yml) leaves it, and a pull request finds it there.
+name: Rust-Bau vorbereiten
+description: Kleine Bauten einstellen, Werkzeuge und frühere Bauten holen
+runs:
+  using: composite
+  steps:
+    # a runner has room for one build, not for a debugger's view of it: with debug info and incremental builds `fm/target` grew until the
+    # disk was full and nothing shipped (2026-12-24). Line numbers stay, for a panic in a test
+    - shell: bash
+      run: |
+        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+        echo "CARGO_PROFILE_DEV_DEBUG=line-tables-only" >> "$GITHUB_ENV"
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/bin
+          ~/.cargo/registry
+          ~/.cargo/git
+        key: rust-werkzeug-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock') }}
+        restore-keys: rust-werkzeug-${{ runner.os }}-
+    # only builds of exactly these crates and this compiler: started from older ones, each cache would hold all before it and never stop growing
+    - uses: actions/cache@v4
+      with:
+        path: fm/target
+        key: rust-bau-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock', 'fm/Cargo.toml', 'fm/rust-toolchain.toml') }}

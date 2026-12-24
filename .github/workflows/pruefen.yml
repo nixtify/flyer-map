@@ -23,19 +23,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          # the same paths as deploy.yml, else its cache does not count as one of these
-          path: |
-            ~/.cargo/bin
-            ~/.cargo/registry
-            ~/.cargo/git
-            fm/target
-          key: pruefen-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock', 'fm/rust-toolchain.toml') }}
-          # a pull request sees its own caches and those of main: there only deploy.yml leaves one
-          restore-keys: |
-            pruefen-${{ runner.os }}-
-            deploy-${{ runner.os }}-
+      - uses: ./.github/actions/rust-bau
       - run: node --test '.claude/hooks/*.test.mjs' 'scripts/*.test.mjs'
       - run: scripts/rs-check.sh
 
@@ -59,18 +47,8 @@ jobs:
         if: steps.change.outputs.app
         with:
           node-version: 22
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/rust-bau
         if: steps.change.outputs.app
-        with:
-          path: |
-            ~/.cargo/bin
-            ~/.cargo/registry
-            ~/.cargo/git
-            fm/target
-          key: browser-${{ runner.os }}-${{ hashFiles('fm/Cargo.lock', 'fm/rust-toolchain.toml') }}
-          restore-keys: |
-            browser-${{ runner.os }}-
-            deploy-${{ runner.os }}-
       - name: Tools
         if: steps.change.outputs.app
         # Playwright stands beside the repository, not in it: only the checks need it
