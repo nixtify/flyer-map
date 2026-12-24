@@ -27,5 +27,6 @@ pub const SCHEMA: &str = concat!(
     include_str!("../migrations/0003_capabilities.sql"),
     include_str!("../migrations/0004_laeufe.sql"),
     include_str!("../migrations/0005_meldungen.sql"),
-    include_str!("../migrations/0008_einrichtung.sql")
+    include_str!("../migrations/0008_einrichtung.sql"),
+    include_str!("../migrations/0009_rueckmeldung.sql")
 );

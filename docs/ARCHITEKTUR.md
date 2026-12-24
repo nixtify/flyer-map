@@ -191,6 +191,10 @@ Gerät (Browser)                                       Cloudflare
   höchstens 1 MB und sieben Tage. Was der Schlüssel eines Stücks sagt (Seite, Nummer, Zeit, Größe), genügt zum Aufräumen. Weil IndexedDB beim
   Neuladen nicht mehr fertig wird, liegen Warnungen sofort und beim Weglegen alles Ungeschriebene (die neuesten 200 Zeilen) in `localStorage`, bis IndexedDB
   den Empfang bestätigt.
+- **Meldung** (`fm-app/src/core/meldung.rs`, `fm-diag/src/sent.rs`): sie liegt ganz in IndexedDB, bis der Server sie hat, höchstens fünf auf einmal. Gesendet
+  wird gleich und jedes Mal, wenn die Live-Verbindung aufgeht. Die Id vergibt das Gerät, deshalb kommt nichts doppelt an. Mit geht der Bericht
+  dieser Seite und so viel vom aufgehobenen Log, wie in 200 kB passt, das Älteste fällt weg. Wer das Log vorher ansieht, sendet genau dieses.
+  `scripts/fm-e2e/meldung-flow.mjs` füllt die App mit erkennbaren Namen, Orten, Codes und Passwörtern und sucht sie im angekommenen Log.
 - **Ein Schreiber je Gerät**: der Stempel enthält die Geräte-Id; zwei Tabs mit derselben Id würden gleiche Stempel für verschiedene
   Änderungen erzeugen. Eine Sperre dagegen (Web Lock, „hier übernehmen“) ist noch nicht gebaut (`docs/FEATURES.md`, Abschnitt I).
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
@@ -233,7 +237,8 @@ Gerät (Browser)                                       Cloudflare
 - **Menge** (`fm-directory/src/pieces.rs`): höchstens 200 neue Kartenstücke am Tag je Person und 400 je Organisation, damit niemand die 1 000
   Schreibvorgänge des ganzen Kontos verbraucht (§5a).
 - **Meldungen aus der App** (`fm-directory/src/api/meldungen.rs`): Melden darf, wer die Aktion betreten darf, lesen und abhaken nur, wer sie verwaltet.
-  Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB.
+  Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB
+  (`fm-protocol/src/meldung.rs`, für App und Server). Die Liste beginnt mit dem Offenen, auch wenn es alt ist.
   Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie,
   sobald sich jemand anmeldet oder etwas meldet: nach der Uhr läuft hier nichts. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
   steht in ihnen, welche Person und welche Sitzung an dem Tag gemeldet hat, lesbar nur mit Zugriff auf die Datenbank. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.

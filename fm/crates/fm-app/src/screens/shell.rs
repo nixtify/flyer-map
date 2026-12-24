@@ -51,6 +51,10 @@ fn title(core: Core, place: &Place) -> String {
         Place::Settings => t().navigation_einstellungen(),
         Place::Help => t().navigation_hilfe(),
         Place::Diagnose => t().navigation_diagnose(),
+        Place::Melden => t().meldung_titel(),
+        Place::MeldenLog | Place::MeldungLog(_) => t().meldung_technische_logs(),
+        Place::Meldungen => t().meldung_liste(),
+        Place::Meldung(_) => t().meldung_eine(),
         Place::Notes(_) => t().navigation_hinweise(),
         Place::Gruppe(g) => {
             core.read(|i| i.device.world().gruppe(g).map(|x| t().navigation_gruppe_name(&x.name))).flatten().unwrap_or_else(|| t().navigation_gruppe())
@@ -198,7 +202,8 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         actions::stroke(core, ui, line, m);
     };
     let open = Signal::derive(move || ui.place.with(Option::is_some));
-    let sheet_side = Signal::derive(move || ui.wide.get());
+    // (a memo: a window that changes its size within one layout does not make the open sheet anew, with what was typed or chosen in it)
+    let sheet_side: Signal<bool> = Memo::new(move |_| ui.wide.get()).into();
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
     let busy = Signal::derive(move || ui.working.with(Option::is_some) || ui.drawing.with(Option::is_some));
     view! {
@@ -261,6 +266,11 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 Place::Settings => view! { <Settings core=core ui=ui /> }.into_any(),
                 Place::Help => view! { <Help /> }.into_any(),
                 Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
+                Place::Melden => view! { <crate::screens::meldung::Melden core=core ui=ui /> }.into_any(),
+                Place::MeldenLog => view! { <crate::screens::meldung::MeldenLog core=core ui=ui /> }.into_any(),
+                Place::Meldungen => view! { <crate::screens::meldung::Meldungen core=core ui=ui /> }.into_any(),
+                Place::Meldung(id) => view! { <crate::screens::meldung::Meldung core=core ui=ui id=id /> }.into_any(),
+                Place::MeldungLog(id) => view! { <crate::screens::meldung::MeldungLog core=core ui=ui id=id /> }.into_any(),
                 Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
                 Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
                 Place::Invite => view! { <crate::screens::access::InviteSheet core=core ui=ui /> }.into_any(),
@@ -271,7 +281,10 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 Place::Auswertung => view! { <Auswertung core=core /> }.into_any(),
             };
             let back = match place {
-                Place::Help | Place::Diagnose => Some(Callback::new(move |()| ui.show(Place::Settings))),
+                Place::Help | Place::Diagnose | Place::Melden | Place::Meldungen => Some(Callback::new(move |()| ui.show(Place::Settings))),
+                Place::MeldenLog => Some(Callback::new(move |()| ui.show(Place::Melden))),
+                Place::Meldung(_) => Some(Callback::new(move |()| ui.show(Place::Meldungen))),
+                Place::MeldungLog(id) => Some(Callback::new(move |()| ui.show(Place::Meldung(id.clone())))),
                 Place::Auswertung | Place::Verlauf(_) | Place::Lauf(_) if ui.trail.with_untracked(|t| !t.is_empty()) => Some(Callback::new(move |()| ui.back())),
                 Place::StartLauf(g) | Place::Notes(g) => Some(Callback::new(move |()| ui.show(Place::Gebiet(g.clone())))),
                 _ => None,

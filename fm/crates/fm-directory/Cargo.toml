@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 fm-host = { path = "../fm-host" }
 fm-identity = { path = "../fm-identity" }
+fm-protocol = { path = "../fm-protocol" }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"

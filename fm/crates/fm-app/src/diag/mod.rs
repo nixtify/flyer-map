@@ -12,6 +12,7 @@ pub mod probes;
 pub mod sense;
 
 use fm_diag::{Event, Level, MemoryRecorder, Value};
+use fm_protocol::meldung::MAX_LOG;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use wasm_bindgen::prelude::*;
 
@@ -172,6 +173,15 @@ pub fn report(build: &str, findings: Vec<fm_diag::Finding>) -> String {
         o.insert("previous_session".into(), serde_json::to_value(kept::previous()).unwrap_or_default());
     }
     serde_json::to_string_pretty(&json).unwrap_or_default()
+}
+
+/// The log that goes with a Meldung: the report of this page and as much of the kept log as the server takes.
+pub async fn sent(findings: Vec<fm_diag::Finding>) -> Option<String> {
+    let kept = kept::newest(MAX_LOG).await;
+    let mut env = device();
+    env.insert("uptime_s".into(), Value::Float(uptime_s().round()));
+    let report = with(|r| r.report(&version(), env, findings))?;
+    fm_diag::sent::sent(report, kept, MAX_LOG)
 }
 
 pub fn download(name: &str, text: &str) {

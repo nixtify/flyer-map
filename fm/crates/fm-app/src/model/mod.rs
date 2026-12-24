@@ -3,6 +3,7 @@ pub mod activity;
 pub mod bilanz;
 pub mod lauf;
 pub mod making;
+pub mod meldung;
 pub mod overview;
 pub mod search;
 pub mod template;

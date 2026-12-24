@@ -774,6 +774,7 @@ dependencies = [
  "ciborium",
  "fm-host",
  "fm-identity",
+ "fm-protocol",
  "futures",
  "hmac",
  "p256",
