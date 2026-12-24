@@ -127,18 +127,33 @@ fn the_feed_counts_every_house_once() {
     assert_eq!((f.gesamt.percent(), f.gesamt.houses, f.unbekannt), (25, 40, 0), "what is collected only is not in it");
     let a1 = f.gebiete.iter().find(|z| z.gebiet.id == gebiet("a1")).unwrap();
     assert_eq!(a1.laeufe.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), ["l1", "l3"], "what ended last first, none under way");
+    assert_eq!(a1.unterwegs, Some(3), "l2 is still out");
+    assert!(f.gebiete.iter().filter(|z| z.gebiet.id != gebiet("a1")).all(|z| z.unterwegs.is_none()));
 
     // collecting: the sub-area lies in the main area, h2 and the second sheets of a1 and a2 are open
     start(&mut b, "c", "h1", 1);
     set(&mut b, "h1", "c", 0..3, Status::Completed);
     let f = feed(&b.world, Aufgabe::Einsammeln, tally(&b));
     let h = f.gebiete.iter().find(|z| z.gebiet.id == gebiet("h")).unwrap();
-    assert_eq!((h.stand.unwrap(), h.teile.len()), (Progress { houses: 8, done: 3, ..Progress::default() }, 2));
+    assert_eq!((h.stand.unwrap(), h.teile.len(), h.mindestens), (Progress { houses: 8, done: 3, ..Progress::default() }, 2, false));
     assert_eq!((f.gebiete.len(), f.gesamt), (3, Progress { houses: 48, done: 3, ..Progress::default() }));
 
     // the same three were marked in the main area before it was cut
     set(&mut b, "h", "c", 0..3, Status::Completed);
-    assert_eq!(feed(&b.world, Aufgabe::Einsammeln, tally(&b)).gesamt.done, 3);
+    let f = feed(&b.world, Aufgabe::Einsammeln, tally(&b));
+    assert_eq!((f.gesamt.done, f.gebiete.iter().map(|z| z.mindestens).collect::<Vec<_>>()), (3, vec![false, false, true]), "three of the main area, or more");
+}
+
+/// Eight houses in less than an hour of one person say nothing about the next hour.
+#[test]
+fn there_is_no_pace_before_an_hour_of_work() {
+    let mut b = known(&[]);
+    start(&mut b, "l", "a1", 1);
+    set(&mut b, "a1", "l", 0..8, Status::Completed);
+    b.now = NOW + HOUR - 1;
+    end(&mut b, "l");
+    let summe = auswertung(&b.world, Aufgabe::Verteilen).gesamt;
+    assert_eq!((summe.basis.houses, summe.houses_per_hour()), (8, None));
 }
 
 #[test]

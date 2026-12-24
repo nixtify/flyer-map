@@ -4,7 +4,7 @@ use fm_domain::{BlattId, Sheet, World};
 use fm_testkit::admin;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What is there: a device keeps what was deleted as a tombstone, the server does not show it.
+/// What is there: a device keeps what was deleted as a tombstone, the server shows only what a Lauf still names.
 fn live(world: &World) -> World {
     let mut world = world.clone();
     world.gruppen.retain(|_, h| !h.deleted);
@@ -29,7 +29,7 @@ impl Sim {
     fn shows_the_truth(&mut self, p: usize, run: &str) {
         let who = self.phones[p].who.clone();
         let name = format!("{run}, phone {p} ({})", who.principal);
-        let truth = self.truth(&who);
+        let truth = live(&self.truth(&who));
         assert_eq!(live(self.phones[p].device.world()), truth, "{name}: the world");
         let opened: Vec<BlattId> = self.phones[p].device.opened().into_iter().cloned().collect();
         for g in &opened {

@@ -100,14 +100,18 @@ fn each_device_is_told_what_it_may_know() {
     live.send(ADMIN, area("a3", Art::Austeilen, None, None, square(2, 0), 0));
     live.send(ADMIN, one("h1", 1));
     let out = live.commit();
-    assert_eq!(told(&out, ADMIN), "answers[ok ok], entries[mark-set mark-set gebiet-set mark-set], progress[a1 a2 h1]");
+    assert_eq!(told(&out, ADMIN), "answers[ok ok], entries[mark-set mark-set gebiet-set mark-set], progress[a1 a2 a3 a3!e h1]");
     assert_eq!(
         told(&out, ANNA),
-        "answers[ok], entries[mark-set gebiet-set], progress[a1]",
-        "her mark and the new outline; not ben's marks, nothing of Abholen"
+        "answers[ok], entries[mark-set gebiet-set], progress[a1 a2 a3 a3!e]",
+        "her mark, the new outline and how far all are; not ben's marks, nothing of Abholen"
     );
-    assert_eq!(told(&out, BEN), "answers[ok no], entries[mark-set gebiet-set], progress[a2]");
-    assert_eq!(told(&out, HUGO), "entries[gebiet-set mark-set], progress[h1]", "a Helper may collect in every Gebiet, and hears nothing of the distributing");
+    assert_eq!(told(&out, BEN), "answers[ok no], entries[mark-set gebiet-set], progress[a1 a2 a3 a3!e]");
+    assert_eq!(
+        told(&out, HUGO),
+        "entries[gebiet-set mark-set], progress[a1 a2 a3 a3!e h1]",
+        "a Helper may collect in every Gebiet, and hears of the distributing only how far it is"
+    );
     let quiet = live.commit();
     assert!(quiet.is_empty(), "nothing happened, nothing is said");
 }
@@ -119,11 +123,11 @@ fn whoever_sees_more_or_less_than_before_starts_over_and_nobody_else_does() {
     let out = live.commit();
     assert_eq!(told(&out, ANNA), "resync", "a1 was her Gruppe's: she may no longer read it");
     assert_eq!(told(&out, BEN), "resync", "ben gains it, and with it things he was never told (a Lauf in it, how far it is)");
-    assert_eq!(told(&out, ADMIN), "answers[ok], entries[gebiet-set]");
-    assert_eq!(told(&out, HUGO), "entries[gebiet-set]", "who distributes there is nothing to him: he keeps what he has");
+    assert_eq!(told(&out, ADMIN), "answers[ok], entries[gebiet-set], progress[a1 a1!e]");
+    assert_eq!(told(&out, HUGO), "entries[gebiet-set], progress[a1 a1!e]", "who distributes there is nothing to him: he keeps what he has");
     live.send(ADMIN, one("a1", 1));
     let out = live.commit();
-    assert_eq!((told(&out, ANNA), told(&out, BEN)), ("entries[]".into(), "entries[mark-set], progress[a1]".into()));
+    assert_eq!((told(&out, ANNA), told(&out, BEN)), ("entries[], progress[a1]".into(), "entries[mark-set], progress[a1]".into()));
 }
 
 #[test]
@@ -137,7 +141,7 @@ fn a_device_that_comes_back_gets_what_it_missed_or_is_told_to_start_over() {
     live.send(ADMIN, one("a1", 2));
     assert_eq!(told(&live.channel.connect(&live.aktion, ANNA, anna(), NOW), ANNA), "hello");
     let back = live.say(ANNA, ClientMsg::Subscribe { since: Some(head) });
-    assert_eq!(told(&back, ANNA), "entries[mark-set], progress[a1]", "what is stored; ben's mark is not hers to see");
+    assert_eq!(told(&back, ANNA), "entries[mark-set], progress[a1 a1!e a2 a2!e]", "what is stored; ben's mark is not hers to see");
     assert_eq!(told(&back, ADMIN), "", "the open beat goes on: whoever comes back costs no row");
     let out = live.commit();
     assert_eq!(told(&out, ANNA), "entries[mark-set], progress[a1], presence[admin anna ben hugo]", "the rest comes with it, and nothing is missing");

@@ -27,15 +27,19 @@ fn entries(core: Core) -> Vec<Entry> {
         let world = i.device.world().clone();
         let draw = crate::app::rights::may_draw(&i.device, now);
         let manage = crate::app::rights::may_manage_people(&i.device, now);
-        (world, draw, manage)
+        let progress = crate::app::rights::may_see_progress(&i.device, now);
+        (world, draw, manage, progress)
     });
-    let Some((world, draw, manage)) = world_and_more else { return out };
+    let Some((world, draw, manage, progress)) = world_and_more else { return out };
     let t = t();
     let cmd = |title: String, also: String, c: Cmd| Entry::new(Kind::Command, title, "", Target::Cmd(c)).also(&also);
     if draw {
         out.push(cmd(t.suche_neues_gebiet(), t.suche_neues_gebiet_auch(), Cmd::NewGebiet));
     }
     out.push(cmd(t.navigation_gebiete(), t.suche_gebiete_auch(), Cmd::Studio));
+    if progress {
+        out.push(cmd(t.bilanz_fortschritt(), t.bilanz_suchwoerter(), Cmd::Progress));
+    }
     if manage {
         out.push(cmd(t.allgemein_einladen(), t.suche_einladen_auch(), Cmd::People));
     }
@@ -99,6 +103,7 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
             open_studio(ui, StudioTab::Personen);
             crate::screens::access::open(ui);
         }
+        Cmd::Progress => ui.show(Place::Fortschritt),
         Cmd::Settings => ui.show(Place::Settings),
         Cmd::Help => ui.show(Place::Help),
         Cmd::Dark => ui.theme.set(Theme::Dark),

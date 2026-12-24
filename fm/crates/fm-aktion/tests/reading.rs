@@ -47,17 +47,62 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
         )
     };
     assert_eq!(seen(&mut a, &admin()), ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 1), "nothing deleted");
-    assert_eq!(seen(&mut a, &anna()), ("a1 a2".into(), "a1".into(), 2, 1), "the outlines of her world, the progress of her Gruppe");
-    assert_eq!(seen(&mut a, &ben()), ("a1 a2".into(), "a2".into(), 2, 0), "a Lauf is of those who may read its Gebiet");
+    assert_eq!(seen(&mut a, &anna()), ("a1 a2".into(), "a1 a1!e a2 a2!e".into(), 2, 1), "the outlines of her world and how far it is");
+    assert_eq!(seen(&mut a, &ben()), ("a1 a2".into(), "a1 a1!e a2 a2!e".into(), 2, 0), "a Lauf under way is of those who may read its Gebiet");
     assert_eq!(
         seen(&mut a, &helper("hugo")),
-        ("a1 a2 h h1 h2".into(), "a1!e a2!e h h1 h2".into(), 2, 0),
-        "a Helper may collect everywhere, and learns nothing of the distributing"
+        ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 0),
+        "a Helper may collect everywhere, and learns of the distributing only how far it is"
     );
+    assert_eq!(seen(&mut a, &guest("gast", &["l1"])), ("a1".into(), "a1".into(), 0, 1), "a guest of the Lauf: that Gebiet in that task, nothing else");
     assert!(matches!(a.snapshot(&stranger(), NOW), Err(Reason::Forbidden { .. })));
     let snapshot = a.snapshot(&anna(), NOW).expect("snapshot");
     assert_eq!((snapshot.head, snapshot.tallies[&blatt("a1")].houses), (a.head(), [0, 1, 0, 0]));
     assert!(snapshot.world.gebiete.values().all(|h| !h.deleted));
+}
+
+/// What was done stays part of how far the Aktion is, however long ago it was (FEATURES.md W11).
+#[test]
+fn a_lauf_that_ended_long_ago_is_still_in_the_snapshot() {
+    let mut a = furnished(Config::default());
+    beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
+    beat(&mut a, "e1", &lead(), Body::RunEnd { id: fm_domain::LaufId::new("l1"), at: None });
+    let half_a_year = NOW + 180 * 24 * 60 * 60 * 1000;
+    for who in [admin(), anna(), ben()] {
+        let laeufe = a.snapshot(&who, half_a_year).expect("snapshot").world.laeufe;
+        assert_eq!(laeufe.keys().map(|l| l.as_str()).collect::<Vec<_>>(), ["l1"], "{}", who.principal);
+    }
+}
+
+/// Who comes later counts the same Läufe under the same names as who was there: the Gebiet and the Gruppe of a Lauf come along when they are gone.
+#[test]
+fn what_a_lauf_names_stays_in_the_snapshot_when_it_is_deleted() {
+    let mut a = furnished(Config::default());
+    let id = fm_domain::LaufId::new("l1");
+    beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
+    beat(&mut a, "e1", &lead(), Body::RunEnd { id: id.clone(), at: None });
+    beat(&mut a, "give", &admin(), area("a1", Art::Austeilen, None, None, square(0, 0), 1));
+    beat(&mut a, "gx", &admin(), Body::GebietRemove { id: gebiet("a1"), base_rev: 2 });
+    beat(&mut a, "rx", &admin(), Body::GruppeRemove { id: fm_domain::GruppeId::new("nord"), base_rev: 1 });
+    for who in [admin(), ben()] {
+        let s = a.snapshot(&who, NOW).expect("snapshot");
+        let (lauf, name) = (&s.world.laeufe[&id], who.principal.clone());
+        let (g, gruppe) = (&s.world.gebiete[&gebiet("a1")], &s.world.gruppen[lauf.gruppe.as_ref().expect("a Gruppe")]);
+        assert!(g.deleted && gruppe.deleted, "{name}: they come as what they are");
+        assert_eq!((g, gruppe), (&a.world().gebiete[&gebiet("a1")], &a.world().gruppen[&gruppe.value.id]), "{name}");
+        assert!(!s.tallies.contains_key(&blatt("a1")), "{name}: nobody asks how far it is any more");
+    }
+}
+
+#[test]
+fn a_deleted_gruppe_is_known_before_the_lauf_that_names_it_is_seen() {
+    let mut a = furnished(Config::default());
+    beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
+    beat(&mut a, "give", &admin(), area("a1", Art::Austeilen, None, None, square(0, 0), 1));
+    beat(&mut a, "rx", &admin(), Body::GruppeRemove { id: fm_domain::GruppeId::new("nord"), base_rev: 1 });
+    let s = a.snapshot(&ben(), NOW).expect("snapshot");
+    assert!(s.world.laeufe.is_empty(), "under way, and not his to see");
+    assert!(s.world.gruppen.get(&fm_domain::GruppeId::new("nord")).is_some_and(|h| h.deleted), "when it ends he is told of the Lauf, not of the Gruppe");
 }
 
 #[test]
@@ -216,4 +261,26 @@ fn the_keeping_adds_nothing_to_the_rules_and_loses_nothing() {
         }
         assert!(failed > 10 && server.head() > 150, "seed {seed}: {failed} failed beats or reads, head {}", server.head());
     }
+}
+
+/// A whole season of Läufe has to come through a phone's network with the snapshot: 500, each with a clock that was changed 20 times.
+#[test]
+fn a_long_history_keeps_the_snapshot_small() {
+    let mut a = furnished(Config::default());
+    let bare = serde_json::to_vec(&a.snapshot(&admin(), NOW).expect("snapshot")).expect("json").len();
+    for n in 0..500 {
+        let (began, id) = (NOW + n * 60_000 * 90, fm_domain::LaufId::new(format!("lauf-{n}")));
+        let mut say = |cid: String, body: Body, at: u64| a.submit(0, &admin(), command(&cid, body), at);
+        say(format!("s{n}"), run_start(id.as_str(), "a1"), began);
+        for change in 1..=20u64 {
+            let persons = Some(2 + (change % 2) as u16);
+            say(format!("c{n}-{change}"), Body::RunUpdate { id: id.clone(), persons, join: None, paused: None, at: None }, began + change * 60_000);
+        }
+        say(format!("e{n}"), Body::RunEnd { id, at: None }, began + 30 * 60_000);
+        assert!(a.commit().answers.iter().all(|(_, answer)| answer.verdict.is_accepted()), "Lauf {n}");
+    }
+    let snapshot = a.snapshot(&admin(), NOW + 60 * 24 * 60 * 60 * 1000).expect("snapshot");
+    assert_eq!(snapshot.world.laeufe.len(), 500);
+    let bytes = serde_json::to_vec(&snapshot).expect("json").len() - bare;
+    assert!(bytes < 500_000, "{bytes} bytes before compression, {} for a Lauf", bytes / 500);
 }
