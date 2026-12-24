@@ -5,9 +5,14 @@ use web_sys::{Request, RequestCredentials, RequestInit, Response};
 
 /// What came back: the status, and the body as bytes. `Err` when nothing came back (no network, no server).
 pub async fn call(method: &str, path: &str, body: Option<Vec<u8>>, json: bool) -> Result<(u16, Vec<u8>), String> {
+    let kind = [("content-type", "application/json")];
+    call_with(method, path, body, if json { &kind } else { &[] }).await
+}
+
+async fn call_with(method: &str, path: &str, body: Option<Vec<u8>>, headers: &[(&str, &str)]) -> Result<(u16, Vec<u8>), String> {
     let route = format!("{method} {}", route(path));
     let started = crate::diag::now();
-    let out = fetch(method, path, body, json).await;
+    let out = fetch(method, path, body, headers).await;
     let ms = crate::diag::now() - started;
     match &out {
         Ok((status, bytes)) => {
@@ -57,11 +62,12 @@ pub fn route(path: &str) -> String {
     }
     let path = path.split(['?', '#']).next().unwrap_or("");
     // only the words of our own paths stay; whatever else stands in a path (an id, a name) becomes ":id"
-    const WORDS: [&str; 30] = [
+    const WORDS: [&str; 31] = [
         "v6",
         "v7",
         "aktionen",
         "organisations",
+        "setup",
         "invites",
         "redeem",
         "pieces",
@@ -92,7 +98,7 @@ pub fn route(path: &str) -> String {
     path.split('/').map(|part| if part.is_empty() || WORDS.contains(&part) { part } else { ":id" }).collect::<Vec<_>>().join("/")
 }
 
-async fn fetch(method: &str, path: &str, body: Option<Vec<u8>>, json: bool) -> Result<(u16, Vec<u8>), String> {
+async fn fetch(method: &str, path: &str, body: Option<Vec<u8>>, headers: &[(&str, &str)]) -> Result<(u16, Vec<u8>), String> {
     let init = RequestInit::new();
     init.set_method(method);
     init.set_credentials(RequestCredentials::SameOrigin);
@@ -100,8 +106,9 @@ async fn fetch(method: &str, path: &str, body: Option<Vec<u8>>, json: bool) -> R
         init.set_body(&js_sys::Uint8Array::from(bytes.as_slice()).into());
     }
     let request = Request::new_with_str_and_init(path, &init).map_err(|e| format!("{e:?}"))?;
-    if json {
-        let _ = request.headers().set("content-type", "application/json");
+    for (name, value) in headers {
+        // a value the browser refuses (a header holds no line break, no letter beyond Latin-1) must not go missing in silence
+        request.headers().set(name, value).map_err(|e| format!("{e:?}"))?;
     }
     read(&request).await.map_err(|e| format!("{e:?}"))
 }
@@ -183,6 +190,13 @@ pub async fn elsewhere(url: &str, form: Option<String>, wait_ms: u32) -> Result<
 pub async fn json(method: &str, path: &str, body: Option<serde_json::Value>) -> Result<(u16, serde_json::Value), String> {
     let has_body = body.is_some();
     let (status, bytes) = call(method, path, body.map(|b| b.to_string().into_bytes()), has_body).await?;
+    Ok((status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)))
+}
+
+/// [`json`] with a body and one more header.
+pub async fn json_with(method: &str, path: &str, body: serde_json::Value, header: (&str, &str)) -> Result<(u16, serde_json::Value), String> {
+    let headers = [("content-type", "application/json"), header];
+    let (status, bytes) = call_with(method, path, Some(body.to_string().into_bytes()), &headers).await?;
     Ok((status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)))
 }
 
