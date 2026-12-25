@@ -258,17 +258,11 @@ impl Device {
     /// answer will name it.
     pub fn act(&mut self, mut body: Body, now: u64) -> (CommandId, Vec<Do>) {
         body.happens_at(self.server_time(now));
-        let mut dos = Vec::new();
-        match &body {
-            Body::Release { gebiet, .. } => {
-                self.before_leaving(gebiet);
-                dos = self.out_no_more(gebiet);
-            }
-            Body::Fertig(input) => self.before_leaving(&input.blatt.gebiet),
-            _ => {}
-        }
-        let cid = self.next_cid();
-        self.out.queue.push(Command { cid: cid.clone(), body });
+        let mut dos = match &body {
+            Body::Release { gebiet, .. } => self.out_no_more(gebiet),
+            _ => Vec::new(),
+        };
+        let cid = self.line_up(body);
         self.relay();
         self.look_ahead(now);
         dos.push(Do::SaveOutbox);

@@ -156,3 +156,38 @@ fn a_gebiet_that_comes_into_sight_brings_its_ended_laeufe() {
         assert!(holds(&rig), "away: {away}");
     });
 }
+
+/// The same, and it was deleted before the device came back: what it had is shown as to everybody else.
+#[test]
+fn a_gebiet_that_came_into_sight_and_was_deleted_meanwhile_brings_them_too() {
+    let mut rig = Rig::live(ben());
+    rig.other(&admin(), Body::RunStart { run: LaufIn { id: l1(), blatt: blatt("h1"), persons: 2, join: Join::Team, at: None } });
+    rig.other(&admin(), Body::RunEnd { id: l1(), at: None });
+    rig.beat();
+    rig.drop_connection();
+    rig.other(&admin(), collected_by(area("h1", fm_domain::Art::Abholen, None, Some("h"), inner(0, 2, 0), 1), "nord"));
+    rig.other(&admin(), Body::GebietRemove { id: gebiet("h1"), base_rev: 2 });
+    rig.beat();
+    rig.tick(60_000);
+    rig.bring();
+    assert_eq!(rig.snapshot().expect("ben may").world.laeufe.contains_key(&l1()), holds(&rig));
+    assert!(holds(&rig));
+}
+
+/// A Lauf open to all let ben into a Gebiet of the others. While he is away it ends, and the Gebiet is deleted.
+#[test]
+fn a_gebiet_one_was_let_into_goes_when_it_is_deleted() {
+    let mut rig = Rig::live(ben());
+    rig.other(&admin(), Body::RunStart { run: LaufIn { id: l1(), blatt: blatt("h1"), persons: 2, join: Join::Alle, at: None } });
+    rig.beat();
+    rig.bring();
+    let there = |rig: &Rig| rig.device.world().gebiet(&gebiet("h1")).is_some();
+    assert!(holds(&rig) && there(&rig));
+    rig.drop_connection();
+    rig.other(&admin(), Body::RunEnd { id: l1(), at: None });
+    rig.other(&admin(), Body::GebietRemove { id: gebiet("h1"), base_rev: 1 });
+    rig.beat();
+    rig.tick(60_000);
+    rig.bring();
+    assert!(!holds(&rig) && !there(&rig));
+}

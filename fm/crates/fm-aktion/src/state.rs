@@ -1,8 +1,9 @@
 //! What the server of an Aktion holds in memory, and how it comes from the storage and goes back to it: the saved world, then the beats that came
 //! after it; the sheets of the Gebiete in use, loaded when first needed and written back in the parts that changed.
 use crate::{
+    acks::Acks,
     journal::{log_key, sheet_key, Fault, Journal, WORLD},
-    record::{Ack, Beat, Record, VERSION},
+    record::{Beat, Record, VERSION},
     Config,
 };
 use fm_domain::{
@@ -10,9 +11,9 @@ use fm_domain::{
     block::{cut, part_of_key, part_of_note, Part},
     clock::{decode_clock, encode_clock, ClockState},
     judge::SERVER,
-    BlattId, Entry, Event, Frame, Sheet, Sheets, Tally, Verdict, World,
+    BlattId, Entry, Event, Frame, Sheet, Sheets, Tally, World,
 };
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum OpenError {
@@ -61,9 +62,9 @@ pub(crate) struct State {
     pub saved: (u64, u64),
     pub floor: u64,
     pub index: VecDeque<(u64, u64)>,
-    pub acks: VecDeque<Ack>,
-    pub recent: HashMap<(String, String), (u64, Verdict)>,
+    pub acks: Acks,
     pub sheets: Held,
+    /// How far every sheet with marks is, as of the newest stored beat.
     pub tallies: BTreeMap<BlattId, Tally>,
     pub parts: BTreeMap<BlattId, u32>,
     /// The stored entries the saved world does not include yet.
@@ -87,8 +88,7 @@ impl State {
             saved: (0, 0),
             floor: 0,
             index: VecDeque::new(),
-            acks: VecDeque::new(),
-            recent: HashMap::new(),
+            acks: Acks::default(),
             sheets: Held::default(),
             tallies: BTreeMap::new(),
             parts: BTreeMap::new(),
@@ -112,10 +112,8 @@ impl State {
             state.clock = decode_clock(record.clock.as_str()).ok_or(OpenError::Unreadable)?;
             (state.head, state.beat, state.saved, state.floor) = (record.head, record.beat, (record.beat, record.head), record.floor);
             state.index = record.index.into();
-            for ack in &record.acks {
-                state.recent.insert((ack.by.clone(), ack.cid.0.clone()), (ack.fp, ack.verdict.clone()));
-            }
-            (state.acks, state.tallies, state.parts) = (record.acks.into(), record.tallies, record.parts);
+            record.acks.into_iter().for_each(|ack| state.acks.add(ack, config.acks_kept));
+            (state.tallies, state.parts) = (record.tallies, record.parts);
         }
         // the beats stored after the save, until a slot holds something else (an older round of the ring, or nothing)
         for _ in 0..config.ring {
@@ -132,8 +130,10 @@ impl State {
             }
             state.take(beat, config);
         }
+        let tail = std::mem::take(&mut state.tail);
+        state.count(&tail);
         state.old = state.world.bring_up_to_date();
-        Ok(state)
+        Ok(State { tail, ..state })
     }
 
     /// Hold a sheet: as it is stored, or empty when nothing was ever written to it.
@@ -184,15 +184,7 @@ impl State {
             self.touch(&entry.event);
             self.head = entry.seq;
         }
-        for ack in beat.acks {
-            self.recent.insert((ack.by.clone(), ack.cid.0.clone()), (ack.fp, ack.verdict.clone()));
-            self.acks.push_back(ack);
-        }
-        while self.acks.len() > config.acks_kept {
-            if let Some(old) = self.acks.pop_front() {
-                self.recent.remove(&(old.by, old.cid.0));
-            }
-        }
+        beat.acks.into_iter().for_each(|ack| self.acks.add(ack, config.acks_kept));
         self.beat = beat.no;
         self.index.push_back((beat.no, self.head));
         // what the ring has overwritten is gone
@@ -204,9 +196,19 @@ impl State {
         self.tail.extend(beat.entries);
     }
 
-    /// How far a Gebiet is in one task: counted when its sheet is held, else as of the last save.
+    /// How far a Gebiet is in one task. What the open beat did to it is not in there: it may never be stored.
     pub fn tally(&self, blatt: &BlattId) -> Tally {
-        self.sheets.0.get(blatt).map(|l| l.sheet.tally()).or_else(|| self.tallies.get(blatt).copied()).unwrap_or_default()
+        self.tallies.get(blatt).copied().unwrap_or_default()
+    }
+
+    /// Count the sheets again that these stored entries touched.
+    pub fn count(&mut self, entries: &[Entry]) {
+        let touched: BTreeSet<&BlattId> = entries.iter().filter_map(|e| e.event.sheet()).collect();
+        for blatt in touched {
+            if let Some(loaded) = self.sheets.0.get(blatt) {
+                self.tallies.insert(blatt.clone(), loaded.sheet.tally());
+            }
+        }
     }
 
     /// The blocks that save the state as it is now: the world, and the parts of the sheets that changed. A sheet that has outgrown its parts is
@@ -222,7 +224,6 @@ impl State {
             for (number, part) in cut(&loaded.sheet, want, |p| all || loaded.dirty.contains(&p)) {
                 puts.push((sheet_key(blatt, number), serde_json::to_vec(&part).unwrap_or_default()));
             }
-            self.tallies.insert(blatt.clone(), loaded.sheet.tally());
         }
         let record = Record {
             v: VERSION,
@@ -234,7 +235,7 @@ impl State {
             beat: self.beat,
             floor: self.floor,
             index: self.index.iter().copied().collect(),
-            acks: self.acks.iter().cloned().collect(),
+            acks: self.acks.all(),
             tallies: self.tallies.clone(),
             parts: self.parts.clone(),
         };

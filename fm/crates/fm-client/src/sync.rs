@@ -1,7 +1,8 @@
 //! The device's side of the channel: connecting, the feed, sending on the beat, catching up, starting over.
 use crate::device::{Device, Do, Door, Link, Notice, Opening};
+use crate::pending::of_world;
 use crate::stored::FORM;
-use fm_domain::{apply, Answer, BlattId, Body, Command, CommandId, Entry, Event, Reason, Sheet, Verdict};
+use fm_domain::{apply, Answer, BlattId, Body, Entry, Event, Reason, Sheet, Verdict};
 use fm_protocol::{ClientMsg, ProtocolError, ServerMsg, SheetPage, Snapshot, MAX_COMMANDS};
 use fm_rights::{AccessSet, Action, GebietId};
 use std::collections::BTreeSet;
@@ -83,23 +84,25 @@ impl Device {
         if self.link != Link::Live || now < self.hold_until {
             return out;
         }
-        self.resend |= !self.out.inflight.is_empty() && now.saturating_sub(self.sent_at) >= SEND_AGAIN_MS;
-        if std::mem::take(&mut self.resend) {
-            self.sent_at = now;
-            out.extend(self.out.inflight.chunks(MAX_COMMANDS).map(|c| Do::Send(ClientMsg::Commands { commands: c.to_vec() })));
-        }
         // the beat: everybody sends when the server's clock passes a multiple of the pace
         let slot = self.server_time(now) / u64::from(self.pace_ms.max(1));
-        if slot > self.last_slot {
-            self.last_slot = slot;
-            let commands = self.gather();
-            if !commands.is_empty() {
-                if self.out.inflight.is_empty() {
-                    self.sent_at = now;
-                }
-                self.out.inflight.extend(commands.iter().cloned());
-                out.extend([Do::Send(ClientMsg::Commands { commands }), Do::SaveOutbox]);
-            }
+        let commands = if slot > self.last_slot { self.gather() } else { Vec::new() };
+        self.last_slot = self.last_slot.max(slot);
+        // A command about the world decides what the edits around it may do (a Gebiet taken over, or given back). The server can lose a beat before it
+        // is stored, and must then not hear the later half alone: what is not answered goes along, in order and in the same frame (as far as one
+        // holds it). What it did hear happens once.
+        let decides = !commands.is_empty() && self.out.inflight.iter().chain(&commands).any(|c| of_world(&c.body));
+        let late = now.saturating_sub(self.sent_at) >= SEND_AGAIN_MS;
+        let again = std::mem::take(&mut self.resend) || decides || late || self.out.inflight.is_empty();
+        let from = if again { 0 } else { self.out.inflight.len() };
+        if again {
+            self.sent_at = now;
+        }
+        let new = !commands.is_empty();
+        self.out.inflight.extend(commands);
+        out.extend(self.out.inflight[from..].chunks(MAX_COMMANDS).map(|c| Do::Send(ClientMsg::Commands { commands: c.to_vec() })));
+        if new {
+            out.push(Do::SaveOutbox);
         }
         out
     }
@@ -143,53 +146,6 @@ impl Device {
             out.extend(self.hand_in(now));
         }
         out
-    }
-
-    /// What goes out with this beat: the waiting commands in order, then marks (per sheet, in batches the protocol allows), then notes. What
-    /// does not fit into one frame waits for the next beat.
-    fn gather(&mut self) -> Vec<Command> {
-        let take = self.out.queue.len().min(MAX_COMMANDS);
-        let mut commands: Vec<Command> = self.out.queue.drain(..take).collect();
-        while commands.len() < MAX_COMMANDS {
-            let Some(blatt) = self.out.marks.keys().next().cloned() else { break };
-            commands.extend(self.batch(&blatt));
-        }
-        while commands.len() < MAX_COMMANDS {
-            let Some((_, note)) = self.out.notes.pop_first() else { break };
-            commands.push(Command { cid: self.next_cid(), body: Body::Note { note } });
-        }
-        commands
-    }
-
-    /// The next of the marks gathered in a sheet, as many as one command takes.
-    fn batch(&mut self, blatt: &BlattId) -> Option<Command> {
-        let marks = self.out.marks.get_mut(blatt)?;
-        let keys: Vec<_> = marks.keys().take(fm_domain::limits::MAX_MARKS).cloned().collect();
-        let batch: Vec<_> = keys.iter().filter_map(|k| marks.remove(k)).collect();
-        if marks.is_empty() {
-            self.out.marks.remove(blatt);
-        }
-        Some(Command { cid: self.next_cid(), body: Body::Marks { blatt: blatt.clone(), marks: batch } })
-    }
-
-    /// What was gathered in a Gebiet goes before what comes now: whoever leaves it, or says it is done, did that first and has no right there after.
-    pub(crate) fn before_leaving(&mut self, gebiet: &GebietId) {
-        let sheets: Vec<BlattId> = self.out.marks.keys().filter(|b| b.gebiet == *gebiet).cloned().collect();
-        for blatt in sheets {
-            while let Some(command) = self.batch(&blatt) {
-                self.out.queue.push(command);
-            }
-        }
-        let notes: Vec<_> = self.out.notes.iter().filter(|(_, n)| n.blatt.gebiet == *gebiet).map(|(id, _)| id.clone()).collect();
-        for note in notes.iter().filter_map(|id| self.out.notes.remove(id)).collect::<Vec<_>>() {
-            let cid = self.next_cid();
-            self.out.queue.push(Command { cid, body: Body::Note { note } });
-        }
-    }
-
-    pub(crate) fn next_cid(&mut self) -> CommandId {
-        self.out.next_cid += 1;
-        CommandId::new(format!("{}-{}", self.node, self.out.next_cid))
     }
 
     /// A frame from the server.
@@ -327,8 +283,9 @@ impl Device {
             // starts over. The server says so too, but that word is lost with a connection; this is not.
             // A sheet can also be ahead of the entries: fetched while the Gebiet was the person's, which came and went before the device heard.
             let can_read = self.readable(now);
-            // (whoever hears of a Gebiet only now, which has been there for a while, was never told of the Läufe it had)
-            let come = self.known(now).difference(&knew).any(|id| self.base.world.gebiet(id).is_some_and(|g| g.rev > 1));
+            // (whoever hears of a Gebiet only now, which has been there for a while, was never told of the Läufe it had;
+            // also when it was deleted right after)
+            let come = self.known(now).difference(&knew).any(|id| self.base.world.gebiete.get(id).is_some_and(|h| h.value.rev > 1));
             if come || can_read != could_read || self.any_unreadable(self.base.sheets.keys(), &can_read) {
                 out.extend(self.ask_snapshot(now));
             } else {

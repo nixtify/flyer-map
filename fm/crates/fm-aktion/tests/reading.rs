@@ -1,6 +1,6 @@
 //! What is read is cut to who reads: the world, a sheet, the entries missed. And the keeping adds nothing to the rules and loses nothing: random
 //! beats against the server and against the bare rules end in the same state, through waking and through failed writes.
-use fm_aktion::{Aktion, Config, Fault, MemJournal};
+use fm_aktion::{Aktion, Config, Fault, MemJournal, Read};
 use fm_domain::{
     clock::ClockState, handle, judge::SERVER, Art, Aufgabe, BlattId, Body, Caller, Event, FertigIn, Frame, Key, Limits, Reason, Sheet, Status, World,
 };
@@ -145,7 +145,27 @@ fn a_sheet_goes_out_as_it_is_stored_plus_what_came_after() {
     assert!(matches!(a.sheet(&anna(), &blatt("a2"), NOW), Err(Reason::Forbidden { .. })), "the outline is not the marks");
     assert_eq!(a.sheet(&anna(), &blatt("h1"), NOW), Err(Reason::NotFound));
     a.submit(0, &anna(), command("open", one("a1", 3, NOW)), NOW);
-    assert_eq!(a.sheet(&anna(), &blatt("a1"), NOW), Err(Reason::Storage), "while a beat is open nothing is read");
+    let (stored, rows) = (a.head(), a.journal_mut().rows_written);
+    assert_eq!((read(&mut a), stored), (page, 10), "what is stored, and nothing of the open beat");
+    assert!(!a.store_first(fm_aktion::Read::Stored) && a.journal_mut().rows_written == rows && a.has_open(), "it costs no row, and the beat goes on");
+    assert_eq!(a.snapshot(&anna(), NOW), Err(Reason::Storage), "the world holds the open beat: that is stored first");
+}
+
+/// Whoever collects along reads the notes there. That somebody came, left or was done is stored before a sheet or the log is read: a beat that is lost
+/// must not have decided who was told of a note.
+#[test]
+fn nobody_reads_notes_by_what_is_not_stored() {
+    let mut a = furnished(Config::default());
+    let (hugo, heidi) = (helper("hugo"), helper("heidi"));
+    beat(&mut a, "c1", &hugo, collect("l1", "h1"));
+    // (hugo stays: the Lauf goes on whether she is there or not)
+    for (cid, body) in [("c2", collect("l2", "h1")), ("r", release("h1"))] {
+        a.submit(0, &heidi, command(cid, body), NOW);
+        assert!(a.store_first(Read::Stored), "{cid}");
+        assert_eq!(a.sheet(&heidi, &blatt("h1"), NOW).err(), Some(Reason::Storage), "{cid}");
+        assert!(a.commit().answers[0].1.verdict.is_accepted(), "{cid}");
+        assert_eq!(a.sheet(&heidi, &blatt("h1"), NOW).map(|bytes| bytes.notes), Ok(cid == "c2"), "{cid}");
+    }
 }
 
 /// Who may not read the notes gets the sheet without them, whether they are stored, or came since. The others get the very bytes.
