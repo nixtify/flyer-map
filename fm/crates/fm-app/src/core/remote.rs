@@ -96,11 +96,13 @@ impl Remote {
         storage()?.get_item(&self.key("out")).ok().flatten().and_then(|t| serde_json::from_str(&t).ok())
     }
 
-    /// Each tab is out with a Lauf of its own; an app that starts goes on with the one that was last begun or left in any of them.
+    /// Each tab is out with a Lauf of its own; an app that starts goes on with the one of the tab where the person last did something. (A tab that is out
+    /// with none says so only once: it may be one that merely looks on.)
     fn keep_lauf(&mut self, lauf: &Option<fm_domain::LaufId>) {
-        if self.lauf != *lauf {
+        let text = serde_json::to_string(lauf).unwrap_or_default();
+        let news = self.lauf != *lauf || (lauf.is_some() && store::read_small(&self.key("lauf")).as_ref() != Some(&text));
+        if news && store::put_small(&self.key("lauf"), &text) {
             self.lauf = lauf.clone();
-            store::put_small(&self.key("lauf"), &serde_json::to_string(lauf).unwrap_or_default());
         }
     }
 
@@ -305,9 +307,6 @@ fn no_room() -> Option<Heard> {
 
 /// Do one thing the device said, on the network. Answers what the person must hear about it.
 pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::Device) -> Option<Heard> {
-    if what == Do::SaveOutbox {
-        remote.keep_lauf(&device.outbox().lauf);
-    }
     match what {
         Do::Connect => remote.connect(core),
         Do::Send(msg) => remote.send(msg),
@@ -315,19 +314,19 @@ pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::
         Do::FetchSnapshot => remote.fetch_snapshot(core),
         Do::FetchSheet(g) => remote.fetch_sheet(core, g),
         // another tab leads: it stores the outbox and the copy
-        Do::SaveOutbox if !device.leads() => return remote.hand_over(core, device).err().and_then(|()| no_room()),
+        Do::SaveOutbox if !device.leads() => {
+            let left = remote.hand_over(core, device);
+            remote.keep_lauf(&device.outbox().lauf);
+            return left.err().and_then(|()| no_room());
+        }
         Do::SaveBase if !device.leads() => {}
         Do::SaveOutbox => {
             // nothing leaves the stored outbox before the stored copy holds it
             let out = device.outbox().keeping(&remote.stored.settling, remote.stored_cursor);
             let json = serde_json::to_string(&out).unwrap_or_default();
-            let had_room = store::outbox_safe();
             if store::keep_outbox(&remote.key("out"), &json).is_ok() {
-                if !had_room {
-                    // notes that had to lie until now
-                    wasm_bindgen_futures::spawn_local(async move { core.take_notes() });
-                }
                 remote.stored = out;
+                remote.keep_lauf(&device.outbox().lauf);
             } else {
                 return no_room();
             }

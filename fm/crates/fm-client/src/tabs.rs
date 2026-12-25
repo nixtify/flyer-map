@@ -3,6 +3,8 @@
 //! for it on the device ([`Untold`], a note of its own each time, so that it survives this tab, too). The leader takes a note in, stores its
 //! outbox and removes the note. A leader that leaves notes lying (the browser froze its tab) is relieved. Who leads is for the host to settle,
 //! with a lock only one tab can hold.
+//!
+//! The tab the person sees is to lead: a browser lets one in the background run once a minute, so it would send that late.
 use crate::{
     device::{Device, Do, Door},
     stored::StoredOutbox,
@@ -212,6 +214,7 @@ pub struct Errands {
     /// Since when a note lies there.
     since: Option<u64>,
     asked_at: u64,
+    relieved_at: u64,
 }
 
 impl Errands {
@@ -229,12 +232,18 @@ impl Errands {
         Some(self.leave(note, now))
     }
 
-    /// Time passes. `shown`: the person sees this tab; one they do not see takes nothing over.
-    pub fn tick(&mut self, device: &Device, shown: bool, now: u64) -> Option<Errand> {
+    /// Time passes. `shown`: the person sees this tab; one they do not see takes nothing over. `away`: the leader said that it is not seen, or can send
+    /// nothing any more.
+    pub fn tick(&mut self, device: &Device, shown: bool, away: bool, now: u64) -> Option<Errand> {
         if device.leads() || !shown || device.is_shut() {
             // a tab that was put away starts counting when it is looked at again; one that is out has nothing to lead
             self.since = None;
             return None;
+        }
+        // (the lock takes a moment to come)
+        if away && now.saturating_sub(self.relieved_at) >= ANSWER_MS {
+            (self.since, self.relieved_at) = (None, now);
+            return Some(Errand::Relieve);
         }
         match self.since {
             Some(since) if now.saturating_sub(since) >= ANSWER_MS => {

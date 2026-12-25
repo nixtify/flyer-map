@@ -19,6 +19,8 @@ pub struct Seat {
     ask: Rc<Ask>,
     /// It could be written down that this tab leads.
     signed: bool,
+    /// It leads, and said that another one should.
+    away: bool,
     events: Option<WindowListenerHandle>,
 }
 
@@ -104,7 +106,7 @@ impl Remote {
     pub(super) fn sit_down(&mut self, core: Core, node: &str) -> bool {
         let Some(ask) = ask(core, self.key("writer"), false) else { return false };
         let events = window_event_listener(leptos::ev::storage, move |e| core.stored_elsewhere(e.key(), e.new_value()));
-        self.seat = Some(Seat { node: node.to_string(), errands: Errands::default(), ask, signed: false, events: Some(events) });
+        self.seat = Some(Seat { node: node.to_string(), errands: Errands::default(), ask, signed: false, away: false, events: Some(events) });
         true
     }
 
@@ -170,11 +172,29 @@ pub(super) fn look(inner: &mut Inner, at: u64) -> Option<()> {
     Some(())
 }
 
-/// Time passes for a tab that does not lead.
+/// Time passes: a tab that leads and is not seen, or can send nothing any more, says so; one that does not lead sees to its notes.
 pub(super) fn tick(inner: &mut Inner, core: Core, at: u64) {
     let Inner { server: Server::Remote(r), device, .. } = inner else { return };
     let shown = !leptos::prelude::document().hidden();
-    let errand = r.seat.as_mut().and_then(|seat| seat.errands.tick(device, shown, at));
+    if device.leads() {
+        // notes that had to lie while the device had no room
+        if store::has_room_again() {
+            wasm_bindgen_futures::spawn_local(async move { core.take_notes() });
+        }
+        let (key, may_write) = (r.key("away"), r.may_write(device));
+        let away = !shown || device.is_shut();
+        if let Some(seat) = r.seat.as_mut().filter(|seat| may_write && seat.signed && seat.away != away) {
+            seat.away = away;
+            if away {
+                store::put_small(&key, &seat.node);
+            } else {
+                store::drop_small(&key);
+            }
+        }
+        return;
+    }
+    let away = store::read_small(&r.key("away")).is_some_and(|node| store::read_small(&r.key("who")) == Some(node));
+    let errand = r.seat.as_mut().and_then(|seat| seat.errands.tick(device, shown, away, at));
     // (no room: said when the edit was made)
     let _ = r.run_errand(core, errand);
 }
@@ -184,9 +204,11 @@ impl Core {
     fn lead(self) {
         let _ = self.change(|inner, at| {
             let Inner { server: Server::Remote(r), device, .. } = inner else { return ((), Vec::new()) };
-            let (who, stored) = (r.key("who"), r.stored_outbox().unwrap_or_default());
+            let (who, gone, stored) = (r.key("who"), r.key("away"), r.stored_outbox().unwrap_or_default());
             let Some(seat) = r.seat.as_mut().filter(|seat| seat.ask.granted.get()) else { return ((), Vec::new()) };
-            seat.signed = store::put_small(&who, &seat.node);
+            (seat.signed, seat.away) = (store::put_small(&who, &seat.node), false);
+            // (it may have said so when it led before)
+            store::drop_small(&gone);
             r.stored = stored.clone();
             let mut dos = device.lead(stored, at);
             dos.push(Do::SaveBase);

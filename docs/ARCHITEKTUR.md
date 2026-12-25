@@ -194,8 +194,11 @@ Gerät (Browser)                                       Cloudflare
 - **Ein Schreiber je Browser** (`fm-client/src/tabs.rs`, `fm-app/src/core/tabs.rs`): ist die App mehrfach offen, führt ein Tab. Nur er sendet und nur er
   schreibt Ausgang und Kopie; welcher es ist, regelt ein Web Lock, den der Browser beim Schließen sofort weitergibt. Die anderen hören den Server über
   einen eigenen Kanal, zeigen den Ausgang des führenden Tabs und legen ihm ihre Änderungen als Zettel in `localStorage`. Er nimmt sie in den Ausgang,
-  speichert ihn und räumt den Zettel weg. Bleibt ein Zettel 1,5 s liegen (der Browser hat den Tab eingeschläfert), übernimmt der Tab, den die Person sieht.
-  Mit welchem Lauf die Person unterwegs ist, hält jeder Tab für sich. Ein neuer Start macht mit dem weiter, der zuletzt begonnen oder beendet wurde.
+  speichert ihn und räumt den Zettel weg. Es führt der Tab, den die Person sieht: Browser
+  lassen einen verdeckten nur einmal je Minute laufen. Er übernimmt, sobald der führende sagt, dass er verdeckt ist oder nicht mehr senden kann, oder
+  einen Zettel 1,5 s liegen lässt.
+  Mit welchem Lauf die Person unterwegs ist, hält jeder Tab für sich. Ein neuer Start macht mit dem des Tabs weiter, in
+  dem die Person zuletzt etwas getan hat.
   Jeder Tab hat bei jedem Start einen eigenen Namen in seinen Stempeln. Ohne Web Locks (alte Browser) führt jeder Tab für sich.
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
 

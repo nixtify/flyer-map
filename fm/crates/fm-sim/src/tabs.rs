@@ -199,7 +199,11 @@ impl Sim {
         self.look(p);
         match self.rng.below(100) {
             0..=24 => self.hear(p),
-            25..=44 => self.errand(p, |errands, device, now| errands.tick(device, true, now)),
+            25..=44 => {
+                // (the one that leads went into the background)
+                let away = self.rng.chance(20);
+                self.errand(p, |errands, device, now| errands.tick(device, true, away, now));
+            }
             45 => {
                 // (the browser freezes what nobody looks at, never both)
                 let other = self.tab(p).other;
@@ -220,6 +224,6 @@ impl Sim {
         while !(self.tab(p).stored.is_empty() && self.tab(p).heard.is_empty()) {
             self.hear(p);
         }
-        self.errand(p, |errands, device, now| errands.tick(device, true, now));
+        self.errand(p, |errands, device, now| errands.tick(device, true, false, now));
     }
 }

@@ -163,6 +163,23 @@ ok(where.startsWith('fm7/note/'), `it leaves its mark as a note, not in the outb
 await until('the mark at the server', () => atServer(g), 30000);
 ok(times(first, g) + times(second, g) === 1, 'and it is sent once');
 
+// the tab that leads goes into the background, where a browser lets it run once a minute: the one the person sees sends by itself
+const hide = (t, hidden) => t.page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); dispatchEvent(new Event('visibilitychange')); }, hidden);
+const leader = () => second.page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('fm7/who/'))));
+// (which of the two leads after the step before is left open: the one that sent last)
+const [front, back] = times(first, g) ? [second, first] : [first, second];
+const led = await leader();
+await hide(back, true);
+await until('the tab in front to lead', async () => (await leader()) !== led);
+const j = await mark(front);
+await until('the mark at the server', () => atServer(j), 30000);
+ok(times(front, j) === 1 && times(back, j) === 0, 'the tab the person sees leads and sends');
+await hide(back, false);
+await sleep(2000);
+const k = await mark(back);
+await until('the mark at the server', () => atServer(k), 30000);
+ok(times(front, k) === 1 && times(back, k) === 0, 'and keeps the lead while both are seen');
+
 // out with a Lauf in one tab; another is opened, which goes on in it, and is left without a word: the first is out all the same
 await first.page.getByRole('button', { name: 'Fertig' }).first().click();
 await first.page.locator('.panel .list-item:has-text("Nordstadt")').click();
@@ -183,6 +200,8 @@ const i = await mark(first);
 await until('the next mark at the server', () => atServer(i), 30000);
 ok(laufOf(i) === lauf, 'and so does the next one, after a tab that only looked on was left');
 await third.page.close();
+const goesOn = await first.page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((name) => name.startsWith('fm7/lauf/'))));
+ok(JSON.parse(goesOn) === lauf, 'and a new start would go on in it');
 
 // signed out in one tab: nothing of the person stays on the device, whatever the other tab still does
 await second.page.getByRole('button', { name: 'Fertig' }).first().click();
@@ -191,7 +210,7 @@ await second.page.getByText('Andere Aktion wählen').click();
 await second.page.getByRole('button', { name: 'Abmelden', exact: true }).click();
 await first.page.waitForSelector('.start', { timeout: 10000 });
 await sleep(2500);
-const left = await second.page.evaluate(() => Object.keys(localStorage).filter((k) => /^fm7\/(out|base|stale|note|who|no|lauf)\//.test(k)));
+const left = await second.page.evaluate(() => Object.keys(localStorage).filter((k) => /^fm7\/(out|base|stale|note|who|no|lauf|away)\//.test(k)));
 ok(left.length === 0, `signed out in one tab, the other is out too and leaves nothing behind (${left})`);
 
 ok(errors.length === 0, `no errors in the pages: ${errors.slice(0, 3).join(' | ')}`);

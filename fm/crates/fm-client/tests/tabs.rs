@@ -57,11 +57,11 @@ fn a_leader_that_leaves_a_note_lying_is_relieved_only_by_a_tab_the_person_sees()
     second.mark("a1", 1, Status::Completed);
     left(errands.hand_over(&second.device, second.now));
     let later = second.now + 1_500;
-    assert_eq!(errands.tick(&second.device, true, later - 1), None, "it has a moment to answer");
-    assert_eq!(errands.tick(&second.device, false, later), None, "a tab in the background leaves it alone");
+    assert_eq!(errands.tick(&second.device, true, false, later - 1), None, "it has a moment to answer");
+    assert_eq!(errands.tick(&second.device, false, false, later), None, "a tab in the background leaves it alone");
     // looked at again it asks once more before it takes over
-    left(errands.tick(&second.device, true, later));
-    assert_eq!(errands.tick(&second.device, true, later + 1_500), Some(Errand::Relieve));
+    left(errands.tick(&second.device, true, false, later));
+    assert_eq!(errands.tick(&second.device, true, false, later + 1_500), Some(Errand::Relieve));
     let dos = second.device.lead(first.disk.0.clone(), second.now);
     second.run(dos);
     second.tick(PACE);
@@ -76,9 +76,9 @@ fn a_tab_that_only_watches_asks_after_a_leader_with_something_to_send() {
     first.mark("a1", 1, Status::Completed);
     let second = follower(&first);
     let mut errands = Errands::default();
-    let (_, note) = left(errands.tick(&second.device, true, second.now));
+    let (_, note) = left(errands.tick(&second.device, true, false, second.now));
     assert!(note.is_empty(), "there is nothing to tell, only to ask");
-    assert_eq!(errands.tick(&second.device, true, second.now + 1_500), Some(Errand::Relieve));
+    assert_eq!(errands.tick(&second.device, true, false, second.now + 1_500), Some(Errand::Relieve));
 }
 
 /// The names of commands: one tab hands over, and goes on counting where the other is.
@@ -223,4 +223,17 @@ fn a_note_that_comes_after_the_door_was_shut_is_handed_in() {
     let dos = first.device.take(&note, first.now);
     first.run(dos);
     assert_eq!(first.pushes.len(), 1);
+}
+
+/// A leader in the background still takes every note, but the browser lets it send only once a minute: the tab the person sees takes over without waiting
+/// for a note to lie. Two tabs nobody sees, or two that are both seen, leave it at that.
+#[test]
+fn the_tab_the_person_sees_takes_over_from_one_in_the_background() {
+    let first = Rig::live(anna());
+    let second = follower(&first);
+    let mut errands = Errands::default();
+    assert_eq!(errands.tick(&second.device, false, true, second.now), None, "not seen itself");
+    assert_eq!(errands.tick(&second.device, true, false, second.now), None, "the leader is seen");
+    assert_eq!(errands.tick(&second.device, true, true, second.now), Some(Errand::Relieve));
+    assert_eq!(errands.tick(&second.device, true, true, second.now + 250), None, "asked once, not at every turn");
 }

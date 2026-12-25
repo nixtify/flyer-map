@@ -32,6 +32,8 @@ thread_local! {
     static LISTENING: Cell<bool> = const { Cell::new(false) };
     /// The outbox last went to the device whole.
     static SAFE: Cell<bool> = const { Cell::new(true) };
+    /// There is room again since somebody last asked.
+    static ROOM: Cell<bool> = const { Cell::new(false) };
 }
 
 fn local() -> Option<web_sys::Storage> {
@@ -65,10 +67,17 @@ pub fn outbox_safe() -> bool {
     SAFE.get()
 }
 
+/// Is there room again after there was none? Says so once.
+pub(super) fn has_room_again() -> bool {
+    ROOM.replace(false)
+}
+
 /// Keep the outbox now. `Err` when the device has no room for it even after giving up what can be fetched again.
 pub fn keep_outbox(key: &str, json: &str) -> Result<(), ()> {
     let kept = write_outbox(key, json);
-    SAFE.set(kept.is_ok());
+    if !SAFE.replace(kept.is_ok()) && kept.is_ok() {
+        ROOM.set(true);
+    }
     kept
 }
 
@@ -182,7 +191,7 @@ pub async fn base(key: &str, stale_key: &str) -> Option<StoredBase> {
 /// The keys of what `person` kept in `localStorage`.
 fn keys_of(store: &web_sys::Storage, person: &str) -> Vec<String> {
     let n = store.length().unwrap_or(0);
-    let mine = |k: &String| ["out", "base", "stale", "note", "who", "no", "lauf"].iter().any(|what| k.starts_with(&format!("fm7/{what}/{person}/")));
+    let mine = |k: &String| ["out", "base", "stale", "note", "who", "no", "lauf", "away"].iter().any(|what| k.starts_with(&format!("fm7/{what}/{person}/")));
     (0..n).filter_map(|i| store.key(i).ok().flatten()).filter(mine).collect()
 }
 
