@@ -37,6 +37,8 @@ pub struct Remote {
     /// ([`StoredOutbox::keeping`]).
     pub stored_cursor: u64,
     pub stored: StoredOutbox,
+    /// The Lauf the person is out with in this tab, as last kept.
+    lauf: Option<fm_domain::LaufId>,
     /// This tab among the others of this browser; `None` where they cannot be told apart.
     pub(super) seat: Option<super::tabs::Seat>,
 }
@@ -80,6 +82,7 @@ impl Remote {
             codes: HashMap::new(),
             stored_cursor: 0,
             stored: StoredOutbox::default(),
+            lauf: None,
             seat: None,
         }
     }
@@ -91,6 +94,25 @@ impl Remote {
     /// The outbox kept on this device when the app last ran here.
     pub fn stored_outbox(&self) -> Option<StoredOutbox> {
         storage()?.get_item(&self.key("out")).ok().flatten().and_then(|t| serde_json::from_str(&t).ok())
+    }
+
+    /// Each tab is out with a Lauf of its own; an app that starts goes on with the one that was last begun or left in any of them.
+    fn keep_lauf(&mut self, lauf: &Option<fm_domain::LaufId>) {
+        if self.lauf != *lauf {
+            self.lauf = lauf.clone();
+            store::put_small(&self.key("lauf"), &serde_json::to_string(lauf).unwrap_or_default());
+        }
+    }
+
+    /// What an app that starts here goes on with: the outbox, and the Lauf last kept.
+    pub(super) fn start_from(&mut self) -> Option<StoredOutbox> {
+        let mut out = self.stored_outbox();
+        let last = store::read_small(&self.key("lauf")).and_then(|t| serde_json::from_str(&t).ok());
+        if let Some(lauf) = last {
+            out.get_or_insert_default().lauf = lauf;
+        }
+        self.lauf = out.as_ref().and_then(|o| o.lauf.clone());
+        out
     }
 
     fn path(&self, part: &str) -> String {
@@ -283,6 +305,9 @@ fn no_room() -> Option<Heard> {
 
 /// Do one thing the device said, on the network. Answers what the person must hear about it.
 pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::Device) -> Option<Heard> {
+    if what == Do::SaveOutbox {
+        remote.keep_lauf(&device.outbox().lauf);
+    }
     match what {
         Do::Connect => remote.connect(core),
         Do::Send(msg) => remote.send(msg),
@@ -296,7 +321,12 @@ pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::
             // nothing leaves the stored outbox before the stored copy holds it
             let out = device.outbox().keeping(&remote.stored.settling, remote.stored_cursor);
             let json = serde_json::to_string(&out).unwrap_or_default();
+            let had_room = store::outbox_safe();
             if store::keep_outbox(&remote.key("out"), &json).is_ok() {
+                if !had_room {
+                    // notes that had to lie until now
+                    wasm_bindgen_futures::spawn_local(async move { core.take_notes() });
+                }
                 remote.stored = out;
             } else {
                 return no_room();

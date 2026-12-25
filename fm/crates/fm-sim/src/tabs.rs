@@ -131,8 +131,7 @@ impl Sim {
         let now = self.clock(p);
         let phone = &mut self.phones[p];
         let kept = phone.device.outbox().clone();
-        let dos = phone.device.step_back(kept, phone.disk_out.clone(), now);
-        self.perform(p, dos);
+        phone.device.step_back(kept, phone.disk_out.clone(), now);
         self.count("tabs that heard late");
     }
 

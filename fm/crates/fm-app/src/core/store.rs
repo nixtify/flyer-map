@@ -182,7 +182,7 @@ pub async fn base(key: &str, stale_key: &str) -> Option<StoredBase> {
 /// The keys of what `person` kept in `localStorage`.
 fn keys_of(store: &web_sys::Storage, person: &str) -> Vec<String> {
     let n = store.length().unwrap_or(0);
-    let mine = |k: &String| ["out", "base", "stale", "note", "who", "no"].iter().any(|what| k.starts_with(&format!("fm7/{what}/{person}/")));
+    let mine = |k: &String| ["out", "base", "stale", "note", "who", "no", "lauf"].iter().any(|what| k.starts_with(&format!("fm7/{what}/{person}/")));
     (0..n).filter_map(|i| store.key(i).ok().flatten()).filter(mine).collect()
 }
 
@@ -192,9 +192,14 @@ pub fn unsent(person: &str) -> usize {
     let keys = keys_of(&store, person);
     let texts = |what: &'static str| keys.iter().filter(move |k| k.starts_with(what)).filter_map(|k| store.get_item(k).ok().flatten());
     let kept: usize = texts("fm7/out/").filter_map(|t| serde_json::from_str::<fm_client::StoredOutbox>(&t).ok()).map(|o| o.waiting()).sum();
-    // what another tab left and nobody took yet (each note of a tab holds what was in the one before)
-    let left = texts("fm7/note/").filter_map(|t| serde_json::from_str::<fm_client::Untold>(&t).ok()).map(|n| n.len()).max();
-    kept + left.unwrap_or(0)
+    // what the other tabs left and nobody took yet (each note of a tab holds what was in the one before)
+    let mut left = std::collections::HashMap::new();
+    for key in keys.iter().filter(|k| k.starts_with("fm7/note/")) {
+        let note = store.get_item(key).ok().flatten().and_then(|t| serde_json::from_str::<fm_client::Untold>(&t).ok());
+        let most = left.entry(key.rsplit_once('-').map(|(tab, _)| tab)).or_insert(0);
+        *most = note.map_or(0, |n| n.len()).max(*most);
+    }
+    kept + left.values().sum::<usize>()
 }
 
 /// Take everything `person` kept on this device off it (signing out on a shared device), and the log with it. The pieces of map stay: they are no

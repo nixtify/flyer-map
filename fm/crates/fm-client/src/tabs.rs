@@ -4,11 +4,10 @@
 //! outbox and removes the note. A leader that leaves notes lying (the browser froze its tab) is relieved. Who leads is for the host to settle,
 //! with a lock only one tab can hold.
 use crate::{
-    device::{Device, Do, Door, Link},
+    device::{Device, Do, Door},
     stored::StoredOutbox,
 };
 use fm_domain::{clock::decode_clock, Body, Command, CommandId, OpId};
-use fm_protocol::ClientMsg;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -17,17 +16,16 @@ const ANSWER_MS: u64 = 1_500;
 /// While something waits to be sent, a follower asks this often whether the leader is still there.
 const PROBE_MS: u64 = 5_000;
 
-/// What the person did in a tab that does not lead (nothing: is anybody there?). With `lauf`, the Lauf in it is the one they went out with there.
+/// What the person did in a tab that does not lead (nothing: is anybody there?).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Untold {
     edits: StoredOutbox,
-    lauf: bool,
 }
 
 /// What another tab kept while it led.
 impl From<StoredOutbox> for Untold {
     fn from(edits: StoredOutbox) -> Untold {
-        Untold { edits, lauf: false }
+        Untold { edits }
     }
 }
 
@@ -54,16 +52,13 @@ impl StoredOutbox {
         let (stamps, cids) = ids(other);
         let mut out = self.clone();
         out.settling.clear();
+        out.lauf = None;
         out.inflight.retain(|c| !cids.contains(&c.cid));
         out.queue.retain(|c| !cids.contains(&c.cid));
         out.marks.values_mut().for_each(|marks| marks.retain(|_, m| !stamps.contains(&m.op)));
         out.marks.retain(|_, marks| !marks.is_empty());
         out.notes.retain(|_, n| !stamps.contains(&n.rev));
         out
-    }
-
-    fn has_edits(&self) -> bool {
-        !(self.inflight.is_empty() && self.queue.is_empty() && self.marks.is_empty() && self.notes.is_empty())
     }
 
     /// Add the edits of `other` that are not in it yet.
@@ -110,7 +105,7 @@ impl Untold {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.len() == 0 && !self.lauf
+        self.len() == 0
     }
 }
 
@@ -122,17 +117,10 @@ impl Device {
 
     /// From now on another tab leads. `kept` is the outbox as this tab last stored it, which is what the other one took over: only what is not in it is
     /// still to be handed on. `stored` is the outbox as it is on the device now. (A tab that was asleep hears late, and much may have happened since.)
-    pub fn step_back(&mut self, kept: StoredOutbox, stored: StoredOutbox, now: u64) -> Vec<Do> {
+    pub fn step_back(&mut self, kept: StoredOutbox, stored: StoredOutbox, now: u64) {
         self.resend = false;
-        self.wish = (self.out.lauf != kept.lauf).then(|| self.out.lauf.clone());
         self.theirs = Some(kept);
-        // the leader says where the person is
-        let quiet = self.link == Link::Live && self.out.lauf.is_some();
         self.mirror(stored, now);
-        if quiet {
-            return vec![Do::Send(ClientMsg::Presence { lauf: None })];
-        }
-        Vec::new()
     }
 
     /// The leader stored its outbox: show that one, with what it was not told yet.
@@ -147,9 +135,8 @@ impl Device {
         out.settling.retain(|(at, _)| *at > self.base.cursor);
         out.take_in(&mine);
         out.keep_up(&self.out);
-        if let Some(lauf) = &self.wish {
-            out.lauf = lauf.clone();
-        }
+        // the Lauf the person is out with is this tab's own: another one, asleep or only looked at, neither sends them out nor brings them back
+        out.lauf = self.out.lauf.clone();
         self.out = out;
         self.relay();
         self.look_ahead(now);
@@ -158,12 +145,9 @@ impl Device {
     /// This tab leads from now on. `stored` is the outbox as the last leader kept it.
     pub fn lead(&mut self, stored: StoredOutbox, now: u64) -> Vec<Do> {
         self.mirror(stored, now);
-        (self.theirs, self.wish) = (None, None);
+        self.theirs = None;
         self.resend = !self.out.inflight.is_empty();
         let mut out = vec![Do::SaveOutbox];
-        if self.link == Link::Live && self.out.lauf.is_some() {
-            out.push(Do::Send(ClientMsg::Presence { lauf: self.out.lauf.clone() }));
-        }
         out.extend(self.hand_in_late(now));
         out
     }
@@ -189,10 +173,9 @@ impl Device {
         }
         self.out.take_in(&note.edits);
         self.resend |= !note.edits.inflight.is_empty();
-        let mut out = if note.lauf { self.join(note.edits.lauf.clone()) } else { Vec::new() };
         self.relay();
         self.look_ahead(now);
-        out.push(Do::SaveOutbox);
+        let mut out = vec![Do::SaveOutbox];
         out.extend(self.hand_in_late(now));
         out
     }
@@ -200,16 +183,14 @@ impl Device {
     /// What the person did here and the leader does not know.
     fn untold(&self) -> Option<Untold> {
         let theirs = self.theirs.as_ref()?;
-        let note = Untold { edits: self.out.without(theirs), lauf: self.wish.is_some() };
-        (note.lauf || note.edits.has_edits()).then_some(note)
+        let note = Untold { edits: self.out.without(theirs) };
+        (!note.is_empty()).then_some(note)
     }
 
     fn told(&mut self, note: &Untold) {
         if let Some(theirs) = &mut self.theirs {
             theirs.take_in(&note.edits);
         }
-        // (they may have changed their mind since the note was left)
-        self.wish.take_if(|lauf| note.lauf && *lauf == note.edits.lauf);
     }
 }
 

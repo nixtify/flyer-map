@@ -134,12 +134,7 @@ impl Remote {
 
     /// The notes on the device, by key.
     pub(super) fn notes(&self) -> Vec<(String, Untold)> {
-        let mut notes = store::with_prefix(&format!("{}/", self.key("note")));
-        // each tab's in the order it left them (the browser gives them in any)
-        notes.sort_by_key(|(key, _)| {
-            let (node, n) = key.rsplit_once('-').unwrap_or((key, "0"));
-            (node.to_string(), n.parse::<u64>().unwrap_or(0))
-        });
+        let notes = store::with_prefix(&format!("{}/", self.key("note")));
         notes.into_iter().filter_map(|(key, text)| Some((key, serde_json::from_str(&text).ok()?))).collect()
     }
 
@@ -165,13 +160,14 @@ impl Remote {
 
 /// Before anything happens to the device: a tab that no longer leads steps back. `None`: what the
 /// person kept here was taken off the device (they signed out in another tab).
-pub(super) fn look(inner: &mut Inner, at: u64) -> Option<Vec<Do>> {
-    let Inner { server: Server::Remote(r), device, .. } = inner else { return Some(Vec::new()) };
+pub(super) fn look(inner: &mut Inner, at: u64) -> Option<()> {
+    let Inner { server: Server::Remote(r), device, .. } = inner else { return Some(()) };
     if !device.leads() || r.may_write(device) {
-        return Some(Vec::new());
+        return Some(());
     }
     store::read_small(&r.key("who"))?;
-    Some(device.step_back(r.stored.clone(), r.stored_outbox().unwrap_or_default(), at))
+    device.step_back(r.stored.clone(), r.stored_outbox().unwrap_or_default(), at);
+    Some(())
 }
 
 /// Time passes for a tab that does not lead.
@@ -209,12 +205,15 @@ impl Core {
             if let Some(ask) = ask(self, name, false) {
                 seat.ask = ask;
             }
-            ((), if device.leads() { device.step_back(r.stored.clone(), stored, at) } else { Vec::new() })
+            if device.leads() {
+                device.step_back(r.stored.clone(), stored, at);
+            }
+            ((), Vec::new())
         });
     }
 
     /// The tab that leads takes in what the others left. A note goes only once the outbox that holds it is on the device.
-    fn take_notes(self) {
+    pub(super) fn take_notes(self) {
         let taken = self.change(|inner, at| {
             let Inner { server: Server::Remote(r), device, .. } = inner else { return (Vec::new(), Vec::new()) };
             if !device.leads() {

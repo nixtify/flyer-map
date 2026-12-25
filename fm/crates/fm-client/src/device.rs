@@ -120,8 +120,6 @@ pub struct Device {
     pub(crate) adding: Option<LaufId>,
     /// Another tab leads (`tabs.rs`): the outbox as it last kept it, with what it was told since.
     pub(crate) theirs: Option<StoredOutbox>,
-    /// The Lauf (or none) the person went out with in this tab, until the one that leads knows.
-    pub(crate) wish: Option<Option<LaufId>>,
 }
 
 impl Device {
@@ -154,7 +152,6 @@ impl Device {
             door: Door::Open,
             adding: None,
             theirs: None,
-            wish: None,
         };
         // (what an app of before kept, until the server says it anew: whoever held a Gebiet marks on in it, also without a network)
         device.base.world.bring_up_to_date();

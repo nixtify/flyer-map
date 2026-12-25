@@ -46,8 +46,11 @@ const errors = [];
 let online = true;
 /** The houses marked so far: their number on the map, and their key at the server. */
 const used = new Map();
-/** A tab in the Gebiet, ready to mark. `sent`: the marks it sent, by house. */
-async function tab() {
+/** A tab in the Gebiet, ready to mark. `sent`: the marks it sent. */
+async function tab(goIn = async (page) => {
+  await page.locator('.panel .list-item:has-text("Nordstadt")').click();
+  await page.getByText('Hier verteilen').click();
+}) {
   const page = await context.newPage();
   const it = { page, sent: [], sockets: new Set() };
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -57,7 +60,7 @@ async function tab() {
     const server = ws.connectToServer();
     it.sockets.add(ws);
     ws.onMessage((text) => {
-      for (const c of JSON.parse(text).commands ?? JSON.parse(text).msg?.commands ?? []) it.sent.push(...(c.body.marks ?? []).map((m) => m.key));
+      for (const c of JSON.parse(text).commands ?? JSON.parse(text).msg?.commands ?? []) it.sent.push(...(c.body.marks ?? []));
       server.send(text);
     });
   });
@@ -71,8 +74,7 @@ async function tab() {
     await page.locator('.start-card .btn.filled').first().click();
   }
   await page.locator('.start .list-item:has-text("Herbst")').click();
-  await page.locator('.panel .list-item:has-text("Nordstadt")').click();
-  await page.getByText('Hier verteilen').click();
+  await goIn(page);
   await page.waitForFunction(() => window.__field.all('houses').length > 20, null, { timeout: 20000 });
   return it;
 }
@@ -103,7 +105,7 @@ async function mark({ page }) {
   return house;
 }
 const shows = ({ page }, house) => page.waitForFunction((k) => window.__field.state('houses', k).s === 1, used.get(house), { timeout: 10000 });
-const times = (t, key) => t.sent.filter((k) => k === key).length;
+const times = (t, key) => t.sent.filter((m) => m.key === key).length;
 const atServer = async (key) => JSON.stringify((await call('GET', `/v6/aktionen/${aktion}/marks?gebiet=nordstadt`)).json).includes(key);
 const kept = (page, what) => page.evaluate((w) => Object.keys(localStorage).filter((k) => k.startsWith(`fm7/${w}/`)).map((k) => localStorage.getItem(k)).join(), what);
 
@@ -161,6 +163,27 @@ ok(where.startsWith('fm7/note/'), `it leaves its mark as a note, not in the outb
 await until('the mark at the server', () => atServer(g), 30000);
 ok(times(first, g) + times(second, g) === 1, 'and it is sent once');
 
+// out with a Lauf in one tab; another is opened, which goes on in it, and is left without a word: the first is out all the same
+await first.page.getByRole('button', { name: 'Fertig' }).first().click();
+await first.page.locator('.panel .list-item:has-text("Nordstadt")').click();
+await first.page.getByRole('button', { name: 'Lauf starten' }).first().click();
+await first.page.getByText('Wer darf mitmachen?').waitFor();
+await first.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
+await first.page.waitForSelector('.workbar[role=region], .bench');
+const laufOf = (house) => [first, second].flatMap((t) => t.sent).find((m) => m.key === house)?.lauf;
+const h = await mark(first);
+await until('the mark at the server', () => atServer(h), 30000);
+const lauf = laufOf(h);
+ok(lauf, 'a mark made out with a Lauf carries it');
+const third = await tab(async (page) => { await page.waitForSelector('.bench, .workbar[role=region]'); });
+await third.page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
+await third.page.getByText('Andere Aktion wählen').click();
+await third.page.waitForSelector('.start');
+const i = await mark(first);
+await until('the next mark at the server', () => atServer(i), 30000);
+ok(laufOf(i) === lauf, 'and so does the next one, after a tab that only looked on was left');
+await third.page.close();
+
 // signed out in one tab: nothing of the person stays on the device, whatever the other tab still does
 await second.page.getByRole('button', { name: 'Fertig' }).first().click();
 await second.page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
@@ -168,7 +191,7 @@ await second.page.getByText('Andere Aktion wählen').click();
 await second.page.getByRole('button', { name: 'Abmelden', exact: true }).click();
 await first.page.waitForSelector('.start', { timeout: 10000 });
 await sleep(2500);
-const left = await second.page.evaluate(() => Object.keys(localStorage).filter((k) => /^fm7\/(out|base|stale|note|who|no)\//.test(k)));
+const left = await second.page.evaluate(() => Object.keys(localStorage).filter((k) => /^fm7\/(out|base|stale|note|who|no|lauf)\//.test(k)));
 ok(left.length === 0, `signed out in one tab, the other is out too and leaves nothing behind (${left})`);
 
 ok(errors.length === 0, `no errors in the pages: ${errors.slice(0, 3).join(' | ')}`);

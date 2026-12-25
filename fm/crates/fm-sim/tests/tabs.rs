@@ -15,8 +15,6 @@ fn run(seed: u64, steps: usize) -> Sim {
     }
     truth::check(&mut sim, seed);
     for (first, second) in [(1, 2), (4, 5), (6, 7)] {
-        let out_with = |p: usize| sim.phones[p].device.outbox().lauf.clone();
-        assert_eq!(out_with(first), out_with(second), "seed {seed}: where the person is");
         assert_ne!(sim.phones[first].device.leads(), sim.phones[second].device.leads(), "seed {seed}: one of the two tabs leads");
     }
     sim

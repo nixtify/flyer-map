@@ -318,7 +318,7 @@ impl Device {
         }
         self.base.cursor = self.base.cursor.max(head);
         let mut out = vec![Do::SaveBase];
-        if say_lauf && self.link == Link::Live && self.leads() {
+        if say_lauf && self.link == Link::Live {
             out.push(Do::Send(ClientMsg::Presence { lauf: self.out.lauf.clone() }));
         }
         let settling = self.out.settling.len();

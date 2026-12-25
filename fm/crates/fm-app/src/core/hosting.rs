@@ -24,7 +24,7 @@ impl Core {
             if JOINS.with(|j| j.get()) != ticket {
                 return;
             }
-            let out = remote.stored_outbox();
+            let out = remote.start_from();
             remote.stored_cursor = base.as_ref().map_or(0, |b| b.cursor);
             remote.stored = out.clone().unwrap_or_default();
             let at = now();

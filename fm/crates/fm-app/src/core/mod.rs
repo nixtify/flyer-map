@@ -167,11 +167,11 @@ impl Core {
         let out = INNER.with(|i| {
             let mut guard = i.borrow_mut();
             let inner = guard.as_mut()?;
-            let Some(before) = tabs::look(inner, at) else { return Some(None) };
-            let mut heard = run::run(inner, before, at, self);
+            if tabs::look(inner, at).is_none() {
+                return Some(None);
+            }
             let (value, dos) = f(inner, at);
-            heard.extend(run::run(inner, dos, at, self));
-            Some(Some((value, heard)))
+            Some(Some((value, run::run(inner, dos, at, self))))
         })?;
         let Some((value, heard)) = out else {
             self.stop();
