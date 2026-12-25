@@ -414,6 +414,21 @@ await until('the map of the Altbau', async () => {
   return /Karte bereit · Altbau · \d+ Häuser/.test(ready) && (await mapStatus.locator('.map-job').count()) === 0;
 }, 30000);
 ok(Number(/Altbau · (\d+) Häuser/.exec(ready)[1]) > 0 && asked.length === askedBefore, `prepared: its houses are there without the map source (${ready})`);
+// the list comes but its pieces do not: one wait for the whole Gebiet, however many cells it has, then the map source
+let silent = 0;
+await lea.context.route(/\/v7\/karte\/s\//, () => { silent++; });
+const across = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [
+  command({ t: 'gebiet', gebiet: { id: 'grenzhof', art: 'austeilen', gruppe: 'nord', name: 'Grenzhof', ring: PREPARED.wide, base_rev: 0 } }),
+] } });
+ok(across.json.answers.every((a) => a.verdict.t === 'accepted'), 'a Gebiet across the border of two cells');
+await mapStatus.locator('.map-job', { hasText: 'Grenzhof' }).waitFor({ timeout: 15000 });
+await mapStatus.getByRole('button', { name: 'Kartendaten laden' }).click();
+await until('the map of the Grenzhof', async () => {
+  ready = await lea.page.evaluate(() => [...document.querySelectorAll('.note.open, .bench-flash.quiet')].map((n) => n.textContent).join(' ')) || ready;
+  return /Karte bereit · Grenzhof · \d+ Häuser/.test(ready) && (await mapStatus.locator('.map-job').count()) === 0;
+}, 60000);
+ok(silent === 1 && asked.length > askedBefore + 1, `a server that falls silent is waited for once (${silent}), the map source gives every cell`);
+await lea.context.unroute(/\/v7\/karte\/s\//);
 await lea.context.unroute(/\/api\/interpreter/);
 // and what pinned it is at the server: nothing of hers waits in this Aktion
 const waitingOf = () => lea.page.evaluate((a) => {
