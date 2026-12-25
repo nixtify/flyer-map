@@ -6,7 +6,7 @@ use super::{
     validate, Judged,
 };
 use crate::{
-    answer::Reason,
+    answer::{Reason, Why},
     command::{CollectIn, LaufIn},
     limits::{MAX_MIT, MAX_PERSONS},
     mit::Mitwirkend,
@@ -28,7 +28,7 @@ pub(super) fn not_elsewhere(world: &World, cx: &Ctx, here: Option<&Lauf>) -> Res
 
 /// What is given to a Gruppe is collected by those who work there anyway.
 pub(super) fn free(cx: &Ctx, resource: &Resource) -> Result<(), Reason> {
-    if resource.gruppe.is_some() && cx.require(Action::StartRun, resource).is_err() {
+    if resource.gruppe.is_some() && cx.works(resource).is_err() {
         return Err(Reason::NotFree);
     }
     Ok(())
@@ -41,10 +41,20 @@ fn right(cx: &Ctx, resource: &Resource) -> Result<(), Reason> {
     cx.require(Action::Read, &Resource { laeufe: Vec::new(), ..resource.clone() })
 }
 
+/// It is not another Gruppe's, and the caller could do something in it.
+fn to_be_had(cx: &Ctx, resource: &Resource) -> Result<(), Reason> {
+    free(cx, resource)?;
+    // (whose lead has switched marking off would hold it and could do nothing in it)
+    if resource.gruppe.is_none() && !cx.would_mark(resource) {
+        return Err(Reason::Forbidden { why: Why::MissingCapability });
+    }
+    Ok(())
+}
+
 /// Is taking over something for the caller at all: a Gebiet for collecting only that no Gruppe is given (whether or not there is one yet), or one
 /// that is there. For what the app explains, not for what it does.
 pub fn takes_over(world: &World, cx: &Ctx) -> bool {
-    let may = |resource: &Resource| right(cx, resource).and_then(|()| free(cx, resource)).is_ok();
+    let may = |resource: &Resource| right(cx, resource).and_then(|()| to_be_had(cx, resource)).is_ok();
     let any = Resource::gebiet(cx.org, cx.aktion, &GebietId::new("any"), Aufgabe::Einsammeln, None);
     may(&any) || world.gebiete.values().any(|held| !held.deleted && held.value.own() == Aufgabe::Einsammeln && may(&cx.gebiet_resource(&held.value)))
 }
@@ -62,7 +72,7 @@ pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged,
     if held.deleted {
         return Err(Reason::Deleted);
     }
-    free(cx, &resource)?;
+    to_be_had(cx, &resource)?;
     if children(world, &gebiet.id).next().is_some() {
         return Err(Reason::NotLeaf);
     }
@@ -71,6 +81,8 @@ pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged,
     let open = running.filter(|l| l.join != Join::Privat || cx.invited(l)).min_by_key(|l| (l.started_at, &l.id));
     match open {
         Some(lauf) => join(world, cx, lauf, personen, input.at),
+        // in what is given to their Gruppe Members begin what their lead lets them begin; what is given to none is there to be taken
+        None if resource.gruppe.is_some() && cx.require(Action::StartRun, &resource).is_err() => Err(Reason::Forbidden { why: Why::MissingCapability }),
         None => begin(world, cx, &LaufIn { id, blatt, persons: personen, join: Join::Team, at: input.at }, &resource),
     }
 }

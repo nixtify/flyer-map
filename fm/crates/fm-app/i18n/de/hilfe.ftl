@@ -77,7 +77,7 @@ hilfe-notizen = Wo stehen alle Hinweise?
 hilfe-notizen-antwort = Öffne das Gebiet und dann „Hinweise“. Häuser mit „Nochmal kommen“ hakst du dort ab.
 hilfe-notizen-auch = notizen liste aufgabe abhaken
 hilfe-sonder = Was ist ein Sonder-Marker?
-hilfe-sonder-antwort = Ein Eintrag mit Titel und eigenem Stand, zum Beispiel „Offen“ oder „Abgeholt“. Du legst ihn am Haus mit „Sonder-Marker setzen“ an.
+hilfe-sonder-antwort = Etwas, um das sich jemand kümmern muss, mit Titel und Hinweis. Er ist „Offen“ oder „Erledigt“. Du legst ihn am Haus mit „Sonder-Marker setzen“ an.
 hilfe-sonder-auch = punkt altpapier
 
 hilfe-adresse = Wie finde ich eine Adresse?

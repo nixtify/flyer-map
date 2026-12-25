@@ -1,6 +1,9 @@
 //! New versions of the app: looked for at the start, on coming back to it and every ten minutes, loaded in the background, and taken when
 //! it interrupts nobody (`model/update.rs`). Edits lie in the outbox on the device before and after; the Aktion that was open opens again.
-use super::state::{Form, Locate, Ui};
+use super::{
+    state::{Form, Locate, Ui},
+    unsaved::{begun, writing},
+};
 use crate::{
     core::{kept_on_device, store, Core, Server},
     model::{
@@ -12,7 +15,6 @@ use crate::{
 };
 use leptos::prelude::*;
 use std::time::Duration;
-use wasm_bindgen::JsCast;
 
 const LOOK: Duration = Duration::from_secs(600);
 /// While one waits: is this a good moment?
@@ -172,15 +174,13 @@ impl Updates {
 
     fn moment(self) -> Moment {
         let ui = self.ui;
-        let marking = ui.working.with_untracked(Option::is_some) || ui.walk.with_untracked(|w| !w.is_empty());
-        let drawing = ui.drawing.with_untracked(Option::is_some) || ui.reshaping.with_untracked(Option::is_some);
+        let marking = ui.working.with_untracked(Option::is_some);
         let out = self.core.peek(|i| i.device.lauf().is_some()).unwrap_or(false);
-        let making = self.core.making.with_untracked(|m| m.values().any(|x| !x.failed()));
         Moment {
             unsaved: writing() || !store::outbox_safe(),
             wanted: self.wanted.get_value(),
             asked: self.asked.get_value(),
-            at_work: marking || drawing || out || making || kept_on_device() == Some(false),
+            at_work: marking || begun(self.core, ui) || out || kept_on_device() == Some(false),
             reading: ui.place.with_untracked(Option::is_some)
                 || (ui.studio.get_untracked() && ui.form.get_untracked() == Form::Phone)
                 || ui.searching.get_untracked()
@@ -205,21 +205,6 @@ impl Updates {
         if self.taken.get_value() || !worker::take_over() {
             let _ = window().location().reload();
         }
-    }
-}
-
-/// Something typed that a new start would lose: a field in use or filled, or an open dialog. A colour always has a value, and what stands in a
-/// closed dialog was let go.
-fn writing() -> bool {
-    let found = |css: &str| document().query_selector(css).ok().flatten().is_some();
-    found("input:focus, textarea:focus, .dialog.open") || {
-        let fields = document().query_selector_all("input:not([type=checkbox], [type=radio], [type=range], [type=color]), textarea").ok();
-        fields.is_some_and(|all| {
-            (0..all.length())
-                .filter_map(|i| all.get(i))
-                .filter(|n| n.dyn_ref::<web_sys::Element>().is_some_and(|e| matches!(e.closest(".dialog:not(.open)"), Ok(None))))
-                .any(|n| js_sys::Reflect::get(&n, &"value".into()).ok().and_then(|v| v.as_string()).is_some_and(|v| !v.trim().is_empty()))
-        })
     }
 }
 

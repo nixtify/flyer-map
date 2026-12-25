@@ -19,8 +19,6 @@ const SOUND_KEY: &str = "fm-sound";
 extern "C" {
     #[wasm_bindgen(js_name = shareLink)]
     fn share_link(url: &str, title: &str) -> js_sys::Promise;
-    #[wasm_bindgen(js_name = codeFromLink)]
-    fn code_from_link() -> String;
     #[wasm_bindgen(js_name = copyText)]
     fn copy_text(text: &str) -> js_sys::Promise;
     #[wasm_bindgen(js_name = pickFile)]
@@ -65,9 +63,13 @@ pub fn on_put_away(f: impl Fn() + 'static) {
     });
 }
 
-/// The invitation code a link brought along (`…#code=…`), once.
+/// The invitation code a link brought along (`…#code=…`), once: it is taken out of the address, so that it is not kept in the history.
 pub fn linked_code() -> Option<String> {
-    Some(code_from_link()).filter(|c| !c.is_empty())
+    let (at, history) = (window().location(), window().history().ok()?);
+    let code = fm_protocol::code_in(&at.hash().ok()?)?;
+    let without = format!("{}{}", at.pathname().ok()?, at.search().ok()?);
+    let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&without));
+    Some(code)
 }
 
 /// The address of the app with an invitation code: opening it fills in the code (after `#`, so it never reaches a server's log).

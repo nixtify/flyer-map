@@ -31,7 +31,8 @@ fn the_paths_the_edge_forwards_to() {
     assert_eq!(part("/marks?gebiet=a1"), Some(Part::Sheet(blatt("a1"))));
     assert_eq!(part("/catchup?x=1&since=17"), Some(Part::Catchup(17)));
     assert_eq!(part("/guest?lauf=l1"), Some(Part::Guest(fm_domain::LaufId::new("l1"))));
-    for bad in ["/guest", "/marks", "/marks?gebiet=", "/catchup?since=x", "/live", "/"] {
+    assert_eq!(part("/join?lauf=l1"), Some(Part::Join(fm_domain::LaufId::new("l1"))));
+    for bad in ["/guest", "/join", "/marks", "/marks?gebiet=", "/catchup?since=x", "/live", "/"] {
         assert_eq!(part(bad), None, "{bad}");
     }
 }
@@ -128,6 +129,21 @@ fn whom_a_lauf_lets_in_is_the_akteurs_to_say() {
     let grant = guest("gast", &["l1"]).access.grants.remove(0).until(NOW + fm_rights::GUEST_MS);
     assert_eq!(serde_json::from_slice::<fm_rights::Grant>(&given.body).unwrap(), grant);
     assert_eq!((ask(&ben(), "l1").status, ask(&viewer(), "l1").status, ask(&anna(), "l9").status), (403, 403, 404));
+}
+
+/// Before a link makes somebody a guest, the directory asks whether they may be in the Lauf anyway.
+#[test]
+fn who_may_be_in_a_lauf_is_the_akteurs_to_say() {
+    let (mut a, mut ch) = open();
+    serve(&mut a, &mut ch, &admin(), Part::Push, &body(furniture()), NOW);
+    let say = |cid: &str, what| json!({ "commands": [command(cid, what)] }).to_string().into_bytes();
+    serve(&mut a, &mut ch, &anna(), Part::Push, &say("l", run_start("l1", "a1")), NOW);
+    let l1 = || Part::Join(fm_domain::LaufId::new("l1"));
+    assert_eq!(serve(&mut a, &mut ch, &anna(), l1(), b"", NOW).status, 200);
+    assert_eq!(serve(&mut a, &mut ch, &ben(), l1(), b"", NOW).status, 403, "of another Gruppe");
+    assert_eq!(serve(&mut a, &mut ch, &anna(), Part::Join(fm_domain::LaufId::new("l9")), b"", NOW).status, 404);
+    serve(&mut a, &mut ch, &anna(), Part::Push, &say("e", fm_domain::Body::RunEnd { id: fm_domain::LaufId::new("l1"), at: None }), NOW + 10);
+    assert_ne!(serve(&mut a, &mut ch, &anna(), l1(), b"", NOW + 20).status, 200, "nobody after its end");
 }
 
 /// A guest whose Lauf ended has no channel any more and reads nothing, but what they did in it is still taken for a while.

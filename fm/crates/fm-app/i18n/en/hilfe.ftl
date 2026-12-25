@@ -76,7 +76,7 @@ hilfe-notizen = Where are all the notes?
 hilfe-notizen-antwort = Open the area, then “Notes”. Houses with “Come again” are ticked off there.
 hilfe-notizen-auch = hints list task
 hilfe-sonder = What is a special marker?
-hilfe-sonder-antwort = An entry with a title and its own state, for example “Open” or “Collected”. You add it at the house with “Add special marker”.
+hilfe-sonder-antwort = Something somebody has to see to, with a title and a note. It is “Open” or “Done”. You add it at the house with “Add special marker”.
 hilfe-sonder-auch = point paper
 
 hilfe-adresse = How do I find an address?

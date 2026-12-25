@@ -18,6 +18,9 @@ PIECE="$(cd "$ROOT/fm" && CARGO_TARGET_DIR="${FM_NATIVE_TARGET_DIR:-$ROOT/fm/tar
 # the made-up map source, standing in for Overpass when the app makes a map itself (no network)
 (cd "$ROOT/fm" && CARGO_TARGET_DIR="${FM_NATIVE_TARGET_DIR:-$ROOT/fm/target/native}" cargo build -q -p fm-maps --example overpass)
 OVERPASS_BIN="${FM_NATIVE_TARGET_DIR:-$ROOT/fm/target/native}/debug/examples/overpass"
+# prepared map of the same place, served by a Worker of its own that has nothing but files
+SHELF="$(cd "$ROOT/fm" && CARGO_TARGET_DIR="${FM_NATIVE_TARGET_DIR:-$ROOT/fm/target/native}" cargo run -q -p fm-city --example shelf -- "$WORK/karten")"
+printf 'name = "flyer-map-local-karten"\ncompatibility_date = "2025-09-01"\n[assets]\ndirectory = "%s"\n' "$WORK/karten" > "$WORK/karten.toml"
 cd "$CRATE"
 SEAL_KEY="$(node -e "console.log(Buffer.alloc(32, 7).toString('base64url'))")"
 SETUP_SHA="$(printf '%s' "$SETUP_KEY" | sha256sum | cut -d' ' -f1)"
@@ -44,10 +47,10 @@ BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" NODE_PATH="$(npm root -g)" 
 stop
 wait "$DEV" 2>/dev/null || true
 # the others with open sign-up: each makes an Organisation of its own
-serve state --var OPEN_SIGNUP:1
-BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" node "$ROOT/scripts/fm-e2e/edge-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
+serve state -c "$WORK/karten.toml" --var OPEN_SIGNUP:1
+BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" SHELF="$SHELF" node "$ROOT/scripts/fm-e2e/edge-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/update-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 # last: it ends the server on purpose, to see the app start without one
-OVERPASS_BIN="$OVERPASS_BIN" SERVER_PGID="$DEV" BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/app-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
+OVERPASS_BIN="$OVERPASS_BIN" SHELF="$SHELF" SERVER_PGID="$DEV" BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/app-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 # every block the Durable Object stored cost one row (journal.rs says so in the log when the platform counted more)
 if grep "over budget" "$WORK/dev.log"; then echo "a stored block cost more than one row"; exit 1; fi

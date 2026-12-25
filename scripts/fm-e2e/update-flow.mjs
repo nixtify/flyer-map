@@ -1,6 +1,7 @@
 // An installed app moves to a newer build while it is used (run by scripts/fm-edge-local.sh, against the server on workerd): a build that does
 // not arrive whole changes nothing, one that comes while somebody marks is only offered, the marks not sent yet survive the change, and with
 // nobody at work the app changes by itself and stands in the same Aktion again.
+import { readField } from './field.mjs';
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -38,6 +39,7 @@ const host = await twoBuilds(BASE);
 host.publish('A');
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await context.addInitScript(readField);
 await context.route('https://tiles.openfreemap.org/**', (r) => r.abort());
 const page = await context.newPage();
 const errors = [];
@@ -58,7 +60,7 @@ const work = async () => {
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
   await page.locator('.page .list-item:has-text("Nordstadt")').click();
   await page.getByText('Hier verteilen').click();
-  await page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20);
+  await page.waitForFunction(() => window.__field.all('houses').length > 20);
 };
 
 // 1. build A on the phone, in the Gebiet
@@ -85,13 +87,13 @@ host.state.broken = null;
 // 3. no way to the server, a mark that waits on the phone, and now the build arrives: it is offered, not forced
 host.cut();
 const house = await page.evaluate(() => {
-  const m = window.__fmMap; const f = m.querySourceFeatures('fm-houses')[0]; const r = f.geometry.coordinates[0];
+  const m = window.__fmMap; const f = window.__field.all('houses')[0]; const r = f.geometry.coordinates[0];
   m.jumpTo({ center: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], zoom: 18 });
-  return f.properties.key;
+  return f.key;
 });
 await page.waitForTimeout(600);
 await page.mouse.click(195, 422);
-const marked = () => page.evaluate((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, house);
+const marked = () => page.evaluate((k) => window.__field.state('houses', k).s === 1, house);
 await within('the mark', marked);
 await comeBack();
 await within('the offer', () => offered.isVisible());
@@ -105,7 +107,8 @@ await offered.getByRole('button', { name: 'Jetzt aktualisieren' }).click();
 await within('the new build', async () => await build() === 'B');
 await page.waitForSelector('#splash', { state: 'detached' });
 const outbox = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('fm7/out/')).map((k) => localStorage.getItem(k)).join());
-ok(outbox.includes(house), 'the mark that was not sent is on the device after the change');
+const [key, ...more] = new Set(outbox.match(/"h:[^"]+"/g));
+ok(key && !more.length, 'the mark that was not sent is on the device after the change');
 ok((await appCaches()).length === 1, 'the old build is gone');
 await within('the Aktion to open again', inAktion);
 ok(true, 'the Aktion opens again by itself');
@@ -113,7 +116,7 @@ await work();
 await within('the mark in the new build', marked);
 ok(true, 'and shows the mark');
 host.state.down = false;
-await within('the mark to reach the server', async () => JSON.stringify((await call('GET', `/v6/aktionen/${aktion}/marks?gebiet=nordstadt`, { cookie })).json).includes(house), 90000);
+await within('the mark to reach the server', async () => JSON.stringify((await call('GET', `/v6/aktionen/${aktion}/marks?gebiet=nordstadt`, { cookie })).json).includes(key), 90000);
 ok(true, 'which goes out once the server can be reached');
 
 // 5. nobody at work: the next build comes by itself, back into the Aktion

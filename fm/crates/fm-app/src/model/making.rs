@@ -4,6 +4,8 @@ use crate::text::t;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
+    /// The part is looked for among the prepared ones.
+    Loading,
     /// The raw data of the part is asked of this server.
     Asking(String),
     /// The street engine works on it (on the background thread).
@@ -35,6 +37,7 @@ impl Making {
     pub fn words(&self) -> String {
         let part = if self.parts > 1 { format!(" · {}", t().karte_daten_teil(self.part, self.parts)) } else { String::new() };
         match &self.step {
+            Step::Loading => format!("{}{part}", t().karte_daten_laden()),
             Step::Asking(host) => format!("{}{part} · {host}", t().karte_daten_laden()),
             Step::Deriving => format!("{}{part}", t().karte_daten_rechnen()),
             Step::Uploading => format!("{}{part}", t().karte_daten_hochladen()),
@@ -47,7 +50,7 @@ impl Making {
     pub fn percent(&self) -> u32 {
         let total = self.parts.max(1) * 3 + 1;
         let done = match self.step {
-            Step::Asking(_) => (self.part.max(1) - 1) * 3,
+            Step::Loading | Step::Asking(_) => (self.part.max(1) - 1) * 3,
             Step::Deriving => (self.part.max(1) - 1) * 3 + 1,
             Step::Uploading => (self.part.max(1) - 1) * 3 + 2,
             Step::Pinning => self.parts.max(1) * 3,
@@ -68,6 +71,7 @@ mod tests {
     #[test]
     fn every_step_says_what_happens_and_how_far_it_is() {
         assert_eq!(at(2, 4, Step::Asking("overpass-api.de".into())).words(), "Kartendaten laden · Teil 2 von 4 · overpass-api.de");
+        assert_eq!(at(1, 2, Step::Loading).words(), "Kartendaten laden · Teil 1 von 2", "our own server needs no name");
         assert_eq!(at(1, 1, Step::Deriving).words(), "Straßen berechnen", "one part needs no count");
         assert_eq!(at(3, 4, Step::Uploading).words(), "Hochladen · Teil 3 von 4");
         assert_eq!(at(4, 4, Step::Pinning).words(), "Häuser zählen");

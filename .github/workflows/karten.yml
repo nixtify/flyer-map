@@ -1,0 +1,44 @@
+# Prepares the map of the places the group works in and ships it as a Worker with nothing but files (docs/ARCHITEKTUR.md §5): scripts/fm-karten-build.sh,
+# scripts/fm-karten-deploy.sh. By hand only, and only from `main`. The repository is public, so the places stand in the secret FM8_KARTEN_ORTE, not in an
+# input, and nothing of them goes into the log or an artifact.
+name: Karten ausliefern
+
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: Welcher Link
+        type: choice
+        options: [unstable, stable]
+        default: unstable
+
+permissions:
+  contents: read
+
+concurrency:
+  group: karten-${{ inputs.link }}
+  cancel-in-progress: false
+
+jobs:
+  karten:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      # before the places are there; without the shared cache, which would be left holding this one crate only
+      - name: Build
+        run: cd fm && cargo build --release -p fm-city
+      - name: Prepare
+        env:
+          KARTEN_ORTE: ${{ secrets.FM8_KARTEN_ORTE }}
+        run: scripts/fm-karten-build.sh "$RUNNER_TEMP/karten"
+      - name: Ship
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.FM8_CLOUDFLARE_API_TOKEN }}
+          LINK: ${{ inputs.link }}
+        run: scripts/fm-karten-deploy.sh "$RUNNER_TEMP/karten"

@@ -46,8 +46,8 @@ pub fn notes(core: crate::core::Core, ui: crate::app::state::Ui, drawn: leptos::
         let worked = ui.working.get();
         let sheet = worked.as_ref().and_then(|g| core.peek(|i| i.device.sheet(&BlattId::own(g))).flatten());
         let pins = match (&sheet, worked.as_ref().and_then(|g| core.ground(g))) {
-            (Some(s), Some(ground)) => super::layers::pins(&ground.field, s.notes.values()),
-            _ => super::layers::pins(&fm_field::Field::default(), []),
+            (Some(s), Some(ground)) => super::pins::pins(&ground.field, s.notes.values()),
+            _ => super::pins::pins(&fm_field::Field::default(), []),
         };
         if last.as_ref() != Some(&(epoch, pins.clone())) {
             with(|h| super::measure::feed(&h.map, super::layers::PINS, &pins));
@@ -60,7 +60,7 @@ pub fn notes(core: crate::core::Core, ui: crate::app::state::Ui, drawn: leptos::
                 k
             })
             .unwrap_or_default();
-        with(|h| h.note.set(&h.map, "note", keys));
+        with(|h| h.note.set(&h.map, h.painted.as_ref(), "note", keys));
         (epoch, pins)
     });
 }

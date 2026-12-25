@@ -4,6 +4,7 @@ fm-domain 0
 fm-protocol 0
 fm-testkit 0
 fm-field 0
+fm-tiles 0
 fm-aktion 1
 fm-client 1
 fm-sim 1
@@ -12,6 +13,7 @@ fm-maps 1
 fm-edge 2
 fm-app 2
 fm-derive 2
+fm-city 2
 fm-directory 1
 fm-area 0
 fm-bilanz 0
