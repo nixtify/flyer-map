@@ -5,7 +5,7 @@ use crate::{
 };
 use fm_domain::{BlattId, GebietId, Key, Mark, Notiz, Sheet, Status, Tally, World};
 use fm_protocol::Online;
-use fm_rights::Action;
+use fm_rights::{Action, Capability};
 
 impl Device {
     /// The Lauf the person is out with on this device, while it is under way.
@@ -90,6 +90,17 @@ impl Device {
     /// The same about what is worked in it in one task.
     pub fn may_in(&self, action: Action, blatt: &BlattId, now: u64) -> bool {
         self.seen.gebiet(&blatt.gebiet).is_some_and(|g| self.ctx(now).may_in(action, g, blatt))
+    }
+
+    /// Does the person hold this somewhere in the Aktion, as the lead of their Gruppe has switched it and with what follows from the state?
+    pub fn holds(&self, capability: Capability, now: u64) -> bool {
+        let cx = self.ctx(now);
+        let held = cx.access.active(cx.now).any(|g| g.has(capability));
+        held
+    }
+    /// Is taking a Gebiet over something this person can do here?
+    pub fn takes_over(&self, now: u64) -> bool {
+        fm_domain::judge::takes_over(&self.seen, &self.ctx(now))
     }
 
     /// The status of a house or street piece as the person sees it now.

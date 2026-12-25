@@ -34,6 +34,31 @@ pub(super) fn free(cx: &Ctx, resource: &Resource) -> Result<(), Reason> {
     Ok(())
 }
 
+/// The right to take over what `resource` says.
+fn right(cx: &Ctx, resource: &Resource) -> Result<(), Reason> {
+    cx.require(Action::Collect, resource)?;
+    // to take a Gebiet over never shows anything new: whoever collects there sees it before, and still when they have left (as a guest they would not)
+    cx.require(Action::Read, &Resource { laeufe: Vec::new(), ..resource.clone() })
+}
+
+/// It is not another Gruppe's, and the caller could do something in it.
+fn to_be_had(cx: &Ctx, resource: &Resource) -> Result<(), Reason> {
+    free(cx, resource)?;
+    // (whose lead has switched marking off would hold it and could do nothing in it)
+    if resource.gruppe.is_none() && !cx.would_mark(resource) {
+        return Err(Reason::Forbidden { why: Why::MissingCapability });
+    }
+    Ok(())
+}
+
+/// Is taking over something for the caller at all: a Gebiet for collecting only that no Gruppe is given (whether or not there is one yet), or one
+/// that is there. For what the app explains, not for what it does.
+pub fn takes_over(world: &World, cx: &Ctx) -> bool {
+    let may = |resource: &Resource| right(cx, resource).and_then(|()| to_be_had(cx, resource)).is_ok();
+    let any = Resource::gebiet(cx.org, cx.aktion, &GebietId::new("any"), Aufgabe::Einsammeln, None);
+    may(&any) || world.gebiete.values().any(|held| !held.deleted && held.value.own() == Aufgabe::Einsammeln && may(&cx.gebiet_resource(&held.value)))
+}
+
 /// Take the Gebiet over, or join whoever did. Two who did so without a network are together in the Lauf that was there first.
 pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged, Reason> {
     // (what a phone kept from before a Lauf began with it has no name for one)
@@ -43,17 +68,11 @@ pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged,
     let gebiet = &held.value;
     let blatt = gebiet.blatt(Aufgabe::Einsammeln).ok_or(Reason::NotFound)?;
     let resource = cx.resource(gebiet, Aufgabe::Einsammeln);
-    cx.require(Action::Collect, &resource)?;
-    // to take a Gebiet over never shows anything new: whoever collects there sees it before, and still when they have left (as a guest they would not)
-    cx.require(Action::Read, &Resource { laeufe: Vec::new(), ..resource.clone() })?;
+    right(cx, &resource)?;
     if held.deleted {
         return Err(Reason::Deleted);
     }
-    free(cx, &resource)?;
-    // (whose lead has switched marking off would hold it and could do nothing in it)
-    if resource.gruppe.is_none() && !cx.would_mark(&resource) {
-        return Err(Reason::Forbidden { why: Why::MissingCapability });
-    }
+    to_be_had(cx, &resource)?;
     if children(world, &gebiet.id).next().is_some() {
         return Err(Reason::NotLeaf);
     }
