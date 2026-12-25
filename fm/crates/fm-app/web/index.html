@@ -13,6 +13,8 @@
     <script>(function(){var p=location.pathname,i=p.indexOf('/beitreten/');if(i>=0){document.write('<base href="'+p.slice(0,i+1)+'">')}})()</script>
     <!-- The colour scheme before the first paint: the stored choice, else what the device asks for. -->
     <script>(function(){var t=null;try{t=localStorage.getItem('fm-theme')}catch(e){}var q=location.search;if(q.indexOf('dunkel')>=0)t='dark';if(q.indexOf('hell')>=0)t='light';var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';if(d)document.querySelector('meta[name="theme-color"]').setAttribute('content','#0f1513')})()</script>
+    <!-- The browser offers to install the app, often before it runs: kept for the button on the page about it (platform/install.rs). -->
+    <script>addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.fmInstall=e})</script>
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="manifest" href="manifest.webmanifest" />

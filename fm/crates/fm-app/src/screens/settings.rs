@@ -1,5 +1,14 @@
-//! Settings and help: few things, each said plainly.
-use crate::{app::state::Ui, core::Core, model::words, ui::*};
+//! Settings: few things, each said plainly.
+use crate::{
+    app::{
+        state::Ui,
+        update::{Found, Updates},
+    },
+    core::Core,
+    model::words,
+    text::t,
+    ui::*,
+};
 use leptos::prelude::*;
 
 #[component]
@@ -158,7 +167,8 @@ pub fn Settings(core: Core, ui: Ui) -> impl IntoView {
                 } />
             </Show>
             <ul class="list" aria-label="Mehr">
-                <Row headline="Hilfe" lead=Lead::Icon(IconName::Help) on_click=move |()| ui.show(crate::app::state::Place::Help) />
+                <Row headline=t().navigation_hilfe() lead=Lead::Icon(IconName::Help) on_click=move |()| ui.show(crate::app::state::Place::Help) />
+                <SearchUpdates />
                 <Row headline="Diagnose" support=crate::diag::version() lead=Lead::Icon(IconName::Chart) on_click=move |()| ui.show(crate::app::state::Place::Diagnose) />
             </ul>
         </div>
@@ -208,37 +218,40 @@ fn AktionName(core: Core, ui: Ui) -> impl IntoView {
     }
 }
 
+/// Look for a newer version now (it comes by itself too, `app/update.rs`). Not where the browser keeps no version on the device: there every
+/// start is the newest.
 #[component]
-pub fn Help() -> impl IntoView {
-    let topics: [(IconName, &str, &str); 11] = [
-        (IconName::Search, "Suchleiste", "Antippen zeigt Gebiete, Läufe, Team und Einladen. Tippen sucht Straßen, Häuser, Gebiete, Personen und Befehle."),
-        (
-            IconName::Tap,
-            "Markieren",
-            "Der Knopf unten rechts: Gebiet wählen, dann mit dem laufenden Lauf mitmachen, einen Lauf starten oder ohne Lauf markieren. „Fertig“ beendet es.",
-        ),
-        (IconName::MapPin, "Gebiet antippen", "Zeigt, wie weit es ist und wer unterwegs ist. „Hier verteilen“ geht auch von dort."),
-        (IconName::Flag, "Lauf", "Ein Lauf zeigt, wer wie viel geschafft hat. Mit „Link teilen“ lädst du Leute nur für diesen Lauf ein."),
-        (
-            IconName::Tap,
-            "Tippen",
-            "Ein Haus antippen setzt es auf den gewählten Status. Nochmal antippen nimmt es zurück. Eine Straße antippen setzt sie von Kreuzung zu Kreuzung samt ihren Häusern.",
-        ),
-        (IconName::Brush, "Wischen", "Finger kurz halten, bis der Ring erscheint, dann über die Häuser wischen. Sofort ziehen oder zwei Finger bewegen die Karte."),
-        (IconName::Route, "Strecke", "Straßen nacheinander antippen: der Weg dazwischen wird mit seinen Häusern angezeigt. „Setzen“ setzt alles auf einmal."),
-        (IconName::Lasso, "Lasso", "Finger kurz halten, dann eine Schlinge um Häuser ziehen: alles darin wird gesetzt."),
-        (
-            IconName::Check,
-            "Status und Werkzeug",
-            "Unten antippen klappt die Auswahl auf, bei den Werkzeugen mit Strichbreite und „+ Häuser“. Schneller: draufdrücken, auf die Wahl ziehen, loslassen. Tasten: 1 2 3 4 und T W S L A.",
-        ),
-        (IconName::Fit, "Mehr Karte", "Ein Tipp auf eine leere Stelle der Karte blendet Leiste und Knöpfe aus, der nächste holt sie zurück."),
-        (IconName::CloudOff, "Ohne Netz", "Alles geht auch ohne Verbindung. Änderungen warten auf dem Gerät und gehen raus, sobald es wieder Netz gibt."),
-    ];
-    view! {
-        <ul class="list full">
-            {topics.into_iter().map(|(icon, title, text)| view! { <Row headline=title support=text lead=Lead::Primary(icon) /> }).collect_view()}
-        </ul>
-        <p class="body muted">"Was du darfst, entscheidet der Server. Was du nicht darfst, bietet die App gar nicht erst an."</p>
-    }
+fn SearchUpdates() -> impl IntoView {
+    let updates = use_context::<Updates>().filter(|_| crate::platform::worker::there());
+    let looking = RwSignal::new(false);
+    updates.map(|updates| {
+        let look = move |()| {
+            if looking.get_untracked() {
+                return;
+            }
+            looking.set(true);
+            leptos::task::spawn_local(async move {
+                updates.look_now().await;
+                // the settings may be closed by now
+                let _ = looking.try_set(false);
+            });
+        };
+        updates.found.set(None);
+        let found = Signal::derive(move || {
+            updates.found.get().map_or_else(String::new, |found| match found {
+                Found::Newest => t().update_aktuell(),
+                Found::Loading => t().update_laedt(),
+                Found::There => t().update_da(),
+                Found::Typing => t().update_wartet_text(),
+                Found::Full => t().update_wartet_platz(),
+                Found::Broken => t().update_abgebrochen(),
+                Found::NoAnswer => t().update_kein_netz(),
+            })
+        });
+        view! {
+            <Row headline=t().update_suchen() support=found lead=Lead::Icon(IconName::Download) on_click=look>
+                {move || looking.get().then(|| view! { <Loading size=LoadingSize::Small /> })}
+            </Row>
+        }
+    })
 }
