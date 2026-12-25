@@ -2,8 +2,8 @@
 mod rig;
 
 use fm_client::Notice;
-use fm_domain::{Action, Caller, Reason, Status};
-use fm_rights::AccessSet;
+use fm_domain::{Action, Art, Body, Caller, GruppeIn, Reason, Status};
+use fm_rights::{AccessSet, Capability};
 use fm_testkit::*;
 use rig::{Rig, PACE};
 
@@ -249,4 +249,32 @@ fn a_no_from_before_the_person_was_let_in_again_shuts_nothing() {
     rig.tick(PACE);
     rig.beat();
     assert_eq!(rig.device.waiting(), 0, "the device goes on");
+}
+
+/// Whether taking over is anything for somebody: a Helper and who runs the Aktion take what is free; the Gruppen do not even see that, and have
+/// something to take only once a Gebiet to collect in is given to them.
+#[test]
+fn taking_over_is_for_whom_there_is_something_to_take() {
+    let takes = |who: Caller| {
+        let rig = Rig::live(who);
+        rig.device.takes_over(rig.now)
+    };
+    assert!(takes(helper("hugo")) && takes(admin()));
+    assert!(!takes(lead()) && !takes(anna()) && !takes(viewer()));
+    let mut rig = Rig::live(anna());
+    let given = collected_by(area("h3", Art::Abholen, None, None, square(3, 3), 0), "nord");
+    rig.other(&admin(), given);
+    rig.beat();
+    assert!(rig.device.takes_over(rig.now), "her Gruppe collects there");
+}
+
+/// What the lead switches off for the Gruppe is not held any more, though the grant is the same.
+#[test]
+fn what_is_switched_off_for_the_gruppe_is_not_held() {
+    let mut rig = Rig::live(anna());
+    assert!(rig.device.holds(Capability::StartRun, rig.now));
+    let switched = GruppeIn { schalter: Some([(Capability::StartRun, false)].into()), ..GruppeIn::of(&rig.device.world().gruppen[&gruppe("nord")].value) };
+    rig.other(&lead(), Body::Gruppe { gruppe: switched });
+    rig.beat();
+    assert!(!rig.device.holds(Capability::StartRun, rig.now) && rig.device.holds(Capability::Mark, rig.now));
 }

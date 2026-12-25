@@ -2,6 +2,7 @@
 pub mod activity;
 pub mod addresses;
 pub mod bilanz;
+pub mod help;
 pub mod lauf;
 pub mod making;
 pub mod overview;
