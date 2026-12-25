@@ -1,5 +1,6 @@
 //! The design system: Material 3 Expressive as Leptos components over the classes of `style/`. Nothing here knows the app.
 pub mod button;
+pub mod disclosure;
 pub mod fab;
 pub mod feedback;
 pub mod field;
@@ -12,6 +13,7 @@ pub mod surface;
 pub mod theme;
 
 pub use button::{Button, ButtonGroup, Choice, IconButton, Size, Tone, Width};
+pub use disclosure::{Disclosure, Disclosures};
 pub use fab::{Fab, FabChoice, FabMenu, FabSize, FabTone, Toolbar, ToolbarKind, ToolbarSep};
 pub use feedback::{Banner, BannerKind, Empty, Meter, Progress, Ring};
 pub use field::{Slider, Switch, Tabs, TextField};
