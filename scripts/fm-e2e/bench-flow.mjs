@@ -463,7 +463,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     return n;
   };
   const becomes = async (want) => { let n; for (let i = 0; i < 12; i++) { n = await online(); if (n === want) break; await page.waitForTimeout(500); } return n; };
-  const before = await online();
+  // the server says who is out on its next beat, not with the first picture: nobody at all means the device has not heard of it yet
+  let before = 0;
+  for (let i = 0; i < 20 && !before; i++) { before = await online(); if (!before) await page.waitForTimeout(250); }
+  ok(before > 0, `marker: the others are out with the Lauf (${before})`);
   ok(await marker.isVisible() && await page.getByRole('button', { name: 'Gebiet zeichnen' }).count() === 0, 'marker: one button at the bottom, no pen');
   const btn = await rect(page, '.marker-btn');
   ok(390 - (btn.x + btn.w) <= 24 && 844 - btn.b <= 24 && btn.w >= 56, `marker: at the bottom right, under the thumb (${Math.round(btn.w)} px wide, ${Math.round(390 - btn.x - btn.w)} px from the right, ${Math.round(844 - btn.b)} px from the bottom)`);
@@ -2292,10 +2295,17 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
   await page.locator('.shell ~ .page').waitFor();
+  // a page goes to its top and takes the focus in the frame after it opened: scrolling before that is lost
+  await page.waitForFunction(() => document.activeElement?.matches('.shell ~ .page'));
   // so low that the next place can be scrolled too
   await page.setViewportSize({ width: 390, height: 480 });
   const down = () => page.evaluate(() => Math.round(document.querySelector('.shell ~ .page .page-scroll').scrollTop));
   await page.evaluate(() => { document.querySelector('.shell ~ .page .page-scroll').scrollTop = 300; });
+  // the window changes with the keyboard and the address bar of a phone: what is open stays as it is
+  await page.evaluate(() => { document.querySelector('.shell ~ .page').dataset.same = '1'; });
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.waitForTimeout(300);
+  ok(await page.locator('.shell ~ .page[data-same]').count() === 1 && await down() === 300, `frame: a page stays as it is when the window gets another height (${await down()} px)`);
   const left = await down();
   await page.locator('.shell ~ .page').getByRole('button', { name: /^Diagnose/ }).evaluate((el) => el.click());
   await page.waitForTimeout(400);
