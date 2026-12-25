@@ -17,7 +17,7 @@ use crate::{
     ui::*,
 };
 pub use draw::DrawBench;
-use fm_domain::{Action, BlattId, Status};
+use fm_domain::{BlattId, Status};
 use leptos::prelude::*;
 use pick::{pick_code, take, trigger, Pick, Slide};
 
@@ -88,7 +88,7 @@ pub(crate) fn status_key(status: Status) -> &'static str {
 pub fn Bench(core: Core, ui: Ui) -> impl IntoView {
     let may_mark = Signal::derive(move || {
         let g = ui.working.get();
-        core.read(|i| g.as_ref().is_some_and(|g| i.device.may(Action::Mark, g, crate::core::now()))).unwrap_or(false)
+        core.read(|i| g.as_ref().is_some_and(|g| i.device.marks_in(&BlattId::own(g), crate::core::now()))).unwrap_or(false)
     });
     let name = Memo::new(move |_| {
         let g = ui.working.get();

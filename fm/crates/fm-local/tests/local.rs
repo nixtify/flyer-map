@@ -1,8 +1,8 @@
 //! The try-out Aktion runs the real server; a real device (fm-client) talks to it.
 use fm_client::{Config, Device, Do};
-use fm_domain::{Action, BlattId, Body, GebietId, Key, LaufId, LaufStatus, Status};
+use fm_domain::{Action, BlattId, Body, Command, GebietId, Join, Key, LaufId, LaufIn, LaufStatus, Status};
 use fm_local::{frame, Local, Persona};
-use fm_protocol::{PeopleAsk, ServerMsg};
+use fm_protocol::{ClientMsg, PeopleAsk, ServerMsg};
 use fm_rights::{Grant, Role, Scope};
 
 const NOW: u64 = 1_800_000_000_000;
@@ -127,6 +127,13 @@ fn a_mark_of_the_person_is_stored_by_the_server() {
     let field = pair.local.pinned_field(pair.device.world().gebiet(&g.gebiet).unwrap()).expect("its map is pinned");
     let key: Key = field.houses[0].key.clone();
     assert!(pair.device.may_in(Action::Mark, &g, pair.now));
+    assert!(pair.device.mark(&g, std::slice::from_ref(&key), Status::NotDeliverable, pair.now).is_err(), "nobody is out there yet");
+    let lauf = LaufId::new("l1");
+    let run = LaufIn { id: lauf.clone(), blatt: g.clone(), persons: 1, join: Join::Team, sonder: false, at: None };
+    let dos = pair.device.act(Body::RunStart { run }, pair.now).1;
+    pair.run(dos);
+    let dos = pair.device.join(Some(lauf), NOW);
+    pair.run(dos);
     let dos = pair.device.mark(&g, std::slice::from_ref(&key), Status::NotDeliverable, pair.now).unwrap();
     pair.run(dos);
     pair.settle();
@@ -174,6 +181,25 @@ fn a_piece_is_kept_only_when_it_is_one() {
     let piece = fm_maps::derive(&local.source(cell), cell).unwrap();
     let name = local.upload(piece.bytes()).unwrap();
     assert_eq!(local.piece(&name), Some(&piece.bytes()[..]));
+}
+
+/// What happens while the device asks for a sheet reaches it all the same: who is out with a Lauf is told once, not again and again.
+#[test]
+fn asking_for_a_sheet_swallows_nothing() {
+    let mut local = Local::new(Persona::Lead, NOW);
+    local.connect(NOW);
+    local.send(ClientMsg::Subscribe { since: None }, NOW);
+    local.beat(NOW);
+    let blatt = BlattId::own(&GebietId::new("nordstadt"));
+    let run = LaufIn { id: LaufId::new("l"), blatt: blatt.clone(), persons: 1, join: Join::Team, sonder: false, at: None };
+    local.send(ClientMsg::Commands { commands: vec![Command { cid: fm_domain::CommandId::new("c"), body: Body::RunStart { run } }] }, NOW);
+    local.beat(NOW);
+    local.send(ClientMsg::Presence { lauf: Some(LaufId::new("l")) }, NOW);
+    local.sheet(&blatt, NOW).unwrap();
+    let out =
+        |msgs: Vec<ServerMsg>| msgs.iter().any(|m| matches!(m, ServerMsg::Presence { online } if online.iter().any(|o| o.lauf == Some(LaufId::new("l")))));
+    assert!(out(local.beat(NOW + 1000)));
+    assert!(!out(local.beat(NOW + 2000)), "and once is enough");
 }
 
 #[test]

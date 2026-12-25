@@ -65,7 +65,7 @@ fn all_of(aktion: &mut Aktion<MemJournal>) -> (Snapshot, BTreeMap<BlattId, Sheet
 #[test]
 fn a_beat_is_one_row_however_many_people_and_marks_are_in_it() {
     let mut s = Server::furnished(Config::default());
-    assert_eq!((s.journal().rows_written, s.aktion.head()), (1, 7), "seven commands of the furnishing: one row");
+    assert_eq!((s.journal().rows_written, s.aktion.head()), (1, 9), "nine commands of the furnishing: one row");
     let done = s.beat(vec![
         (anna(), marks("a1", (0..200).map(|n| mark(house(n), Status::Completed, stamp(NOW, "anna"))).collect())),
         (ben(), one("a2", 1, NOW)),
@@ -73,7 +73,8 @@ fn a_beat_is_one_row_however_many_people_and_marks_are_in_it() {
         (viewer(), one("a1", 999, NOW)),
     ]);
     assert_eq!(s.journal().rows_written, 2);
-    assert_eq!((done.entries.len(), done.head, done.answers.len()), (202, 209, 4));
+    // 202 marks, and after those of each Lauf (a1, a2; collecting needs none) what it counts now
+    assert_eq!((done.entries.len(), done.head, done.answers.len()), (204, 213, 4));
     assert!(matches!(done.answers[3].1.verdict, Verdict::Rejected { reason: Reason::Forbidden { .. } }));
     let quiet = s.beat(vec![(anna(), one("a1", 5, NOW)), (viewer(), one("a1", 5, NOW))]);
     assert_eq!((s.journal().rows_written, quiet.entries.len(), quiet.answers.len()), (2, 0, 2), "a beat that changes nothing is not stored");
@@ -90,12 +91,12 @@ fn nothing_is_answered_before_it_is_stored_and_a_failed_write_means_it_did_not_h
     assert_eq!(verdicts[0], Verdict::rejected(Reason::Quota), "the day's allowance is used up: the device keeps the edit and tries much later");
     assert!(matches!(verdicts[1], Verdict::Rejected { reason: Reason::Forbidden { .. } }), "a refusal does not depend on the storage");
     assert!(matches!(verdicts[2], Verdict::Accepted { applied: 0, stale: 1, .. }), "nor does 'that is already so'… of a beat that is gone");
-    assert!(failed.entries.is_empty() && s.aktion.head() == 7);
+    assert!(failed.entries.is_empty() && s.aktion.head() == 9);
     assert_eq!(all_of(&mut s.aktion), before, "the server forgot what it judged");
     s.journal().fail_in = Some((1, Fault::Failed("disk".into())));
     assert_eq!(s.beat(vec![(anna(), one("a1", 1, NOW))]).answers[0].1.verdict, Verdict::rejected(Reason::Storage));
     assert!(s.beat(vec![(anna(), one("a1", 1, NOW))]).answers[0].1.verdict.is_accepted(), "sent again, it happens");
-    assert_eq!(s.aktion.head(), 8);
+    assert_eq!(s.aktion.head(), 11, "the mark, and the house its Lauf counts");
 }
 
 #[test]

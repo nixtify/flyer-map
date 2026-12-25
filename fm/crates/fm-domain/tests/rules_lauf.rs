@@ -112,6 +112,8 @@ fn what_is_said_late_is_put_at_its_time() {
 #[test]
 fn several_laeufe_run_in_one_gebiet_and_each_counts_its_own_houses() {
     let mut b = Bench::furnished();
+    // only the two of this test are under way there
+    b.ok(&anna(), end("da-a1"));
     b.ok(&anna(), run_start("l1", "a1"));
     b.ok(&lead(), run_start("l2", "a1"));
     assert_eq!(b.no(&admin(), run_start("l1", "a2")), Reason::Exists);
@@ -120,41 +122,51 @@ fn several_laeufe_run_in_one_gebiet_and_each_counts_its_own_houses() {
     let first = b.run(&anna(), done(1, NOW, "anna", "l1"));
     assert!(matches!(first.events.as_slice(), [Event::MarkSet { lauf: Some(_), .. }, Event::LaufSet { lauf, .. }] if lauf.houses == 1));
     b.ok(&lead(), done(2, NOW, "lea", "l2"));
-    b.ok(&anna(), one("a1", 3, Status::Completed, NOW, "anna"));
+    let none = Body::Marks { blatt: blatt("a1"), marks: vec![mark(house(3), Status::Completed, stamp(NOW, "anna"))] };
+    assert_eq!(b.refused(&anna(), none), [Reason::OhneLauf]);
     let houses = |b: &Bench| (lauf(b, "l1").houses, lauf(b, "l2").houses);
-    assert_eq!(houses(&b), (1, 1), "the third was made in none");
+    assert_eq!(houses(&b), (1, 1), "the third was made in none, so it is not taken");
     assert_eq!(b.ok(&anna(), done(1, NOW, "anna", "l1")), (0, 1));
     assert_eq!(houses(&b), (1, 1), "sent twice, counted once");
     b.ok(&lead(), done(1, NOW + 1, "lea", "l2"));
     assert_eq!(houses(&b), (0, 2), "the later mark says who did the house");
-    b.ok(&anna(), one("a1", 1, Status::Open, NOW + 2, "anna"));
+    b.ok(&anna(), marks("a1", vec![in_lauf("l1", mark(house(1), Status::Open, stamp(NOW + 2, "anna")))]));
     assert_eq!(houses(&b), (0, 1), "undone");
 }
 
-/// A mark is never lost over its Lauf: one that cannot be so just counts for none.
+/// A house is marked in a Lauf it can have been made in, or not at all. A phone without a network has not heard of an end: for a day after it, what
+/// it marks still counts.
 #[test]
-fn a_mark_counts_for_a_lauf_it_can_have_been_made_in() {
+fn a_mark_is_taken_only_in_a_lauf_it_can_have_been_made_in() {
+    const DAY: u64 = fm_domain::judge::RESUME_WITHIN_MS;
     let mut b = Bench::furnished();
     b.ok(&lead(), run_start("l1", "a1"));
     b.now = NOW + HOUR;
     b.ok(&lead(), end("l1"));
     b.now = NOW + 2 * HOUR;
-    let of = |b: &Bench, n: usize| b.sheet("a1").marks[&house(n)].lauf.clone();
+    let of = |b: &Bench, n: usize| b.sheet("a1").marks.get(&house(n)).map(|m| m.lauf.clone());
     assert_eq!(b.ok(&anna(), done(1, NOW + 30 * MIN, "late", "l1")), (1, 0));
-    assert_eq!((of(&b, 1), lauf(&b, "l1").houses), (Some(id("l1")), 1), "a phone that was offline: made before the end");
-    for (n, wall, run) in [(2, NOW + HOUR + 1, "l1"), (3, NOW, "nix")] {
-        assert_eq!(b.ok(&anna(), done(n, wall, "anna", run)), (1, 0));
-        assert_eq!(of(&b, n as usize), None, "{run}");
-    }
+    assert_eq!((of(&b, 1), lauf(&b, "l1").houses), (Some(Some(id("l1"))), 1), "a phone that was offline: made before the end");
+    assert_eq!(b.ok(&anna(), done(2, NOW + HOUR + 1, "anna", "l1")), (1, 0));
+    assert_eq!((of(&b, 2), lauf(&b, "l1").houses), (Some(Some(id("l1"))), 2), "made after an end it had not heard of");
+    assert_eq!(b.refused(&anna(), done(3, NOW, "anna", "nix")), [Reason::OhneLauf]);
     // another Gebiet's, and a private one
     b.ok(&ben(), run_start("l2", "a2"));
-    b.ok(&anna(), done(4, NOW, "anna", "l2"));
-    assert_eq!(of(&b, 4), None);
+    assert_eq!(b.refused(&anna(), done(4, NOW, "anna", "l2")), [Reason::OhneLauf]);
     b.ok(&lead(), run_start("l3", "a1"));
     b.ok(&lead(), Body::RunUpdate { id: id("l3"), persons: None, join: Some(Join::Privat), paused: None, at: None });
-    b.ok(&anna(), done(5, NOW, "anna", "l3"));
+    assert_eq!(b.refused(&anna(), done(5, NOW, "anna", "l3")), [Reason::OhneLauf], "a private one is not there");
     b.ok(&lead(), done(6, NOW, "lea", "l3"));
-    assert_eq!((of(&b, 5), of(&b, 6)), (None, Some(id("l3"))));
+    assert_eq!([3, 4, 5].map(|n| of(&b, n)), [None, None, None], "what is refused is not stored");
+    assert_eq!(of(&b, 6), Some(Some(id("l3"))));
+    // a day after the end it is too late, unless it is added on purpose
+    let end_at = NOW + HOUR;
+    b.now = end_at + DAY + 2;
+    assert_eq!(b.ok(&anna(), done(7, end_at + DAY, "anna", "l1")), (1, 0));
+    assert_eq!(b.refused(&anna(), done(8, end_at + DAY + 1, "anna", "l1")), [Reason::RunEnded]);
+    let added = in_lauf("l1", mark(house(8), Status::Completed, stamp(end_at + DAY + 1, "anna")));
+    assert_eq!(b.ok(&anna(), marks("a1", vec![fm_domain::MarkIn { nachtrag: true, ..added }])), (1, 0));
+    assert_eq!(lauf(&b, "l1").houses, 4);
 }
 
 /// Going on with an ended Lauf (FEATURES.md D1, "nachtragen"): within a day of its end, by who may start one. What was between was a pause.
@@ -189,6 +201,7 @@ fn a_lauf_of_a_deleted_gebiet_is_not_gone_on_with() {
     let mut b = Bench::furnished();
     b.ok(&lead(), run_start("l1", "a1"));
     b.ok(&lead(), end("l1"));
+    b.ok(&lead(), end("da-a1"));
     b.ok(&admin(), Body::GebietRemove { id: gebiet("a1"), base_rev: 1 });
     assert_eq!(b.no(&admin(), resume("l1")), Reason::Deleted);
 }

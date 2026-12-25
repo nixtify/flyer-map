@@ -5,7 +5,7 @@ use super::{
     tools::{self, Hit},
 };
 use crate::core::Core;
-use fm_domain::{Action, BlattId, GebietId, Key, LaufId, Status};
+use fm_domain::{BlattId, Body, GebietId, Join, Key, LaufId, LaufIn, Status};
 use fm_field::{geo, LngLat};
 use leptos::prelude::*;
 
@@ -47,17 +47,26 @@ pub fn work_in(core: Core, ui: Ui, gebiet: &GebietId) {
     ui.choosing.set(false);
     ui.bare.set(false);
     ui.walk.set(Vec::new());
-    let may = core.peek(|i| i.device.may(Action::Mark, gebiet, crate::core::now())).unwrap_or(false);
+    let may = core.peek(|i| i.device.marks_in(&BlattId::own(gebiet), crate::core::now())).unwrap_or(false);
     ui.tool.set(if may { Tool::Tap } else { Tool::Look });
     ui.pick(None);
     show_gebiet(core, ui, gebiet);
 }
 
-/// Into the Gebiet, marking; out with this Lauf, or with none.
+/// Into the Gebiet, marking; out with this Lauf, or with none (then only to look, where it takes a Lauf to mark).
 pub fn go_out(core: Core, ui: Ui, gebiet: &GebietId, lauf: Option<LaufId>) {
     ui.close();
-    work_in(core, ui, gebiet);
     core.join_lauf(lauf);
+    work_in(core, ui, gebiet);
+}
+
+/// Into the Gebiet to put something right while nobody is out with a Lauf: it stands in its history on its own, until the person is done.
+pub fn correct(core: Core, ui: Ui, gebiet: &GebietId) {
+    let id = crate::screens::forms::new_lauf();
+    let run = LaufIn { id: id.clone(), blatt: BlattId::own(gebiet), persons: 1, join: Join::Privat, sonder: true, at: None };
+    if crate::screens::gebiet::act_ok(core, ui, Body::RunStart { run }) {
+        go_out(core, ui, gebiet, Some(id));
+    }
 }
 
 /// The app was closed while its person was out with a Lauf: they are where they were, marking in it. If it has ended since, they are done.

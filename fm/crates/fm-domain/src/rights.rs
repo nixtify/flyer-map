@@ -214,7 +214,9 @@ impl<'a> Ctx<'a> {
         match event {
             Event::LaufSet { lauf, moved: true } | Event::LaufEnded { lauf } => {
                 let from_elsewhere = || guest_from_the_aktion(caller, world, lauf, self.org, self.aktion, self.now).is_some();
-                self.joined(caller, &lauf.id) || (lauf.join == Join::Alle && from_elsewhere())
+                // deleted since: who had come from elsewhere can no longer be told from it, nor do they hear that it was deleted
+                let gone = || world.gebiet(&lauf.blatt.gebiet).is_none() && !self.sees_lauf(world, lauf);
+                self.joined(caller, &lauf.id) || (lauf.join == Join::Alle && (from_elsewhere() || gone()))
             }
             _ => false,
         }

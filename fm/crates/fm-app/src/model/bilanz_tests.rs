@@ -9,6 +9,9 @@ fn at(ms: u64) -> Moment {
 fn eintrag(lauf: &str, started_at: u64, houses: u32, percent: u32, geschaetzt: u64) -> Eintrag {
     Eintrag {
         lauf: LaufId::new(lauf),
+        sonder: false,
+        reopened: 0,
+        later: 0,
         gruppe: None,
         started_at,
         until: started_at,
@@ -45,6 +48,16 @@ fn the_timeline_is_newest_first_with_the_rest_at_its_foot() {
             ("Ohne Lauf", "", Some("+5 %"), 5),
         ]
     );
+    // neither the one person of a Sonderänderung nor its minute says anything
+    let right = |houses, reopened, later| {
+        let v = Verlauf { eintraege: vec![Eintrag { sonder: true, reopened, later, ..eintrag("c", 1, houses, houses, 0) }], ..Verlauf::default() };
+        let point = punkte(&v, true, at(21), at).remove(0);
+        (point.line, point.plus)
+    };
+    assert_eq!(right(4, 0, 0), ("Sonderänderung".into(), Some("+4 %".into())));
+    assert_eq!(right(4, 1, 0), ("Sonderänderung · 1 wieder offen".into(), Some("+4 %".into())));
+    assert_eq!(right(0, 2, 0), ("Sonderänderung · 2 wieder offen".into(), None), "not +0 %");
+    assert_eq!(right(0, 0, 2), ("Sonderänderung · 2 später".into(), None), "a word of its own");
     let points = punkte(&v, false, at(21), at);
     assert!(points.len() == 2 && points.iter().all(|p| p.plus.is_none()), "without the marks no share is said, also no 0 %");
 }

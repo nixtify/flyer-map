@@ -100,13 +100,13 @@ fn each_device_is_told_what_it_may_know() {
     live.send(ADMIN, area("a3", Art::Austeilen, None, None, square(2, 0), 0));
     live.send(ADMIN, one("h1", 1));
     let out = live.commit();
-    assert_eq!(told(&out, ADMIN), "answers[ok ok], entries[mark-set mark-set gebiet-set mark-set], progress[a1 a2 a3 a3!e h1]");
+    assert_eq!(told(&out, ADMIN), "answers[ok ok], entries[mark-set lauf-set mark-set lauf-set gebiet-set mark-set], progress[a1 a2 a3 a3!e h1]");
     assert_eq!(
         told(&out, ANNA),
-        "answers[ok], entries[mark-set gebiet-set], progress[a1 a2 a3 a3!e]",
+        "answers[ok], entries[mark-set lauf-set gebiet-set], progress[a1 a2 a3 a3!e]",
         "her mark, the new outline and how far all are; not ben's marks, nothing of Abholen"
     );
-    assert_eq!(told(&out, BEN), "answers[ok no], entries[mark-set gebiet-set], progress[a1 a2 a3 a3!e]");
+    assert_eq!(told(&out, BEN), "answers[ok no], entries[mark-set lauf-set gebiet-set], progress[a1 a2 a3 a3!e]");
     assert_eq!(
         told(&out, HUGO),
         "entries[gebiet-set mark-set], progress[a1 a2 a3 a3!e h1]",
@@ -127,7 +127,7 @@ fn whoever_sees_more_or_less_than_before_starts_over_and_nobody_else_does() {
     assert_eq!(told(&out, HUGO), "entries[gebiet-set], progress[a1 a1!e]", "who distributes there is nothing to him: he keeps what he has");
     live.send(ADMIN, one("a1", 1));
     let out = live.commit();
-    assert_eq!((told(&out, ANNA), told(&out, BEN)), ("entries[], progress[a1]".into(), "entries[mark-set], progress[a1]".into()));
+    assert_eq!((told(&out, ANNA), told(&out, BEN)), ("entries[], progress[a1]".into(), "entries[mark-set lauf-set], progress[a1]".into()));
 }
 
 #[test]
@@ -141,8 +141,16 @@ fn a_device_that_comes_back_gets_what_it_missed_or_is_told_to_start_over() {
     live.send(ADMIN, one("a1", 2));
     assert_eq!(told(&live.channel.connect(&live.aktion, ANNA, anna(), NOW), ANNA), "hello");
     let back = live.say(ANNA, ClientMsg::Subscribe { since: Some(head) });
-    assert_eq!(told(&back, ANNA), "entries[mark-set mark-set], progress[a1 a1!e a2 a2!e]", "the open beat was stored first; ben's mark is not hers to see");
-    assert_eq!(told(&back, ADMIN), "answers[ok], entries[mark-set], progress[a1], presence[admin ben hugo]", "anna had gone; she is back with the next beat");
+    assert_eq!(
+        told(&back, ANNA),
+        "entries[mark-set lauf-set mark-set lauf-set], progress[a1 a1!e a2 a2!e]",
+        "the open beat was stored first; ben's mark is not hers to see"
+    );
+    assert_eq!(
+        told(&back, ADMIN),
+        "answers[ok], entries[mark-set lauf-set], progress[a1], presence[admin ben hugo]",
+        "anna had gone; she is back with the next beat"
+    );
     assert_eq!(told(&live.commit(), ADMIN), "presence[admin anna ben hugo]");
     assert_eq!(told(&live.say(ANNA, ClientMsg::Subscribe { since: Some(head + 99) }), ANNA), "resync", "a position that never was");
 }
@@ -188,7 +196,7 @@ fn presence_is_told_when_it_changes_and_the_channel_survives_a_sleep_of_the_serv
     live.channel = Channel::restore(&live.aktion, 4_000, kept, NOW);
     live.send(ADMIN, one("a1", 5));
     let out = live.commit();
-    assert_eq!(told(&out, ANNA), "entries[mark-set], progress[a1]");
+    assert_eq!(told(&out, ANNA), "entries[mark-set lauf-set], progress[a1]");
     assert_eq!(told(&out, BEN), "", "ben's socket was not among those kept");
 }
 

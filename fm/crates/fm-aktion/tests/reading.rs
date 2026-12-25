@@ -2,7 +2,7 @@
 //! beats against the server and against the bare rules end in the same state, through waking and through failed writes.
 use fm_aktion::{Aktion, Config, Fault, MemJournal};
 use fm_domain::{
-    clock::ClockState, handle, judge::SERVER, Art, Aufgabe, BlattId, Body, Caller, Event, FertigIn, Frame, Key, Limits, Reason, Sheet, Status, World,
+    clock::ClockState, handle, judge::SERVER, Art, Aufgabe, BlattId, Body, Caller, Event, FertigIn, Frame, Join, Key, Limits, Reason, Sheet, Status, World,
 };
 use fm_protocol::{Catchup, SheetPage};
 use fm_testkit::*;
@@ -13,8 +13,15 @@ fn frame() -> Frame {
 }
 
 fn furnished(config: Config) -> Aktion<MemJournal> {
+    furnished_with(config, furniture())
+}
+/// Nobody is or was out yet.
+fn quiet() -> Aktion<MemJournal> {
+    furnished_with(Config::default(), furniture().into_iter().filter(|b| !matches!(b, Body::RunStart { .. })).collect())
+}
+fn furnished_with(config: Config, bodies: Vec<Body>) -> Aktion<MemJournal> {
     let mut aktion = Aktion::open(MemJournal::default(), frame(), config).expect("open");
-    for (i, body) in furniture().into_iter().enumerate() {
+    for (i, body) in bodies.into_iter().enumerate() {
         aktion.submit(0, &admin(), command(&format!("f{i}"), body), NOW);
     }
     assert!(aktion.commit().answers.iter().all(|(_, a)| a.verdict.is_accepted()));
@@ -48,15 +55,15 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
             s.world.laeufe.len(),
         )
     };
-    assert_eq!(seen(&mut a, &admin()), ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 1), "nothing deleted");
-    assert_eq!(seen(&mut a, &anna()), ("a1 a2".into(), "a1 a1!e a2 a2!e".into(), 2, 1), "the outlines of her world and how far it is");
-    assert_eq!(seen(&mut a, &ben()), ("a1 a2".into(), "a1 a1!e a2 a2!e".into(), 2, 0), "a Lauf under way is of those who may read its Gebiet");
+    assert_eq!(seen(&mut a, &admin()), ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 3), "nothing deleted");
+    assert_eq!(seen(&mut a, &anna()), ("a1 a2".into(), "a1 a1!e a2 a2!e".into(), 2, 2), "the outlines of her world and how far it is");
+    assert_eq!(seen(&mut a, &ben()), ("a1 a2".into(), "a1 a1!e a2 a2!e".into(), 2, 1), "a Lauf under way is of those who may read its Gebiet");
     assert_eq!(
         seen(&mut a, &helper("hugo")),
         ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 0),
         "a Helper may collect everywhere, and learns of the distributing only how far it is"
     );
-    assert_eq!(seen(&mut a, &guest("gast", &["l1"])), ("a1".into(), "a1".into(), 0, 1), "a guest of the Lauf: that Gebiet in that task, nothing else");
+    assert_eq!(seen(&mut a, &guest("gast", &["l1"])), ("a1".into(), "a1".into(), 0, 2), "a guest of the Lauf: that Gebiet in that task and who is out there");
     assert!(matches!(a.snapshot(&stranger(), NOW), Err(Reason::Forbidden { .. })));
     let snapshot = a.snapshot(&anna(), NOW).expect("snapshot");
     assert_eq!((snapshot.head, snapshot.tallies[&blatt("a1")].houses), (a.head(), [0, 1, 0, 0]));
@@ -83,7 +90,7 @@ fn whoever_knows_how_far_a_gebiet_is_knows_that_it_is_done() {
 /// What was done stays part of how far the Aktion is, however long ago it was (FEATURES.md W11).
 #[test]
 fn a_lauf_that_ended_long_ago_is_still_in_the_snapshot() {
-    let mut a = furnished(Config::default());
+    let mut a = quiet();
     beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
     beat(&mut a, "e1", &lead(), Body::RunEnd { id: fm_domain::LaufId::new("l1"), at: None });
     let half_a_year = NOW + 180 * 24 * 60 * 60 * 1000;
@@ -96,7 +103,7 @@ fn a_lauf_that_ended_long_ago_is_still_in_the_snapshot() {
 /// Who comes later counts the same Läufe under the same names as who was there: the Gebiet and the Gruppe of a Lauf come along when they are gone.
 #[test]
 fn what_a_lauf_names_stays_in_the_snapshot_when_it_is_deleted() {
-    let mut a = furnished(Config::default());
+    let mut a = quiet();
     let id = fm_domain::LaufId::new("l1");
     beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
     beat(&mut a, "e1", &lead(), Body::RunEnd { id: id.clone(), at: None });
@@ -115,7 +122,7 @@ fn what_a_lauf_names_stays_in_the_snapshot_when_it_is_deleted() {
 
 #[test]
 fn a_deleted_gruppe_is_known_before_the_lauf_that_names_it_is_seen() {
-    let mut a = furnished(Config::default());
+    let mut a = quiet();
     beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
     beat(&mut a, "give", &admin(), area("a1", Art::Austeilen, None, None, square(0, 0), 1));
     beat(&mut a, "rx", &admin(), Body::GruppeRemove { id: fm_domain::GruppeId::new("nord"), base_rev: 1 });
@@ -193,26 +200,47 @@ fn catching_up_shows_what_the_caller_may_see_and_says_when_it_is_too_late() {
         Catchup::Resync { .. } => "resync".into(),
     };
     let all = a.catchup(&anna(), 0, 100, NOW).expect("catch up");
-    assert_eq!(kinds(&all), "gruppe-set gruppe-set gebiet-set gebiet-set", "the Gruppen and the outlines of her world; nothing of Abholen");
-    assert!(matches!(all, Catchup::Entries { next: 7, head: 7, more: false, .. }), "her position is the head, past what she may not see");
+    assert_eq!(kinds(&all), "gruppe-set gruppe-set gebiet-set gebiet-set lauf-set", "the Gruppen and the outlines of her world; nothing of Abholen");
+    assert!(matches!(all, Catchup::Entries { next: 9, head: 9, more: false, .. }), "her position is the head, past what she may not see");
     let Catchup::Entries { entries, next, more, .. } = a.catchup(&anna(), 0, 3, NOW).expect("page") else { panic!("entries") };
     assert_eq!((entries.len(), next, more), (3, 3, true));
-    assert_eq!(kinds(&a.catchup(&anna(), next, 3, NOW).expect("page")), "gebiet-set");
+    assert_eq!(kinds(&a.catchup(&anna(), next, 3, NOW).expect("page")), "gebiet-set lauf-set");
     beat(&mut a, "m1", &anna(), one("a1", 1, NOW));
     beat(&mut a, "m2", &ben(), one("a2", 1, NOW));
     beat(&mut a, "m3", &anna(), one("a1", 2, NOW));
-    assert_eq!(kinds(&a.catchup(&anna(), 7, 100, NOW).expect("catch up")), "mark-set mark-set", "read back from the log: two of three are hers to see");
-    assert_eq!(kinds(&a.catchup(&ben(), 9, 100, NOW).expect("catch up")), "");
-    assert_eq!(kinds(&a.catchup(&anna(), 11, 100, NOW).expect("ahead")), "resync", "ahead of everything that ever was");
+    assert_eq!(
+        kinds(&a.catchup(&anna(), 9, 100, NOW).expect("catch up")),
+        "mark-set lauf-set mark-set lauf-set",
+        "read back from the log: two of three are hers to see"
+    );
+    assert_eq!(kinds(&a.catchup(&ben(), 13, 100, NOW).expect("catch up")), "");
+    assert_eq!(kinds(&a.catchup(&anna(), 16, 100, NOW).expect("ahead")), "resync", "ahead of everything that ever was");
     assert!(matches!(a.catchup(&stranger(), 0, 100, NOW), Err(Reason::Forbidden { .. })));
     for n in 0..8 {
         beat(&mut a, &format!("x{n}"), &anna(), one("a1", 10 + n, NOW));
     }
-    assert!(a.floor() >= 7, "the ring of six beats has overwritten the start: floor {}", a.floor());
+    assert!(a.floor() >= 9, "the ring of six beats has overwritten the start: floor {}", a.floor());
     assert_eq!(kinds(&a.catchup(&anna(), a.floor() - 1, 100, NOW).expect("behind")), "resync");
     assert_eq!(kinds(&a.catchup(&anna(), a.floor(), 100, NOW).expect("just kept")).split(' ').count() as u64, a.head() - a.floor());
     let mut woken = Aktion::open(a.journal_mut().clone(), frame(), Config { ring: 6, save_every: 2, ..Config::default() }).expect("wake");
     assert_eq!(woken.catchup(&anna(), a.floor(), 100, NOW), a.catchup(&anna(), a.floor(), 100, NOW), "a woken server keeps the same log");
+}
+
+/// A Lauf open to all showed her the Gebiet. Its end takes that from her, so nobody tells her that the Gebiet was deleted after it.
+#[test]
+fn whoever_missed_the_end_of_a_lauf_and_that_its_gebiet_was_deleted_starts_over() {
+    let mut a = quiet();
+    let id = fm_domain::LaufId::new("l1");
+    beat(&mut a, "c", &admin(), collect("l1", "h1"));
+    beat(&mut a, "open", &admin(), Body::RunUpdate { id: id.clone(), persons: None, join: Some(Join::Alle), paused: None, at: None });
+    let sees = |a: &mut Aktion<MemJournal>| a.snapshot(&anna(), NOW).expect("snapshot").world.gebiete.contains_key(&gebiet("h1"));
+    assert!(sees(&mut a));
+    let since = a.head();
+    beat(&mut a, "end", &admin(), Body::RunEnd { id, at: None });
+    beat(&mut a, "gone", &admin(), Body::GebietRemove { id: gebiet("h1"), base_rev: 1 });
+    assert!(!sees(&mut a) && a.world().gebiet(&gebiet("h1")).is_none());
+    assert!(matches!(a.catchup(&anna(), since, 100, NOW), Ok(Catchup::Resync { .. })));
+    assert!(matches!(a.catchup(&admin(), since, 100, NOW), Ok(Catchup::Entries { .. })), "who hears of the deletion needs nothing more");
 }
 
 #[test]
@@ -319,7 +347,7 @@ fn the_keeping_adds_nothing_to_the_rules_and_loses_nothing() {
 /// A whole season of Läufe has to come through a phone's network with the snapshot: 500, each with a clock that was changed 20 times.
 #[test]
 fn a_long_history_keeps_the_snapshot_small() {
-    let mut a = furnished(Config::default());
+    let mut a = quiet();
     let bare = serde_json::to_vec(&a.snapshot(&admin(), NOW).expect("snapshot")).expect("json").len();
     for n in 0..500 {
         let (began, id) = (NOW + n * 60_000 * 90, fm_domain::LaufId::new(format!("lauf-{n}")));

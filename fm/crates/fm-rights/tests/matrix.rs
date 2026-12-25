@@ -9,7 +9,7 @@ const VERTEILEN: Aufgabe = Aufgabe::Verteilen;
 const EINSAMMELN: Aufgabe = Aufgabe::Einsammeln;
 
 /// One letter for each action that asks for a capability.
-const LETTERS: [(char, Action); 17] = [
+const LETTERS: [(char, Action); 18] = [
     ('r', Action::Read),
     ('t', Action::ReadNotes),
     ('m', Action::Mark),
@@ -27,16 +27,17 @@ const LETTERS: [(char, Action); 17] = [
     ('n', Action::CountPersons),
     ('i', Action::LetIn),
     ('e', Action::EditEnded),
+    ('z', Action::Sonderaenderung),
 ];
 
 /// Role, place, what is allowed on a Gebiet there where it is distributed, and where it is collected.
 fn table() -> Vec<(Role, Scope, &'static str, &'static str)> {
     let (aktion, gruppe, gebiet) = (at_aktion("a1"), at_gruppe("a1", "g1"), at_gebiet("a1", "x1"));
     vec![
-        (Role::Owner, at_org(), "rtmadglcAPSwkonie", "rtmadglcAPSwkonie"),
-        (Role::Admin, at_org(), "rtmadglcAPwkonie", "rtmadglcAPwkonie"),
-        (Role::Admin, aktion.clone(), "rtmadglcAPwkonie", "rtmadglcAPwkonie"),
-        (Role::Lead, gruppe.clone(), "rtmadglcPwkonie", "rtmadglcPwkonie"),
+        (Role::Owner, at_org(), "rtmadglcAPSwkoniez", "rtmadglcAPSwkoniez"),
+        (Role::Admin, at_org(), "rtmadglcAPwkoniez", "rtmadglcAPwkoniez"),
+        (Role::Admin, aktion.clone(), "rtmadglcAPwkoniez", "rtmadglcAPwkoniez"),
+        (Role::Lead, gruppe.clone(), "rtmadglcPwkoniez", "rtmadglcPwkoniez"),
         (Role::Member, gruppe.clone(), "rtmalcwkoni", "rtmalcwkoni"),
         (Role::Member, gebiet.clone(), "rtmalcwkoni", ""),
         (Role::Helper, aktion.clone(), "", "rc"),

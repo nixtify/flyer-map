@@ -159,6 +159,7 @@ fn all() -> Vec<Topic> {
         topic!(Runs, Runs, hilfe_lauf_starten, hilfe_lauf_starten_antwort, hilfe_lauf_starten_auch),
         topic!(Runs, LetsIn, hilfe_lauf_gaeste, hilfe_lauf_gaeste_antwort, hilfe_lauf_gaeste_auch),
         topic!(Runs, Runs, hilfe_lauf_beenden, hilfe_lauf_beenden_antwort, hilfe_lauf_beenden_auch),
+        topic!(Runs, Runs, hilfe_berichtigen, hilfe_berichtigen_antwort, hilfe_berichtigen_auch),
         topic!(Runs, Guest, hilfe_gast, hilfe_gast_antwort, hilfe_gast_auch),
         topic!(Collecting, Collects, hilfe_abholen, hilfe_abholen_antwort, hilfe_abholen_auch),
         topic!(Collecting, Collects, hilfe_abholen_fertig, hilfe_abholen_fertig_antwort, hilfe_abholen_fertig_auch),

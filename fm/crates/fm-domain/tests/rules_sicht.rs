@@ -10,7 +10,7 @@ fn id() -> LaufId {
 }
 fn open_for(join: Join) -> Bench {
     let mut b = Bench::furnished();
-    b.ok(&anna(), Body::RunStart { run: LaufIn { id: id(), blatt: blatt("a1"), persons: 2, join, at: None } });
+    b.ok(&anna(), Body::RunStart { run: LaufIn { id: id(), blatt: blatt("a1"), persons: 2, join, sonder: false, at: None } });
     b
 }
 fn open_to(join: Join) -> Body {
@@ -116,7 +116,7 @@ fn only_who_is_let_in_from_elsewhere_comes_and_goes() {
 fn a_lauf_open_to_all_is_for_those_who_work_in_its_task() {
     let mut b = Bench::furnished();
     b.ok(&admin(), collected_by(area("a1", fm_domain::Art::Austeilen, Some("nord"), None, square(0, 0), 1), "nord"));
-    b.ok(&anna(), Body::RunStart { run: LaufIn { id: id(), blatt: blatt("a1!e"), persons: 2, join: Join::Alle, at: None } });
+    b.ok(&anna(), Body::RunStart { run: LaufIn { id: id(), blatt: blatt("a1!e"), persons: 2, join: Join::Alle, sonder: false, at: None } });
     let mut one = ben();
     one.access.grants = vec![Grant::new(Role::Member, Scope::Gebiet { org: org(), aktion: aktion(), gebiet: gebiet("a2") })];
     assert_eq!((there(&b, &ben()).1, there(&b, &one).1), (true, false));

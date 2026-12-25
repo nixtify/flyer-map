@@ -83,7 +83,7 @@ pub(super) fn take(world: &World, cx: &Ctx, input: &CollectIn) -> Result<Judged,
         Some(lauf) => join(world, cx, lauf, personen, input.at),
         // in what is given to their Gruppe Members begin what their lead lets them begin; what is given to none is there to be taken
         None if resource.gruppe.is_some() && cx.require(Action::StartRun, &resource).is_err() => Err(Reason::Forbidden { why: Why::MissingCapability }),
-        None => begin(world, cx, &LaufIn { id, blatt, persons: personen, join: Join::Team, at: input.at }, &resource),
+        None => begin(world, cx, &LaufIn { id, blatt, persons: personen, join: Join::Team, sonder: false, at: input.at }, &resource),
     }
 }
 

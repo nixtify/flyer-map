@@ -15,9 +15,9 @@ pub fn gebiet_line(world: &World, g: &Gebiet, houses: u32) -> String {
     format!("{owner} · {}", t().allgemein_haeuser(houses))
 }
 
-/// The Läufe under way, newest first.
+/// The Läufe under way, newest first. (A Sonderänderung is none: nobody is out with it.)
 pub fn running(world: &World) -> Vec<&Lauf> {
-    let mut v: Vec<&Lauf> = world.laeufe.values().filter(|l| l.status == LaufStatus::Active).collect();
+    let mut v: Vec<&Lauf> = world.laeufe.values().filter(|l| l.status == LaufStatus::Active && !l.sonder).collect();
     v.sort_by_key(|l| std::cmp::Reverse(l.started_at));
     v
 }
@@ -29,6 +29,7 @@ pub fn resumable<'w>(world: &'w World, gebiet: &GebietId, now: u64) -> Option<&'
         .values()
         .filter(|l| {
             l.blatt == BlattId::own(gebiet)
+                && !l.sonder
                 && l.status == LaufStatus::Ended
                 && l.ended_at.is_some_and(|e| now.saturating_sub(e) <= fm_domain::judge::RESUME_WITHIN_MS)
         })
@@ -70,6 +71,37 @@ pub fn strongest(roles: impl Iterator<Item = Role>) -> Option<Role> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What somebody puts right alone is no Lauf one could go with or go on with.
+    #[test]
+    fn a_sonderaenderung_is_not_under_way() {
+        use fm_domain::{Join, LaufId};
+        let ended = |at: u64, sonder| Lauf {
+            id: LaufId::new(format!("l{at}")),
+            blatt: BlattId::own(&GebietId::new("g")),
+            gruppe: None,
+            persons: 1,
+            join: Join::Privat,
+            sonder,
+            touched: sonder,
+            mit: vec![],
+            status: LaufStatus::Ended,
+            started_at: 0,
+            ended_at: Some(at),
+            uhr: vec![],
+            regung: None,
+            geschaetzt: 0,
+            houses: 0,
+            by: "p".into(),
+            rev: 1,
+        };
+        let world = |laeufe: Vec<Lauf>| World { laeufe: laeufe.into_iter().map(|l| (l.id.clone(), l)).collect(), ..World::default() };
+        let g = GebietId::new("g");
+        let over = world(vec![ended(10, false), ended(20, true)]);
+        assert_eq!(resumable(&over, &g, 30).map(|l| l.ended_at), Some(Some(10)), "the Lauf, not what was put right after it");
+        let going = |sonder| Lauf { status: LaufStatus::Active, ended_at: None, ..ended(1, sonder) };
+        assert!(running_in(&world(vec![going(true)]), &g).is_none() && running_in(&world(vec![going(false)]), &g).is_some());
+    }
 
     #[test]
     fn the_clock_wraps_around_midnight_and_the_zone() {

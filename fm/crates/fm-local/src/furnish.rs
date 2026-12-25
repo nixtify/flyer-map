@@ -142,7 +142,7 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
     let began = now - 50 * 60 * 1000;
     let lauf = LaufId::new("lauf-nordstadt");
     let blatt = BlattId::own(&GebietId::new("nordstadt"));
-    let run = LaufIn { id: lauf.clone(), blatt, persons: 3, join: Join::Team, at: Some(began) };
+    let run = LaufIn { id: lauf.clone(), blatt, persons: 3, join: Join::Team, sonder: false, at: Some(began) };
     put(local, "p-lea", Body::RunStart { run }, now);
     // the rest of the work: in the last hours, by the people of the Gruppe
     for of in done {

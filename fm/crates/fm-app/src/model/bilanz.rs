@@ -188,7 +188,7 @@ pub struct Punkt {
     pub under_way: bool,
     pub title: String,
     pub line: String,
-    /// "+12 %"; `None` while the marks are not on the device.
+    /// "+12 %"; `None` while the marks are not on the device, and where nothing was added.
     pub plus: Option<String>,
     pub houses: u32,
 }
@@ -205,14 +205,17 @@ fn punkt(e: &Eintrag, held: bool, today: Moment, moment: &impl Fn(u64) -> Moment
     let title = if e.under_way { t().bilanz_laeuft_seit(said(begin, today)) } else { t().bilanz_beginn(begin.tag(), begin.uhrzeit()) };
     let houses = e.anteil.done + e.anteil.nope;
     let time = if e.vergessen { t().bilanz_vergessen() } else { how_long(&e.time) };
-    Punkt {
-        lauf: Some(e.lauf.clone()),
-        under_way: e.under_way,
-        title,
-        line: format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), time),
-        plus: held.then(|| plus(e.anteil.percent, houses)),
-        houses,
-    }
+    // (a Sonderänderung is one person and hardly any time: what it was says more)
+    let line = if e.sonder {
+        let open = (e.reopened > 0).then(|| t().laeufe_wieder_offen(e.reopened));
+        let later = (e.later > 0).then(|| t().laeufe_spaeter(e.later));
+        [Some(t().laeufe_sonderaenderung()), open, later].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    } else {
+        format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), time)
+    };
+    // one that settled no house added nothing, and its line says so
+    let plus = (held && !(houses == 0 && e.reopened + e.later > 0)).then(|| plus(e.anteil.percent, houses));
+    Punkt { lauf: Some(e.lauf.clone()), under_way: e.under_way, title, line, plus, houses }
 }
 
 /// The word that the whole Gebiet is done, with the houses it settled.

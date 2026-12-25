@@ -10,6 +10,7 @@ use crate::{
     core::Core,
     model::{bilanz, lauf, overview, words},
     screens::{bilanz::moment, gebiet::act},
+    text::t,
     ui::*,
 };
 use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
@@ -22,6 +23,10 @@ struct Seen {
     gebiet: GebietId,
     name: String,
     active: bool,
+    /// Not an outing but a Sonderänderung: no people, no time, nobody to let in.
+    sonder: bool,
+    /// A Sonderänderung of this person that is still open, here or on another device.
+    mine_open: bool,
     when: String,
     houses: u32,
     persons: u16,
@@ -56,13 +61,17 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         let now = crate::core::now();
         let active = l.status == LaufStatus::Active;
         // pauses do not count
-        let ran = if fm_bilanz::vergessen(l) { crate::text::t().bilanz_vergessen() } else { bilanz::how_long(&l.time(i.device.server_time(now))) };
-        let when = format!("{} · {ran}", bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment));
+        let when = if l.sonder {
+            bilanz::lauf_began(l.started_at, moment(now), moment)
+        } else {
+            let ran = if fm_bilanz::vergessen(l) { t().bilanz_vergessen() } else { bilanz::how_long(&l.time(i.device.server_time(now))) };
+            format!("{} · {ran}", bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment))
+        };
         let me = i.device.me().principal.clone();
         let sheet = i.device.sheet(&l.blatt);
         let held = sheet.is_some();
         let who = sheet
-            .map(|s| lauf::who_did(&s, id))
+            .map(|s| lauf::who_did(&s, id, l.sonder))
             .unwrap_or_default()
             .into_iter()
             .map(|(p, n)| {
@@ -78,6 +87,8 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             gebiet: l.blatt.gebiet.clone(),
             name: g.name.clone(),
             active,
+            sonder: l.sonder,
+            mine_open: active && l.sonder && l.by == i.device.me().principal,
             when,
             houses: l.houses,
             persons: l.persons,
@@ -86,10 +97,11 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             who,
             held,
             may_read: i.device.may_in(Action::Read, &l.blatt, now),
-            may_run: active && i.device.may_in(Action::StartRun, &l.blatt, now),
-            may_count: active && l.is_counted_by(&me) && i.device.may_in(Action::CountPersons, &l.blatt, now),
-            may_join: active && i.device.may_join(id, now),
+            may_run: active && !l.sonder && i.device.may_in(Action::StartRun, &l.blatt, now),
+            may_count: active && !l.sonder && l.is_counted_by(&me) && i.device.may_in(Action::CountPersons, &l.blatt, now),
+            may_join: active && !l.sonder && i.device.may_join(id, now),
             may_resume: !active
+                && !l.sonder
                 && i.device.may_in(Action::StartRun, &l.blatt, now)
                 && overview::running_in(world, &l.blatt.gebiet).is_none()
                 && overview::resumable(world, &l.blatt.gebiet, now).is_some_and(|r| &r.id == id),
@@ -135,16 +147,22 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
     let gebiet = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.gebiet.clone())).flatten();
     if let Some(g) = gebiet {
-        let own = BlattId::own(&g);
-        let wanted = core.peek(|i| !i.device.opened().contains(&own) && i.device.may_in(Action::Read, &own, crate::core::now())).unwrap_or(false);
-        if wanted {
-            core.open(&g);
-            on_cleanup(move || {
-                if ui.working.get_untracked().as_ref() != Some(&g) {
-                    core.close(&g);
-                }
-            });
-        }
+        let mine = StoredValue::new(false);
+        let g2 = g.clone();
+        // (the person can stop working there while the page is open: from then on it holds them itself)
+        Effect::new(move |_| {
+            ui.working.track();
+            let own = BlattId::own(&g2);
+            if core.peek(|i| !i.device.opened().contains(&own) && i.device.may_in(Action::Read, &own, crate::core::now())).unwrap_or(false) {
+                core.open(&g2);
+                mine.set_value(true);
+            }
+        });
+        on_cleanup(move || {
+            if mine.get_value() && ui.working.get_untracked().as_ref() != Some(&g) {
+                core.close(&g);
+            }
+        });
     }
     let ending = RwSignal::new(false);
     let lauf_id = StoredValue::new(lauf.clone());
@@ -162,13 +180,15 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
             view! {
                 <div class="stack lauf-sheet">
                     <div class="row">
-                        {s.active.then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
-                        <p class="body muted grow">{s.when.clone()}</p>
+                        {(s.active && !s.sonder).then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
+                        <p class="body muted grow">{if s.sonder { format!("{} · {}", s.name, s.when) } else { s.when.clone() }}</p>
                     </div>
                     <div class="stats" role="list">
-                        <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">"Häuser"</span></div>
-                        <div class="stat" role="listitem"><span class="stat-n">{s.persons}</span><span class="stat-l">"Personen"</span></div>
-                        <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">"gerade online"</span></div>
+                        <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">{t().laeufe_haeuser(s.houses)}</span></div>
+                        {(!s.sonder).then(|| view! {
+                            <div class="stat" role="listitem"><span class="stat-n">{s.persons}</span><span class="stat-l">"Personen"</span></div>
+                            <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">"gerade online"</span></div>
+                        })}
                     </div>
                     {s.may_read.then(|| view! { <h3 class="list-heading">"Wer hat wie viel"</h3> })}
                     {if !s.may_read {
@@ -227,6 +247,15 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                             <Button label="Mitmachen" tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click={
                                 let (g, id) = (g1.clone(), id.clone());
                                 move |()| actions::go_out(core, ui, &g, Some(id.clone()))
+                            } />
+                        </Show>
+                        <Show when=move || s.mine_open>
+                            <Button label=t().laeufe_sonderaenderung_fertig() tone=Tone::Filled size=Size::M block=true icon=IconName::Check on_click=move |()| {
+                                if s.out_with_it {
+                                    actions::stop_working(core, ui);
+                                } else {
+                                    act(core, ui, Body::RunEnd { id: lauf_id.get_value(), at: None }, "");
+                                }
                             } />
                         </Show>
                         <ButtonGroup>

@@ -46,7 +46,13 @@ fn title(core: Core, place: &Place) -> String {
         Place::Lauf(id) => core
             .read(|i| {
                 let w = i.device.world();
-                w.laeufe.get(id).and_then(|l| w.gebiet(&l.blatt.gebiet)).map(|g| t().navigation_lauf_in(&g.name))
+                w.laeufe.get(id).and_then(|l| Some((l, w.gebiet(&l.blatt.gebiet)?))).map(|(l, g)| {
+                    if l.sonder {
+                        t().laeufe_sonderaenderung()
+                    } else {
+                        t().navigation_lauf_in(&g.name)
+                    }
+                })
             })
             .flatten()
             .unwrap_or_else(|| t().navigation_lauf()),

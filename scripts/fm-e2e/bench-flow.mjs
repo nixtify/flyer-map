@@ -422,7 +422,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 11. the marker (FEATURES.md N5): one button at the bottom. It asks which Gebiet and how (with the Lauf under way, a new Lauf, without one),
+// 11. the marker (FEATURES.md N5): one button at the bottom. It asks which Gebiet and how (with the Lauf under way, a new Lauf, a Sonderänderung),
 //     then the bench takes its place, and "Fertig" brings it back. Being out with a Lauf is what the others see ("gerade online" in it).
 {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
@@ -459,12 +459,12 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   ok(!(await page.locator('.marker.open').count()), 'marker: Escape closes the card');
-  // the Nordstadt has a Lauf under way: with it, or without
+  // the Nordstadt has a Lauf under way: a member goes with it
   await marker.click();
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).click();
   await page.waitForTimeout(300);
   const how = await page.locator('.marker-card .list-item .list-headline').allTextContents();
-  ok(how.join('|') === 'Mitmachen|Ohne Lauf', `marker: with the Lauf under way or without (${how.join('|')})`);
+  ok(how.join('|') === 'Mitmachen', `marker: with the Lauf under way, and not without one (${how.join('|')})`);
   await shot(page, 'marker-how');
   await page.locator('.marker-card').getByRole('button', { name: /^Mitmachen/ }).click();
   await page.waitForSelector('.bench');
@@ -489,7 +489,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.marker-card').getByRole('button', { name: /^Am Hang/ }).click();
   await page.waitForTimeout(300);
   const how = await page.locator('.marker-card .list-item .list-headline').allTextContents();
-  ok(how.join('|') === 'Lauf starten|Ohne Lauf', `marker: no Lauf under way: start one, or without (${how.join('|')})`);
+  ok(how.join('|') === 'Lauf starten|Sonderänderung', `marker: no Lauf under way: start one, or put something right alone (${how.join('|')})`);
   await page.locator('.marker-card').getByRole('button', { name: /^Lauf starten/ }).click();
   await page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
   const working = await page.waitForSelector('.bench', { timeout: 5000 }).then(() => true, () => false);
@@ -610,7 +610,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const { context, page, errors } = await open(390, 844, 'Mitglied', false, { noVibrate: true });
   await page.getByRole('button', { name: 'Markieren' }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).tap();
-  await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).tap();
+  await page.locator('.marker-card').getByRole('button', { name: /^Mitmachen/ }).tap();
   await page.waitForSelector('.bench');
   await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 15000 });
   await page.waitForTimeout(800);
@@ -934,7 +934,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const title = await page.locator('.sheet.open .sheet-title, .sheet.open h2').first().textContent();
   ok(/^Lauf in /.test(title.trim()), `lauf: a Lauf under way opens its page (${title.trim()})`);
   const stats = await page.locator('.lauf-sheet .stat').allTextContents();
-  ok(stats.length === 3 && /Häuser/.test(stats[0]) && /Personen/.test(stats[1]), `lauf: its numbers (${stats.join(' | ')})`);
+  ok(stats.length === 3 && /^(1Haus|(?!1H)\d+Häuser)$/.test(stats[0]) && /Personen/.test(stats[1]), `lauf: its numbers (${stats.join(' | ')})`);
   // who set how many: from the marks of the Gebiet, which the page fetches (the Leitung does not work there)
   const houses = Number(stats[0].replace(/\D/g, ''));
   const listed = await page.waitForFunction(() => document.querySelectorAll('.lauf-sheet ul[aria-label="Wer hat wie viel"] .list-item').length > 0, null, { timeout: 5000 }).then(() => true, () => false);
@@ -1075,7 +1075,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.getByRole('button', { name: 'Markieren' }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).tap();
-  await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).tap();
+  await page.locator('.marker-card').getByRole('button', { name: /^Mitmachen/ }).tap();
   await page.waitForSelector('.bench');
   await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 15000 });
   await page.waitForTimeout(600);
@@ -1214,7 +1214,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   });
   await page.getByRole('button', { name: 'Markieren' }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).tap();
-  await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).tap();
+  await page.locator('.marker-card').getByRole('button', { name: /^Mitmachen/ }).tap();
   await page.waitForSelector('.bench');
   await page.waitForTimeout(400);
   ok(await page.evaluate(() => window.__wake) >= 1, 'settings: the screen stays on while marking');
@@ -1351,7 +1351,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
   await page.getByRole('button', { name: 'Markieren' }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).tap();
-  await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).tap();
+  await page.locator('.marker-card').getByRole('button', { name: /^Mitmachen/ }).tap();
   await page.waitForSelector('.bench');
   await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 15000 });
   await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 17.5 }));
@@ -1464,7 +1464,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
   await page.getByRole('button', { name: 'Markieren' }).tap();
   await page.locator('.marker-card').getByRole('button', { name: /^Nordstadt/ }).tap();
-  await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).tap();
+  await page.locator('.marker-card').getByRole('button', { name: /^Mitmachen/ }).tap();
   await page.waitForSelector('.bench');
   await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 15000 });
   await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 17.5 }));
@@ -1757,7 +1757,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     return [c.x + xs.reduce((a, p) => a + p.x, 0) / xs.length, c.y + xs.reduce((a, p) => a + p.y, 0) / xs.length];
   });
   await page.mouse.click(x, y);
-  await page.getByRole('button', { name: /Hier verteilen/ }).first().click();
+  await page.getByRole('button', { name: 'Hier verteilen' }).click();
   await page.waitForSelector('.bench');
   const count = () => page.evaluate(() => ['houses', 'dots'].reduce((n, s) => n + window.__field.all(s).length, 0));
   ok(await count() === 0, 'late houses: working before they are there');
@@ -2216,7 +2216,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   // read at one moment: the others go on working
   const line = await page.evaluate(() => ({ stand: document.querySelector('.bilanz-zahl').textContent, plus: [...document.querySelectorAll('.zeit-plus')].map((e) => e.textContent) }));
   const sum = line.plus.reduce((a, p) => a + (p.startsWith('+') ? parseInt(p.slice(1), 10) : 0), 0);
-  ok(line.plus.length === 5 && sum === parseInt(line.stand, 10) && sum > 0, `bilanz ${persona}: the shares add up to the number on top (${line.plus.join(' ')} = ${line.stand})`);
+  ok(line.plus.length === 4 && sum === parseInt(line.stand, 10) && sum > 0, `bilanz ${persona}: the shares add up to the number on top (${line.plus.join(' ')} = ${line.stand})`);
   await page.locator('.zeit').nth(1).click();
   ok(await page.locator('.lauf-sheet').waitFor({ timeout: 4000 }).then(() => true, () => false), `bilanz ${persona}: a point opens its Lauf`);
   if (lead) {
@@ -2324,10 +2324,95 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await old.evaluate(() => { const real = self.onmessage; self.onmessage = (e) => (e.data.kind === 'ground' ? setTimeout(() => { throw new Error('gone'); }) : real(e)); });
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
   await page.locator('.page .list-item:has-text("Am Hang")').click();
-  await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
+  for (let n = 0; n < 2; n++) { await page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click(); await page.waitForTimeout(400); }
   await page.waitForSelector('.bench');
   ok(await back() > 0 && thread() !== old, 'lost: a Gebiet that was only being opened opens all the same');
   ok(errors.length === 0, `lost: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 31. a Sonderänderung: the Leitung puts something right while nobody is out. It is no Lauf under way, is finished with "Fertig", and stands
+//     among the Läufe under its own name, without people.
+{
+  const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
+  await page.getByRole('button', { name: 'Markieren' }).click();
+  await page.locator('.marker-card').getByRole('button', { name: /^Am Hang/ }).click();
+  await page.locator('.marker-card').getByRole('button', { name: /^Sonderänderung/ }).click();
+  await page.waitForSelector('.bench-paint');
+  ok(await page.locator('.bench-tool').isVisible(), 'sonderänderung: straight to marking');
+  await page.waitForFunction(() => window.__field.all('houses').length > 20);
+  await page.evaluate(() => {
+    const m = window.__fmMap;
+    const r = window.__field.all('houses')[0].geometry.coordinates[0];
+    m.jumpTo({ center: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], zoom: 18 });
+  });
+  await page.waitForTimeout(600);
+  await page.mouse.click(195, 422);
+  await page.waitForTimeout(400);
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.startfeld').waitFor();
+  const out = await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-headline').allTextContents();
+  ok(!out.includes('Am Hang'), `sonderänderung: nobody is out with it (${out.join(', ')})`);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await page.waitForTimeout(400);
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.getByRole('button', { name: 'Läufe', exact: true }).click();
+  const row = page.locator('.page .list-item', { hasText: 'Sonderänderung' }).first();
+  await row.waitFor();
+  // (its last mark is counted with the next beat)
+  await row.filter({ hasText: '1 Haus' }).waitFor({ timeout: 8000 }).catch(() => {});
+  const text = await row.textContent();
+  ok(/Am Hang/.test(text) && / · \d+:\d\d1 Haus$/.test(text) && !/Person/.test(text), `sonderänderung: finished, on its own in the list (${text})`);
+  await row.click();
+  await page.locator('.sheet.open .lauf-sheet').waitFor();
+  const sheet = await page.locator('.sheet.open').textContent();
+  ok(/^Sonderänderung(?! in)/.test(sheet.trim()) && /1Haus/.test(sheet) && !/Personen|Mitmachen|Lauf beenden|Fortsetzen|Link teilen/.test(sheet), 'sonderänderung: its page asks nothing about people');
+  // who turns to a Lauf is done putting right
+  // (the sheet closes first, then the page under it)
+  for (let n = 0; n < 3 && await page.locator('.page, .sheet.open').count(); n++) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+  await page.getByRole('button', { name: 'Markieren' }).click();
+  await page.locator('.marker-card').getByRole('button', { name: /^Am Hang/ }).click();
+  await page.locator('.marker-card').getByRole('button', { name: /^Sonderänderung/ }).click();
+  await page.waitForSelector('.bench-paint');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item', { hasText: 'Nordstadt' }).click();
+  await page.locator('.sheet.open').getByRole('button', { name: 'Mitmachen' }).click();
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.getByRole('button', { name: 'Läufe', exact: true }).click();
+  await row.waitFor();
+  const left = await page.locator('.page .list-item', { hasText: 'Sonderänderung' }).allTextContents();
+  ok(left.length === 1 && left[0] === text, `sonderänderung: over once its person joins a Lauf, and without a change it is in no list (${left.join(' | ')})`);
+  ok(errors.length === 0, `sonderänderung: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 32. the page of a Sonderänderung on a wide screen, where it is open beside the work: "Fertig" on it ends the work, and it still says who did what
+{
+  const { context, page, errors } = await open(1280, 860, 'Leitung der Aktion');
+  await page.getByRole('button', { name: 'Markieren' }).click();
+  await page.locator('.marker-card').getByRole('button', { name: /^Am Hang/ }).click();
+  await page.locator('.marker-card').getByRole('button', { name: /^Sonderänderung/ }).click();
+  await page.waitForSelector('.bench-paint');
+  await page.waitForFunction(() => window.__field.all('houses').length > 20);
+  const at = await page.evaluate(() => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+    const r = window.__field.all('houses')[0].geometry.coordinates[0];
+    m.jumpTo({ center: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], zoom: 18 });
+    return [c.x + c.width / 2, c.y + c.height / 2];
+  });
+  await page.waitForTimeout(600);
+  await page.mouse.click(...at);
+  await page.getByRole('button', { name: 'Läufe', exact: true }).click();
+  await page.locator('.panel .list-item', { hasText: 'Sonderänderung' }).first().click();
+  const sheet = page.locator('.sheet.open');
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
+  await page.waitForTimeout(1200);
+  const said = await sheet.textContent();
+  ok(await page.locator('.bench').count() === 0 && /Du/.test(said) && !/Wird geladen/.test(said), `sonderänderung: done from its page, which still says who did what (${said})`);
+  ok(errors.length === 0, `sonderänderung, wide: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

@@ -30,6 +30,11 @@ fn too_late(b: &mut Bench, who: &fm_domain::Caller, body: Body) -> Reason {
     }
 }
 
+/// How many Läufe the sheet has had.
+fn in_sheet(b: &Bench, g: &str) -> usize {
+    b.world.laeufe.values().filter(|l| l.blatt == blatt(g)).count()
+}
+
 #[test]
 fn taking_a_gebiet_over_starts_a_lauf_and_the_next_one_joins_it() {
     let mut b = Bench::furnished();
@@ -42,7 +47,7 @@ fn taking_a_gebiet_over_starts_a_lauf_and_the_next_one_joins_it() {
     b.now += 10 * MIN;
     let joined = b.run(&heidi, collect("s2", "h1"));
     assert!(matches!(&joined.events[..], [Event::LaufSet { moved: false, .. }]) && !joined.rights_moved, "{joined:?}");
-    assert_eq!((at_it(&b, "s1"), lauf(&b, "s1").persons, b.world.laeufe.len()), (vec!["hugo".into(), "heidi".into()], 3, 1), "one Lauf, not two");
+    assert_eq!((at_it(&b, "s1"), lauf(&b, "s1").persons, in_sheet(&b, "h1")), (vec!["hugo".into(), "heidi".into()], 3, 1), "one Lauf, not two");
     assert_eq!(b.ok(&heidi, collect("s3", "h1")), (0, 1), "she is at it already");
     // both work in it, and what they do counts for the one Lauf, also by the name heidi's device gave it without a network
     assert_eq!(b.ok(&hugo, marks("h1", vec![in_lauf("s1", mark(house(1), Status::Completed, stamp(b.now, "hugo")))])), (1, 0));
@@ -160,7 +165,7 @@ fn two_who_took_it_over_without_a_network_are_together() {
     b.now = NOW + 60 * MIN;
     b.ok(&heidi, collect_at("s2", "h1", 1, NOW + 10 * MIN));
     b.ok(&hugo, collect_at("s1", "h1", 2, NOW + 5 * MIN));
-    assert_eq!((at_it(&b, "s2").len(), lauf(&b, "s2").persons, b.world.laeufe.len()), (2, 3, 1));
+    assert_eq!((at_it(&b, "s2").len(), lauf(&b, "s2").persons, in_sheet(&b, "h1")), (2, 3, 1));
     let uhr: Vec<_> = lauf(&b, "s2").changes().iter().map(|c| (c.at, c.persons)).collect();
     assert_eq!(uhr, [(NOW + 5 * MIN, 2), (NOW + 10 * MIN, 3)], "each from when they were there");
     // also what he did before the other began
@@ -354,6 +359,40 @@ fn whoever_lost_the_right_is_at_it_in_name_only() {
     assert_eq!(b.no(&hugo, fertig("h1", true)), forbidden(Why::MissingCapability));
     b.ok(&helper("heidi"), fertig("h1", true));
     assert_eq!(b.no(&hugo, fertig("h1", false)), forbidden(Why::MissingCapability), "nor what he was at until then");
+}
+
+/// Whom marking was taken from can be at it where their Gruppe collects, but that shows them nothing more: no outline of what is left to the Helpers.
+#[test]
+fn collecting_along_without_the_right_to_mark_shows_nothing_new() {
+    let mut b = Bench::furnished();
+    b.ok(&admin(), collected_by(area("a2", Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    let mut looks = ben();
+    looks.access.grants[0].minus.push(Capability::Mark);
+    for who in [ben(), looks] {
+        let knows = |b: &Bench| {
+            let cx = fm_domain::Ctx::new(&b.frame.org, &b.frame.aktion, &who, &b.world, b.now, &b.frame.limits);
+            b.world.gebiete.values().filter(|h| cx.knows(&h.value)).map(|h| h.value.id.to_string()).collect::<Vec<_>>()
+        };
+        let before = knows(&b);
+        b.ok(&who, collect("s1", "a2"));
+        assert_eq!((knows(&b), at_it(&b, "s1")), (before, vec!["ben".to_string()]));
+        b.ok(&who, release("a2"));
+        b.world.laeufe.remove(&LaufId::new("s1"));
+    }
+}
+
+/// What is collected after the Lauf was over is marked all the same, but was not done in it.
+#[test]
+fn a_mark_after_the_end_counts_for_no_lauf() {
+    let mut b = Bench::furnished();
+    b.ok(&admin(), collected_by(area("a2", Art::Austeilen, Some("sued"), None, square(1, 0), 1), "sued"));
+    b.ok(&ben(), collect("s1", "a2"));
+    b.ok(&admin(), Body::RunEnd { id: LaufId::new("s1"), at: None });
+    for (n, at, houses) in [(1, b.now, 1), (2, b.now + 1, 1)] {
+        b.now = at;
+        let body = Body::Marks { blatt: blatt("a2!e"), marks: vec![in_lauf("s1", mark(house(n), Status::Completed, stamp(at, "ben")))] };
+        assert_eq!((b.ok(&ben(), body), lauf(&b, "s1").houses), ((1, 0), houses));
+    }
 }
 
 /// A Lauf shut to others keeps those who are in it.

@@ -12,7 +12,7 @@ use fm_domain::{
     BlattId, Body, Caller, Command, CommandId, Ctx, Entry, Frame, Key, LaufId, MarkIn, NoteId, NoteIn, Reason, Status, World,
 };
 use fm_protocol::{ClientMsg, Online};
-use fm_rights::Action;
+use fm_rights::{Action, Aufgabe};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What the host is to do.
@@ -153,6 +153,9 @@ impl Device {
         // (what an app of before kept, until the server says it anew: whoever held a Gebiet marks on in it, also without a network)
         device.base.world.bring_up_to_date();
         device.look_ahead(now);
+        device.bring_home(now);
+        device.relay();
+        device.look_ahead(now);
         device
     }
 
@@ -189,12 +192,9 @@ impl Device {
         self.overlay = Overlay::of(&self.out);
     }
 
-    /// Set the status of houses and street pieces, all of them or none. Shows at once; goes to the server with the next beat. However many they
-    /// are, the outbox is stored once: it is written whole each time.
-    pub fn mark(&mut self, blatt: &BlattId, keys: &[Key], status: Status, now: u64) -> Result<Vec<Do>, Reason> {
-        if !keys.iter().all(Key::is_wire_valid) {
-            return Err(Reason::BadKey);
-        }
+    /// The Lauf a mark set in this sheet now belongs to, and whether it is added to it afterwards; or why none can be set. (When verteilt wird, the person
+    /// has to be out with one of this sheet.)
+    fn marks_for(&self, blatt: &BlattId, now: u64) -> Result<(Option<LaufId>, bool), Reason> {
         let cx = self.ctx(now);
         let (held, resource) = cx.sheet(&self.seen, blatt)?;
         if held.deleted {
@@ -204,10 +204,29 @@ impl Device {
         if resource.aufgabe.is_some_and(|aufgabe| !self.seen.rahmen.runs(aufgabe)) {
             return Err(Reason::AufgabeRuht);
         }
-        // the Lauf the person is out with, if it is one of this sheet
         let here = |l: &&LaufId| self.seen.laeufe.get(*l).is_some_and(|x| x.blatt == *blatt);
-        let added = self.adding_to().filter(here).cloned();
-        let (nachtrag, lauf) = (added.is_some(), added.or_else(|| self.lauf().filter(here).cloned()));
+        if let Some(added) = self.adding_to().filter(here) {
+            return Ok((Some(added.clone()), true));
+        }
+        let lauf = self.lauf().filter(here).filter(|l| self.may_join(l, now)).cloned();
+        if lauf.is_none() && resource.aufgabe == Some(Aufgabe::Verteilen) {
+            return Err(Reason::OhneLauf);
+        }
+        Ok((lauf, false))
+    }
+
+    /// Whether the person can mark in this sheet now: they may, and are out with a Lauf where it takes one.
+    pub fn marks_in(&self, blatt: &BlattId, now: u64) -> bool {
+        self.marks_for(blatt, now).is_ok()
+    }
+
+    /// Set the status of houses and street pieces, all of them or none. Shows at once; goes to the server with the next beat. However many they
+    /// are, the outbox is stored once: it is written whole each time.
+    pub fn mark(&mut self, blatt: &BlattId, keys: &[Key], status: Status, now: u64) -> Result<Vec<Do>, Reason> {
+        if !keys.iter().all(Key::is_wire_valid) {
+            return Err(Reason::BadKey);
+        }
+        let (lauf, nachtrag) = self.marks_for(blatt, now)?;
         for key in keys {
             let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf: lauf.clone(), nachtrag };
             self.out.marks.entry(blatt.clone()).or_default().insert(key.clone(), mark);
@@ -262,7 +281,7 @@ impl Device {
         match &body {
             Body::Release { gebiet, .. } => {
                 self.before_leaving(gebiet);
-                dos = self.out_no_more(gebiet);
+                dos = self.out_no_more(gebiet, now);
             }
             Body::Fertig(input) => self.before_leaving(&input.blatt.gebiet),
             _ => {}

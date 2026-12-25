@@ -45,6 +45,7 @@ pub fn reason(reason: &Reason) -> &'static str {
         Reason::NotLeaf => "nur ein Gebiet ohne Teilgebiete kann übernommen werden",
         Reason::RunActive => "dort läuft schon ein Lauf",
         Reason::AufgabeRuht => "diese Aufgabe läuft gerade nicht",
+        Reason::OhneLauf => "hier ist gerade kein Lauf unterwegs",
         Reason::RunEnded => "der Lauf ist schon zu Ende",
         Reason::ConfirmMismatch { .. } => "inzwischen hat sich etwas geändert, bitte noch einmal prüfen",
         Reason::CidReused => "doppelt gesendet",

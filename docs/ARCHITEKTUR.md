@@ -18,6 +18,7 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Gebiet | Eine Fläche mit Umriss, darin Häuser und Straßenstücke. Gilt für beide Aufgaben oder ist nur zum Einsammeln gezeichnet (Art `Abholen`). |
 | Sammelgebiet, Teilgebiet | Abholen: ein Sammelgebiet ist in Teilgebiete geschnitten, die Helfer übernehmen und abarbeiten. |
 | Lauf | Ein Einsatz in einem Gebiet für eine Aufgabe, mit Uhr, Pausen und Personenzahl. Mehrere je Gebiet sind möglich, auch zugleich. |
+| Sonderänderung | Was eine Person beim Verteilen außerhalb jedes Laufs berichtigt, mit eigenem Eintrag im Verlauf. Im Code ein `Lauf` mit `sonder`. |
 | Markierung, Status | Der Stand eines Hauses oder Straßenstücks: Offen, Erledigt, Später, Geht nicht. |
 | Hinweis, Notiz, Sondermarker | Schalter und Text an einem Haus oder Gebiet. Ein Sondermarker ist eine Notiz über etwas, um das sich jemand kümmern muss: vergessen, noch nicht abgeholt oder eine Besonderheit, am Haus, am Straßenstück, an einem Punkt oder am ganzen Gebiet, offen oder erledigt. |
 | Rollen | Inhaber (Organisation), Leitung der Aktion, Gruppenleitung, Mitglied, Helfer (nur Einsammeln), Zuschauen, Gast (nur ein Lauf). |
@@ -110,11 +111,17 @@ Gerät (Browser)                                       Cloudflare
   gelten dagegen dem Gebiet und damit beiden Blättern, die genannte Zahl zählt beide. Ein Entfernen bekommt je Eintrag den Stempel, der genau ihn schlägt.
 - **Uhr eines Laufs**: gespeichert sind nur die Zeitpunkte, an denen sich Personenzahl oder Pause ändert (`Lauf.uhr`). Laufzeit und Personenstunden
   rechnet `Lauf::time` daraus. Den Zeitpunkt nennt das Gerät, der Server lässt nur Mögliches zu. Nichts tickt, also geht ohne Netz nichts verloren.
+  Kommt eine Änderung verspätet, steht sie an ihrer Zeit und gilt bis zur nächsten Änderung derselben Sache. Ein verspätetes Ende gilt frühestens
+  ab der letzten bekannten Änderung: wer danach noch etwas geändert hat, war noch draußen.
+  Von zwei Enden gilt das frühere.
 - **Ruhe eines Laufs** (`regung.rs`, nur beim Verteilen): Ändert sich über eine Stunde lang kein Haus und keine Straße, zählt die Zeit seit der letzten
   Änderung nicht; die nächste weckt den Lauf. Gespeichert sind das letzte Lebenszeichen und die längeren Pausen davor, in welcher Reihenfolge die
   Geräte sie auch bringen. Beginn, Pause und Weitermachen sind Lebenszeichen, die Personenzahl nicht. `Lauf::clock` zeigt die Uhr mit diesen Pausen; was die
   Leitung daran berichtigt, gilt danach ganz. Einen Tag nach dem letzten Lebenszeichen ist der Lauf zu Ende. Dafür läutet kein Wecker, das stellt der nächste Befehl
   von irgendwem fest. Ist das ein Haus in diesem Lauf, geht er weiter.
+- **Sonderänderung** (`Lauf.sonder`, nur beim Verteilen, Recht `Sonderaenderung`): eine Person berichtigt etwas außerhalb jedes Laufs. Sie ist im Kern
+  ein Lauf, der nur dieser Person gehört, mit eigener Id, Beginn, Ende und Häusern, damit jede Markierung ihren Ursprung nennt. Personen, Pause,
+  Gäste, Fortsetzen und Nachtragen gibt es für sie nicht, und sie zählt nirgends als Lauf oder Laufzeit.
 - **Gemeinsam einsammeln** (`judge/collect.rs`, `mit.rs`): `Collect` beginnt einen Lauf oder stellt den Absender in den, der dort schon läuft; ein zweiter
   entsteht so nicht, auch wenn zwei Geräte ohne Netz übernommen haben. Kommen und Gehen ändert die Personenzahl ab dem Zeitpunkt, den das Gerät nennt (`uhr::moved_at`). Wie viele es sind, sagt nur,
   wer dabei ist, und jeder nimmt beim Gehen seine Leute mit. Ein Verlassen, das erst nach dem Ende ankommt, gilt trotzdem ab seinem Zeitpunkt. Wer dabei ist, steht im Lauf (`Lauf.mit`: Kennung, Personenzahl, von, bis), nie mit
@@ -128,15 +135,16 @@ Gerät (Browser)                                       Cloudflare
   Die Meldung erfährt jeder, der auch den Fortschritt des Gebiets erfährt (`Ctx::sees_progress`); wer sie gemacht hat, steht nicht darin.
 - **Nachtragen**: Wer dort Läufe starten darf, kann einem beendeten Lauf Häuser hinzufügen (`MarkIn.nachtrag`) und eine geschätzte Dauer nennen
   (`RunEstimate`). Die Häuser sagen nichts über die Zeit, und die Schätzung steht getrennt (`LaufTime.geschaetzt`).
-  Kommt eine Änderung verspätet, steht sie an ihrer Zeit und gilt bis zur nächsten Änderung derselben Sache. Ein verspätetes Ende gilt frühestens
-  ab der letzten bekannten Änderung: wer danach noch etwas geändert hat, war noch draußen.
-  Von zwei Enden gilt das frühere.
 - **Stand der Aufgaben**: markiert wird nur in einer laufenden Aufgabe. Beim Abschließen enden ihre Läufe. Was laut Stempel vorher gemacht wurde,
   kommt auch danach noch an (ohne Netz gemacht oder zurückdatiert, das lässt sich nicht unterscheiden; die Grenze sind 60 Tage). Zuteilen,
   Hinweise, Aufräumen und Umziehen gehen in jedem Stand, Übernehmen beginnt einen Lauf und braucht eine laufende Aufgabe. Das Zeitfenster ist nur Plan und schaltet nichts. Der Name der Aktion steht im Verzeichnis.
-- **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. Passt die Angabe nicht (anderes Gebiet, geschlossen, nach dem Ende), gilt
-  die Markierung trotzdem, nur ohne Lauf. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
+- **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. **Verteilt wird nur in einem Lauf** (oder einer Sonderänderung): Passt die
+  Angabe nicht (keine, anderes Gebiet, nicht zugänglich), wird die Markierung mit `OhneLauf` abgelehnt. Beim Einsammeln gilt sie dann trotzdem,
+  nur ohne Lauf. Ein Telefon ohne Netz erfährt vom Ende eines Laufs nichts, deshalb zählt beim Verteilen, was bis zu einem Tag danach entstand, noch für ihn;
+  für Gäste gilt das nur bis zum Ende. Alles Spätere braucht `nachtrag`. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
   berichtigen. Die Häuser eines Laufs zählt `handle` beim Anwenden der Ereignisse mit, über alle Blätter.
+  Was eine App von vor dieser Regel ohne Lauf auf dem Gerät liegen hat, bringt das Gerät nach dem Update in den Lauf, in dem die Person dort gerade ist, sonst in
+  einen eigenen von der ersten bis zur letzten dieser Markierungen (`fm-client/src/before.rs`).
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
@@ -154,7 +162,7 @@ Gerät (Browser)                                       Cloudflare
   Teile eines Blatts sonst unverändert; nur Teile mit Notizen packt er für diese Leute aus und lässt die Notizen weg (`fm-aktion/src/read.rs`). Beginnt oder
   endet das Recht, holt das Gerät das eine Blatt neu oder wirft die Notizen gleich weg (`notes_come_or_go`); es merkt sich je Blatt, ob es mit Notizen kam.
 - **Schalter je Team** (`Gruppe.schalter`, `rights_team.rs`): Die Teamleitung ändert für ihre Mitglieder den Standard der Rolle: Markieren, Notizen,
-  Läufe starten, Personenzahl, Gäste einladen (alle an) und einen beendeten Lauf berichtigen (aus). Gespeichert ist nur, was abweicht. Kein Recht wird
+  Läufe starten, Personenzahl, Gäste einladen (alle an), einen beendeten Lauf berichtigen und Sonderänderungen (beide aus). Gespeichert ist nur, was abweicht. Kein Recht wird
   dafür umgeschrieben, es folgt aus dem Zustand und gilt sofort, auch für später Beigetretene. `plus` und `minus` einer Person gehen vor. Kein Schalter ändert, was
   jemand sieht. Einschalten kann nur, wer es dort selbst darf. Das Verzeichnis kennt die Schalter nicht, also gibt ein Mitglied, das Personen verwaltet, eine
   dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende

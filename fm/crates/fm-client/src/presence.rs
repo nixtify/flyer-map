@@ -1,15 +1,20 @@
 //! Being out with a Lauf (FEATURES.md N5): the device says which Lauf the person is in, so that the others see who is out. The server keeps it
 //! per connection and tells only what `fm_domain::judge::may_join` allows; the device says it again after every reconnect.
 use crate::device::{Device, Do, Link};
+use fm_domain::Body;
 use fm_protocol::ClientMsg;
 
 impl Device {
     /// The person is out with this Lauf, or with none: the others see it. Said at once while the feed runs, and again after every reconnect
     /// (the server forgets it with the connection). Whether the person may be in it is the server's to say (`fm_domain::judge::may_join`): it
-    /// tells nobody otherwise.
-    pub fn join(&mut self, lauf: Option<fm_domain::LaufId>) -> Vec<Do> {
+    /// tells nobody otherwise. A Sonderänderung is over when its person turns to something else.
+    pub fn join(&mut self, lauf: Option<fm_domain::LaufId>, now: u64) -> Vec<Do> {
         if self.out.lauf == lauf {
             return Vec::new();
+        }
+        let alone = self.lauf().filter(|id| self.seen.laeufe.get(*id).is_some_and(|l| l.sonder)).cloned();
+        if let Some(id) = alone {
+            self.act(Body::RunEnd { id, at: None }, now);
         }
         self.out.lauf = lauf.clone();
         let mut out = vec![Do::SaveOutbox];
@@ -21,19 +26,19 @@ impl Device {
 
     /// Whoever took a Gebiet over without a network may have come second: then the server put them into the Lauf that was there, and the one their
     /// device made up never began. They are out with the one they are in.
-    pub(crate) fn follow(&mut self) -> Vec<Do> {
+    pub(crate) fn follow(&mut self, now: u64) -> Vec<Do> {
         let made_up = self.out.lauf.as_ref().is_some_and(|own| !self.seen.laeufe.contains_key(own));
         match self.seen.sammelt(&self.me.principal).filter(|_| made_up).map(|lauf| lauf.id.clone()) {
-            Some(lauf) => self.join(Some(lauf)),
+            Some(lauf) => self.join(Some(lauf), now),
             None => Vec::new(),
         }
     }
 
     /// The person left the Gebiet: they are not out with the Lauf there any more.
-    pub(crate) fn out_no_more(&mut self, gebiet: &fm_domain::GebietId) -> Vec<Do> {
+    pub(crate) fn out_no_more(&mut self, gebiet: &fm_domain::GebietId, now: u64) -> Vec<Do> {
         let there = self.out.lauf.as_ref().and_then(|l| self.seen.laeufe.get(l)).is_some_and(|l| l.blatt.gebiet == *gebiet);
         if there {
-            self.join(None)
+            self.join(None, now)
         } else {
             Vec::new()
         }

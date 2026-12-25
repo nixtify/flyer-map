@@ -9,7 +9,7 @@ fn l1() -> LaufId {
     LaufId::new("l1")
 }
 fn start(join: Join) -> Body {
-    Body::RunStart { run: LaufIn { id: l1(), blatt: blatt("a1"), persons: 2, join, at: None } }
+    Body::RunStart { run: LaufIn { id: l1(), blatt: blatt("a1"), persons: 2, join, sonder: false, at: None } }
 }
 fn open_to(join: Join) -> Body {
     Body::RunUpdate { id: l1(), persons: None, join: Some(join), paused: None, at: None }
@@ -148,7 +148,7 @@ fn who_is_out_shows_as_soon_as_the_lauf_is_opened() {
 fn a_gebiet_that_comes_into_sight_brings_its_ended_laeufe() {
     both_ways(ben(), |mut rig, away| {
         let given = collected_by(area("h", fm_domain::Art::Abholen, None, None, square(0, 2), 1), "nord");
-        rig.other(&admin(), Body::RunStart { run: LaufIn { id: l1(), blatt: blatt("h"), persons: 2, join: Join::Team, at: None } });
+        rig.other(&admin(), Body::RunStart { run: LaufIn { id: l1(), blatt: blatt("h"), persons: 2, join: Join::Team, sonder: false, at: None } });
         rig.other(&admin(), Body::RunEnd { id: l1(), at: None });
         rig.beat();
         assert!(!holds(&rig));

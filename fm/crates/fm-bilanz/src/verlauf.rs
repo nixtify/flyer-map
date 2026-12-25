@@ -17,6 +17,12 @@ pub struct Anteil {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Eintrag {
     pub lauf: LaufId,
+    /// A Sonderänderung: put right by somebody alone, outside every Lauf. Its time and people say nothing and are not shown.
+    pub sonder: bool,
+    /// Houses that are open again since this Sonderänderung: they are part of what it did and of no share.
+    pub reopened: u32,
+    /// Houses it set to "Später": the same.
+    pub later: u32,
     pub gruppe: Option<GruppeId>,
     pub started_at: u64,
     /// Until when it counts ([`counts_until`]): nobody's forgotten Lauf lasted until the evening.
@@ -52,17 +58,20 @@ pub struct Verlauf {
 
 /// The history of one sheet at `now`; `houses` is how many the Gebiet has.
 pub fn verlauf(world: &World, blatt: &BlattId, sheet: &Sheet, houses: u32, now: u64) -> Verlauf {
-    let mut laeufe: Vec<&Lauf> = world.laeufe.values().filter(|l| l.blatt == *blatt).collect();
+    let mut laeufe: Vec<&Lauf> = world.laeufe.values().filter(|l| l.blatt == *blatt && !l.changed_nothing()).collect();
     laeufe.sort_by_key(|l| (l.started_at, &l.id));
     let place: BTreeMap<&LaufId, usize> = laeufe.iter().enumerate().map(|(i, l)| (&l.id, i)).collect();
     // one more than there are Läufe: the rest
     let mut anteile = vec![Anteil::default(); laeufe.len() + 1];
+    let mut unsettled = vec![(0, 0); laeufe.len() + 1];
     for (_, mark) in sheet.live_marks().filter(|(key, _)| key.kind() == Some(EntityKind::House)) {
-        let anteil = &mut anteile[mark.lauf.as_ref().and_then(|l| place.get(l)).copied().unwrap_or(laeufe.len())];
+        let at = mark.lauf.as_ref().and_then(|l| place.get(l)).copied().unwrap_or(laeufe.len());
+        let anteil = &mut anteile[at];
         match mark.status {
             Status::Completed => anteil.done += 1,
             Status::NotDeliverable => anteil.nope += 1,
-            Status::Open | Status::Later => {}
+            Status::Open => unsettled[at].0 += 1,
+            Status::Later => unsettled[at].1 += 1,
         }
     }
     let fertig = world.fertig.get(blatt);
@@ -78,8 +87,11 @@ pub fn verlauf(world: &World, blatt: &BlattId, sheet: &Sheet, houses: u32, now: 
     }
     let meldung = fertig.and_then(|f| Some(Meldung { at: f.at, geschaetzt: f.geschaetzt, anteil: anteile.pop()? }));
     let uebrige = anteile.pop().unwrap_or_default();
-    let eintrag = |(lauf, anteil): (&Lauf, Anteil)| Eintrag {
+    let eintrag = |((lauf, anteil), (reopened, later)): ((&Lauf, Anteil), (u32, u32))| Eintrag {
         lauf: lauf.id.clone(),
+        sonder: lauf.sonder,
+        reopened: if lauf.sonder { reopened } else { 0 },
+        later: if lauf.sonder { later } else { 0 },
         gruppe: lauf.gruppe.clone(),
         started_at: lauf.started_at,
         until: counts_until(lauf, now),
@@ -89,5 +101,5 @@ pub fn verlauf(world: &World, blatt: &BlattId, sheet: &Sheet, houses: u32, now: 
         persons: most_persons(lauf, now),
         anteil,
     };
-    Verlauf { stand, meldung, eintraege: laeufe.into_iter().zip(anteile).map(eintrag).collect(), uebrige }
+    Verlauf { stand, meldung, eintraege: laeufe.into_iter().zip(anteile).zip(unsettled).map(eintrag).collect(), uebrige }
 }

@@ -3,6 +3,7 @@
 //! knows and the server's now.
 use super::{
     collect::{counted, not_elsewhere, recounted},
+    sonder::{may_end, outing, right},
     validate, Judged,
 };
 use crate::{
@@ -29,14 +30,22 @@ pub(super) fn active(lauf: &Lauf) -> bool {
 }
 
 /// May the caller be in this Lauf, as far as their rights go (`resource`: the place it is in)? They mark there, and not only as the guest of another
-/// Lauf; a private one is for whoever opened it, was let in or runs the Aktion.
+/// Lauf; a private one is for whoever opened it, was let in or runs the Aktion. In a Sonderänderung nothing is marked any more once the right to it is gone.
 fn open_to(lauf: &Lauf, resource: &Resource, cx: &Ctx) -> Result<(), Reason> {
     let laeufe = resource.laeufe.iter().filter(|own| **own == lauf.id).cloned().collect();
     cx.require(Action::Mark, &Resource { laeufe, ..resource.clone() })?;
     if lauf.join == Join::Privat && !cx.invited(lauf) {
         return Err(Reason::Forbidden { why: crate::Why::NoGrant });
     }
+    if lauf.sonder {
+        cx.require(Action::Sonderaenderung, resource)?;
+    }
     Ok(())
+}
+
+/// That a Gebiet of another Gruppe has a Lauf is no secret, unless it is private.
+fn hidden(world: &World, cx: &Ctx, lauf: &Lauf) -> bool {
+    lauf.join == Join::Privat && !cx.sees_lauf(world, lauf)
 }
 
 /// The Lauf and the place it is in, as the thing the right is asked about. A Lauf the caller may not know of is not there, nor is one in a Gebiet they may
@@ -45,8 +54,7 @@ fn find<'w>(world: &'w World, cx: &Ctx, id: &LaufId) -> Result<(&'w Lauf, Resour
     validate::id(id.as_str())?;
     let lauf = world.laeufe.get(id).ok_or(Reason::NotFound)?;
     let (_, resource) = cx.sheet(world, &lauf.blatt)?;
-    // (that a Gebiet of another Gruppe has one is no secret, unless it is private)
-    if lauf.join == Join::Privat && !cx.sees_lauf(world, lauf) {
+    if hidden(world, cx, lauf) {
         return Err(Reason::NotFound);
     }
     Ok((lauf, resource))
@@ -67,6 +75,7 @@ pub fn may_join(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
 /// this one.
 pub fn guest(world: &World, cx: &Ctx, id: &LaufId) -> Result<Grant, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
+    outing(lauf)?;
     if !active(lauf) {
         return Err(Reason::RunEnded);
     }
@@ -78,6 +87,7 @@ pub fn guest(world: &World, cx: &Ctx, id: &LaufId) -> Result<Grant, Reason> {
 /// May the caller add houses to an ended Lauf, and say how long that took? Whoever may start one there; while its task runs, as for any mark.
 pub fn may_add(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
     let (lauf, resource) = find(world, cx, id)?;
+    outing(lauf)?;
     if active(lauf) {
         return Err(Reason::RunActive);
     }
@@ -97,28 +107,33 @@ pub(super) fn estimate(world: &World, cx: &Ctx, id: &LaufId, ran: u64) -> Result
     Ok(Judged::one(set(Lauf { geschaetzt: ran, rev: lauf.rev + 1, ..lauf.clone() })))
 }
 
-/// The Lauf a mark in `blatt` was made in, if that is so: one of this sheet, open to the caller, and not ended by the time of the mark (a phone that was
-/// offline still brings the marks of a Lauf that is over), or added to it on purpose. A claim that does not hold costs the mark nothing but the Lauf.
+/// The Lauf a mark in `blatt` was made in: one of this sheet, open to the caller. What is distributed on a phone that was offline counts for a Lauf also in the
+/// hours before the phone heard of its end; what is added later than that is added on purpose.
 ///
 /// Whoever collects along is in the Lauf whatever their device calls it: it may have begun one of its own, without a network, where there was one already.
-pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resource, mark: &MarkIn) -> Option<LaufId> {
+pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resource, mark: &MarkIn) -> Result<LaufId, Reason> {
     let here = |lauf: &&Lauf| lauf.blatt == *blatt;
-    let along = || {
-        let at = mark.op.decode()?.wall;
-        world.laeufe.values().filter(here).find(|l| l.was_dabei(cx.principal, at))
-    };
-    let lauf = mark.lauf.as_ref().and_then(|id| world.laeufe.get(id)).filter(here).or_else(along)?;
-    let before_its_end = lauf.ended_at.is_none_or(|end| mark.op.decode().is_some_and(|c| c.wall <= end));
+    let at = mark.op.decode().map(|c| c.wall);
+    let along = |lauf: &Lauf| at.is_some_and(|at| lauf.was_dabei(cx.principal, at));
+    let named = mark.lauf.as_ref().and_then(|id| world.laeufe.get(id)).filter(here);
+    let lauf = named.or_else(|| world.laeufe.values().filter(here).find(|l| along(l))).ok_or(Reason::OhneLauf)?;
+    let late = |by: u64| lauf.ended_at.is_some_and(|end| at.is_none_or(|at| at > end.saturating_add(by)));
     // (whoever was at it then has it counted there, though it was shut to others and has ended since)
-    let along = mark.op.decode().is_some_and(|c| lauf.was_dabei(cx.principal, c.wall));
-    let counts = if before_its_end && along {
-        Ok(())
-    } else if before_its_end {
-        open_to(lauf, resource, cx)
+    if !late(0) && along(lauf) {
+        return Ok(lauf.id.clone());
+    }
+    if hidden(world, cx, lauf) {
+        return Err(Reason::OhneLauf);
+    }
+    let unheard = if resource.aufgabe == Some(Aufgabe::Verteilen) { RESUME_WITHIN_MS } else { 0 };
+    if mark.nachtrag && late(0) {
+        may_add(world, cx, &lauf.id)?;
+    } else if late(unheard) {
+        return Err(Reason::RunEnded);
     } else {
-        may_add(world, cx, &lauf.id)
-    };
-    (counts.is_ok() && (before_its_end || mark.nachtrag)).then(|| lauf.id.clone())
+        open_to(lauf, resource, cx)?;
+    }
+    Ok(lauf.id.clone())
 }
 
 /// The Lauf that begins, or goes on, at `at`: while its task runs. A phone that was offline may bring one from before the task came to rest; it ended
@@ -170,7 +185,10 @@ pub(super) fn set(lauf: Lauf) -> Event {
 pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, Reason> {
     validate::id(input.id.as_str())?;
     let (held, resource) = cx.sheet(world, &input.blatt)?;
-    cx.require(Action::StartRun, &resource)?;
+    cx.require(right(input.sonder), &resource)?;
+    if input.sonder && resource.aufgabe != Some(Aufgabe::Verteilen) {
+        return Err(Reason::WrongArt);
+    }
     if held.deleted {
         return Err(Reason::Deleted);
     }
@@ -192,13 +210,16 @@ pub(super) fn begin(world: &World, cx: &Ctx, input: &LaufIn, resource: &Resource
     if sammelt {
         not_elsewhere(world, cx, None)?;
     }
-    let first = Mitwirkend::new(cx.principal, input.persons, at);
+    let (persons, join) = if input.sonder { (1, Join::Privat) } else { (input.persons, input.join) };
+    let first = Mitwirkend::new(cx.principal, persons, at);
     let lauf = Lauf {
         id: input.id.clone(),
         blatt: input.blatt.clone(),
         gruppe: resource.gruppe.clone(),
-        persons: input.persons,
-        join: input.join,
+        persons,
+        join,
+        sonder: input.sonder,
+        touched: false,
         status: LaufStatus::Active,
         started_at: at,
         ended_at: None,
@@ -211,7 +232,7 @@ pub(super) fn begin(world: &World, cx: &Ctx, input: &LaufIn, resource: &Resource
         by: cx.principal.to_string(),
         rev: 0,
     };
-    let lauf = with_changes(&lauf, vec![Change { at, persons: input.persons, paused: false }])?;
+    let lauf = with_changes(&lauf, vec![Change { at, persons, paused: false }])?;
     let lauf = under_way(world, resource, at, lauf)?;
     // a phone that was offline brings one from before the Gebiet was done: it was over by then
     let end = done.into_iter().chain(lauf.ended_at).min();
@@ -246,6 +267,7 @@ pub(super) fn update(world: &World, cx: &Ctx, id: &LaufId, new: Update) -> Resul
             cx.require(Action::StartRun, &resource)?;
         }
     }
+    outing(lauf)?;
     let at = moment(new.at, lauf.started_at, cx);
     if too_late(lauf, at, cx) {
         return Err(Reason::RunEnded);
@@ -279,7 +301,7 @@ fn signed(lauf: &Lauf, at: u64) -> Option<Lauf> {
 /// Of two ends the earlier counts: a phone that was offline may bring it within a day of the later one.
 pub(super) fn end(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
-    cx.require(Action::StartRun, &resource)?;
+    may_end(lauf, &resource, cx)?;
     let last = lauf.last_known();
     // an end from before the Lauf was gone on with, or changed, is overtaken by the end it has
     let overtaken = !active(lauf) && at.is_some_and(|at| at < last);
@@ -307,6 +329,7 @@ pub(super) fn resume(world: &World, cx: &Ctx, id: &LaufId, at: Option<u64>) -> R
     let lauf = world.laeufe.get(id).filter(|l| cx.sees_lauf(world, l)).ok_or(Reason::NotFound)?;
     let (held, resource) = cx.sheet(world, &lauf.blatt)?;
     cx.require(Action::StartRun, &resource)?;
+    outing(lauf)?;
     if held.deleted {
         return Err(Reason::Deleted);
     }
@@ -355,6 +378,7 @@ pub(super) fn go_on(world: &World, cx: &Ctx, lauf: &Lauf, resource: &Resource, a
 pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], changes: &[Change], ended_at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     cx.require(if active(lauf) { Action::ManageGroup } else { Action::EditEnded }, &resource)?;
+    outing(lauf)?;
     if ended_at.is_some() == active(lauf) {
         return Err(if active(lauf) { Reason::RunActive } else { Reason::RunEnded });
     }

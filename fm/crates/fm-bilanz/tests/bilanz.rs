@@ -12,6 +12,7 @@ const HOUR: u64 = 60 * MIN;
 /// The furnished Aktion with this many houses in its Gebiete.
 fn known(houses: &[(&str, u32)]) -> Bench {
     let mut b = Bench::furnished();
+    b.world.laeufe.clear();
     for (id, houses) in houses {
         b.world.gebiete.get_mut(&gebiet(id)).unwrap().value.map = Some(MapPins { pins: Vec::new(), engine: String::new(), houses: *houses });
     }
@@ -71,6 +72,37 @@ fn the_shares_of_the_laeufe_are_the_progress() {
     // and in thirds the rounding does not show either
     let v = of(&b, "a1", 37);
     assert_eq!(percents(&v).iter().sum::<u32>(), v.stand.percent());
+}
+
+/// What was put right outside every Lauf stands in the history with its houses, but is no Lauf in any number.
+#[test]
+fn a_sonderaenderung_has_a_share_and_no_hours() {
+    let mut b = known(&[("a1", 100)]);
+    start(&mut b, "l1", "a1", 3);
+    set(&mut b, "a1", "l1", 0..10, Status::Completed);
+    end(&mut b, "l1");
+    let before = auswertung(&b.world, Aufgabe::Verteilen);
+    let right = |b: &mut Bench, id: &str| {
+        let Body::RunStart { run } = run_start(id, "a1") else { unreachable!() };
+        b.ok(&admin(), Body::RunStart { run: fm_domain::LaufIn { sonder: true, ..run } });
+    };
+    right(&mut b, "empty");
+    right(&mut b, "s1");
+    assert_eq!(the_feed(&b).gebiete[0].unterwegs, None, "nobody is out with it");
+    b.now += HOUR;
+    end(&mut b, "empty");
+    set(&mut b, "a1", "s1", 10..14, Status::Completed);
+    b.now += HOUR;
+    end(&mut b, "s1");
+    let said = |b: &Bench| of(b, "a1", 100).eintraege.iter().map(|e| (e.sonder, e.anteil.percent, e.reopened, e.later)).collect::<Vec<_>>();
+    assert_eq!(said(&b), [(false, 10, 0, 0), (true, 4, 0, 0)]);
+    assert_eq!(auswertung(&b.world, Aufgabe::Verteilen), before);
+    assert_eq!(the_feed(&b).gebiete.iter().map(|z| z.laeufe.len()).sum::<usize>(), 1);
+    // to open houses again is a change too: it takes from the others and is said where it was done
+    right(&mut b, "s2");
+    set(&mut b, "a1", "s2", 0..3, Status::Open);
+    set(&mut b, "a1", "s2", 3..5, Status::Later);
+    assert_eq!(said(&b), [(false, 5, 0, 0), (true, 4, 0, 0), (true, 0, 3, 2)]);
 }
 
 #[test]

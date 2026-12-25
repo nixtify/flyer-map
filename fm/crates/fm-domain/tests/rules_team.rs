@@ -149,7 +149,7 @@ fn a_switch_goes_along_into_a_lauf_for_all_and_moves_no_sight() {
         Body::RunStart { run } => run,
         other => panic!("{other:?}"),
     };
-    b.ok(&ben(), Body::RunStart { run: LaufIn { id, blatt, persons, at, join: Join::Alle } });
+    b.ok(&ben(), Body::RunStart { run: LaufIn { id, blatt, persons, at, join: Join::Alle, sonder: false } });
     b.ok(&anna(), one("a2", 1, Status::Completed, NOW, "anna"));
     let off = switch(&b, "nord", &[(Capability::Mark, false)]);
     b.ok(&lead(), off);

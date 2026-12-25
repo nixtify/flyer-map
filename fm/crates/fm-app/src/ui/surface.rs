@@ -4,7 +4,7 @@ use crate::text::t;
 use leptos::prelude::*;
 
 /// What stands in front of a row.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Lead {
     #[default]
     None,

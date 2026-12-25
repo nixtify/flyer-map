@@ -89,9 +89,10 @@ fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_los
         );
         made.iter_mut().zip(&stand).for_each(|(sum, n)| *sum += n);
     }
-    // the proof is worth what the phones did: everybody who may mark did, on every phone (in one run a Gruppe may lose its Gebiete early)
+    // the proof is worth what the phones did: everybody who may mark did, on every phone (in one run a Gruppe may lose its Gebiete early, or its lead
+    // switches off that its Members start a Lauf, and nobody else has one under way)
     assert!(
-        made[..7].iter().all(|n| *n >= 60) && made[7] == 0 && made[8..].iter().all(|n| *n >= 20),
+        made[..7].iter().all(|n| *n >= 40) && made[7] == 0 && made[8..].iter().all(|n| *n >= 20),
         "marks that stand, per phone: {made:?} (vera only looks, gerd and gero mark as guests)"
     );
     for what in ["crashes", "sleeps", "connections lost", "storage faults felt", "fetches lost", "rights changed", "handed in after the end"] {

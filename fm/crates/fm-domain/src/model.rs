@@ -124,7 +124,7 @@ pub enum LaufStatus {
 }
 
 /// A shared outing: one Gebiet in one task, a clock, the people counted by hand. `houses` is the number of houses that stand completed by a mark
-/// made in it, wherever that mark is now.
+/// made in it, wherever that mark is now (of a Sonderänderung: that have any status from it).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lauf {
     pub id: LaufId,
@@ -136,6 +136,13 @@ pub struct Lauf {
     /// How many are out now (or were at the end).
     pub persons: u16,
     pub join: Join,
+    /// A Sonderänderung: what one person puts right when nobody is out. It stands in the history of the Gebiet on its own, with its houses and its
+    /// moment, and is never counted as an outing or as time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sonder: bool,
+    /// Something was marked in it (said of a Sonderänderung only: [`Lauf::changed_nothing`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub touched: bool,
     pub status: LaufStatus,
     pub started_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

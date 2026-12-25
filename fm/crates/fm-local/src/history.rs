@@ -41,7 +41,7 @@ pub(crate) fn go_out(local: &mut Local, done: &mut Done, now: u64) {
     let Some(lead) = workers.last() else { return };
     for past in PAST.iter().filter(|p| p.gebiet == done.plan.id) {
         let (began, id) = (now - past.ago, LaufId::new(past.id));
-        let run = LaufIn { id: id.clone(), blatt: blatt.clone(), persons: past.persons, join: Join::Team, at: None };
+        let run = LaufIn { id: id.clone(), blatt: blatt.clone(), persons: past.persons, join: Join::Team, sonder: false, at: None };
         put(local, lead, Body::RunStart { run }, began);
         let houses: Vec<_> = done.houses.drain(..(all * past.share / 100).min(done.houses.len())).collect();
         let step = past.minutes * MIN / (houses.len() as u64 + 1);

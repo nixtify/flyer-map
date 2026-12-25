@@ -322,7 +322,7 @@ impl Device {
         }
         if world_changed {
             self.look_ahead(now);
-            out.extend(self.follow());
+            out.extend(self.follow(now));
             // what the person may read changed (a Gebiet went to another Gruppe): the device holds too much or was told too little, and
             // starts over. The server says so too, but that word is lost with a connection; this is not.
             // A sheet can also be ahead of the entries: fetched while the Gebiet was the person's, which came and went before the device heard.
@@ -420,7 +420,7 @@ impl Device {
         self.opening.clear();
         self.asked.clear();
         let mut out = vec![Do::SaveBase];
-        out.extend(self.follow());
+        out.extend(self.follow(now));
         // the feed starts from the snapshot, if the channel that was waiting for it is still there. If it closed meanwhile the device is not
         // connected, whatever arrives: it comes back on its own and then asks for the feed from here.
         if matches!(self.link, Link::Greeted | Link::Live) {

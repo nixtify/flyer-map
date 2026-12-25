@@ -40,7 +40,7 @@ function socket(aktion, cookie) {
     ws.on('unexpected-response', (_q, res) => reject(new Error(`handshake answered ${res.statusCode}`)));
     ws.on('error', reject);
   });
-  const send = (msg) => ws.send(JSON.stringify({ v: 12, msg }));
+  const send = (msg) => ws.send(JSON.stringify({ v: 13, msg }));
   return { ws, inbox, closed, opened, send };
 }
 async function until(what, test, ms = 12000) {
@@ -71,9 +71,11 @@ const ring = [[13.005, 51.205], [13.008, 51.205], [13.008, 51.207], [13.005, 51.
 const furnish = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [
   command({ t: 'gruppe', gruppe: { id: 'nord', name: 'Nord', color: 0, base_rev: 0 } }),
   command({ t: 'gebiet', gebiet: { id: 'a1', art: 'austeilen', gruppe: 'nord', name: 'Nordstadt', ring, base_rev: 0 } }),
+  // what is distributed is marked in a Lauf: one of the Gruppe is under way
+  command({ t: 'run-start', run: { id: 'l0', gebiet: 'a1', persons: 2, join: 'team' } }),
 ] } });
 is(furnish.status, 200, 'push answered');
-is(furnish.json.answers.map((a) => a.verdict.t), ['accepted', 'accepted'], 'both commands accepted');
+is(furnish.json.answers.map((a) => a.verdict.t), ['accepted', 'accepted', 'accepted'], 'all commands accepted');
 is((await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: member, body: { commands: [command({ t: 'gruppe', gruppe: { id: 'x', name: 'X', color: 0, base_rev: 0 } })] } })).json.answers[0].verdict.reason.code, 'forbidden', 'a member makes no Gruppe');
 const snap = await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: member });
 ok(snap.json.world.gebiete.a1, 'the member sees the Gebiet');
@@ -87,8 +89,8 @@ kim.send({ t: 'subscribe' });
 mio.send({ t: 'subscribe' });
 await until('both subscribed', () => of(kim.inbox, 'presence').some((p) => p.online.length === 2));
 const sent = Date.now();
-mio.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:1', status: 'completed', op: stamp('mio') }, { key: 'h:2', status: 'later', op: stamp('mio') }] })] });
-kim.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:3', status: 'not-deliverable', op: stamp('kim') }] })] });
+mio.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:1', status: 'completed', op: stamp('mio'), lauf: 'l0' }, { key: 'h:2', status: 'later', op: stamp('mio'), lauf: 'l0' }] })] });
+kim.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:3', status: 'not-deliverable', op: stamp('kim'), lauf: 'l0' }] })] });
 const answered = await until('answers with the beat', () => of(mio.inbox, 'answers')[0]);
 const waited = Date.now() - sent;
 is(answered.answers[0].verdict.t, 'accepted', 'marks accepted');
@@ -166,7 +168,7 @@ await until('the pin reaches the member', () => entries(mio.inbox).some((e) => e
 console.log('  waiting for the Durable Object to sleep (12 s)');
 await sleep(12_000);
 mio.inbox.splice(0);
-mio.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:4', status: 'completed', op: stamp('mio') }] })] });
+mio.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:4', status: 'completed', op: stamp('mio'), lauf: 'l0' }] })] });
 await until('answer after the sleep', () => of(mio.inbox, 'answers')[0]);
 await until('news after the sleep (the sockets kept who they are)', () => entries(kim.inbox).some((e) => e.event.key === 'h:4'));
 
@@ -191,7 +193,7 @@ const phone = socket(aktion, gast);
 await phone.opened;
 phone.send({ t: 'subscribe' });
 phone.send({ t: 'commands', commands: [
-  command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:7', status: 'completed', op: stamp('gast') }] }),
+  command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:7', status: 'completed', op: stamp('gast'), lauf: 'l1' }] }),
   command({ t: 'marks', gebiet: 'a2', marks: [{ key: 'h:7', status: 'completed', op: stamp('gast') }] }),
   command({ t: 'run-end', id: 'l1' }),
 ] });
@@ -202,7 +204,7 @@ is((await push(member, { t: 'run-end', id: 'l1' })).json.answers[0].verdict.t, '
 ok((await Promise.race([phone.closed.then(() => true), sleep(5000)])) === true, 'the guest is disconnected');
 ok(of(phone.inbox, 'error').length > 0 && Date.now() - ending < 5000, `told why, within five seconds (${Date.now() - ending} ms)`);
 is((await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: gast })).status, 403, 'nothing is left to see');
-const late = await push(gast, { t: 'marks', gebiet: 'a1', marks: [{ key: 'h:8', status: 'completed', op: before }, { key: 'h:9', status: 'completed', op: stamp('gast') }] });
+const late = await push(gast, { t: 'marks', gebiet: 'a1', marks: [{ key: 'h:8', status: 'completed', op: before, lauf: 'l1' }, { key: 'h:9', status: 'completed', op: stamp('gast'), lauf: 'l1' }] });
 is([late.status, late.json.answers[0].verdict.refused.map((r) => [r.index, r.reason.code])], [200, [[1, 'run_ended']]], 'what was done before the end is still taken, what came after it is not');
 is((await push(gast, { t: 'run-resume', id: 'l1' })).json.answers[0].verdict.t, 'rejected', 'and nothing else is');
 is((await call('POST', '/v6/invites/redeem', { body: { code: link.json.code } })).status, 404, 'and the link is dead');
@@ -234,7 +236,7 @@ const back = socket(aktion, member);
 await back.opened;
 is((await until('the greeting', () => of(back.inbox, 'hello')[0])).you.access.grants[0].minus, ['mark'], 'and is told what they may do now');
 ok(Date.now() - asked < 5000, `within five seconds (${Date.now() - asked} ms)`);
-back.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:5', status: 'completed', op: stamp('mio') }] })] });
+back.send({ t: 'commands', commands: [command({ t: 'marks', gebiet: 'a1', marks: [{ key: 'h:5', status: 'completed', op: stamp('mio'), lauf: 'l0' }] })] });
 const verdict = (await until('the answer', () => of(back.inbox, 'answers')[0])).answers[0].verdict;
 is([verdict.t, verdict.reason?.code], ['rejected', 'forbidden'], 'a mark is refused now');
 is((await call('DELETE', `/v6/grants/${grant}`, { cookie: owner })).status, 200, 'the grant ends');

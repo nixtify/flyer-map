@@ -273,13 +273,22 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
             let world = i.device.world();
             let today = moment(crate::core::now());
             let of = |l: &Lauf| world.gebiet(&l.blatt.gebiet).map(|g| g.name.clone());
-            let mut v: Vec<_> = world.laeufe.values().filter_map(|l| of(l).filter(|name| search::fits(name, &q)).map(|name| (l, name))).collect();
-            v.sort_by_key(|(l, _)| std::cmp::Reverse((l.status == LaufStatus::Active, l.started_at)));
+            let mut v: Vec<_> = world
+                .laeufe
+                .values()
+                .filter(|l| !l.changed_nothing() || i.device.brings_to(&l.id))
+                .filter_map(|l| of(l).filter(|name| search::fits(name, &q)).map(|name| (l, name)))
+                .collect();
+            v.sort_by_key(|(l, _)| std::cmp::Reverse((l.status == LaufStatus::Active && !l.sonder, l.started_at)));
             let said = |(l, name): (&Lauf, String)| {
                 let active = l.status == LaufStatus::Active;
                 let began = lauf_began(l.started_at, today, moment);
-                let when = if active { t().laeufe_seit(began) } else { began };
-                (active, l.id.clone(), name, format!("{when} · {}", t().allgemein_personen(l.persons)), t().allgemein_haeuser(l.houses))
+                let (icon, said) = match (l.sonder, active) {
+                    (true, _) => (Lead::Icon(IconName::Pen), format!("{} · {began}", t().laeufe_sonderaenderung())),
+                    (_, true) => (Lead::Primary(IconName::Flag), format!("{} · {}", t().laeufe_seit(began), t().allgemein_personen(l.persons))),
+                    _ => (Lead::Icon(IconName::Check), format!("{began} · {}", t().allgemein_personen(l.persons))),
+                };
+                (icon, l.id.clone(), name, said, t().allgemein_haeuser(l.houses))
             };
             (v.len(), v.into_iter().take(shown.get()).map(said).collect::<Vec<_>>())
         })
@@ -296,8 +305,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                 {
                     // a Lauf opens its page (U12); the map is a button on it
                     let id = run.1.clone();
-                    let lead = if run.0 { Lead::Primary(IconName::Flag) } else { Lead::Icon(IconName::Check) };
-                    view! { <Row headline=run.2.clone() support=run.3.clone() lead=lead on_click=move |()| ui.show(Place::Lauf(id.clone()))>{run.4.clone()}</Row> }
+                    view! { <Row headline=run.2.clone() support=run.3.clone() lead=run.0 on_click=move |()| ui.show(Place::Lauf(id.clone()))>{run.4.clone()}</Row> }
                 }
             </For>
         </ul>

@@ -56,10 +56,16 @@ const within = async (what, test, ms = 20000) => {
   while (!(await test().catch(() => false))) { if (Date.now() > end) assert.fail(`timed out waiting for ${what} (build ${await build().catch(() => '?')}, ${errors.join(' | ')})`); await new Promise((r) => setTimeout(r, 100)); }
 };
 const inAktion = () => page.evaluate(() => !!document.querySelector('.shell') && !!window.__fmMap);
-const work = async () => {
+const work = async (starts = false) => {
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
   await page.locator('.page .list-item:has-text("Nordstadt")').click();
-  await page.getByText('Hier verteilen').click();
+  // the first time nobody is out yet: a Lauf is started; after that the person goes on with it
+  const start = page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' });
+  if (starts) {
+    await start.click();
+    await page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
+    await start.click();
+  } else await page.getByText('Hier verteilen').click();
   await page.waitForFunction(() => window.__field.all('houses').length > 20);
 };
 
@@ -70,7 +76,7 @@ await page.getByLabel('Passwort').fill('correct horse battery');
 await page.locator('.start-card .btn.filled').first().click();
 await page.locator('.start .list-item:has-text("Herbst")').click();
 await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-await work();
+await work(true);
 ok(await build() === 'A' && !(await waiting()), 'the first build runs, nothing waits');
 ok((await appCaches()).length === 1, 'and is kept on the device');
 
@@ -112,7 +118,8 @@ ok(key && !more.length, 'the mark that was not sent is on the device after the c
 ok((await appCaches()).length === 1, 'the old build is gone');
 await within('the Aktion to open again', inAktion);
 ok(true, 'the Aktion opens again by itself');
-await work();
+// out with their Lauf, the person is where they were
+await page.waitForSelector('.bench-paint');
 await within('the mark in the new build', marked);
 ok(true, 'and shows the mark');
 host.state.down = false;
@@ -123,6 +130,8 @@ ok(true, 'which goes out once the server can be reached');
 await page.reload();
 await page.locator('.start .list-item:has-text("Herbst")').click();
 await within('the Aktion', inAktion);
+await page.waitForSelector('.bench-paint');
+await page.getByRole('button', { name: 'Fertig' }).click();
 host.publish('C');
 await comeBack();
 await within('the next build by itself', async () => await build() === 'C', 30000);
@@ -175,6 +184,10 @@ await within('E to load', async () => host.state.served.includes('app.css'));
 await offered.getByRole('button', { name: 'Jetzt aktualisieren' }).click();
 await within('D', async () => await build() === 'D' && await inAktion());
 release();
+// the person is out with their Lauf again; when they are done the app may change by itself
+await page.waitForSelector('.bench-paint');
+await page.getByRole('button', { name: 'Fertig' }).click();
+await comeBack();
 await within('E', async () => await build() === 'E' && await inAktion(), 30000);
 ok((await files()).join() === String(whole), `the build that was loading while another took over is whole on the device (${await files()} of ${whole} files)`);
 

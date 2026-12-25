@@ -26,11 +26,13 @@ pub enum Action {
     CountPersons,
     LetIn,
     EditEnded,
+    Sonderaenderung,
 }
 
 impl Action {
     /// What the switches of a Gruppe are about, in the order of [`Capability::OF_A_TEAM`].
-    pub const OF_A_TEAM: [Action; 6] = [Action::Mark, Action::Annotate, Action::StartRun, Action::CountPersons, Action::LetIn, Action::EditEnded];
+    pub const OF_A_TEAM: [Action; 7] =
+        [Action::Mark, Action::Annotate, Action::StartRun, Action::CountPersons, Action::LetIn, Action::EditEnded, Action::Sonderaenderung];
 
     /// The capability that must be held at the resource. `Enter`, `Overview` and `Outline` are answered from any grant in the Aktion.
     pub fn capability(self) -> Option<Capability> {
@@ -53,6 +55,7 @@ impl Action {
             Action::CountPersons => Capability::CountPersons,
             Action::LetIn => Capability::LetIn,
             Action::EditEnded => Capability::EditEnded,
+            Action::Sonderaenderung => Capability::Sonderaenderung,
         })
     }
 }

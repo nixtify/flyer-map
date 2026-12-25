@@ -17,7 +17,7 @@ fn body(commands: Vec<fm_domain::Body>) -> Vec<u8> {
 }
 
 fn mark_in(n: usize, status: fm_domain::Status, t: u64) -> fm_domain::MarkIn {
-    fm_domain::MarkIn { key: house(n), status, op: stamp(NOW + t, "anna"), lauf: None, nachtrag: false }
+    fm_domain::MarkIn { key: house(n), status, op: stamp(NOW + t, "anna"), lauf: out_in("a1"), nachtrag: false }
 }
 
 fn parse(bytes: &[u8]) -> Value {
@@ -49,7 +49,12 @@ fn a_push_is_answered_once_stored_and_the_sockets_hear_it() {
     assert_eq!(answer["answers"].as_array().unwrap().len(), furniture().len());
     assert!(answer["answers"].as_array().unwrap().iter().all(|a| a["verdict"]["t"] == "accepted"), "{answer}");
     assert_eq!(answer["head"].as_u64(), Some(a.head()));
-    assert!(served.outs.iter().any(|o| matches!(o, Out::Send(1, ServerMsg::Entries { .. }))), "the socket is told");
+    // with the Läufe of this push she comes to see Gebiete: told to start over, and from then on told what happens
+    assert!(served.outs.iter().any(|o| matches!(o, Out::Send(1, ServerMsg::Resync { .. }))), "the socket is told");
+    let one = marks("a1", vec![mark_in(1, fm_domain::Status::Completed, 1)]);
+    let one = json!({ "commands": [command("m", one)] }).to_string().into_bytes();
+    let marked = serve(&mut a, &mut ch, &admin(), Part::Push, &one, NOW);
+    assert!(marked.outs.iter().any(|o| matches!(o, Out::Send(1, ServerMsg::Entries { entries, .. }) if !entries.is_empty())), "the socket is told");
     // the snapshot and a sheet, cut to who asks
     let snap = parse(&serve(&mut a, &mut ch, &anna(), Part::Snapshot, b"", NOW).body);
     assert!(snap["world"]["gebiete"].get("a2").is_some(), "Anna sees the outline of every Gebiet of her world");
@@ -155,7 +160,7 @@ fn after_the_end_of_the_lauf_its_guest_pushes_and_reads_nothing() {
     serve(&mut a, &mut ch, &anna(), Part::Push, &say("l", run_start("l1", "a1")), NOW);
     serve(&mut a, &mut ch, &anna(), Part::Push, &say("e", fm_domain::Body::RunEnd { id: fm_domain::LaufId::new("l1"), at: None }), NOW + 10);
     let gast = guest("gast", &["l1"]);
-    let late = say("m", marks("a1", vec![mark_in(1, fm_domain::Status::Completed, 5)]));
+    let late = say("m", marks("a1", vec![in_lauf("l1", mark_in(1, fm_domain::Status::Completed, 5))]));
     let served = serve(&mut a, &mut ch, &gast, Part::Push, &late, NOW + 1_000);
     let pushed: fm_protocol::Pushed = serde_json::from_slice(&served.body).unwrap();
     assert!(served.status == 200 && matches!(&pushed.answers[0].verdict, fm_domain::Verdict::Accepted { refused, .. } if refused.is_empty()));
