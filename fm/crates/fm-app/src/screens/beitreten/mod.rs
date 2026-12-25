@@ -1,5 +1,7 @@
 //! Joining with an invitation: its code scanned from a QR code, typed, or brought along by a link.
+pub mod einladen;
 mod scanner;
+pub mod teilen;
 
 use crate::{
     app::{arrive, state::Ui},

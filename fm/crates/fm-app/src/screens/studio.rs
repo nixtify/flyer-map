@@ -27,7 +27,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
     let title = Signal::derive(move || tab_name(ui.studio_tab.get()));
     // what the page makes new is a plus in its head; it opens a window (design manifest §3)
-    let may_invite = Memo::new(move |_| !crate::screens::access::offers(core).is_empty());
+    let may_invite = Memo::new(move |_| !crate::screens::beitreten::einladen::targets(core).is_empty());
     let plus = move || {
         view! {
             <Show when=move || ui.studio_tab.get() == StudioTab::Personen && may_invite.get()>

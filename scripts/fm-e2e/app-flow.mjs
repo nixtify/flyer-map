@@ -265,12 +265,21 @@ const shown = await mio.page.waitForFunction(() => !!document.querySelector('.to
 ok(shown, 'the phone shows somebody out at once (the dot in the bar), without a reload');
 // the link to it (FEATURES.md P6): who is in the team marks in it at once, with the app open and without a question, and stays a member; somebody
 // new says their name and is a guest, marking as well
-const link = (await call('POST', '/v6/invites', { body: { role: 'guest', scope: { kind: 'lauf', org, aktion, lauf: lauf.id }, max_uses: 5 }, cookie: owner })).json;
+// (the member hands it on, on the page of the Lauf)
+await mio.page.getByRole('button', { name: 'Fertig' }).click();
+await mio.page.locator('.bench').waitFor({ state: 'detached' });
+await mio.context.grantPermissions(['clipboard-read', 'clipboard-write']);
+await mio.page.evaluate(() => { delete Navigator.prototype.share; });
+await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+await mio.page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
+await mio.page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
+await mio.page.locator('.snackbar.open', { hasText: 'Link kopiert' }).waitFor({ timeout: 10000 }).catch(() => {});
+const link = { code: /#code=([A-Z0-9-]+)$/.exec(await mio.page.evaluate(() => navigator.clipboard.readText()))?.[1] };
+ok(link.code, 'a member hands on the link to the Lauf in the app');
+await mio.page.locator('.sheet.open').getByRole('button', { name: 'Schließen' }).click();
 const follows = (page) => page.evaluate((c) => { location.hash = `#code=${c}`; }, link.code);
 const rights = (page) => page.evaluate(async () => (await (await fetch('/v6/me')).json()).grants.map((g) => g.role).join());
 const inLauf = (page) => page.waitForFunction(() => !!document.querySelector('.bench') && window.__field.all('houses').length > 20, null, { timeout: 20000 }).then(() => true, () => false);
-await mio.page.getByRole('button', { name: 'Fertig' }).click();
-await mio.page.locator('.bench').waitFor({ state: 'detached' });
 const typed = mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
 await typed.fill('Markt');
 await follows(mio.page);
@@ -285,7 +294,7 @@ ok(await nia.page.getByLabel('Einladungscode').inputValue() === link.code, 'on a
 await nia.page.getByLabel('Dein Name').fill('Nia');
 await nia.page.locator('.start-card .btn.filled:has-text("Beitreten")').click();
 ok(await inLauf(nia.page) && await rights(nia.page) === 'guest', `and leads a guest into the Lauf with one more tap (${await rights(nia.page)})`);
-const { uses } = (await call('GET', `/v6/invites?aktion=${aktion}`, { cookie: owner })).json.invites.find((i) => i.id === link.invite.id);
+const { uses } = (await call('GET', `/v6/invites?aktion=${aktion}`, { cookie: owner })).json.invites.find((i) => JSON.stringify(i.scope).includes(lauf.id));
 ok(uses === 1, `only the guest took a place (${uses})`);
 await mio.page.getByRole('button', { name: 'Fertig' }).click();
 await mio.page.locator('.bench').waitFor({ state: 'detached' });

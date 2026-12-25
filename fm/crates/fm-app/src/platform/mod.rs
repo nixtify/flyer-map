@@ -42,11 +42,27 @@ pub fn copy(text: String, done: impl FnOnce(bool) + 'static) {
     });
 }
 
-/// Hand a link on (the share sheet of the phone, else the clipboard); `done` hears "shared", "copied" or "" (cancelled, not possible).
-pub fn share(url: String, title: String, done: impl FnOnce(String) + 'static) {
+/// What became of a link that was to be handed on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handed {
+    Shared,
+    Copied,
+    /// The person closed the share sheet.
+    Cancelled,
+    /// The browser does it only straight after a tap, and that was too long ago (the link had to be made first), or not at all.
+    Refused,
+}
+
+/// Hand a link on (the share sheet of the phone, else the clipboard); `done` hears what became of it.
+pub fn share(url: String, title: String, done: impl FnOnce(Handed) + 'static) {
     wasm_bindgen_futures::spawn_local(async move {
         let answer = wasm_bindgen_futures::JsFuture::from(share_link(&url, &title)).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
-        done(answer);
+        done(match answer.as_str() {
+            "shared" => Handed::Shared,
+            "copied" => Handed::Copied,
+            "cancelled" => Handed::Cancelled,
+            _ => Handed::Refused,
+        });
     });
 }
 

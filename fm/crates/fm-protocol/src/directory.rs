@@ -71,17 +71,23 @@ pub struct People {
     pub invites: Vec<Invite>,
 }
 
+/// An invitation to be made. Its answer is the [`Invite`] with its code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Offer {
+    pub role: Role,
+    pub scope: Scope,
+    pub label: String,
+    /// For how many days the code can be used.
+    pub valid_days: u32,
+    /// How many people may join with it.
+    pub max_uses: u32,
+}
+
 /// What a device asks of the directory about the people of its Aktion. Every answer is the list as it is afterwards.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum PeopleAsk {
     List,
-    Invite {
-        role: Role,
-        scope: Scope,
-        #[serde(default)]
-        label: String,
-    },
     /// Give an open invitation another name; with `valid_days`, it holds from now for so many days.
     Change {
         id: String,
