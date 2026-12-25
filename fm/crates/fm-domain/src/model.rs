@@ -7,8 +7,9 @@ use crate::{
     key::Key,
     note::{Flag, Pin},
 };
-use fm_rights::{Aufgabe, GebietId, GruppeId};
+use fm_rights::{Aufgabe, Capability, GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// A closed ring of `[longitude, latitude]` points, like GeoJSON: the first point is repeated at the end.
 pub type Ring = Vec<[f64; 2]>;
@@ -22,6 +23,9 @@ pub struct Gruppe {
     /// How many people it has, as its lead says: not everybody has a device or an account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u16>,
+    /// What its Members may do or not, where that differs from the standard of the role (of [`Capability::OF_A_TEAM`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub schalter: BTreeMap<Capability, bool>,
     pub rev: u64,
 }
 
@@ -35,13 +39,6 @@ pub enum Art {
     Abholen,
 }
 
-/// Who took a Gebiet over (to collect in it), and when (server time, ms).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Collected {
-    pub by: String,
-    pub at: u64,
-}
-
 /// A piece of the map to work. For each task it is given to a Gruppe of its own, or to none yet: then only the Admin works in it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Gebiet {
@@ -50,7 +47,7 @@ pub struct Gebiet {
     /// The Gruppe that distributes in it (Austeilen only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gruppe: Option<GruppeId>,
-    /// The Gruppe that collects in it. Not while a Helper has taken it over.
+    /// The Gruppe that collects in it. Without one it is anybody's to take over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub einsammeln: Option<GruppeId>,
     /// Abholen only: the main area this sub-area lies in.
@@ -59,9 +56,9 @@ pub struct Gebiet {
     pub name: String,
     pub ring: Ring,
     pub rev: u64,
-    /// Set while somebody has taken the Gebiet over to collect in it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub collected: Option<Collected>,
+    /// Who had taken it over before there were Läufe for that ([`World::bring_up_to_date`](crate::World::bring_up_to_date)).
+    #[serde(default, rename = "collected", skip_serializing_if = "Option::is_none")]
+    pub uebernommen: Option<crate::past::Uebernahme>,
     /// The pieces of map its houses come from. Gone when the outline changes: the new one may need other cells and holds other houses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<crate::map::MapPins>,
@@ -104,16 +101,19 @@ impl Gebiet {
     }
 }
 
-/// Who may join a Lauf.
+/// Who sees a Lauf while it is under way, and may join it. Whoever may start one there can let guests in by a link, whatever this says. Once it has ended
+/// everybody who knows the Gebiet sees it: it is part of how far the Aktion is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Join {
-    /// Nobody else.
-    Closed,
-    /// People of the Aktion.
+    /// Whoever opened it, and who was let in.
+    #[serde(alias = "closed")]
+    Privat,
+    /// The people who work in the Gebiet: those of its Gruppe.
+    #[serde(alias = "link")]
     Team,
-    /// Anyone with the link (a guest, for the length of the Lauf).
-    Link,
+    /// The people of all Gruppen that work in the same task: in this Lauf they work in its Gebiet too.
+    Alle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,7 +143,16 @@ pub struct Lauf {
     /// When how many were out, and the pauses ([`Lauf::changes`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uhr: Vec<crate::uhr::Change>,
+    /// Whether somebody is still out ([`Lauf::rests_since`]). Absent where silence says nothing: collecting, and what was stored before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regung: Option<crate::regung::Regung>,
+    /// Time added afterwards by somebody's guess (ms, "nachgetragen").
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub geschaetzt: u64,
     pub houses: u32,
+    /// Collecting: who is at it, and who was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mit: Vec<crate::mit::Mitwirkend>,
     /// Who opened it.
     pub by: String,
     pub rev: u64,
@@ -163,7 +172,7 @@ pub struct Notiz {
     pub rev: OpId,
     pub deleted: bool,
     pub by: String,
-    /// A Sonder-Marker; its hint is the text.
+    /// A Sondermarker; the text says more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<Pin>,
 }

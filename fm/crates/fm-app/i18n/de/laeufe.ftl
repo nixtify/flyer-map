@@ -10,6 +10,10 @@ laeufe-von-bis = { $von } bis { $bis }
 laeufe-seit = seit { $von }
 laeufe-keiner = Kein Lauf
 laeufe-keiner-weg = Einen Lauf startest du mit dem Knopf unten rechts.
+# Wann ein Lauf war, der nicht heute begann oder nicht am selben Tag endete
+# $tag (String) - „22.12.“
+# $uhrzeit (String) - „16:05“
+laeufe-tag = { $tag }, { $uhrzeit }
 # $n (Number) - laufende Läufe
 laeufe-laufen = { $n ->
     [one] { $n } läuft

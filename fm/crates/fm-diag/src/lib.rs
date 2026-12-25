@@ -8,6 +8,7 @@
 pub mod breadcrumb;
 pub mod event;
 pub mod finding;
+pub mod kept;
 pub mod level;
 pub mod memory;
 pub mod metrics;

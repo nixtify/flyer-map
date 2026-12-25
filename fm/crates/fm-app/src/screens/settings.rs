@@ -218,7 +218,7 @@ pub fn Help() -> impl IntoView {
             "Der Knopf unten rechts: Gebiet wählen, dann mit dem laufenden Lauf mitmachen, einen Lauf starten oder ohne Lauf markieren. „Fertig“ beendet es.",
         ),
         (IconName::MapPin, "Gebiet antippen", "Zeigt, wie weit es ist und wer unterwegs ist. „Hier verteilen“ geht auch von dort."),
-        (IconName::Flag, "Lauf", "Ein Lauf zeigt, wer wie viel geschafft hat. Mit „Mit Link“ lädst du Leute nur für dieses Gebiet ein."),
+        (IconName::Flag, "Lauf", "Ein Lauf zeigt, wer wie viel geschafft hat. Mit „Link teilen“ lädst du Leute nur für diesen Lauf ein."),
         (
             IconName::Tap,
             "Tippen",

@@ -1,7 +1,7 @@
 //! The Cloudflare entry: translate the platform's request, let the directory of 6 say who asks, hand the Aktion's paths to its object and
 //! the pieces to Workers KV. Nothing here decides anything.
 use crate::kdf_web::WebKdf;
-use crate::{convert, pieces, stub::Aktionen};
+use crate::{convert, maps, pieces, stub::Aktionen};
 use fm_directory::{
     error::{fail, Code},
     App, Env,
@@ -36,6 +36,12 @@ async fn fetch(mut req: worker::Request, cf: CfEnv, _ctx: Context) -> Result<Res
         return match req.method() {
             Method::Get | Method::Head => pieces::get(&store, name).await,
             Method::Put => pieces::put(&store, &app.db, &app.env, &request, &mut req, name).await,
+            _ => Response::error("method not allowed", 405),
+        };
+    }
+    if let Some(path) = maps::path_in(request.path()) {
+        return match req.method() {
+            Method::Get => maps::get(&cf, &app.db, &app.env, &request, path).await,
             _ => Response::error("method not allowed", 405),
         };
     }

@@ -12,6 +12,14 @@ impl Device {
     pub fn lauf(&self) -> Option<&fm_domain::LaufId> {
         self.out.lauf.as_ref().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.status == fm_domain::LaufStatus::Active))
     }
+    /// The ended Lauf that what is marked is added to ("nachtragen"), until the app is closed or it goes on.
+    pub fn adding_to(&self) -> Option<&fm_domain::LaufId> {
+        self.adding.as_ref().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.status == fm_domain::LaufStatus::Ended))
+    }
+    /// May the person add houses to this ended Lauf, and guess the time they took?
+    pub fn may_add(&self, lauf: &fm_domain::LaufId, now: u64) -> bool {
+        fm_domain::judge::may_add(&self.seen, &self.ctx(now), lauf).is_ok()
+    }
     /// The world, with this device's pending commands judged ahead.
     pub fn world(&self) -> &World {
         &self.seen
@@ -120,8 +128,14 @@ impl Device {
         Some(sheet)
     }
 
-    /// How far a Gebiet is in one task: counted from its sheet when that is held (pending edits included), else as the server last said.
+    /// How far a Gebiet is in one task: counted from its sheet when that is held (pending edits included), else as the server last said. `None`: the
+    /// server said nothing of it, because it is not for the person to know.
+    pub fn known_tally(&self, blatt: &BlattId) -> Option<Tally> {
+        self.sheet(blatt).map(|s| s.tally()).or_else(|| self.base.tallies.get(blatt).copied())
+    }
+
+    /// The same, with nothing done where nothing is known.
     pub fn tally(&self, blatt: &BlattId) -> Tally {
-        self.sheet(blatt).map(|s| s.tally()).or_else(|| self.base.tallies.get(blatt).copied()).unwrap_or_default()
+        self.known_tally(blatt).unwrap_or_default()
     }
 }

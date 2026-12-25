@@ -8,10 +8,16 @@ use crate::{
         search::natural,
         words,
     },
+    text::t,
     ui::*,
 };
-use fm_domain::{Action, Art, BlattId, GebietId, Status};
+use fm_domain::{Action, Art, BlattId, Body, CollectIn, GebietId, Sammelstand, Status};
 use leptos::prelude::*;
+
+/// Take the Gebiet over: with a Lauf of a new name, unless one is under way there.
+pub fn take(gebiet: &GebietId) -> Body {
+    Body::Collect(CollectIn { gebiet: gebiet.clone(), lauf: super::forms::new_lauf(), persons: 1, at: None })
+}
 
 /// The parts of a collecting area as its sheet lists them: id, name, who has it ("frei", "bei dir", "übernommen"), how far.
 fn parts(core: Core, main: &GebietId) -> Vec<(GebietId, String, String, u32)> {
@@ -25,13 +31,15 @@ fn parts(core: Core, main: &GebietId) -> Vec<(GebietId, String, String, u32)> {
                 .filter(|h| !h.deleted && h.value.parent.as_ref() == Some(main))
                 .map(|h| {
                     let g = &h.value;
-                    let who = match &g.collected {
-                        None => "frei".to_string(),
-                        Some(c) if c.by == me => "bei dir".to_string(),
-                        Some(_) => "übernommen".to_string(),
+                    let mine = w.sammelt(&me).is_some_and(|l| l.blatt == BlattId::own(&g.id));
+                    let who = match w.sammelstand(g) {
+                        Some(Sammelstand::Uebernommen) if mine => t().einsammeln_bei_dir(),
+                        Some(Sammelstand::Uebernommen) => t().einsammeln_uebernommen(),
+                        Some(Sammelstand::Fertig) => t().einsammeln_fertig(),
+                        Some(Sammelstand::Frei) | None => t().einsammeln_frei(),
                     };
                     let p = Progress::of(&i.device.tally(&BlattId::own(&g.id)), overview::houses(g)).percent();
-                    (g.id.clone(), g.name.clone(), who, p)
+                    (g.id.clone(), g.name.clone(), who.to_string(), p)
                 })
                 .collect()
         })
@@ -84,8 +92,8 @@ pub fn Abholen(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
         core.peek(|i| {
             let gb = i.device.world().gebiet(&g.get_value())?;
             let main = gb.art == Art::Abholen && gb.parent.is_none();
-            let mine = gb.collected.as_ref().is_some_and(|c| c.by == me);
-            let may_draw = main && gb.collected.is_none() && i.device.may(Action::DrawArea, &gb.id, crate::core::now());
+            let mine = i.device.world().sammelt(&me).is_some_and(|l| l.blatt == BlattId::own(&gb.id));
+            let may_draw = main && i.device.world().sammelstand(gb) == Some(Sammelstand::Frei) && i.device.may(Action::DrawArea, &gb.id, crate::core::now());
             Some((main, mine, may_draw))
         })
         .flatten()

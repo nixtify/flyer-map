@@ -5,7 +5,7 @@ use fm_domain::{Art, Body, GruppeIn, Reason, RingFault, Verdict, Why};
 use support::*;
 
 fn group(id: &str, name: &str, color: u8, base_rev: u64) -> Body {
-    Body::Gruppe { gruppe: GruppeIn { id: gruppe(id), name: name.into(), color, size: None, base_rev } }
+    Body::Gruppe { gruppe: GruppeIn { id: gruppe(id), name: name.into(), color, size: None, schalter: None, base_rev } }
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn sub_areas_lie_inside_their_main_area_and_stay_there() {
     assert_eq!(b.no(&admin(), area("h1", Art::Abholen, None, None, inner(0, 2, 0), 1)), Reason::BadParent, "the main area of a Gebiet never changes");
     assert_eq!(b.no(&admin(), area("h1", Art::Austeilen, None, Some("h"), inner(0, 2, 0), 1)), Reason::WrongArt, "nor its world");
     assert_eq!(b.ok(&admin(), sub("h1", "h", inner(0, 2, 3), 1)), (1, 0), "moved to a free corner");
-    b.ok(&helper("hugo"), Body::Collect { gebiet: gebiet("h2") });
+    b.ok(&helper("hugo"), collect("s1", "h2"));
     assert_eq!(b.ok(&admin(), sub("h4", "h", inner(0, 2, 0), 0)), (1, 0), "a sibling was taken over, the main area was not");
 }
 

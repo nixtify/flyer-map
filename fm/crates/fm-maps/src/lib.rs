@@ -5,10 +5,12 @@
 //! The same raw data must give the same bytes on every device, or the name by content would be worthless: the order of the source, the
 //! order of the engine's output and the last digits of a coordinate must not show in them. The tests hold that.
 mod assemble;
+mod binary;
 mod derive;
 pub mod made_up;
 mod piece;
+pub mod prepared;
 
 pub use assemble::{assemble, ground, pins};
-pub use derive::{derive, fetch_box, overpass_query, MapError, ENGINE};
-pub use piece::{looks_like_piece, name_of, Piece, PieceHouse, PieceStreet, FORMAT, HEAD};
+pub use derive::{derive, fetch_box, overpass_query, pieces, MapError, ENGINE};
+pub use piece::{content_type, looks_like_piece, name_of, Piece, PieceHouse, PieceStreet, FORMAT, HEAD};

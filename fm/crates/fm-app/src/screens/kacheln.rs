@@ -20,7 +20,7 @@ fn go(ui: Ui, ziel: &Ziel) {
     ui.menu.set(false);
     match ziel {
         Ziel::Liste(tab) => super::topbar::open_studio(ui, *tab),
-        Ziel::Ort(place) => ui.show(Place::clone(place)),
+        Ziel::Ort(place) => ui.enter(Place::clone(place)),
     }
 }
 

@@ -69,6 +69,33 @@ fn who_manages_nobody_lets_a_guest_into_a_lauf() {
 }
 
 #[test]
+fn who_may_be_in_the_lauf_already_is_led_there_and_becomes_no_guest() {
+    let s = setup();
+    let made = s.invite(json!({ "max_uses": 1 }));
+    let emil = s.w.guest(&s.owner, "member", json!({ "kind": "gruppe", "org": s.lauf["org"], "aktion": s.lauf["aktion"], "gruppe": "nord" }));
+    s.w.app.akteure.may_join(&s.w.who(&emil));
+    let redeem = |who: &str| s.w.post("/v6/invites/redeem", json!({ "code": made.json["code"] }), Some(who));
+    // as often as they like: it takes no place and gives no grant
+    for _ in 0..2 {
+        let joined = redeem(&emil);
+        assert_eq!((joined.status, &joined.json["lauf"], &joined.json["aktion"]["id"]), (200, &json!("l1"), &s.lauf["aktion"]), "{:?}", joined.json);
+        assert_eq!((&joined.json["grant_id"], joined.cookie), (&Value::Null, None));
+    }
+    assert_eq!(s.grants(&emil).len(), 1, "only the one in nord");
+    // a member the Lauf is not open to comes in as a guest, and takes the one place
+    let frida = s.w.guest(&s.owner, "member", json!({ "kind": "gruppe", "org": s.lauf["org"], "aktion": s.lauf["aktion"], "gruppe": "sued" }));
+    assert_eq!(redeem(&frida).status, 200);
+    let held = s.grants(&frida);
+    assert_eq!((held.len(), held.iter().filter(|g| g["role"] == "guest").count()), (2, 1));
+    assert_eq!(redeem(&s.owner).code(), "invite_invalid", "the place is taken");
+    // a link that was withdrawn leads nobody anywhere
+    s.w.app.akteure.may_join(&s.w.who(&s.berta));
+    let id = made.json["invite"]["id"].as_str().unwrap();
+    assert_eq!(s.w.call("DELETE", &format!("/v6/invites/{id}"), None, Some(&s.berta)).status, 200);
+    assert_eq!(redeem(&emil).code(), "invite_invalid");
+}
+
+#[test]
 fn a_link_is_worth_nothing_once_the_lauf_lets_nobody_in() {
     let s = setup();
     let made = s.invite(json!({}));

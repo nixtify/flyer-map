@@ -16,6 +16,7 @@ pub enum Kind {
 pub enum Cmd {
     NewGebiet,
     Studio,
+    Progress,
     People,
     Settings,
     Help,

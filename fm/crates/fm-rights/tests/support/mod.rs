@@ -91,7 +91,7 @@ pub fn random_resource(r: &mut Lcg) -> Resource {
     Resource { laeufe, ..resource }
 }
 
-pub const ACTIONS: [Action; 16] = [
+pub const ACTIONS: [Action; 19] = [
     Action::Enter,
     Action::Outline,
     Action::Overview,
@@ -108,4 +108,7 @@ pub const ACTIONS: [Action; 16] = [
     Action::WriteMessages,
     Action::SetMarkers,
     Action::SeeLocations,
+    Action::CountPersons,
+    Action::LetIn,
+    Action::EditEnded,
 ];

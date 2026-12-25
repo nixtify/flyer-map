@@ -25,7 +25,7 @@ pub use check::{check, MIN_AREA_M2};
 pub use connect::{along_neighbour, connect, Mode, Outcome};
 pub use error::DrawError;
 pub use path::{closing_crosses, next_crosses};
-pub use ring::{area_m2, close, open};
+pub use ring::{area_m2, close, holds, open};
 pub use snap::{snap, BorderPoint, Snapped};
 pub use split::split;
 pub use within::within;

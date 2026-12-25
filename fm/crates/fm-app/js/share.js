@@ -6,14 +6,6 @@ export async function shareLink(url, title) {
   try { await navigator.clipboard.writeText(url); return 'copied'; } catch { return ''; }
 }
 
-// The code a link brought along (`#code=ABCDE-FGHJK`), taken out of the address so that it is not kept in the history.
-export function codeFromLink() {
-  const m = /(?:^|[#&])code=([A-Za-z0-9-]{10,12})/.exec(location.hash);
-  if (!m) return '';
-  history.replaceState(null, '', location.pathname + location.search);
-  return m[1];
-}
-
 // Copy text (the diagnostics report): true when it worked.
 export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { return false; }

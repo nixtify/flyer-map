@@ -1,4 +1,4 @@
-//! Notes: a flag and/or a short text on a house, a street piece or a whole Gebiet, or a Sonder-Marker on a house or a street piece. One note is
+//! Notes: a flag and/or a short text on a house, a street piece or a whole Gebiet, or a Sondermarker. One note is
 //! one register, won by the newest stamp; deleting is an edit like any other.
 use super::{sheet, validate, Judged, J};
 use crate::{
@@ -24,11 +24,10 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, input: &NoteIn)
     }
     validate::stamp(&input.rev, cx.now, cx.limits)?;
     let text = clean_text(&input.text);
-    // a Sonder-Marker sits at a house or on a street, and has a title
     let pin = match &input.pin {
-        Some(_) if input.key.kind().is_none() => return Err(Reason::BadKey.into()),
-        Some(pin) => Some(clean_pin(pin).ok_or(Reason::BadText)?),
-        None => None,
+        // (what is deleted has nothing left to say)
+        Some(pin) if !input.deleted => Some(clean_pin(pin, input.key.as_str(), &text)?),
+        _ => None,
     };
     if !input.deleted && input.flag.is_none() && pin.is_none() && text.is_empty() {
         return Err(Reason::BadText.into());
@@ -43,7 +42,7 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, input: &NoteIn)
     }
     let stored = sheet(sheets, &input.blatt)?;
     match stored.notes.get(&input.id) {
-        // a note stays what it was made as: on its key, a Sonder-Marker or not
+        // a note stays what it was made as: on its key, a Sondermarker or not
         Some(note) if note.key != input.key || (!input.deleted && note.pin.is_some() != pin.is_some()) => return Err(Reason::Exists.into()),
         Some(note) if note.rev >= input.rev => return Ok(Judged::unchanged()),
         Some(_) => {}
@@ -51,6 +50,13 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, input: &NoteIn)
             if stored.notes.len() as u32 >= cx.limits.max_notes_per_gebiet {
                 return Err(Reason::LimitReached { limit: cx.limits.max_notes_per_gebiet }.into());
             }
+        }
+    }
+    // a new point is in its Gebiet; one that is there stays when the outline is drawn anew
+    let before = stored.notes.get(&input.id).and_then(|n| n.pin.as_ref()?.punkt);
+    if let Some(punkt) = pin.as_ref().and_then(|p| p.punkt).filter(|p| Some(*p) != before) {
+        if !fm_area::holds(&held.value.ring, punkt.at()) {
+            return Err(Reason::BadValue.into());
         }
     }
     let (flag, text, pin) = if input.deleted { (None, String::new(), None) } else { (input.flag, text, pin) };

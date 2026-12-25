@@ -19,6 +19,7 @@ fn App() -> impl IntoView {
     diag::probes::register(core);
     let ui = app::state::Ui::new(ui::theme::stored());
     app::update::watch(core, ui);
+    app::arrive::watch(core, ui);
     let width = platform::width_signal();
     Effect::new(move |_| {
         let form = app::state::Form::of_width(width.get());
@@ -39,7 +40,7 @@ fn App() -> impl IntoView {
         }
     });
     view! {
-        <Show when=move || core.running.get() fallback=move || view! { <screens::start::Start core=core /> }>
+        <Show when=move || core.running.get() fallback=move || view! { <screens::start::Start core=core ui=ui /> }>
             <screens::shell::Shell core=core ui=ui />
         </Show>
     }

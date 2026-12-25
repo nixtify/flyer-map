@@ -22,7 +22,12 @@ function db() {
 
 function ask(mode, act) {
   return db().then((d) => new Promise((resolve, reject) => {
-    const tx = d.transaction('kept', mode);
+    let tx;
+    try { tx = d.transaction('kept', mode); } catch (e) {
+      // the browser closed the connection (iOS does, after a while in the background): the next one asks for a new one
+      opened = null;
+      throw e;
+    }
     const req = act(tx.objectStore('kept'));
     // a write counts once its transaction is committed, not when the request succeeds
     tx.oncomplete = () => resolve(req.result ?? null);
@@ -31,12 +36,28 @@ function ask(mode, act) {
   }));
 }
 
+const starting = (prefix) => IDBKeyRange.bound(prefix, prefix + '￿');
+
 export function supported() {
   return typeof indexedDB === 'object' && indexedDB !== null;
 }
 
 export function put(key, text) {
   return ask('readwrite', (s) => s.put(text, key));
+}
+
+// Put `text` under `key` and take away the keys in `gone`: both or neither.
+export function swap(gone, key, text) {
+  return ask('readwrite', (s) => { for (const k of gone) s.delete(k); return s.put(text, key); });
+}
+
+export function removeAll(gone) {
+  return ask('readwrite', (s) => { let last; for (const k of gone) last = s.delete(k); return last ?? {}; });
+}
+
+// The keys that start with `prefix`, without what they hold.
+export function keys(prefix) {
+  return ask('readonly', (s) => s.getAllKeys(starting(prefix)));
 }
 
 export function get(key) {
@@ -49,5 +70,5 @@ export function remove(key) {
 
 // Every key that starts with `prefix` (what one person kept on this device).
 export function removePrefix(prefix) {
-  return ask('readwrite', (s) => s.delete(IDBKeyRange.bound(prefix, prefix + '￿')));
+  return ask('readwrite', (s) => s.delete(starting(prefix)));
 }

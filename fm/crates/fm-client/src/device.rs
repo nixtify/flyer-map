@@ -9,7 +9,7 @@ use fm_domain::{
     handle,
     judge::{validate, SERVER},
     note::{clean_pin, clean_text, is_note_key, Flag, Pin},
-    BlattId, Body, Caller, Command, CommandId, Ctx, Entry, Frame, Key, MarkIn, NoteId, NoteIn, Reason, Status, World,
+    BlattId, Body, Caller, Command, CommandId, Ctx, Entry, Frame, Key, LaufId, MarkIn, NoteId, NoteIn, Reason, Status, World,
 };
 use fm_protocol::{ClientMsg, Online};
 use fm_rights::Action;
@@ -80,6 +80,9 @@ pub(crate) enum Door {
 pub(crate) struct Opening {
     pub since: u64,
     pub kept: Vec<Entry>,
+    /// The person might not read the notes for a while meanwhile, until the copy had this position (or still may not): what was written then was not told
+    /// to them, and a page from before does not hold it.
+    pub gap: Option<u64>,
 }
 
 pub struct Device {
@@ -113,6 +116,8 @@ pub struct Device {
     pub(crate) sent_at: u64,
     pub(crate) online: Vec<Online>,
     pub(crate) door: Door,
+    /// The ended Lauf houses are being added to ([`Device::add_to`]).
+    pub(crate) adding: Option<LaufId>,
 }
 
 impl Device {
@@ -143,7 +148,10 @@ impl Device {
             sent_at: 0,
             online: Vec::new(),
             door: Door::Open,
+            adding: None,
         };
+        // (what an app of before kept, until the server says it anew: whoever held a Gebiet marks on in it, also without a network)
+        device.base.world.bring_up_to_date();
         device.look_ahead(now);
         device
     }
@@ -197,16 +205,18 @@ impl Device {
             return Err(Reason::AufgabeRuht);
         }
         // the Lauf the person is out with, if it is one of this sheet
-        let lauf = self.lauf().filter(|l| self.seen.laeufe.get(*l).is_some_and(|x| x.blatt == *blatt)).cloned();
+        let here = |l: &&LaufId| self.seen.laeufe.get(*l).is_some_and(|x| x.blatt == *blatt);
+        let added = self.adding_to().filter(here).cloned();
+        let (nachtrag, lauf) = (added.is_some(), added.or_else(|| self.lauf().filter(here).cloned()));
         for key in keys {
-            let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf: lauf.clone() };
+            let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf: lauf.clone(), nachtrag };
             self.out.marks.entry(blatt.clone()).or_default().insert(key.clone(), mark);
         }
         self.relay();
         Ok(vec![Do::SaveOutbox])
     }
 
-    /// Write, change or delete a note (with `pin`, a Sonder-Marker whose hint is the text). `id` is `None` for a new one; the id it got is
+    /// Write, change or delete a note (with `pin`, a Sondermarker). `id` is `None` for a new one; the id it got is
     /// returned.
     #[allow(clippy::too_many_arguments)]
     pub fn note(
@@ -220,13 +230,13 @@ impl Device {
         deleted: bool,
         now: u64,
     ) -> Result<(NoteId, Vec<Do>), Reason> {
-        if !is_note_key(key.as_str()) || (pin.is_some() && key.kind().is_none()) {
+        if !is_note_key(key.as_str()) {
             return Err(Reason::BadKey);
         }
         let text = clean_text(text);
         let pin = match pin {
-            Some(p) => Some(clean_pin(p).ok_or(Reason::BadText)?),
-            None => None,
+            Some(p) if !deleted => Some(clean_pin(p, key.as_str(), &text)?),
+            _ => None,
         };
         if !deleted && flag.is_none() && pin.is_none() && text.is_empty() {
             return Err(Reason::BadText);
@@ -248,12 +258,21 @@ impl Device {
     /// answer will name it.
     pub fn act(&mut self, mut body: Body, now: u64) -> (CommandId, Vec<Do>) {
         body.happens_at(self.server_time(now));
-        self.out.next_cid += 1;
-        let cid = CommandId::new(format!("{}-{}", self.node, self.out.next_cid));
+        let mut dos = Vec::new();
+        match &body {
+            Body::Release { gebiet, .. } => {
+                self.before_leaving(gebiet);
+                dos = self.out_no_more(gebiet);
+            }
+            Body::Fertig(input) => self.before_leaving(&input.blatt.gebiet),
+            _ => {}
+        }
+        let cid = self.next_cid();
         self.out.queue.push(Command { cid: cid.clone(), body });
         self.relay();
         self.look_ahead(now);
-        (cid, vec![Do::SaveOutbox])
+        dos.push(Do::SaveOutbox);
+        (cid, dos)
     }
 
     /// Would the rules take this command now, as far as this device knows? For telling the person at once (a Gebiet that overlaps another, a
@@ -275,15 +294,14 @@ impl Device {
         if self.base.sheets.contains_key(blatt) || self.opening.contains_key(blatt) || validate::id(blatt.gebiet.as_str()).is_err() {
             return Vec::new();
         }
-        self.opening.insert(blatt.clone(), Opening { since: self.base.cursor, kept: Vec::new() });
-        self.asked.insert(Some(blatt.clone()), now);
-        vec![Do::FetchSheet(blatt.clone())]
+        vec![self.fetch(blatt.clone(), now)]
     }
 
     /// Let the marks and notes of a Gebiet go (it is no longer shown). Pending edits in it stay pending.
     pub fn close(&mut self, blatt: &BlattId) -> Vec<Do> {
         self.opening.remove(blatt);
         self.asked.remove(&Some(blatt.clone()));
+        self.base.with_notes.remove(blatt);
         if self.base.sheets.remove(blatt).is_some() {
             return vec![Do::SaveBase];
         }

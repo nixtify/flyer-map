@@ -22,6 +22,8 @@ pub struct FakeAkteure {
     down: Cell<bool>,
     /// Whom a Lauf lets in, and with what: `None` is a no (the rule is `fm_domain::judge::guest`, tested there).
     guest: RefCell<Option<Grant>>,
+    /// Who may be in every Lauf without a link (the rule is `fm_domain::judge::may_join`, tested there).
+    joins: RefCell<BTreeSet<String>>,
     /// Who asked for it.
     asked: RefCell<Vec<String>>,
 }
@@ -34,6 +36,10 @@ impl FakeAkteure {
 
     pub fn lets_in(&self, grant: Option<Grant>) {
         *self.guest.borrow_mut() = grant;
+    }
+
+    pub fn may_join(&self, person: &str) {
+        self.joins.borrow_mut().insert(person.into());
     }
 
     /// Whose link was asked about, since the last time.
@@ -69,6 +75,9 @@ impl Akteure for FakeAkteure {
         if request.path() == "/guest" {
             self.asked.borrow_mut().push(link.principal);
             return Ok(self.guest.borrow().as_ref().map_or(Response::json(403, &json!({})), |grant| Response::json(200, grant)));
+        }
+        if request.path() == "/join" {
+            return Ok(Response::json(if self.joins.borrow().contains(&link.principal) { 200 } else { 403 }, &json!({})));
         }
         Ok(Response::json(200, &json!({ "principal": link.principal, "session": link.session, "path": request.url })))
     }

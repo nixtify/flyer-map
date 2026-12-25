@@ -49,7 +49,8 @@ const NOT_YET: [&str; 42] = [
 ];
 
 /// Capitalised, but not for people: names of keys and of things of the browser.
-const NAMES: [&str; 11] = [
+const NAMES: [&str; 12] = [
+    "NotAllowedError",
     "OpenFreeMap",
     "© OpenMapTiles",
     "© OpenStreetMap",

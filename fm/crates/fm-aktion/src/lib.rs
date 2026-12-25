@@ -30,12 +30,10 @@ pub struct Config {
     pub note_bytes: usize,
     /// Answers kept for retries.
     pub acks_kept: usize,
-    /// Läufe that ended within this time still appear in a snapshot.
-    pub recent_runs_ms: u64,
 }
 
 impl Default for Config {
     fn default() -> Config {
-        Config { ring: 512, save_every: 32, part_bytes: 200_000, mark_bytes: 70, note_bytes: 300, acks_kept: 256, recent_runs_ms: 48 * 60 * 60 * 1000 }
+        Config { ring: 512, save_every: 32, part_bytes: 200_000, mark_bytes: 70, note_bytes: 300, acks_kept: 256 }
     }
 }

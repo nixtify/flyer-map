@@ -17,6 +17,8 @@ pub enum Part {
     Catchup(u64),
     /// May the caller let guests into this Lauf? Asked by the directory, for an invitation; no device gets here.
     Guest(LaufId),
+    /// May the caller be in this Lauf already? Asked by the directory when they redeem a link to it; no device gets here.
+    Join(LaufId),
 }
 
 /// The longest name of a sheet: an id and the suffix of the second task.
@@ -34,6 +36,7 @@ pub fn part(path_and_query: &str) -> Option<Part> {
         "/snapshot" => Some(Part::Snapshot),
         "/marks" => query(q, "gebiet").filter(|g| !g.is_empty() && g.len() <= MAX_BLATT).map(|g| Part::Sheet(BlattId::from(g.to_string()))),
         "/guest" => query(q, "lauf").map(|id| Part::Guest(LaufId::new(id))),
+        "/join" => query(q, "lauf").map(|id| Part::Join(LaufId::new(id))),
         "/catchup" => query(q, "since").and_then(|s| s.parse().ok()).map(Part::Catchup),
         _ => None,
     }
@@ -90,6 +93,10 @@ fn answer<J: Journal>(aktion: &mut Aktion<J>, channel: &mut Channel, caller: &Ca
         },
         Part::Guest(lauf) => match fm_domain::judge::guest(aktion.world(), &aktion.ctx(caller, now), &lauf) {
             Ok(grant) => json_of(200, serde_json::to_value(grant).unwrap_or_default()),
+            Err(r) => refused(&r),
+        },
+        Part::Join(lauf) => match fm_domain::judge::may_join(aktion.world(), &aktion.ctx(caller, now), &lauf) {
+            Ok(()) => json_of(200, json!({})),
             Err(r) => refused(&r),
         },
         Part::Push => {
