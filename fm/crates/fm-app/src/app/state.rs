@@ -147,6 +147,8 @@ pub struct Ui {
     pub place: RwSignal<Option<Place>>,
     /// The places that led to the open one, the nearest last: the way back goes through them one by one.
     pub trail: RwSignal<Vec<Place>>,
+    /// How far down the places of the way were scrolled, and how far the open one starts.
+    pub scrolled: StoredValue<Vec<(Place, i32)>>,
     /// The points of a Gebiet being drawn.
     pub drawing: RwSignal<Option<Vec<[f64; 2]>>>,
     /// The drawing is a new outline of this Gebiet (P4), not a new Gebiet.
@@ -213,6 +215,7 @@ impl Ui {
             marking: RwSignal::new(super::marking::Marking::kept()),
             place: RwSignal::new(None),
             trail: RwSignal::new(Vec::new()),
+            scrolled: StoredValue::new(Vec::new()),
             drawing: RwSignal::new(None),
             reshaping: RwSignal::new(None),
             invited: RwSignal::new(None),
@@ -278,7 +281,32 @@ impl Ui {
         // the kind of place only (never which Gebiet or house), as a step of the report
         let kind = format!("{place:?}");
         fm_diag::breadcrumb(&format!("open.{}", kind.split(['(', ' ', '{']).next().unwrap_or("").to_lowercase()), None);
-        self.trail.update(|t| step(t, self.place.get_untracked(), &place));
+        let now = self.place.get_untracked();
+        if let Some(now) = now.clone().filter(|now| now != &place) {
+            self.scrolled.update_value(|s| {
+                s.retain(|(at, _)| at != &now && at != &place);
+                s.push((now, crate::platform::focus::scrolled()));
+            });
+        }
+        self.trail.update(|t| step(t, now, &place));
+        self.stand_at(place);
+    }
+
+    /// Open a place that is no step on from the open one: chosen in the rail, in a list beside the map, on the map or in the search.
+    pub fn enter(self, place: Place) {
+        self.place.set(None);
+        self.trail.set(Vec::new());
+        self.scrolled.set_value(Vec::new());
+        self.show(place);
+    }
+
+    /// How far down the open place starts: where the person left it when they come back to it, else at its top.
+    pub fn starts_at(self) -> i32 {
+        self.place.with_untracked(|p| self.scrolled.with_value(|s| s.iter().find(|(at, _)| Some(at) == p.as_ref()).map_or(0, |(_, y)| *y)))
+    }
+
+    fn stand_at(self, place: Place) {
+        self.selected.set(marked(&place));
         self.place.set(Some(place));
     }
 
@@ -294,8 +322,7 @@ impl Ui {
         match self.trail.try_update(Vec::pop).flatten() {
             Some(place) => {
                 fm_diag::breadcrumb("back", None);
-                self.selected.set(None);
-                self.place.set(Some(place));
+                self.stand_at(place);
             }
             None => self.close(),
         }
@@ -304,8 +331,35 @@ impl Ui {
     pub fn close(self) {
         fm_diag::breadcrumb("close", None);
         self.trail.set(Vec::new());
+        self.scrolled.set_value(Vec::new());
         self.place.set(None);
         self.selected.set(None);
+    }
+
+    /// A sheet leaves the map in view beside or above it: on a phone only the one of a house, everything else is a page over it.
+    pub fn sheet_open(self) -> bool {
+        self.place.with_untracked(|p| matches!((p, self.form.get_untracked()), (Some(Place::House(..)), _) | (Some(_), Form::Desktop)))
+    }
+
+    /// The open place lies over the whole screen: nothing under it can be reached.
+    pub fn covered(self) -> bool {
+        self.form.get() == Form::Phone && self.place.with(|p| p.as_ref().is_some_and(|p| !matches!(p, Place::House(..))))
+    }
+
+    /// To the map: on a phone everything lies over it.
+    pub fn to_map(self) {
+        self.close();
+        if self.form.get_untracked() == Form::Phone {
+            self.studio.set(false);
+        }
+    }
+}
+
+/// The house on the map that is marked is always the one whose sheet is open.
+fn marked(place: &Place) -> Option<Key> {
+    match place {
+        Place::House(_, key) => Some(key.clone()),
+        _ => None,
     }
 }
 
@@ -321,20 +375,40 @@ fn step(trail: &mut Vec<Place>, now: Option<Place>, next: &Place) {
 
 #[cfg(test)]
 mod tests {
-    use super::{step, Form, Place};
-    use fm_domain::{BlattId, GebietId, LaufId};
+    use super::{marked, step, Form, Place};
+    use fm_domain::{GebietId, Key, LaufId};
 
     #[test]
-    fn the_way_back_is_the_way_one_came() {
-        let (feed, verlauf, lauf) = (Place::Fortschritt, Place::Verlauf(BlattId::own(&GebietId::new("g"))), Place::Lauf(LaufId::new("l")));
+    fn the_way_back_is_the_way_here() {
+        let (gebiet, lauf) = (Place::Gebiet(GebietId::new("g")), Place::Lauf(LaufId::new("l")));
         let mut trail = Vec::new();
-        step(&mut trail, None, &feed);
+        step(&mut trail, None, &gebiet);
         assert!(trail.is_empty(), "from the map: back is the map");
-        step(&mut trail, Some(feed.clone()), &verlauf);
-        step(&mut trail, Some(verlauf.clone()), &lauf);
-        assert_eq!(trail, [feed.clone(), verlauf.clone()]);
-        step(&mut trail, Some(lauf), &verlauf);
-        assert_eq!(trail, [feed], "to where one came from is a step back, not a longer way");
+        step(&mut trail, Some(gebiet.clone()), &gebiet);
+        assert!(trail.is_empty(), "the same place again is no step");
+        step(&mut trail, Some(gebiet.clone()), &lauf);
+        assert_eq!(trail, vec![gebiet.clone()]);
+        step(&mut trail, Some(lauf.clone()), &gebiet);
+        assert!(trail.is_empty(), "to where one came from is a step back, not a longer way");
+        step(&mut trail, Some(Place::Fortschritt), &gebiet);
+        step(&mut trail, Some(gebiet.clone()), &lauf);
+        assert_eq!(trail, vec![Place::Fortschritt, gebiet.clone()]);
+        step(&mut trail, Some(lauf), &gebiet);
+        assert_eq!(trail, vec![Place::Fortschritt], "and only as far as that");
+    }
+
+    #[test]
+    fn houses_in_a_row_are_no_way() {
+        let house = |k: &str| Place::House(GebietId::new("g"), Key::new(k));
+        let mut trail = Vec::new();
+        step(&mut trail, Some(house("a")), &house("b"));
+        assert!(trail.is_empty());
+    }
+
+    #[test]
+    fn the_marked_house_is_the_open_one() {
+        assert_eq!(marked(&Place::House(GebietId::new("g"), Key::new("a"))), Some(Key::new("a")));
+        assert_eq!(marked(&Place::Gebiet(GebietId::new("g"))), None);
     }
 
     #[test]

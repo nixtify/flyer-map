@@ -360,6 +360,19 @@ liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änder
 - Vor jedem Schritt, der die Person woandershin bringt, fragt `arrive.rs`, ob etwas Angefangenes verloren ginge (`app/unsaved.rs`: Zeichnung,
   Umriss, Strecke, Getipptes). Dann wartet der Link, bis das fertig ist oder die Person „Öffnen“ tippt. Dieselbe Frage stellt `update.rs`.
 
+## 5c. Oberfläche: ein neuer Bereich
+
+- **Ein Bereich ist ein `Place`** (`fm-app/src/app/state.rs`) mit je einer Zeile in `title` und `body` (`screens/shell.rs`), eigenen Dateien
+  unter `screens/<bereich>/`, eigenen Texten in `i18n/` und, wenn nötig, eigenem CSS. Was ohne Bildschirm zu rechnen ist, steht in `model/`.
+- **Rahmen, Titel und Zurück kommen vom Gerüst**: am Handy `ui::Page` über den ganzen Bildschirm, am Desktop die Spalte rechts. Nur ein Haus
+  ist auch am Handy ein Blatt, weil man es auf der Karte ansieht. Der Inhalt ist ein `<div class="stack">` ohne eigenen Rahmen.
+- **Der Weg** steht in `Ui::trail`: `ui.show(…)` öffnet als nächsten Schritt, `ui.enter(…)` beginnt neu (aus Leiste, Liste, Karte oder Suche
+  gewählt), `ui.back()` geht einen Schritt zurück, `ui.close()` schließt den Bereich,
+  `ui.to_map()` räumt auch die Liste weg, wenn es auf der Karte weitergeht. Ein Bereich baut keinen eigenen Zurück-Knopf.
+- **Aktionen sind `ui::Acts`**, irgendwo im Inhalt geschrieben, immer unten rechts zu sehen: höchstens drei, die letzte ist gefüllt und die
+  Hauptaktion, Löschen (`danger`) ist rot und nie gefüllt. Was jemand nicht darf, fehlt. Dazwischen darf kein Vorfahr `position` oder
+  `transform` haben, sonst hängen sie dort (`design-check.mjs` prüft es).
+
 ## 6. Crates und Ringe
 
 Arbeitsbereich `fm/`, Ringe in `fm/rings.txt`.

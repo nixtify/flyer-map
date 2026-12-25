@@ -20,6 +20,7 @@ allgemein-personen = { $n ->
     [one] { $n } Person
    *[other] { $n } Personen
 }
+allgemein-aktionen = Aktionen
 # $anzahl (Number) - wie viele Zeilen einer Liste noch kommen
 allgemein-weitere = { $anzahl } weitere
 # $tag (Number) - Tag im Monat
