@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { readField } from './field.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.env.BASE;
@@ -39,11 +40,12 @@ ok(pushed.json.answers.every((a) => a.verdict.t === 'accepted'), 'the Aktion is 
 
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+await context.addInitScript(readField);
 await context.route('https://tiles.openfreemap.org/**', (r) => r.abort());
 const errors = [];
 let online = true;
-/** The houses marked so far. */
-const used = new Set();
+/** The houses marked so far: their number on the map, and their key at the server. */
+const used = new Map();
 /** A tab in the Gebiet, ready to mark. `sent`: the marks it sent, by house. */
 async function tab() {
   const page = await context.newPage();
@@ -71,7 +73,7 @@ async function tab() {
   await page.locator('.start .list-item:has-text("Herbst")').click();
   await page.locator('.panel .list-item:has-text("Nordstadt")').click();
   await page.getByText('Hier verteilen').click();
-  await page.waitForFunction(() => window.__fmMap?.querySourceFeatures('fm-houses').length > 20, null, { timeout: 20000 });
+  await page.waitForFunction(() => window.__field.all('houses').length > 20, null, { timeout: 20000 });
   return it;
 }
 const setOnline = async (on, ...tabs) => {
@@ -82,19 +84,25 @@ const setOnline = async (on, ...tabs) => {
 async function mark({ page }) {
   const key = await page.evaluate((taken) => {
     const m = window.__fmMap;
-    const f = m.querySourceFeatures('fm-houses').find((x) => !taken.includes(x.properties.key));
+    const f = window.__field.all('houses').find((x) => !taken.includes(x.key));
     const r = f.geometry.coordinates[0];
     m.jumpTo({ center: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], zoom: 18 });
-    return f.properties.key;
-  }, [...used]);
-  used.add(key);
+    return f.key;
+  }, [...used.values()]);
   await sleep(500);
   const box = await page.locator('.maplibregl-canvas').boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await shows({ page }, key);
-  return key;
+  // (what was just marked waits on the device for the next beat: in the outbox, or in a note)
+  let house;
+  await until('the mark on the device', async () => {
+    house = [...`${await kept(page, 'out')}${await kept(page, 'note')}`.matchAll(/"(h:[^"]+)"/g)].map((m) => m[1]).find((h) => !used.has(h));
+    return house;
+  });
+  used.set(house, key);
+  await shows({ page }, house);
+  return house;
 }
-const shows = ({ page }, key) => page.waitForFunction((k) => window.__fmMap.getFeatureState({ source: 'fm-houses', id: k }).s === 1, key, { timeout: 10000 });
+const shows = ({ page }, house) => page.waitForFunction((k) => window.__field.state('houses', k).s === 1, used.get(house), { timeout: 10000 });
 const times = (t, key) => t.sent.filter((k) => k === key).length;
 const atServer = async (key) => JSON.stringify((await call('GET', `/v6/aktionen/${aktion}/marks?gebiet=nordstadt`)).json).includes(key);
 const kept = (page, what) => page.evaluate((w) => Object.keys(localStorage).filter((k) => k.startsWith(`fm7/${w}/`)).map((k) => localStorage.getItem(k)).join(), what);
