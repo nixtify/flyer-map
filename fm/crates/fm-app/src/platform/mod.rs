@@ -2,6 +2,7 @@
 pub mod back;
 pub mod camera;
 pub mod focus;
+pub mod install;
 pub mod vibration;
 pub mod worker;
 
@@ -169,6 +170,11 @@ pub fn dark_signal() -> Signal<bool> {
         cb.forget();
     }
     now.into()
+}
+
+/// Is the main way to point at things a mouse (or a trackpad), not a finger?
+pub fn mouse() -> bool {
+    window().match_media("(pointer: fine)").ok().flatten().is_some_and(|m| m.matches())
 }
 
 /// Does the browser say it has a network? Follows it as it comes and goes, as long as the owner that asked lives.

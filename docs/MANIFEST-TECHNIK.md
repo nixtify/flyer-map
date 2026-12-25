@@ -15,7 +15,7 @@ Eigentümers, mit Begründung. Wie das System gebaut ist, steht in `docs/ARCHITE
    | MapLibre GL JS und `fm-app/js/map.js` | Es gibt keine brauchbare Karte in Rust für Telefone. `map.js` ist eine dünne Brücke ohne App-Logik: Stile, Ebenen und Daten kommen als JSON aus Rust. |
    | `fm-app/web-sw/sw.js` (Service Worker) | Offline-Start; Wasm im Service Worker würde jeden Start verlangsamen. |
    | `fm-app/web/derive-worker.js` | Ein Web Worker braucht JS, um sein Wasm zu laden. Nur Start und Weiterreichen, keine Logik. |
-   | Inline-Skripte in `fm-app/web/index.html` | Laufen vor dem Wasm: Farbschema vor dem ersten Bild, `<base>` für Einladungslinks, Anmeldung des Service Workers. |
+   | Inline-Skripte in `fm-app/web/index.html` | Laufen vor dem Wasm: Farbschema vor dem ersten Bild, `<base>` für Einladungslinks, Anmeldung des Service Workers, Merken des Installationsangebots (`beforeinstallprompt`): der Browser macht es oft, bevor das Wasm läuft, sonst ginge es verloren. Alles Weitere dazu steht in Rust (`platform/install.rs`). |
    | CSS in `fm-app/style/` | Gestaltung gehört ins CSS; Werte nur über die Tokens in `00-tokens.css`. |
    | Werkzeuge um den Code: Browser-Tests (`scripts/fm-e2e/*.mjs`, Node und Playwright), Bau-Skripte (Bash), wrangler | Sie prüfen und bauen das Produkt, sie sind es nicht. |
 

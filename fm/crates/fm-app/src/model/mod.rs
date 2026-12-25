@@ -1,6 +1,7 @@
 //! What the screens show, worked out from the state: pure functions, tested without a browser.
 pub mod activity;
 pub mod bilanz;
+pub mod help;
 pub mod kacheln;
 pub mod lauf;
 pub mod making;
