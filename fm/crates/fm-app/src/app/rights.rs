@@ -3,9 +3,14 @@ use fm_client::Device;
 use fm_domain::Action;
 use fm_rights::{decide, Capability, Resource};
 
+/// Does the person hold this somewhere in the Aktion?
+pub fn holds(device: &Device, capability: Capability, now: u64) -> bool {
+    device.holds(capability, now)
+}
+
 /// May the person draw a Gebiet somewhere (anywhere, or in the own Gruppe)?
 pub fn may_draw(device: &Device, now: u64) -> bool {
-    device.me().access.active(now).any(|g| g.has(Capability::DrawArea))
+    holds(device, Capability::DrawArea, now)
 }
 
 /// May the person run the Aktion (Gruppen, everyone's rights)?
