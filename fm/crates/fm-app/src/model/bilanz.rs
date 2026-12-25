@@ -206,13 +206,15 @@ fn punkt(e: &Eintrag, held: bool, today: Moment, moment: &impl Fn(u64) -> Moment
     let houses = e.anteil.done + e.anteil.nope;
     let time = if e.vergessen { t().bilanz_vergessen() } else { how_long(&e.time) };
     // (a Sonderänderung is one person and hardly any time: what it was says more)
-    let line = match (e.sonder, e.reopened) {
-        (false, _) => format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), time),
-        (true, 0) => t().laeufe_sonderaenderung(),
-        (true, n) => format!("{} · {}", t().laeufe_sonderaenderung(), t().laeufe_wieder_offen(n)),
+    let line = if e.sonder {
+        let open = (e.reopened > 0).then(|| t().laeufe_wieder_offen(e.reopened));
+        let later = (e.later > 0).then(|| t().laeufe_spaeter(e.later));
+        [Some(t().laeufe_sonderaenderung()), open, later].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    } else {
+        format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), time)
     };
-    // one that only opened houses again added nothing, and its line says so
-    let plus = (held && !(e.reopened > 0 && houses == 0)).then(|| plus(e.anteil.percent, houses));
+    // one that settled no house added nothing, and its line says so
+    let plus = (held && !(houses == 0 && e.reopened + e.later > 0)).then(|| plus(e.anteil.percent, houses));
     Punkt { lauf: Some(e.lauf.clone()), under_way: e.under_way, title, line, plus, houses }
 }
 

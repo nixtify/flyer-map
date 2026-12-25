@@ -88,19 +88,21 @@ fn a_sonderaenderung_has_a_share_and_no_hours() {
     };
     right(&mut b, "empty");
     right(&mut b, "s1");
+    assert_eq!(the_feed(&b).gebiete[0].unterwegs, None, "nobody is out with it");
     b.now += HOUR;
     end(&mut b, "empty");
     set(&mut b, "a1", "s1", 10..14, Status::Completed);
     b.now += HOUR;
     end(&mut b, "s1");
-    let said = |b: &Bench| of(b, "a1", 100).eintraege.iter().map(|e| (e.sonder, e.anteil.percent, e.reopened)).collect::<Vec<_>>();
-    assert_eq!(said(&b), [(false, 10, 0), (true, 4, 0)]);
+    let said = |b: &Bench| of(b, "a1", 100).eintraege.iter().map(|e| (e.sonder, e.anteil.percent, e.reopened, e.later)).collect::<Vec<_>>();
+    assert_eq!(said(&b), [(false, 10, 0, 0), (true, 4, 0, 0)]);
     assert_eq!(auswertung(&b.world, Aufgabe::Verteilen), before);
     assert_eq!(the_feed(&b).gebiete.iter().map(|z| z.laeufe.len()).sum::<usize>(), 1);
     // to open houses again is a change too: it takes from the others and is said where it was done
     right(&mut b, "s2");
     set(&mut b, "a1", "s2", 0..3, Status::Open);
-    assert_eq!(said(&b), [(false, 7, 0), (true, 4, 0), (true, 0, 3)]);
+    set(&mut b, "a1", "s2", 3..5, Status::Later);
+    assert_eq!(said(&b), [(false, 5, 0, 0), (true, 4, 0, 0), (true, 0, 3, 2)]);
 }
 
 #[test]
