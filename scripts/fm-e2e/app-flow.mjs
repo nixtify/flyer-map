@@ -203,7 +203,7 @@ await mio.page.keyboard.press('Escape');
 await tile(mio.page, 'Gebiete');
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
 await mio.page.getByText('Hier verteilen').click();
-await mio.page.waitForFunction((k) => window.__fmMap?.getFeatureState({ source: 'fm-houses', id: k }).s === 1, target.key, { timeout: 15000 });
+await mio.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, target.key, { timeout: 15000 });
 
 // 3. Mio offline: marks are kept on the phone and go out when it is back
 await mio.context.setOffline(true);
