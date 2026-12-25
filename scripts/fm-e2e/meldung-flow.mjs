@@ -257,11 +257,15 @@ ok(JSON.parse(second).events.some((e) => e.code === 'page.offline'), 'its log te
 ok(JSON.parse(second).events.some((e) => e.message.startsWith('SyntaxError')), 'and of a fault that came after a log was read and left');
 
 // 7. five a day: the next one waits, and signing out asks before it is lost
-for (const text of ['Nummer fünf', 'Nummer sechs']) {
+// (the page closes at once, the log is gathered after that: each has to be where it belongs before the next one)
+for (const [text, there] of [
+  ['Nummer fünf', () => until('the fifth', async () => (await reports()).some((m) => m.text === 'Nummer fünf'))],
+  ['Nummer sechs', () => said(p, 'Für heute sind es genug')],
+]) {
   await report(p);
   await form.locator('textarea').fill(text);
   await form.getByRole('button', { name: 'Senden' }).click();
-  await form.locator('textarea').waitFor({ state: 'detached' });
+  await there();
 }
 is([(await reports()).length, await waiting()], [5, 1], 'the sixth of a day stays on the device');
 await settings(p);
