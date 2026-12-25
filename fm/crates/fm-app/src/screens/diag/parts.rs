@@ -102,17 +102,17 @@ fn probe_name(key: &str) -> String {
 
 fn ms(x: f64) -> String {
     if x >= 1000.0 {
-        format!("{:.1} s", x / 1000.0).replace('.', ",")
+        format!("{:.1}\u{a0}s", x / 1000.0).replace('.', ",")
     } else {
-        format!("{} ms", x.round())
+        format!("{}\u{a0}ms", x.round())
     }
 }
 
 fn bytes(x: f64) -> String {
     if x >= 1000.0 {
-        format!("{} kB", (x / 1000.0).round())
+        format!("{}\u{a0}kB", (x / 1000.0).round())
     } else {
-        format!("{} Byte", x.round())
+        format!("{}\u{a0}Byte", x.round())
     }
 }
 

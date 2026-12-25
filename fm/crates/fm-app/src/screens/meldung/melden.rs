@@ -82,9 +82,11 @@ fn whose(core: Core) -> Option<(String, String)> {
 
 /// Once the page and its log are left, the log that was read is an old one: a fault may come after it that the next Meldung is about.
 fn forget_the_log_on_leaving(core: Core, ui: Ui) {
+    // (taken now: when the Aktion itself is left, it is not the open one any more by then)
+    let draft = draft(core);
     on_cleanup(move || {
         if !matches!(ui.place.get_untracked(), Some(Place::Melden | Place::MeldenLog)) {
-            draft(core).update_untracked(|d| d.read = None);
+            draft.update_untracked(|d| d.read = None);
         }
     });
 }
