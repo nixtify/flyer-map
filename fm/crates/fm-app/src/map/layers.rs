@@ -2,18 +2,21 @@
 //!
 //! A tile says the status (`s`: 0 open … 3 not deliverable) each house had when it was made; what changed since is feature-state by
 //! number, so a mark repaints one house and makes no tile again.
-use fm_domain::{Art, GebietId, Status, World};
+use super::{areas, signs};
+use fm_domain::Status;
 use fm_field::Field;
 use serde_json::{json, Value};
 
 pub const AREAS: &str = "fm-areas";
+/// How far each Gebiet is, as a sign in it (`signs.rs`).
+pub const SIGNS: &str = "fm-signs";
 pub const BASE: &str = "fm-base";
 /// The houses and street pieces of the Gebiet worked in, as tiles from the background thread (`fm-tiles`).
 pub const FIELD: &str = "fm-field";
 /// The street pieces of a Strecke being put together, or under a stroke of Wischen: only these, so that showing them costs nothing while
 /// there are none. (As a flag on every piece they were all drawn a second time, unseen.)
 pub const HINT: &str = "fm-hint";
-/// The Sonder-Marker of the Gebiet worked in (P8).
+/// The Sondermarker of the Gebiet worked in (P8).
 pub const PINS: &str = "fm-pins";
 pub const INK: &str = "fm-ink";
 /// Where the device is.
@@ -36,6 +39,10 @@ pub struct Colors {
     pub halo: &'static str,
     /// The device's own position.
     pub me: &'static str,
+    /// The sign that says how far a Gebiet is, its edge and what is written on it.
+    pub sign: &'static str,
+    pub sign_edge: &'static str,
+    pub sign_text: &'static str,
 }
 
 pub const LIGHT: Colors = Colors {
@@ -50,6 +57,9 @@ pub const LIGHT: Colors = Colors {
     ink: "#006b56",
     halo: "#ffffff",
     me: "#1a6dff",
+    sign: "#ffffff",
+    sign_edge: "#bfc9c4",
+    sign_text: "#171d1b",
 };
 
 pub const DARK: Colors = Colors {
@@ -64,6 +74,9 @@ pub const DARK: Colors = Colors {
     ink: "#84d6bd",
     halo: "#0f1513",
     me: "#7aa7ff",
+    sign: "#1b211f",
+    sign_edge: "#3f4945",
+    sign_text: "#dee4e1",
 };
 
 /// The colours of the Gruppen: twelve to choose from by sight, then twenty hues every 18° for a colour of one's own (U7: a colour field picks
@@ -138,7 +151,7 @@ pub fn street_filter(houses_only: bool) -> String {
 }
 
 pub fn sources() -> Vec<(&'static str, Value)> {
-    vec![(BASE, empty()), (AREAS, empty()), (FIELD, field()), (HINT, empty()), (PINS, empty()), (INK, empty()), (ME, empty())]
+    vec![(BASE, empty()), (AREAS, empty()), (SIGNS, empty()), (FIELD, field()), (HINT, empty()), (PINS, empty()), (INK, empty()), (ME, empty())]
 }
 
 /// From here on a street piece is wide enough for its round ends to be seen. Further out they are left away: they are two thirds of what the
@@ -152,11 +165,8 @@ pub fn layers(c: &Colors) -> Vec<Value> {
             "paint": {"line-color": c.casing, "line-width": width(2.5, 26.0)}}),
         json!({"id": "base-line", "type": "line", "source": BASE, "layout": {"line-cap": "round", "line-join": "round"},
             "paint": {"line-color": c.street, "line-width": width(1.5, 22.0)}}),
-        json!({"id": "areas-fill", "type": "fill", "source": AREAS,
-            "paint": {"fill-color": ["get", "color"], "fill-opacity": ["case", ["==", ["get", "on"], 1], 0.06, 0.14]}}),
-        json!({"id": "areas-line", "type": "line", "source": AREAS, "layout": {"line-join": "round"},
-            "paint": {"line-color": ["get", "color"], "line-width": ["case", ["==", ["get", "on"], 1], 3.5, 2],
-                "line-dasharray": ["case", ["==", ["get", "art"], "abholen"], ["literal", [2, 1.5]], ["literal", [1, 0]]]}}),
+        areas::fill(c),
+        areas::line(),
         json!({"id": STREETS_LINE, "type": "line", "source": FIELD, "source-layer": fm_tiles::STREETS, "minzoom": fm_tiles::STREETS_FROM,
             "layout": {"line-cap": ["step", ["zoom"], "butt", ROUND_FROM, "round"], "line-join": ["step", ["zoom"], "miter", ROUND_FROM, "round"]},
             "paint": {"line-color": by_status(c), "line-opacity": ["case", ["==", status(), 0], 0.35, 0.8],
@@ -173,6 +183,7 @@ pub fn layers(c: &Colors) -> Vec<Value> {
             "paint": {"fill-antialias": false, "fill-color": by_status(c), "fill-opacity": ["case", ["==", status(), 0], 0.45, 0.92]}}),
         json!({"id": "houses-line", "type": "line", "source": FIELD, "source-layer": fm_tiles::HOUSES, "minzoom": fm_tiles::RINGS_FROM,
             "paint": {"line-color": ["case", ["any", flag("sel"), flag("hint")], c.ink, flag("note"), NOTE, c.halo], "line-width": ["case", flag("sel"), 3.5, ["case", flag("hint"), 2.5, flag("note"), 2.5, 1]]}}),
+        signs::layer(),
         json!({"id": "pins", "type": "circle", "source": PINS,
             "paint": {"circle-color": ["get", "color"], "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 5, 18, 9],
                 "circle-stroke-color": c.halo, "circle-stroke-width": 2.5}}),
@@ -205,23 +216,6 @@ pub fn me(fix: Option<crate::app::locate::Fix>) -> String {
 
 pub(super) fn collection(features: Vec<Value>) -> String {
     json!({"type": "FeatureCollection", "features": features}).to_string()
-}
-
-/// The Gebiete the person may know of. `on`: the one being worked in.
-pub fn areas(world: &World, on: Option<&GebietId>) -> String {
-    let features = world
-        .gebiete
-        .values()
-        .filter(|h| !h.deleted)
-        .map(|h| {
-            let g = &h.value;
-            let color = g.gruppe.as_ref().and_then(|id| world.gruppe(id)).map(|gr| gruppe_color(gr.color)).unwrap_or("#868e96");
-            let art = if g.art == Art::Abholen { "abholen" } else { "austeilen" };
-            json!({"type": "Feature", "properties": {"key": g.id.as_str(), "color": color, "art": art, "on": u8::from(on == Some(&g.id))},
-                "geometry": {"type": "Polygon", "coordinates": [g.ring]}})
-        })
-        .collect();
-    collection(features)
 }
 
 /// Some street pieces of a field, each by its place in it: those `lit` says.

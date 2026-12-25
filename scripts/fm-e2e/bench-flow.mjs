@@ -37,7 +37,7 @@ const ok = (c, what) => {
 };
 const browser = await chromium.launch();
 
-async function open(width, height, persona, dark = false, { noVibrate = false, slowGround = 0, alone = false } = {}) {
+async function open(width, height, persona, dark = false, { noVibrate = false, slowGround = 0, alone = false, city = false } = {}) {
   const touch = width < 600;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' });
   // a browser without vibration (Safari on an iPhone)
@@ -61,7 +61,7 @@ async function open(width, height, persona, dark = false, { noVibrate = false, s
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) errors.push(m.text()); });
-  await page.goto(`${base}?debug${alone ? '&allein' : ''}`);
+  await page.goto(`${base}?debug${alone ? '&allein' : ''}${city ? '&stadt' : ''}`);
   await page.waitForSelector('#splash', { state: 'detached' });
   await page.getByText(persona, { exact: true }).first().click();
   await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
@@ -2328,6 +2328,169 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.waitForSelector('.bench');
   ok(await back() > 0 && thread() !== old, 'lost: a Gebiet that was only being opened opens all the same');
   ok(errors.length === 0, `lost: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 31. „Grün wächst“: how far every Gebiet is, by the green of its area and a sign. In the city of a hundred Gebiete, where nobody else works:
+//     the numbers are those of the list, no sign covers another, nothing is sent while nothing happens, and a mark moves one Gebiet only
+{
+  const { context, page, errors } = await open(1280, 900, 'Leitung der Aktion', false, { city: true });
+  await page.waitForFunction(() => window.__fmMap.getLayer('signs') && window.__fmMap.getFeatureState({ source: 'fm-areas', id: 'stadt-0' }).p !== undefined);
+  const seen = await page.evaluate(() => {
+    const m = window.__fmMap;
+    const rows = Object.fromEntries([...document.querySelectorAll('.panel .list-item')].map((r) => [r.querySelector('.list-headline').textContent, Number(r.textContent.match(/(\d+) % fertig/)?.[1])]));
+    const signs = Object.fromEntries(m.getSource('fm-signs').serialize().data.features.map((f) => [f.properties.key, f.properties.icon]));
+    return Array.from({ length: 100 }, (_, n) => ({ list: rows[`Stadt ${n + 1}`], green: m.getFeatureState({ source: 'fm-areas', id: `stadt-${n}` }).p, sign: signs[`stadt-${n}`] }));
+  });
+  ok(seen.every((g) => g.list === g.green && g.sign === `fm-sign-${g.list}`) && new Set(seen.map((g) => g.list)).size > 5, `green: all 100 Gebiete have the percent of the list as green and sign (${seen.filter((g) => g.list === g.green).length})`);
+  // the signs on screen at three distances: none covers another, and there are some
+  const box = await page.evaluate(() => {
+    const at = window.__fmMap.getSource('fm-areas').serialize().data.features.flatMap((f) => f.geometry.coordinates[0]);
+    const mid = (i) => (Math.min(...at.map((p) => p[i])) + Math.max(...at.map((p) => p[i]))) / 2;
+    return [mid(0), mid(1)];
+  });
+  const counts = {};
+  for (const zoom of [10.5, 11, 11.7, 13]) {
+    await page.evaluate(([center, zoom]) => window.__fmMap.jumpTo({ center, zoom }), [box, zoom]);
+    await page.waitForTimeout(500);
+    const signs = await page.evaluate(() => {
+      const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+      return [...new Map(m.queryRenderedFeatures({ layers: ['signs'] }).map((f) => [f.properties.key, f])).values()].map((f) => {
+        const p = m.project(f.geometry.coordinates); const { data, pixelRatio } = m.getImage(f.properties.icon);
+        return { x: p.x, y: p.y, w: data.width / pixelRatio, h: data.height / pixelRatio, on: p.x > 0 && p.x < c.width && p.y > 0 && p.y < c.height };
+      });
+    });
+    const covered = signs.filter((a, i) => signs.some((b, k) => k > i && Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2)).length;
+    ok(covered === 0, `green: at zoom ${zoom} no sign covers another (${signs.length} signs, ${covered} covered)`);
+    counts[zoom] = signs.length;
+  }
+  ok(counts[10.5] === 0 && counts[11] >= 20 && counts[11.7] >= 45, `green: too far out the green alone, then the signs (${JSON.stringify(counts)})`);
+  await page.evaluate((center) => window.__fmMap.jumpTo({ center, zoom: 11.7 }), box);
+  await shot(page, 'green-1280');
+  await page.waitForTimeout(600);
+
+  // everything the map is told from here on
+  await page.evaluate(() => {
+    const m = window.__fmMap; const told = window.__told = { data: [], one: [], state: [], frames: 0 };
+    for (const id of ['fm-areas', 'fm-signs']) {
+      const s = m.getSource(id); const [all, one] = [s.setData, s.updateData];
+      s.setData = function (...a) { told.data.push(id); return all.apply(this, a); };
+      s.updateData = function (d) { told.one.push(...d.update.map((u) => `${id} ${u.id}`)); return one.call(this, d); };
+    }
+    const state = m.setFeatureState;
+    m.setFeatureState = function (f, v) { if (f.source !== 'fm-field') told.state.push([f.source, f.id, v]); return state.call(this, f, v); };
+    m.on('render', () => { told.frames++; });
+  });
+  const told = () => page.evaluate(() => { const t = structuredClone(window.__told); Object.assign(window.__told, { data: [], one: [], state: [], frames: 0 }); return t; });
+  await page.waitForTimeout(3500);
+  const idle = await told();
+  ok(!idle.data.length && !idle.one.length && !idle.state.length && idle.frames === 0, `green: untouched for 3.5 s the map is told nothing and draws nothing (${JSON.stringify(idle)})`);
+
+  // open a Gebiet: the two sources are told which, nothing is put on the map anew; close in its green and sign make way for its houses
+  await page.evaluate(() => { const m = window.__fmMap; m.jumpTo({ center: m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === 'stadt-45').geometry.coordinates, zoom: 14 }); });
+  await page.waitForTimeout(400);
+  const [x, y] = await page.evaluate(() => { const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const p = m.project(m.getCenter()); return [c.x + p.x + 6, c.y + p.y + 30]; });
+  await page.mouse.click(x, y);
+  await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
+  await page.waitForFunction(() => window.__field.all('dots').length > 0, null, { timeout: 30000 });
+  await page.waitForTimeout(1200);
+  const opened = await told();
+  ok(!opened.data.length && !opened.one.length && opened.state.every(([, id, v]) => id === 'stadt-45' && v.on === true) && opened.state.length === 2, `green: opening a Gebiet only says which (${JSON.stringify({ ...opened, frames: 0 })})`);
+  const strength = await page.evaluate(() => Object.fromEntries(window.__fmMap.queryRenderedFeatures({ layers: ['areas-fill'] }).map((f) => [f.properties.key, f.layer.paint['fill-opacity']])));
+  ok(strength['stadt-45'] < 0.1 && strength['stadt-44'] > 0.1, `green: the green of the opened Gebiet makes way for its houses (${strength['stadt-45']}, beside it ${strength['stadt-44']})`);
+  // is the sign to be seen? how much of the place where it stands is its white
+  const white = async (key) => {
+    const [px, py] = await page.evaluate((key) => { const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const p = m.project(m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === key).geometry.coordinates); return [c.x + p.x, c.y + p.y]; }, key);
+    const png = (await page.screenshot({ clip: { x: px - 16, y: py - 8, width: 32, height: 16 } })).toString('base64');
+    return page.evaluate(async (png) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))])); const g = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      g.drawImage(image, 0, 0); const d = g.getImageData(0, 0, image.width, image.height).data; let n = 0;
+      for (let i = 0; i < d.length; i += 4) n += d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255;
+      return Math.round((n / (d.length / 4)) * 100);
+    }, png);
+  };
+  const signs = [await white('stadt-45'), await white('stadt-55')];
+  ok(signs[0] < 10 && signs[1] > 30, `green: and so does its sign (white where it stands: ${signs[0]} %, on the next one ${signs[1]} %)`);
+
+  // a loop of the lasso around many houses: that Gebiet alone, its sign alone
+  const was = await page.evaluate(() => window.__fmMap.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p);
+  await page.keyboard.press('l');
+  const [mx, my] = await page.evaluate(() => { const c = window.__fmMap.getCanvas().getBoundingClientRect(); return [c.x + c.width / 2, c.y + c.height / 2]; });
+  const loop = Array.from({ length: 24 }, (_, i) => [mx + 70 * Math.cos((i / 23) * 2 * Math.PI), my + 70 * Math.sin((i / 23) * 2 * Math.PI)]);
+  await page.mouse.move(...loop[0]);
+  await page.mouse.down();
+  for (const p of loop.slice(1)) await page.mouse.move(...p);
+  await page.mouse.up();
+  await page.waitForFunction((p) => window.__fmMap.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p > p, was, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  const marked = await told();
+  const now = await page.evaluate(() => { const m = window.__fmMap; return { p: m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p, sign: m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === 'stadt-45').properties.icon }; });
+  ok(now.p > was && now.sign === `fm-sign-${now.p}`, `green: marks make it greener and its sign says so (${was} -> ${JSON.stringify(now)})`);
+  ok(!marked.data.length && marked.one.length === 1 && marked.one[0] === 'fm-signs stadt-45' && marked.state.length === 1 && marked.state[0][1] === 'stadt-45', `green: many marks at once tell the map of one Gebiet, once (${JSON.stringify({ ...marked, frames: 0 })})`);
+
+  // another colour scheme: everything is there again
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const back = await page.waitForFunction((p) => { const m = window.__fmMap; return m.getSource('fm-signs') && m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p === p && m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).on && m.hasImage(`fm-sign-${p}`); }, now.p, { timeout: 8000 }).then(() => true, () => false);
+  ok(back, 'green: in the other colour scheme every Gebiet has its green and sign again');
+  ok(errors.length === 0, `green: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 32. how far the others are is no secret: a member has the number of every Gebiet, also of another Gruppe's
+{
+  const { context, page, errors } = await open(360, 740, 'Mitglied');
+  const of = () => page.evaluate(() => Object.fromEntries(window.__fmMap.getSource('fm-signs').serialize().data.features.map((f) => [f.properties.key, [f.properties.icon, window.__fmMap.getFeatureState({ source: 'fm-areas', id: f.properties.key }).p]])));
+  const all = await of();
+  ok(/^fm-sign-\d+$/.test(all.nordstadt[0]) && all.nordstadt[1] > 0, `green: the own Gruppe has its number (${all.nordstadt})`);
+  ok(/^fm-sign-\d+$/.test(all.suedviertel[0]) && all.suedviertel[1] !== null, `green: so has another Gruppe (${all.suedviertel})`);
+  ok(errors.length === 0, `green, member: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 33. a collecting area says how far it is until it is collected in parts: from then on they say it, and it keeps nothing of its green
+{
+  const { context, page, errors } = await open(1280, 900, 'Leitung der Aktion');
+  const [x, y] = await page.evaluate(() => {
+    const m = window.__fmMap; const all = m.getSource('fm-areas').serialize().data.features.flatMap((f) => f.geometry.coordinates[0]);
+    const [w, e, s] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1]))];
+    m.jumpTo({ center: [(w + e) / 2, s], zoom: 15 });
+    const c = m.getCanvas().getBoundingClientRect();
+    return [c.x + c.width / 2, c.y + c.height / 2 + 30];
+  });
+  const draw = async (at, side, name) => {
+    await page.waitForSelector('.bench .bench-count');
+    for (const [dx, dy] of [[0, 0], [side, 0], [side, side], [0, side]]) { await page.mouse.click(at[0] + dx, at[1] + dy); await page.waitForTimeout(150); }
+    await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+    await page.getByLabel('Name des Gebiets').fill(name);
+  };
+  // what the map holds of a Gebiet: its percent, and whether it has a sign
+  const of = (name) => page.evaluate((name) => {
+    const m = window.__fmMap; const f = m.getSource('fm-areas').serialize().data.features.map((f) => f.properties.key).find((k) => k.startsWith(name));
+    return f && { p: m.getFeatureState({ source: 'fm-areas', id: f }).p ?? null, sign: m.getSource('fm-signs').serialize().data.features.some((s) => s.properties.key === f) };
+  }, name);
+  const until = async (name, fits) => { let is; for (let i = 0; i < 80 && !fits(is = await of(name)); i++) await page.waitForTimeout(100); return is; };
+  await drawNew(page);
+  await draw([x, y], 200, 'Sammelwest');
+  await page.getByRole('radio', { name: 'Abholen' }).click();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  const whole = await until('sammelwest', (g) => g?.p !== null && g?.p !== undefined);
+  ok(whole?.p === 0 && whole.sign, `green: a collecting area without parts says how far it is (${JSON.stringify(whole)})`);
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await page.locator('.bench').waitFor({ state: 'detached' });
+  await page.locator('.list-item', { hasText: 'Sammelwest' }).first().click();
+  await page.getByRole('button', { name: 'Teilgebiet zeichnen' }).click();
+  await page.waitForTimeout(800);
+  const at = await page.evaluate(() => {
+    const m = window.__fmMap; const f = m.getSource('fm-areas').serialize().data.features.find((f) => f.properties.key.startsWith('sammelwest'));
+    const c = m.getCanvas().getBoundingClientRect(); const ps = f.geometry.coordinates[0].map((p) => m.project(p));
+    return [c.x + (Math.min(...ps.map((p) => p.x)) + Math.max(...ps.map((p) => p.x))) / 2 - 30, c.y + (Math.min(...ps.map((p) => p.y)) + Math.max(...ps.map((p) => p.y))) / 2 - 30];
+  });
+  await draw(at, 60, 'Teilwest');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  const part = await until('teilwest', (g) => g?.sign);
+  const main = await of('sammelwest');
+  ok(part?.sign && main.p === null && !main.sign, `green: collected in parts, it has neither green nor sign left (${JSON.stringify(main)}, its part ${JSON.stringify(part)})`);
+  ok(errors.length === 0, `green, parts: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

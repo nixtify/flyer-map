@@ -38,6 +38,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   Gebiet unter der Suchleiste, „Ohne Karte“ mit „Kartendaten laden“, Diagnose-Befund, wenn die Quelle nicht erreichbar ist.
 - Ein Haus mit mehreren Hausnummern zeigt sie („Marktstraße 5, 5a, Am Wall 2“, ab der fünften „…“); Blöcke mit Innenhof sind Häuser.
 - Fortschritt in Häusern (Erledigt und Geht nicht, durch alle).
+- „Grün wächst“ (Wahl des Eigentümers): auf der Karte wird die Fläche jedes Gebiets mit dem Fortschritt grüner, der Rand trägt die Farbe der
+  Gruppe, ein Schild nennt die Prozente. Was das Gerät nicht weiß, heißt „? %“.
 
 **Gruppen und Aktion**
 - P2 Gruppen: Fenster aus der Überschrift, umbenennen, Farbe (auch eigene), löschen wenn leer, Gebiete zuweisen. U7: Gruppenwahl als Liste
