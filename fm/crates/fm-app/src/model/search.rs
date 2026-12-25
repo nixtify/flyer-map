@@ -173,12 +173,17 @@ pub fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
+/// How well the text answers the query: that of the word that fits worst (see `fit`), 0 when one does not fit at all.
+pub fn strength(text: &str, query: &str) -> u8 {
+    let have = fold(text);
+    let have: Vec<&str> = have.split_whitespace().collect();
+    fold(query).split_whitespace().map(|w| have.iter().map(|h| fit(w, h)).max().unwrap_or(0)).min().unwrap_or(3)
+}
+
 /// The query fits the text the way the search finds things: every word of the query fits some word of the text. A list filtered by a field
 /// (FEATURES.md U11) keeps what fits; an empty query keeps everything.
 pub fn fits(text: &str, query: &str) -> bool {
-    let have = fold(text);
-    let have: Vec<&str> = have.split_whitespace().collect();
-    fold(query).split_whitespace().all(|w| have.iter().any(|h| fit(w, h) > 0))
+    strength(text, query) > 0
 }
 
 /// The best entries for the query, best first.
