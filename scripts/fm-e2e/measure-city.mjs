@@ -14,6 +14,9 @@ const IDLE_FEEDS = 0, IDLE_SCRIPT = 2;
 const MARK_FEEDS = 0, MARK_MS = 200;
 /** While a finger draws with Wischen or Lasso, the stroke is on a canvas of its own: the map's ink layer is not fed (it was, with every step). */
 const STROKE_INK_FEEDS = 0;
+/** Searching all addresses of the city: script time for one key (ms, median). Measured 18; it was 737 when every key
+ * read all addresses anew. */
+const KEY_MS = 60;
 const IDLE_S = 10, MARKS = 8, STEPS = 60;
 
 const { open, close } = await launch();
@@ -125,10 +128,29 @@ async function stroke(tool) {
 await page.keyboard.press('Escape');
 const strokes = { Lasso: await stroke('Lasso'), Wischen: await stroke('Wischen') };
 
+// the search over every address: with the first key the maps of all Gebiete are put together, then a key at a time
+await page.keyboard.press('Escape');
+const search = page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+await search.click();
+await page.keyboard.type('U');
+await page.waitForFunction(() => JSON.parse(window.__fmDiag()).probes.engine.gebiete_held === 100, null, { timeout: 120000 });
+await page.waitForTimeout(2000);
+const keys = [];
+for (const key of 'ferweg 12') {
+  const a = await metrics();
+  await page.keyboard.type(key);
+  await page.waitForTimeout(1200);
+  keys.push(((await metrics()).ScriptDuration - a.ScriptDuration) * 1000);
+}
+const results = await page.locator('.search-results li').allTextContents();
+assert.ok(results.length === 8 && results.every((r) => r.startsWith('Uferweg 12')), `the address is found in every part of the city (${results.join(', ')})`);
+const key = { ms: +median(keys).toFixed(0), worst: +Math.max(...keys).toFixed(0) };
+console.log(`a key in the search over all addresses: scripts ${key.ms} ms (worst ${key.worst} ms)`);
+
 await cdp.send('HeapProfiler.collectGarbage');
 const heapMb = +((await metrics()).JSHeapUsedSize / 1048576).toFixed(0);
 console.log(`start ${startMs.toFixed(0)} ms (the city is made in it: not the start of a real Aktion), JavaScript memory ${heapMb} MB`);
-if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ overview, working, mark, strokes, startMs: Math.round(startMs), heapMb }, null, 1));
+if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ overview, working, mark, strokes, key, startMs: Math.round(startMs), heapMb }, null, 1));
 await close();
 
 assert.equal(errors.length, 0, errors.join(' | '));
@@ -138,6 +160,7 @@ for (const [what, i] of [['whole city', overview], ['a Gebiet open', working]]) 
 }
 assert.ok(sum(markFeeds) <= MARK_FEEDS, `the map was fed ${sum(markFeeds)} times for ${MARKS} marks`);
 assert.ok(mark.ms <= MARK_MS, `a mark took ${mark.ms} ms of script, more than ${MARK_MS} ms`);
+assert.ok(key.ms <= KEY_MS, `a key in the search took ${key.ms} ms of script, more than ${KEY_MS} ms`);
 for (const [tool, out] of Object.entries(strokes)) {
   assert.ok((out.feeds['fm-ink'] ?? 0) <= STROKE_INK_FEEDS, `${tool}: the ink layer was fed ${out.feeds['fm-ink']} times during one stroke`);
 }
