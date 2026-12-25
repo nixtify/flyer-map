@@ -32,7 +32,7 @@ function audit() {
   const out = [];
   const seen = (el) => { if (el.closest('.dialog:not(.open), [inert], .sheet:not(.open)')) return false; if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05 && r.bottom > 0 && r.top < innerHeight; };
   const name = (el) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 3).join('.') : ''}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : ''}`;
-  const controls = 'button, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
+  const controls = 'button, summary, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
   // §1.3: nothing runs out of the screen sideways
   if (document.scrollingElement.scrollWidth > innerWidth + 1) out.push(`page wider than the screen (${document.scrollingElement.scrollWidth} > ${innerWidth})`);
   for (const el of document.querySelectorAll(':is(.sheet.open, .shell ~ .page), .sheet.open .sheet-body, .page, .page-scroll, .dialog.open, .panel')) {
@@ -71,6 +71,10 @@ function audit() {
       by.set(kind, [...(by.get(kind) ?? []), h]);
     }
     for (const [kind, hs] of by) if (Math.max(...hs) - Math.min(...hs) > 2) out.push(`${name(list)}: rows of the same kind (${kind}) are ${Math.min(...hs)} to ${Math.max(...hs)} px high`);
+  }
+  for (const stack of document.querySelectorAll('.disclosures')) {
+    const hs = [...stack.querySelectorAll('summary')].filter(seen).map((s) => Math.round(s.getBoundingClientRect().height));
+    if (Math.max(...hs) - Math.min(...hs) > 2) out.push(`${name(stack)}: lines are ${Math.min(...hs)} to ${Math.max(...hs)} px high`);
   }
   // §5.3, §5.4: readable, and big enough for a thumb
   for (const el of document.querySelectorAll(controls)) {
@@ -207,6 +211,24 @@ async function place(page, label) { await startfeld(page); await page.locator('.
 async function fortschritt(page) { const search = page.locator('.top .searchbar input'); await search.click(); await search.fill('Fortschritt'); await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click(); await page.locator('.bilanz-stand').waitFor(); }
 async function close(page) { for (let i = 0; i < 8 && (i === 0 || await page.locator(':is(.sheet.open, .page, .search-page)').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } }
 
+/** The help (closed, a question open, searched, nothing found) and the way to install on each device; ends in the settings again. */
+async function helpViews(page, tag, words) {
+  const sheet = page.locator(':is(.sheet.open, .shell ~ .page)');
+  await step(page, `${tag} help`, async () => { await sheet.locator('ul.list').last().getByRole('button').first().click(); await sheet.locator('.disclosures').first().waitFor(); });
+  // every question, further down than the screen reaches too
+  for (const s of await sheet.locator('summary').all()) {
+    const box = await s.evaluate((el) => ({ high: el.getBoundingClientRect().height, wide: el.scrollWidth > el.clientWidth + 1, text: el.textContent }));
+    if (box.high > 58 || box.wide) found.push(`${tag} help: "${box.text}" does not fit into one line`);
+  }
+  await step(page, `${tag} help open`, () => sheet.locator('summary', { hasText: words.question }).click());
+  await step(page, `${tag} help search`, () => sheet.getByRole('searchbox', { name: words.field }).fill('link'));
+  await step(page, `${tag} help none`, async () => { await sheet.getByRole('searchbox', { name: words.field }).fill(words.nothing); await sheet.locator('.search-none').waitFor(); });
+  await page.keyboard.press('Escape');
+  await step(page, `${tag} install`, () => sheet.getByRole('button', { name: words.install }).click());
+  for (const device of ['iPhone', 'iPad', 'Android', 'PC']) await step(page, `${tag} install ${device}`, () => sheet.getByRole('radio', { name: device }).click());
+  for (let i = 0; i < 2; i++) { await sheet.getByRole('button', { name: words.back, exact: true }).click(); await page.waitForTimeout(250); }
+}
+
 // ONLY=360 checks one width, light only (for Gegenproben)
 const SIZES = process.env.ONLY ? [[Number(process.env.ONLY), 800]] : [[360, 780], [390, 844], [1280, 800]];
 for (const [width, height] of SIZES) {
@@ -265,6 +287,7 @@ for (const [width, height] of SIZES) {
     });
     await close(page);
     await step(page, `${tag} settings`, () => page.getByRole('button', { name: phone ? 'Konto und Einstellungen' : 'Einstellungen' }).first().click());
+    await helpViews(page, tag, { question: 'Wie fange ich an?', field: 'Hilfe durchsuchen', nothing: 'xylophon', install: 'Als App installieren', back: 'Zurück' });
     await step(page, `${tag} diag Status`, () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: /^Diagnose/ }).first().click());
     for (const tab of ['Engine', 'Sync', 'Netz', 'Karte', 'Markieren', 'Log']) await step(page, `${tag} diag ${tab}`, () => page.locator('.diag-tabs').getByRole('tab', { name: tab }).click());
     await close(page);
@@ -314,6 +337,8 @@ if (!process.env.ONLY || process.env.ONLY === '360') {
     await page.locator('.page-back').first().click();
     await page.waitForTimeout(300);
   }
+  await step(page, '360-en settings', () => page.getByRole('button', { name: 'Account and settings' }).click());
+  await helpViews(page, '360-en', { question: 'How do I start?', field: 'Search help', nothing: 'xylophone', install: 'Install as an app', back: 'Back' });
   await context.close();
   await joining(360, 780, false, '360-en', 'en');
 }

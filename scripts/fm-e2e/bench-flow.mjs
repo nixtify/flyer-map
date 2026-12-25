@@ -1913,6 +1913,78 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
+// 28. the help: what somebody can do something with, found by its words, and the way to install the app
+{
+  const help = async (page) => {
+    await page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
+    await page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Hilfe', exact: true }).click();
+    await page.locator('.disclosures').first().waitFor();
+    return page.locator(':is(.sheet.open, .shell ~ .page)');
+  };
+  const has = (sheet, question) => sheet.locator('summary', { hasText: question }).count().then((n) => n === 1);
+  {
+    const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
+    const sheet = await help(page);
+    const field = sheet.getByRole('searchbox', { name: 'Hilfe durchsuchen' });
+    const top = async () => Math.round((await field.boundingBox()).y);
+    // the sheet springs a little too far as it opens: measured is where it comes to rest
+    await sheet.evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished)));
+    const [at, head] = [await top(), (await sheet.locator('.sheet-head, .page-title').boundingBox())];
+    ok(at >= head.y + head.height, `help: it opens at its top, however far the settings were scrolled (field at ${at})`);
+    ok(await has(sheet, 'Wie lade ich jemanden ein?') && !(await has(sheet, 'Wie kommt jemand dazu?')), 'help: who runs the Aktion reads how to invite');
+    const answer = sheet.getByText('Ein ganzer Wischzug zählt als ein Schritt.');
+    ok(!(await answer.isVisible()), 'help: an answer is folded away');
+    await sheet.locator('summary', { hasText: 'Wie nehme ich etwas zurück?' }).click();
+    ok(await answer.isVisible(), 'help: a tap on the question folds it out');
+    await sheet.locator('.sheet-body, .page-scroll').evaluate((el) => { el.scrollTop = 0; });
+    await field.fill('gps');
+    await page.waitForTimeout(100);
+    ok((await sheet.locator('summary').allTextContents()).join() === 'Wer sieht meinen Standort?' && await sheet.getByText('die App sendet ihn niemandem').isVisible(), 'help: the one question that fits is found and open');
+    ok(await top() === at, `help: the field stays where it is while the answers change (${at} to ${await top()})`);
+    await sheet.getByRole('button', { name: 'Suche leeren' }).click();
+    ok(await field.evaluate((el) => el === document.activeElement), 'help: once emptied the field is still the one that is typed into');
+    await field.fill('xylophon');
+    await sheet.getByRole('button', { name: 'Alle Fragen zeigen' }).click();
+    ok(await sheet.locator('summary').count() > 20, 'help: nothing found, and one tap back to all of it');
+    await field.fill('gps');
+    await field.press('Escape');
+    ok(await sheet.isVisible() && await sheet.locator('summary').count() > 20, 'help: Escape empties the field first');
+    await field.press('Escape');
+    await sheet.locator('.page-title', { hasText: 'Einstellungen' }).waitFor();
+    ok(await page.locator('.disclosures').count() === 0, 'help: the next Escape goes back to the settings it came from');
+    await sheet.getByRole('button', { name: 'Hilfe', exact: true }).click();
+    await page.locator('.disclosures').first().waitFor();
+    // the way to install: this device first, the button only once the browser offers it
+    await sheet.getByRole('button', { name: 'Als App installieren' }).click();
+    const button = sheet.getByRole('button', { name: 'Installieren', exact: true });
+    const device = await sheet.getByRole('radio', { checked: true }).textContent();
+    ok(device.trim() === 'PC' && !(await button.isVisible()), `install: the device of this browser is chosen (${device.trim()}), no button without an offer`);
+    const offer = () => page.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.asked = (window.asked ?? 0) + 1; return Promise.resolve({ outcome: 'accepted' }); }; window.dispatchEvent(e); window.stopped = e.defaultPrevented; });
+    await offer();
+    await button.click();
+    await page.waitForTimeout(100);
+    ok(!(await button.isVisible()), 'install: asked once, the button is gone (the browser said no: it has nothing more to ask)');
+    await offer();
+    await button.waitFor();
+    ok(await page.evaluate(() => window.asked === 1 && window.stopped), 'install: the button lets the browser ask, which does not ask by itself');
+    await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+    await sheet.getByText('Die App ist auf diesem Gerät schon installiert.').waitFor();
+    ok(!(await button.isVisible()) && await sheet.locator('.steps').count() === 0, 'install: once it is there neither a button nor steps are left');
+    await sheet.getByRole('radio', { name: 'iPhone' }).click();
+    ok(await sheet.locator('.step').count() === 3, "install: the way for somebody else's device is still there");
+    await shot(page, 'install');
+    ok(errors.length === 0, `help: no errors: ${errors.join(' | ')}`);
+    await context.close();
+  }
+  {
+    const { context, page } = await open(390, 844, 'Mitglied');
+    const sheet = await help(page);
+    ok(!(await has(sheet, 'Wie lade ich jemanden ein?')) && !(await has(sheet, 'Wie lege ich ein Gebiet an?')) && await has(sheet, 'Wie kommt jemand dazu?'), 'help: a member reads nothing about what only others may do');
+    ok(!(await has(sheet, 'Wie bekomme ich ein Teilgebiet?')), 'help: nor about taking over, while nothing to collect in is given to their Gruppe');
+    await context.close();
+  }
+}
+
 // 27. joining with a QR code: the one the window of an invitation shows is held in front of a (made-up) camera, and the first screen reads it.
 //     Before the pictures of a camera there is a code typed or pasted; a camera that is not allowed says so and leaves the field.
 {

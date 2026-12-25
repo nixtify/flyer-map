@@ -90,8 +90,9 @@ Gerät (Browser)                                       Cloudflare
 - **Neue Versionen** (`fm-app/src/app/update.rs`): Eine Seite startet immer ganz aus einem Build, nie halb aus zweien. Nach einem neuen
   sieht sie beim Start, beim Zurückkommen und alle zehn Minuten. Er wird im Hintergrund geladen (nur, was sich geändert hat), Datei für
   Datei am SHA-256 geprüft und wartet dann. Gewechselt wird von selbst, wenn niemand markiert, zeichnet oder schreibt, sonst auf „Jetzt
-  aktualisieren“. Fehlt eine Datei, bleibt der alte Build. Solange etwas verloren ginge (Text in einem Feld, Änderungen, für die auf dem
-  Gerät kein Platz war), wechselt auch ein Tipp nicht. Kann ein Build nicht starten, übernimmt der nächste sofort.
+  aktualisieren“. Wer in den Einstellungen selbst sucht, bekommt den neuen Build sofort angeboten. Fehlt eine Datei, bleibt der alte
+  Build. Solange etwas verloren ginge (Text in einem Feld, Änderungen, für die auf dem Gerät kein Platz war), wechselt auch ein Tipp
+  nicht. Kann ein Build nicht starten, übernimmt der nächste sofort.
 - **Texte**: `fm-app/build.rs` macht mit `fluent-typed` aus jedem Text in `fm-app/i18n/<sprache>/` eine Funktion, die Ansichten rufen `t().…` auf
   (`fm-app/src/text`). Fehlt ein Text in einer Sprache, baut die App nicht.
 - **Was die Seite darf**, steht in `fm-app/web/index.html` (Content-Security-Policy: nur eigene Skripte, Verbindungen nur zu den dort
@@ -314,6 +315,11 @@ Gerät (Browser)                                       Cloudflare
   Gebiet vollständig, auch wenn die Stadt neu vorbereitet wird. Der Rand holt die Dateien über die Bindung `KARTEN` von einem eigenen Worker
   (`fm-edge/src/maps.rs`); ohne sie gibt es nichts Vorbereitetes. Lesen darf nur, wer Gebiete zeichnen darf: Welche Orte vorbereitet sind,
   verrät, wo eine Gruppe arbeitet.
+- **Vorbereitetes ausliefern**: GitHub Actions, „Karten ausliefern“ (`karten.yml`), von Hand und nur von `main`. Es bereitet die Orte aus dem
+  Geheimnis `FM8_KARTEN_ORTE` vor (eine Zeile je Ort: Adresse des Auszugs, dahinter bei Bedarf der Kasten, `scripts/fm-karten-build.sh`) und lädt die
+  Dateien als Worker `<Link>-karten` hoch (`scripts/fm-karten-deploy.sh`). Er hat keine Adresse, nur die Bindung der App führt zu ihm; sie entsteht
+  beim nächsten Ausliefern der App. Es gilt immer die ganze Liste: Ein Ort, der dort fehlt, ist danach nicht mehr vorbereitet. Protokolle sind
+  öffentlich, deshalb nennen sie weder Orte noch Dateinamen.
 - **Die Karte nennt ihre Quellen** (`fm-app/src/screens/credit.rs`): Die Lizenz von OpenStreetMap verlangt Namen und Link auf der Karte, auch wenn
   nur unsere eigenen Häuser und Straßen zu sehen sind. Jede weitere Kartenquelle kommt in dieselbe Zeile.
 

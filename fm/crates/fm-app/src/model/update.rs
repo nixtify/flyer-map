@@ -11,6 +11,8 @@ pub struct Moment {
     pub unsaved: bool,
     /// The person asked for it.
     pub wanted: bool,
+    /// The person looked for it by hand: they want to know at once, and are asked once more, because it starts the app anew.
+    pub asked: bool,
     /// Marking, drawing, out in a Lauf, a map being made, or the try-out (it would start over): only the person can say when.
     pub at_work: bool,
     /// Something is open that a new start would close: a sheet, a list, the search, the own position.
@@ -40,6 +42,8 @@ pub fn next(m: Moment) -> Next {
         Next::Offer
     } else if m.hidden || (!m.reading && m.untouched_ms >= QUIET_MS) {
         Next::Switch
+    } else if m.asked {
+        Next::Offer
     } else {
         Next::Wait
     }
@@ -49,7 +53,7 @@ pub fn next(m: Moment) -> Next {
 mod tests {
     use super::*;
 
-    const IDLE: Moment = Moment { unsaved: false, wanted: false, at_work: false, reading: false, hidden: false, untouched_ms: f64::INFINITY };
+    const IDLE: Moment = Moment { unsaved: false, wanted: false, asked: false, at_work: false, reading: false, hidden: false, untouched_ms: f64::INFINITY };
 
     #[test]
     fn work_is_never_interrupted_not_even_out_of_sight() {
@@ -70,5 +74,13 @@ mod tests {
         assert_eq!(next(Moment { untouched_ms: 2_000.0, ..IDLE }), Next::Wait);
         assert_eq!(next(Moment { reading: true, ..IDLE }), Next::Wait);
         assert_eq!(next(Moment { reading: true, hidden: true, untouched_ms: 0.0, ..IDLE }), Next::Switch);
+    }
+
+    #[test]
+    fn who_looked_for_it_is_told_at_once_even_with_the_settings_open() {
+        assert_eq!(next(Moment { asked: true, reading: true, untouched_ms: 0.0, ..IDLE }), Next::Offer);
+        assert_eq!(next(Moment { asked: true, untouched_ms: 2_000.0, ..IDLE }), Next::Offer);
+        assert_eq!(next(Moment { asked: true, unsaved: true, reading: true, ..IDLE }), Next::Wait, "never at the price of an edit");
+        assert_eq!(next(Moment { asked: true, ..IDLE }), Next::Switch, "and nobody has to answer once they have gone");
     }
 }

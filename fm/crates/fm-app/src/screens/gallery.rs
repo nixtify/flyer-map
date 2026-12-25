@@ -216,6 +216,13 @@ pub fn Gallery() -> impl IntoView {
                 </div>
             </Part>
 
+            <Part title="Aufklappen">
+                <Disclosures heading="Markieren">
+                    <Disclosure title="Wie nehme ich etwas zurück?" open=true>"Tippe auf „Zurück“. Ein ganzer Wischzug zählt als ein Schritt."</Disclosure>
+                    <Disclosure title="Was zählt als Fortschritt?">"Gezählt werden Häuser, nicht Straßen."</Disclosure>
+                </Disclosures>
+            </Part>
+
             <Part title="Felder">
                 <TextField label="Name des Gebiets" value=name on_input=move |v| name.set(v) icon=IconName::Pen help="Bis zu 60 Zeichen" max=60u32 />
                 <TextField label="Einladungscode" value=Signal::stored(String::from("K7Q2MX")) on_input=move |_| () code=true />

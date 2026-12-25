@@ -7,6 +7,7 @@
 @import '21-sheet.css';
 @import '22-field.css';
 @import '23-feedback.css';
+@import '24-disclosure.css';
 @import '24-page.css';
 @import '24-qr.css';
 @import '30-gallery.css';
@@ -14,4 +15,5 @@
 @import '41-start.css';
 @import '42-bench.css';
 @import '43-bilanz.css';
+@import '43-help.css';
 @import '43-beitreten.css';
