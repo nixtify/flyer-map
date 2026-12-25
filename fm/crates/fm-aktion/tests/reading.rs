@@ -2,7 +2,7 @@
 //! beats against the server and against the bare rules end in the same state, through waking and through failed writes.
 use fm_aktion::{Aktion, Config, Fault, MemJournal};
 use fm_domain::{
-    clock::ClockState, handle, judge::SERVER, Art, Aufgabe, BlattId, Body, Caller, Event, FertigIn, Frame, Key, Limits, Reason, Sheet, Status, World,
+    clock::ClockState, handle, judge::SERVER, Art, Aufgabe, BlattId, Body, Caller, Event, FertigIn, Frame, Join, Key, Limits, Reason, Sheet, Status, World,
 };
 use fm_protocol::{Catchup, SheetPage};
 use fm_testkit::*;
@@ -224,6 +224,23 @@ fn catching_up_shows_what_the_caller_may_see_and_says_when_it_is_too_late() {
     assert_eq!(kinds(&a.catchup(&anna(), a.floor(), 100, NOW).expect("just kept")).split(' ').count() as u64, a.head() - a.floor());
     let mut woken = Aktion::open(a.journal_mut().clone(), frame(), Config { ring: 6, save_every: 2, ..Config::default() }).expect("wake");
     assert_eq!(woken.catchup(&anna(), a.floor(), 100, NOW), a.catchup(&anna(), a.floor(), 100, NOW), "a woken server keeps the same log");
+}
+
+/// A Lauf open to all showed her the Gebiet. Its end takes that from her, so nobody tells her that the Gebiet was deleted after it.
+#[test]
+fn whoever_missed_the_end_of_a_lauf_and_that_its_gebiet_was_deleted_starts_over() {
+    let mut a = quiet();
+    let id = fm_domain::LaufId::new("l1");
+    beat(&mut a, "c", &admin(), collect("l1", "h1"));
+    beat(&mut a, "open", &admin(), Body::RunUpdate { id: id.clone(), persons: None, join: Some(Join::Alle), paused: None, at: None });
+    let sees = |a: &mut Aktion<MemJournal>| a.snapshot(&anna(), NOW).expect("snapshot").world.gebiete.contains_key(&gebiet("h1"));
+    assert!(sees(&mut a));
+    let since = a.head();
+    beat(&mut a, "end", &admin(), Body::RunEnd { id, at: None });
+    beat(&mut a, "gone", &admin(), Body::GebietRemove { id: gebiet("h1"), base_rev: 1 });
+    assert!(!sees(&mut a) && a.world().gebiet(&gebiet("h1")).is_none());
+    assert!(matches!(a.catchup(&anna(), since, 100, NOW), Ok(Catchup::Resync { .. })));
+    assert!(matches!(a.catchup(&admin(), since, 100, NOW), Ok(Catchup::Entries { .. })), "who hears of the deletion needs nothing more");
 }
 
 #[test]
