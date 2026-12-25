@@ -15,6 +15,7 @@ pub mod scan;
 pub mod setup;
 pub mod source;
 pub(crate) mod store;
+mod tabs;
 
 use fm_client::{Device, Do};
 use fm_domain::{BlattId, Body, CommandId, GebietId, Key, NoteId, Reason, Status};
@@ -166,11 +167,16 @@ impl Core {
         let out = INNER.with(|i| {
             let mut guard = i.borrow_mut();
             let inner = guard.as_mut()?;
+            if tabs::look(inner, at).is_none() {
+                return Some(None);
+            }
             let (value, dos) = f(inner, at);
-            let heard = run::run(inner, dos, at, self);
-            Some((value, heard))
-        });
-        let (value, heard) = out?;
+            Some(Some((value, run::run(inner, dos, at, self))))
+        })?;
+        let Some((value, heard)) = out else {
+            self.stop();
+            return None;
+        };
         self.tell(heard);
         Some(value)
     }
@@ -186,6 +192,7 @@ impl Core {
     /// is: the device takes that in without anything to do).
     pub fn pulse(self) {
         let moved = self.step(|inner, at| {
+            tabs::tick(inner, self, at);
             let mut dos = inner.device.tick(at);
             let mut told = false;
             // the try-out server keeps its own beat; the real one keeps it on Cloudflare

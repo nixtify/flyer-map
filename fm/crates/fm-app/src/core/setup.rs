@@ -140,7 +140,7 @@ pub async fn create(e: Entered) -> Result<(), Refused> {
         Err(_) => return Err(Refused::NoAnswer),
     }
     // The door must open to the right password only. Whether the platform derives passwords as it should shows on an account that exists, and this
-    // is the first one. No answer proves nothing either way: the setup is done, and every delivery asks the same again (scripts/fm-edge-live.sh).
+    // is the first one. No answer proves nothing either way, and the setup is done.
     let wrong = format!("falsch-{}", hex(&crate::core::now().to_be_bytes()));
     match net::json("POST", "/v6/session/password", Some(json!({ "handle": e.handle, "password": wrong }))).await {
         Ok((200, _)) => Err(Refused::OpenDoor),

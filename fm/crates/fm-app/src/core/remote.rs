@@ -33,10 +33,14 @@ pub struct Remote {
     /// Who holds which grant, and the directory's id of it (to end it).
     pub grant_ids: Vec<(String, fm_rights::Grant, String)>,
     pub codes: HashMap<String, String>,
-    /// How far the copy stored on this device reaches, and the answered edits the stored outbox holds for it
+    /// How far the copy stored on this device reaches, and the outbox as this tab last stored it: with the answered edits it holds for the copy
     /// ([`StoredOutbox::keeping`]).
     pub stored_cursor: u64,
-    pub stored_settling: Vec<(u64, fm_domain::Command)>,
+    pub stored: StoredOutbox,
+    /// The Lauf the person is out with in this tab, as last kept.
+    lauf: Option<fm_domain::LaufId>,
+    /// This tab among the others of this browser; `None` where they cannot be told apart.
+    pub(super) seat: Option<super::tabs::Seat>,
 }
 
 /// How long after a piece of map did not come it is asked for again.
@@ -77,7 +81,9 @@ impl Remote {
             grant_ids: Vec::new(),
             codes: HashMap::new(),
             stored_cursor: 0,
-            stored_settling: Vec::new(),
+            stored: StoredOutbox::default(),
+            lauf: None,
+            seat: None,
         }
     }
 
@@ -88,6 +94,27 @@ impl Remote {
     /// The outbox kept on this device when the app last ran here.
     pub fn stored_outbox(&self) -> Option<StoredOutbox> {
         storage()?.get_item(&self.key("out")).ok().flatten().and_then(|t| serde_json::from_str(&t).ok())
+    }
+
+    /// Each tab is out with a Lauf of its own; an app that starts goes on with the one of the tab where the person last did something. (A tab that is out
+    /// with none says so only once: it may be one that merely looks on.)
+    fn keep_lauf(&mut self, lauf: &Option<fm_domain::LaufId>) {
+        let text = serde_json::to_string(lauf).unwrap_or_default();
+        let news = self.lauf != *lauf || (lauf.is_some() && store::read_small(&self.key("lauf")).as_ref() != Some(&text));
+        if news && store::put_small(&self.key("lauf"), &text) {
+            self.lauf = lauf.clone();
+        }
+    }
+
+    /// What an app that starts here goes on with: the outbox, and the Lauf last kept.
+    pub(super) fn start_from(&mut self) -> Option<StoredOutbox> {
+        let mut out = self.stored_outbox();
+        let last = store::read_small(&self.key("lauf")).and_then(|t| serde_json::from_str(&t).ok());
+        if let Some(lauf) = last {
+            out.get_or_insert_default().lauf = lauf;
+        }
+        self.lauf = out.as_ref().and_then(|o| o.lauf.clone());
+        out
     }
 
     fn path(&self, part: &str) -> String {
@@ -272,6 +299,12 @@ thread_local! {
     static TOLD_FULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// The device has no room for an edit: said once.
+fn no_room() -> Option<Heard> {
+    let text = "Auf dem Gerät ist kein Platz mehr: neue Änderungen sind erst sicher, wenn sie beim Server sind.";
+    (!TOLD_FULL.replace(true)).then(|| Heard::Said(text.into()))
+}
+
 /// Do one thing the device said, on the network. Answers what the person must hear about it.
 pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::Device) -> Option<Heard> {
     match what {
@@ -280,14 +313,22 @@ pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::
         Do::HandIn(commands) => remote.hand_in(core, &commands),
         Do::FetchSnapshot => remote.fetch_snapshot(core),
         Do::FetchSheet(g) => remote.fetch_sheet(core, g),
+        // another tab leads: it stores the outbox and the copy
+        Do::SaveOutbox if !device.leads() => {
+            let left = remote.hand_over(core, device);
+            remote.keep_lauf(&device.outbox().lauf);
+            return left.err().and_then(|()| no_room());
+        }
+        Do::SaveBase if !device.leads() => {}
         Do::SaveOutbox => {
             // nothing leaves the stored outbox before the stored copy holds it
-            let out = device.outbox().keeping(&remote.stored_settling, remote.stored_cursor);
+            let out = device.outbox().keeping(&remote.stored.settling, remote.stored_cursor);
             let json = serde_json::to_string(&out).unwrap_or_default();
             if store::keep_outbox(&remote.key("out"), &json).is_ok() {
-                remote.stored_settling = out.settling;
-            } else if !TOLD_FULL.replace(true) {
-                return Some(Heard::Said("Auf dem Gerät ist kein Platz mehr: neue Änderungen sind erst sicher, wenn sie beim Server sind.".into()));
+                remote.stored = out;
+                remote.keep_lauf(&device.outbox().lauf);
+            } else {
+                return no_room();
             }
         }
         Do::SaveBase => store::keep_base_soon(&remote.key("stale"), device.base().stale),

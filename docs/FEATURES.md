@@ -151,7 +151,6 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   `map.moving.over32` geteilt durch `count` von `map.moving_ms` (p50 und p95 gelten nur für die letzten 200 Bilder, Kameraflüge der App zählen
   mit); `map.tap_ms` (Antippen bis Farbe); `map.fed` (Daten der Aktion neu an die Karte gegeben).
   Danach entscheiden, ob Kopie und Sync einen eigenen Kern-Worker brauchen (`docs/ARCHITEKTUR.md` §3).
-- Ein Schreiber je Gerät: Web Lock, damit zwei Tabs nicht dieselbe Geräte-Id benutzen; zweiter Tab zeigt „hier übernehmen“.
 - `fm-host` teilen: Traits (Ring 1) und D1-/Worker-Seite (Ring 2); heute sieht die native Ringprüfung die Plattformseite nicht.
 - Pfade `/v6/...` und `/v7/pieces` zu einem Schema vereinheitlichen; Protokollversion nicht mehr „v6“ nennen.
 - Die Migrationen des Verzeichnisses zu einem Anfangsschema zusammenfassen.

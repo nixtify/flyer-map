@@ -37,6 +37,8 @@
 .loading.contained { padding: 0.5rem; border-radius: 50%; background: var(--primary-container); color: var(--on-primary-container); }
 .loading.s { width: 1.5rem; height: 1.5rem; }
 .loading.l { width: 5rem; height: 5rem; }
+/* on a button, the ink of the button (its own colour is that of a filled one) */
+.btn .loading { color: inherit; }
 @keyframes loading-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .loading svg { animation: none; } }
 

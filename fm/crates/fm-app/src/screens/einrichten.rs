@@ -44,6 +44,8 @@ fn Schluessel(missing: RwSignal<Vec<String>>, on_done: Callback<()>) -> impl Int
         return view! { <Banner icon=IconName::Warning text=t().einrichten_kein_zufall() kind=BannerKind::Error /> }.into_any();
     };
     let key = secrets.setup_key.clone();
+    // one message at a time: copying takes back what was said about the last look at the server
+    let fresh = Callback::new(move |()| late.set(None));
     let rows = move || missing.with(|m| m.iter().filter_map(|name| Some((name.clone(), secrets.value(name)?))).collect::<Vec<_>>());
     let next = move |()| {
         busy.set(true);
@@ -67,14 +69,14 @@ fn Schluessel(missing: RwSignal<Vec<String>>, on_done: Callback<()>) -> impl Int
             <h3 class="list-heading">{t().einrichten_eintragen()}</h3>
             <p class="body muted setup-place">{place()}</p>
             <ul class="list">
-                {move || rows().into_iter().map(|(name, value)| view! { <Copied headline=name value=value.clone() support=value copied=copied /> }).collect_view()}
+                {move || rows().into_iter().map(|(name, value)| view! { <Copied headline=name value=value.clone() support=value copied=copied on_copy=fresh /> }).collect_view()}
             </ul>
         </div>
         {key.map(|k| view! {
             <div>
                 <h3 class="list-heading">{t().einrichten_dein_schluessel()}</h3>
                 <ul class="list">
-                    <Copied headline=k.clone() value=k support=t().einrichten_aufheben() copied=copied />
+                    <Copied headline=k.clone() value=k support=t().einrichten_aufheben() copied=copied on_copy=fresh />
                 </ul>
             </div>
         })}
@@ -104,7 +106,7 @@ struct Copy {
 /// A row that copies its value; the one copied last has the mark. No icon in front: the names have to be typed at Cloudflare, so they have to be
 /// seen whole on a phone.
 #[component]
-fn Copied(headline: String, value: String, support: String, copied: RwSignal<Option<Copy>>) -> impl IntoView {
+fn Copied(headline: String, value: String, support: String, copied: RwSignal<Option<Copy>>, on_copy: Callback<()>) -> impl IntoView {
     let mine = value.clone();
     let here = Memo::new(move |_| copied.with(|c| c.as_ref().is_some_and(|c| c.worked && c.value == mine)));
     view! {
@@ -113,6 +115,7 @@ fn Copied(headline: String, value: String, support: String, copied: RwSignal<Opt
             support=support
             on_click=move |()| {
                 let value = value.clone();
+                on_copy.run(());
                 crate::platform::copy(value.clone(), move |worked| {
                     copied.try_set(Some(Copy { value, worked }));
                 })
@@ -136,8 +139,9 @@ fn Formular(on_done: Callback<()>) -> impl IntoView {
     let empty = Signal::derive(move || [key, organisation, aktion, handle, password, again].iter().any(|s| s.with(|v| v.trim().is_empty())));
     let wrong_key = Signal::derive(move || is(Refused::WrongKey));
     let wrong_handle = Signal::derive(move || is(Refused::HandleTaken) || tried.get() && handle.with(|h| clean_handle(h).is_none()));
-    let wrong_password = Signal::derive(move || tried.get() && password.with(|p| !password_fits(p)));
-    let differs = Signal::derive(move || tried.get() && again.get() != password.get());
+    // (the server leaves out spaces around a password, here and when signing in)
+    let wrong_password = Signal::derive(move || tried.get() && password.with(|p| !password_fits(p.trim())));
+    let differs = Signal::derive(move || tried.get() && again.with(|a| password.with(|p| a.trim() != p.trim())));
     // typing takes back what the server said
     let typed = move |field: RwSignal<String>| {
         move |v: String| {
@@ -156,7 +160,7 @@ fn Formular(on_done: Callback<()>) -> impl IntoView {
         }
         busy.set(true);
         let of = |s: RwSignal<String>| s.get_untracked().trim().to_string();
-        let entered = Entered { key: of(key), organisation: of(organisation), aktion: of(aktion), handle: of(handle), password: password.get_untracked() };
+        let entered = Entered { key: of(key), organisation: of(organisation), aktion: of(aktion), handle: of(handle), password: of(password) };
         spawn_local(async move {
             match setup::create(entered).await {
                 Ok(()) => on_done.run(()),

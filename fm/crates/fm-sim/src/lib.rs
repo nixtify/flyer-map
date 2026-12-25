@@ -10,6 +10,7 @@ use fm_testkit::{admin, aktion, command, furniture, org, Rng, NOW};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 mod people;
+mod tabs;
 mod weather;
 
 pub fn frame() -> Frame {
@@ -43,9 +44,13 @@ pub struct Phone {
     down: VecDeque<ServerMsg>,
     fetches: VecDeque<Fetch>,
     arriving: VecDeque<Arrival>,
+    /// This is another tab of the browser on that phone: they share its disk ([`Sim::share`]).
+    tabs: Option<tabs::Tab>,
     /// What is on the phone's disk.
     disk_out: StoredOutbox,
     disk_base: Option<StoredBase>,
+    /// Notes of tabs that do not lead, for the one that does (on the disk of both).
+    disk_notes: BTreeMap<(String, u64), fm_client::Untold>,
     /// The last thing the person set each mark to here (unless they were told it is refused), and the stamp it got.
     pub made: BTreeMap<(BlattId, Key), (OpId, Status)>,
     /// The newest stamp the phone ever gave: its stamps only go up, whatever happens to its clock or to the app.
@@ -53,6 +58,26 @@ pub struct Phone {
     pub notices: Vec<Notice>,
     /// The sheets the person opened, did not close, and could read all the time since.
     pub open: BTreeSet<BlattId>,
+}
+
+impl Phone {
+    /// The person was told that something they did here does not stand.
+    fn unmade(&mut self, notice: &Notice) {
+        match notice {
+            Notice::Rejected { body: Body::Marks { blatt, marks }, .. } => {
+                for m in marks {
+                    let key = (blatt.clone(), m.key.clone());
+                    if self.made.get(&key).is_some_and(|(op, _)| *op == m.op) {
+                        self.made.remove(&key);
+                    }
+                }
+            }
+            Notice::Refused { blatt, key, .. } => {
+                self.made.remove(&(blatt.clone(), key.clone()));
+            }
+            _ => {}
+        }
+    }
 }
 
 pub struct Sim {
@@ -97,10 +122,12 @@ impl Sim {
                     conn: None,
                     up: VecDeque::new(),
                     down: VecDeque::new(),
+                    tabs: None,
                     fetches: VecDeque::new(),
                     arriving: VecDeque::new(),
                     disk_out: StoredOutbox::default(),
                     disk_base: None,
+                    disk_notes: BTreeMap::new(),
                     made: BTreeMap::new(),
                     newest: None,
                     notices: Vec::new(),
@@ -153,6 +180,7 @@ impl Sim {
 
     /// The connection of a phone is gone. `lost`: with everything that was on the way.
     fn hang_up(&mut self, p: usize, lost: bool) {
+        self.look(p);
         let now = self.clock(p);
         let Some(id) = self.phones[p].conn.take() else { return };
         self.channel.disconnect(id);
@@ -199,6 +227,8 @@ impl Sim {
                     self.route(outs);
                 }
                 Do::Send(msg) => {
+                    let edits = matches!(msg, fm_protocol::ClientMsg::Commands { .. });
+                    assert!(!edits || self.leads(p), "only the tab that leads sends edits");
                     if self.phones[p].conn.is_some() {
                         self.phones[p].up.push_back(msg);
                     }
@@ -206,39 +236,26 @@ impl Sim {
                 Do::HandIn(commands) => self.phones[p].fetches.push_back(Fetch::HandIn(commands)),
                 Do::FetchSnapshot => self.phones[p].fetches.push_back(Fetch::Snapshot),
                 Do::FetchSheet(g) => self.phones[p].fetches.push_back(Fetch::Sheet(g)),
-                Do::SaveOutbox => self.phones[p].disk_out = self.phones[p].device.outbox().clone(),
+                Do::SaveOutbox => self.save_outbox(p),
+                Do::SaveBase if !self.phones[p].device.leads() => {}
                 Do::SaveBase => {
                     // "soon": sometimes the app dies before
                     if !self.rough || self.rng.chance(60) {
-                        self.phones[p].disk_base = Some(self.phones[p].device.base().clone());
+                        let base = self.phones[p].device.base().clone();
+                        self.browser(p).for_each(|phone| phone.disk_base = Some(base.clone()));
                     }
                 }
                 Do::Tell(notice) => {
-                    let phone = &mut self.phones[p];
-                    match &notice {
-                        Notice::Rejected { body: Body::Marks { blatt, marks }, .. } => {
-                            for m in marks {
-                                let key = (blatt.clone(), m.key.clone());
-                                if phone.made.get(&key).is_some_and(|(op, _)| *op == m.op) {
-                                    phone.made.remove(&key);
-                                }
-                            }
-                        }
-                        Notice::Refused { blatt, key, .. } => {
-                            phone.made.remove(&(blatt.clone(), key.clone()));
-                        }
-                        // what nobody hears any more is not lost unseen: the person knows they are out
-                        Notice::Shut => {
-                            let out = phone.device.outbox();
-                            let sent = |g: &BlattId, op: &OpId| {
-                                out.inflight.iter().any(|c| matches!(&c.body, Body::Marks { blatt, marks } if blatt == g && marks.iter().any(|m| m.op == *op)))
-                            };
-                            let waiting = |g: &BlattId, key: &Key| out.marks.get(g).is_some_and(|marks| marks.contains_key(key));
-                            phone.made.retain(|(g, key), (op, _)| !sent(g, op) && !waiting(g, key));
-                        }
-                        _ => {}
+                    // (what is refused may have been made in another tab)
+                    if matches!(notice, Notice::Rejected { .. } | Notice::Refused { .. }) {
+                        self.browser(p).for_each(|phone| phone.unmade(&notice));
                     }
+                    let phone = &mut self.phones[p];
+                    let shut = notice == Notice::Shut;
                     phone.notices.push(notice);
+                    if shut && phone.device.leads() {
+                        self.unheard(p);
+                    }
                 }
             }
         }
@@ -246,6 +263,16 @@ impl Sim {
         let now = self.clock(p);
         let phone = &mut self.phones[p];
         phone.open.retain(|g| phone.device.may_in(fm_domain::Action::Read, g, now));
+    }
+
+    /// What waits on a phone that is out is not lost unseen: the person was told.
+    fn unheard(&mut self, p: usize) {
+        let out = self.phones[p].device.outbox().clone();
+        let sent = |g: &BlattId, op: &OpId| {
+            out.inflight.iter().any(|c| matches!(&c.body, Body::Marks { blatt, marks } if blatt == g && marks.iter().any(|m| m.op == *op)))
+        };
+        let waiting = |g: &BlattId, key: &Key| out.marks.get(g).is_some_and(|marks| marks.contains_key(key));
+        self.browser(p).for_each(|phone| phone.made.retain(|(g, key), (op, _)| !sent(g, op) && !waiting(g, key)));
     }
 
     fn commit(&mut self) {

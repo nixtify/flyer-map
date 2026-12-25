@@ -8,7 +8,7 @@
 #   LINK=unstable SECRETS=skip BUILT=<folder> scripts/fm-edge-deploy.sh   ships what another run has built (.github/workflows/unstable.yml)
 # Needs a Cloudflare API token for wrangler (Workers Scripts, D1, Workers KV edit). The two secrets of the directory (SEAL_KEY, SETUP_KEY_SHA256)
 # are made once and stay on Cloudflare; the setup key itself (to create the first Organisation) is written to $SETUP_KEY_FILE only,
-# never printed and never into the repository.
+# never printed and never into the repository. Without this script the app makes both on its first start and says where they go (SECRETS=skip).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CRATE="$ROOT/fm/crates/fm-edge"

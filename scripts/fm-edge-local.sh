@@ -50,6 +50,7 @@ wait "$DEV" 2>/dev/null || true
 serve state -c "$WORK/karten.toml" --var OPEN_SIGNUP:1
 BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" SHELF="$SHELF" node "$ROOT/scripts/fm-e2e/edge-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/update-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
+BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/tabs-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 # last: it ends the server on purpose, to see the app start without one
 OVERPASS_BIN="$OVERPASS_BIN" SHELF="$SHELF" SERVER_PGID="$DEV" BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/app-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 # every block the Durable Object stored cost one row (journal.rs says so in the log when the platform counted more)
