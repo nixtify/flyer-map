@@ -314,6 +314,11 @@ Gerät (Browser)                                       Cloudflare
   Gebiet vollständig, auch wenn die Stadt neu vorbereitet wird. Der Rand holt die Dateien über die Bindung `KARTEN` von einem eigenen Worker
   (`fm-edge/src/maps.rs`); ohne sie gibt es nichts Vorbereitetes. Lesen darf nur, wer Gebiete zeichnen darf: Welche Orte vorbereitet sind,
   verrät, wo eine Gruppe arbeitet.
+- **Vorbereitetes ausliefern**: GitHub Actions, „Karten ausliefern“ (`karten.yml`), von Hand und nur von `main`. Es bereitet die Orte aus dem
+  Geheimnis `FM8_KARTEN_ORTE` vor (eine Zeile je Ort: Adresse des Auszugs, dahinter bei Bedarf der Kasten, `scripts/fm-karten-build.sh`) und lädt die
+  Dateien als Worker `<Link>-karten` hoch (`scripts/fm-karten-deploy.sh`). Er hat keine Adresse, nur die Bindung der App führt zu ihm; sie entsteht
+  beim nächsten Ausliefern der App. Es gilt immer die ganze Liste: Ein Ort, der dort fehlt, ist danach nicht mehr vorbereitet. Protokolle sind
+  öffentlich, deshalb nennen sie weder Orte noch Dateinamen.
 - **Die Karte nennt ihre Quellen** (`fm-app/src/screens/credit.rs`): Die Lizenz von OpenStreetMap verlangt Namen und Link auf der Karte, auch wenn
   nur unsere eigenen Häuser und Straßen zu sehen sind. Jede weitere Kartenquelle kommt in dieselbe Zeile.
 
