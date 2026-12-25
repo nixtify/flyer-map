@@ -46,8 +46,13 @@ html:has(.scanner[open]) { overflow: hidden; }
   transition: border-radius var(--move-fast), background-color var(--fade), color var(--fade);
 }
 .invite-tile[aria-checked="true"] { border-radius: var(--shape-xl); background: var(--secondary-container); color: var(--on-secondary-container); --ink: var(--on-secondary-container); }
+/* four beside each other on a common phone: letters small enough for any font of the device, the widest ones too */
+@container (max-width: 23rem) { .invite-tile { font: var(--type-label); } }
 /* narrow, or with large letters: two beside each other */
-@container (max-width: 20rem) { .invite-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 20rem) {
+  .invite-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .invite-tile { font: var(--type-label-l); }
+}
 .invite-tile .icon { width: 1.5rem; height: 1.5rem; }
 .invite-code { justify-self: center; margin-inline: auto; min-height: 3rem; padding-inline: 1rem; border-radius: var(--shape-md); font: var(--type-headline); letter-spacing: 0.08em; }
 .invite-acts {
