@@ -6,20 +6,28 @@ use fm_client::Device;
 impl Sim {
     /// The app is killed and started again: what is on the disk is all it has.
     pub(crate) fn crash(&mut self, p: usize) {
-        assert_eq!(self.phones[p].disk_out, self.phones[p].to_keep(), "every change of the outbox was said, so it is on the disk");
+        if self.leads(p) {
+            assert_eq!(self.phones[p].disk_out, self.phones[p].to_keep(), "every change of the outbox was said, so it is on the disk");
+        }
         self.hang_up(p, true);
         // and the person may have set the phone's clock meanwhile
         if self.rng.chance(40) {
             self.phones[p].skew = self.rng.below(240_000) as i64 - 120_000;
         }
         let now = self.clock(p);
+        let starts = self.stats.get("crashes").copied().unwrap_or(0);
         let phone = &mut self.phones[p];
+        // (a tab has a name of its own each time it starts: what it did last and nobody knows yet must not be taken for something it does now)
+        if phone.tabs.is_some() {
+            phone.name = format!("d{p}x{starts}");
+        }
         phone.fetches.clear();
         phone.arriving.clear();
         phone.open.clear();
         phone.device =
             Device::new(frame(), phone.who.clone(), &phone.name, fm_client::Config::default(), phone.disk_base.clone(), Some(phone.disk_out.clone()), now);
         self.count("crashes");
+        self.reopened(p);
     }
 
     /// The server sleeps and wakes: memory is gone, the storage and the sockets are not. A beat that was open is lost.
@@ -33,14 +41,19 @@ impl Sim {
 
     /// A phone for which `ready` holds, if there is one.
     pub(crate) fn any(&mut self, ready: impl Fn(&Phone) -> bool) -> Option<usize> {
-        let able: Vec<usize> = (0..self.phones.len()).filter(|p| ready(&self.phones[*p])).collect();
-        (!able.is_empty()).then(|| *self.rng.pick(&able))
+        let able: Vec<usize> = (0..self.phones.len()).filter(|p| !self.phones[*p].frozen() && ready(&self.phones[*p])).collect();
+        let p = (!able.is_empty()).then(|| *self.rng.pick(&able))?;
+        self.look_who_leads(p);
+        Some(p)
     }
 
     /// One thing happens. Most of the time the system works; now and then something breaks.
     pub fn step(&mut self) {
         self.now += 1 + self.rng.below(700) as u64;
         let p = self.rng.below(self.phones.len());
+        if self.phones[p].tabs.is_some() && self.tab_step(p) {
+            return;
+        }
         match self.rng.below(1000) {
             0..=199 => self.act(p),
             200..=349 => self.tick(p),
@@ -85,6 +98,7 @@ impl Sim {
         for round in 0..20_000 {
             self.now += 250;
             for p in 0..self.phones.len() {
+                self.settle_tabs(p);
                 self.tick(p);
                 while self.deliver_up(p) {}
                 self.fetch(p);
@@ -92,10 +106,11 @@ impl Sim {
             }
             self.commit();
             for p in 0..self.phones.len() {
+                self.look_who_leads(p);
                 while self.deliver_down(p) {}
             }
             let quiet = |p: &Phone| {
-                let idle = p.fetches.is_empty() && p.arriving.is_empty();
+                let idle = p.fetches.is_empty() && p.arriving.is_empty() && p.nothing_between_tabs();
                 (p.device.is_shut() && idle)
                     || p.device.waiting() == 0
                         && p.device.outbox().settling.is_empty()

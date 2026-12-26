@@ -144,6 +144,8 @@ impl<D: Db, A: Akteure> App<D, A> {
             (Route::Aktionen, "GET") => aktionen::list(c).await,
             (Route::Aktion(id), "PATCH") => aktionen::rename(c, &id).await,
             (Route::People(id), "GET") => people::list(c, &id).await,
+            (Route::Abhollink(id), "GET") => abhollink::show(c, &self.akteure, &id).await,
+            (Route::Abhollink(id), "POST") => abhollink::ensure(c, &self.akteure, &id).await,
             (Route::Invites, "POST") => invites::create(c, &self.akteure).await,
             (Route::Invites, "GET") => invites::list(c).await,
             (Route::Invite(id), "DELETE") => invites::revoke(c, &id).await,

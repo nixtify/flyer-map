@@ -116,6 +116,24 @@ fn each_device_is_told_what_it_may_know() {
     assert!(quiet.is_empty(), "nothing happened, nothing is said");
 }
 
+/// That a Lauf ended is told to all who know the Gebiet, who was in it only to those who read there (in the live entries as in what is fetched).
+#[test]
+fn who_ended_a_lauf_is_told_to_those_who_read_there() {
+    let mut live = Live::new();
+    live.send(ANNA, run_start("l1", "a1"));
+    live.commit();
+    live.send(ANNA, Body::RunEnd { id: fm_domain::LaufId::new("l1"), at: None });
+    let out = live.commit();
+    let names = |id: u64| {
+        let mine = out.iter().filter_map(|o| match o {
+            Out::Send(to, ServerMsg::Entries { entries, .. }) if *to == id && !entries.is_empty() => Some(entries),
+            _ => None,
+        });
+        mine.map(|e| serde_json::to_string(e).expect("json").contains(&format!("\"{}\"", anna().principal))).collect::<Vec<_>>()
+    };
+    assert_eq!((names(ANNA), names(BEN)), (vec![true], vec![false]));
+}
+
 #[test]
 fn whoever_sees_more_or_less_than_before_starts_over_and_nobody_else_does() {
     let mut live = Live::new();

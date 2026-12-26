@@ -12,6 +12,7 @@ use crate::{
         invites::{self, InviteRow},
     },
     error::{fail, Code, Done},
+    seal,
 };
 use fm_host::{db::Db, http::response::Response, params};
 use fm_identity::{invite, may_put_out, Decision, Grant};
@@ -46,7 +47,13 @@ pub async fn renew<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, id: &str) -> 
     handed_out(c, akteure, (&me.person.id, &me.access), wanted).await?;
 
     let code = invite::new_code(&c.env.bytes::<{ invite::CODE_LEN }>());
-    let renewed = InviteRow { code_hash: invite::hash_code(&code), uses: 0, not_after, created_by: me.person.id.clone(), created_at: now, ..row.clone() };
+    // (a link that is shown again and again keeps its code: the new one now)
+    let code_sealed = match row.code_sealed {
+        Some(_) => Some(seal::seal(&seal::key_of(&c.env.config)?, &c.env.bytes::<12>(), code.as_bytes())),
+        None => None,
+    };
+    let created_by = me.person.id.clone();
+    let renewed = InviteRow { code_hash: invite::hash_code(&code), uses: 0, not_after, created_by, created_at: now, code_sealed, ..row.clone() };
     let joined = Joined { scope: &kept.scope, role: kept.role, keep: &me.person.id, now };
     let (mut out, mut aktionen) = (Vec::new(), Vec::new());
     if rejoin {

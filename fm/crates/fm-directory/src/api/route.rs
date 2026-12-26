@@ -49,6 +49,7 @@ pub enum Route {
     /// One Aktion: renaming it (P3).
     Aktion(String),
     People(String),
+    Abhollink(String),
     Akteur(String, Part),
     Invites,
     Invite(String),
@@ -90,6 +91,7 @@ pub fn route(path: &str) -> Option<Route> {
         ["aktionen"] => Route::Aktionen,
         ["aktionen", a] => Route::Aktion(id(a)?),
         ["aktionen", a, "people"] => Route::People(id(a)?),
+        ["aktionen", a, "abhollink"] => Route::Abhollink(id(a)?),
         ["aktionen", a, "push"] => Route::Akteur(id(a)?, Part::Push),
         ["aktionen", a, "snapshot"] => Route::Akteur(id(a)?, Part::Snapshot),
         ["aktionen", a, "marks"] => Route::Akteur(id(a)?, Part::Marks),
@@ -133,6 +135,7 @@ impl Route {
             Route::Aktionen => "/v6/aktionen",
             Route::Aktion(_) => "/v6/aktionen/:id",
             Route::People(_) => "/v6/aktionen/:id/people",
+            Route::Abhollink(_) => "/v6/aktionen/:id/abhollink",
             Route::Akteur(_, Part::Push) => "/v6/aktionen/:id/push",
             Route::Akteur(_, Part::Snapshot) => "/v6/aktionen/:id/snapshot",
             Route::Akteur(_, Part::Marks) => "/v6/aktionen/:id/marks",
