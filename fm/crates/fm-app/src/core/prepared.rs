@@ -33,6 +33,10 @@ impl Lists {
         let mut lists = Lists::default();
         let paths: BTreeSet<String> = cells.iter().map(|cell| Block::path(*cell)).collect();
         let heard = join_all(paths.iter().map(|path| lists.file(path))).await;
+        // one list that stays away while the other comes does not make the server silent
+        if heard.iter().any(Option::is_some) {
+            lists.silent.set(false);
+        }
         lists.read = paths.into_iter().zip(heard).filter_map(|(path, bytes)| Some((path, Block::read(&bytes?)?))).collect();
         lists
     }

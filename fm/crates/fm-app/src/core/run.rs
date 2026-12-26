@@ -135,19 +135,20 @@ pub async fn prepare_remote(
 ) -> Result<u32, Reason> {
     use crate::model::making::Step;
     let lists = super::prepared::Lists::of(&cells).await;
-    // the map source is everybody's: it is asked for one part after the other
+    // the map source is everybody's: it is asked for one part after the other, and only once the last one is up (if none may be uploaded, it
+    // is not asked for more)
     let source = Mutex::new(());
     let (lists, source) = (&lists, &source);
     let parts = cells.into_iter().zip(1..).map(|(cell, part)| async move {
         report(part, Step::Loading);
-        let (bytes, name) = match lists.piece(cell).await {
-            Some(piece) => piece,
+        let (piece, _turn) = match lists.piece(cell).await {
+            Some(piece) => (piece, None),
             None => {
-                let _turn = source.lock().await;
-                from_source(cell, part, report).await?
+                let turn = source.lock().await;
+                (from_source(cell, part, report).await?, Some(turn))
             }
         };
-        upload(core, part, name, bytes, report).await.map(|piece| (part, piece))
+        upload(core, part, piece, report).await.map(|piece| (part, piece))
     });
     // as they come, so that the first failure ends it all; then in the order of the cells
     let mut named: Vec<(u32, Named)> = stream::iter(parts).buffer_unordered(AT_ONCE).try_collect().await?;
@@ -157,7 +158,7 @@ pub async fn prepare_remote(
 }
 
 /// The piece goes up under its name, and is kept as loaded: opening the Gebiet next need not fetch it again.
-async fn upload(core: Core, part: u32, name: String, bytes: Vec<u8>, report: &impl Fn(u32, crate::model::making::Step)) -> Result<Named, Reason> {
+async fn upload(core: Core, part: u32, (bytes, name): (Vec<u8>, String), report: &impl Fn(u32, crate::model::making::Step)) -> Result<Named, Reason> {
     use crate::model::making::Step;
     report(part, Step::Uploading);
     match net::call("PUT", &format!("/v7/pieces/{name}"), Some(bytes.clone()), false).await {

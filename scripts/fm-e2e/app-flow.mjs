@@ -444,26 +444,48 @@ await until('the map of the Altbau', async () => {
   return /Karte bereit · Altbau · \d+ Häuser/.test(ready) && (await mapStatus.locator('.map-job').count()) === 0;
 }, 30000);
 ok(Number(/Altbau · (\d+) Häuser/.exec(ready)[1]) > 0 && asked.length === askedBefore, `prepared: its houses are there without the map source (${ready})`);
-// the list comes but its pieces do not: one wait for the whole Gebiet, since its parts are asked for at once, then the map source, one part
-// after the other
-let silent = 0;
-await lea.context.route(/\/v7\/karte\/s\//, () => { silent++; });
+// across the border of two cells
 const across = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [
   command({ t: 'gebiet', gebiet: { id: 'grenzhof', art: 'austeilen', gruppe: 'nord', name: 'Grenzhof', ring: PREPARED.wide[0], base_rev: 0 } }),
 ] } });
 ok(across.json.answers.every((a) => a.verdict.t === 'accepted'), 'a Gebiet across the border of two cells');
-await mapStatus.locator('.map-job', { hasText: 'Grenzhof' }).waitFor({ timeout: 15000 });
+const grenzhof = mapStatus.locator('.map-job', { hasText: 'Grenzhof' });
+await grenzhof.waitFor({ timeout: 15000 });
+// one part is prepared, but no more maps may be uploaded today; the other part is being fetched from the map source: that is given up
+const givenUp = [];
+const onGivenUp = (r) => { if (r.url().includes('/api/interpreter')) givenUp.push(r.failure()?.errorText); };
+lea.page.on('requestfailed', onGivenUp);
+let pieces = 0;
+await lea.context.route(/\/v7\/karte\/s\//, (route) => (pieces++ === 0 ? route.continue() : route.fulfill({ status: 404, body: '' })));
+await lea.context.route(/\/v7\/pieces\//, async (route) => { await sleep(700); await route.fulfill({ status: 429, body: '' }); });
 await mapStatus.getByRole('button', { name: 'Kartendaten laden' }).click();
+await mapStatus.locator('.map-job.failed', { hasText: 'Für heute sind genug Karten' }).waitFor({ timeout: 15000 });
+await until('the request to the map source is given up', () => givenUp.length === 1, 1000);
+ok(asked.length === askedBefore + 2 && givenUp[0] === 'net::ERR_ABORTED', `a map that fails leaves no request at the map source (${givenUp.join(', ')})`);
+lea.page.off('requestfailed', onGivenUp);
+errors.splice(0, errors.length, ...errors.filter((e) => !/^(404 \/v7\/karte\/s\/|429 \/v7\/pieces\/)/.test(e))); // the two answers given on purpose
+await lea.context.unroute(/\/v7\/pieces\//);
+await lea.context.unroute(/\/v7\/karte\/s\//);
+const askedFirst = asked.length;
+// the list comes but its pieces do not: one wait for the whole Gebiet, since its parts are asked for at once, then the map source, one part
+// after the other
+let silent = 0;
+await lea.context.route(/\/v7\/karte\/s\//, () => { silent++; });
+await grenzhof.getByRole('button', { name: 'Noch einmal' }).click();
 await until('the map of the Grenzhof', async () => {
   ready = await lea.page.evaluate(() => [...document.querySelectorAll('.note.open, .bench-flash.quiet')].map((n) => n.textContent).join(' ')) || ready;
   return /Karte bereit · Grenzhof · \d+ Häuser/.test(ready) && (await mapStatus.locator('.map-job').count()) === 0;
 }, 60000);
-ok(silent === 2 && asked.length > askedBefore + 1, `both parts are asked for at once (${silent}), and the map source gives them`);
+ok(silent === 2 && asked.length > askedFirst + 1, `both parts are asked for at once (${silent}), and the map source gives them`);
 ok(atOnce.source[1] === 1, `the map source is asked for one part at a time (${atOnce.source[1]})`);
 await lea.context.unroute(/\/v7\/karte\/s\//);
-// both prepared: they go up at once as well
+// both prepared: they go up at once as well, and each is pinned to its cell although the second is up first
+const cellsOf = {};
+const onList = async (r) => { if (r.url().includes('/v7/karte/b/') && r.ok()) Object.assign(cellsOf, (await r.json()).cells); };
+lea.page.on('response', onList);
+let ups = 0;
 const askedThen = asked.length;
-await lea.context.route(/\/v7\/pieces\//, (route) => busy('up', async () => { await sleep(800); await route.continue(); }));
+await lea.context.route(/\/v7\/pieces\//, (route) => busy('up', async () => { await sleep(ups++ === 0 ? 1200 : 400); await route.continue(); }));
 const twin = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [
   command({ t: 'gebiet', gebiet: { id: 'doppelhof', art: 'austeilen', gruppe: 'nord', name: 'Doppelhof', ring: PREPARED.wide[1], base_rev: 0 } }),
 ] } });
@@ -475,6 +497,10 @@ await until('the map of the Doppelhof', async () => {
   return /Karte bereit · Doppelhof · \d+ Häuser/.test(ready) && (await mapStatus.locator('.map-job').count()) === 0;
 }, 30000);
 ok(atOnce.up[1] === 2 && asked.length === askedThen, `prepared in two parts: they go up at once, without the map source (${atOnce.up[1]})`);
+lea.page.off('response', onList);
+const pinsOf = async (id) => (await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: owner })).json.world.gebiete[id]?.value.map?.pins ?? [];
+await until('the pins of the Doppelhof at the server', async () => (await pinsOf('doppelhof')).length === 2);
+ok((await pinsOf('doppelhof')).every((p) => cellsOf[`${p.cell.x}_${p.cell.y}`]?.name === p.name), 'each cell has its own piece');
 await lea.context.unroute(/\/v7\/pieces\//);
 await lea.context.unroute(/\/api\/interpreter/);
 // and what pinned it is at the server: nothing of hers waits in this Aktion
