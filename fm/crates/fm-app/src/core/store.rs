@@ -186,5 +186,6 @@ pub async fn forget(person: &str) {
     if supported() {
         let _ = remove_prefix(&format!("fm7/base/{person}/")).await;
     }
+    super::meldung::forget(person).await;
     crate::diag::forget().await;
 }

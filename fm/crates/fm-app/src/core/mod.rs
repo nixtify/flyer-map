@@ -6,6 +6,7 @@ pub mod directory;
 mod ground;
 mod heard;
 mod hosting;
+pub mod meldung;
 pub(crate) mod net;
 pub mod passkey;
 mod prepared;
