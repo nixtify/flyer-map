@@ -49,12 +49,14 @@ const NOT_YET: [&str; 43] = [
     "ui/theme.rs",
 ];
 
-/// Capitalised, but not for people: names of keys and of things of the browser.
-const NAMES: [&str; 12] = [
+/// Capitalised, but not for people: names of keys and of things of the browser, what a browser calls its device.
+const NAMES: [&str; 14] = [
     "NotAllowedError",
     "OpenFreeMap",
     "© OpenMapTiles",
     "© OpenStreetMap",
+    "Android",
+    "Macintosh",
     "Enter",
     "Escape",
     "Feature",
@@ -68,8 +70,11 @@ const NAMES: [&str; 12] = [
 /// Never moved: the samples of the design system (`?baukasten`), which nobody reaches from the app.
 const SAMPLES: [&str; 2] = ["screens/gallery.rs", "screens/gallery_overlays.rs"];
 
+/// These two checks themselves.
+const CHECKS: [&str; 2] = ["text/fixed.rs", "text/labels.rs"];
+
 /// The string literals of Rust code with the line they begin in: without comments, up to the tests of the file.
-fn literals(code: &str) -> Vec<(usize, String)> {
+pub(super) fn literals(code: &str) -> Vec<(usize, String)> {
     let code = code.split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
     let c: Vec<char> = code.chars().collect();
     let (mut out, mut i, mut line) = (Vec::new(), 0, 1);
@@ -129,7 +134,7 @@ fn for_people(text: &str) -> bool {
         })
 }
 
-fn files(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
+pub(super) fn files(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("src is there").flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -149,7 +154,7 @@ fn no_words_for_people_stand_in_the_code() {
     for path in all {
         let name = path.strip_prefix(&src).expect("under src").to_string_lossy().replace('\\', "/");
         let code = std::fs::read_to_string(&path).expect("readable");
-        if SAMPLES.contains(&name.as_str()) || name == "text/fixed.rs" {
+        if SAMPLES.contains(&name.as_str()) || CHECKS.contains(&name.as_str()) {
             continue;
         }
         let lines: Vec<&str> = code.lines().collect();

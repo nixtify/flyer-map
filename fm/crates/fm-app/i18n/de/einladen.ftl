@@ -39,7 +39,6 @@ einladen-naechster = Link für die nächste Person
 einladen-naechster-bereit = Neuer Link für die nächste Person
 einladen-link-kopieren = Link kopieren
 einladen-qr-zeigen = QR-Code zeigen
-einladen-aendern = Ändern
 einladen-teilen = Teilen
 einladen-code-kopieren = Code kopieren
 einladen-link-kopiert = Link kopiert

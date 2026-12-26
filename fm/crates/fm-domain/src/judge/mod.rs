@@ -14,6 +14,7 @@ mod notes;
 mod rahmen;
 pub mod validate;
 
+pub use collect::takes_over;
 pub(crate) use lauf::ended;
 pub use lauf::{guest, may_add, may_join, RESUME_WITHIN_MS};
 

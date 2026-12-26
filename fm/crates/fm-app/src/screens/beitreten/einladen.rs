@@ -1,41 +1,21 @@
-//! Inviting on one screen (`Place::Invite`, FEATURES.md P5): whom, where to and how long the link holds, all of it to be seen and set beforehand, so
-//! that who changes nothing only shares. The link is made when it is first needed (shared, copied, shown as a QR code), once per choice. Only
-//! what `fm_rights::may_grant` allows is offered; the directory decides.
+//! Inviting (FEATURES.md P5): on one screen (`Place::Invite`) whom, where to and how long the link holds, all of it to be seen and set
+//! beforehand, so that who changes nothing only shares; on the next (`Place::InviteQr`) the QR code. The link is made when it is first needed
+//! (shared, copied, shown), once per choice (`app/inviting.rs`).
 use super::teilen::{copy_code, hand_on, Way};
 use crate::{
-    app::state::Ui,
+    app::{
+        inviting::Inviting,
+        state::{Place, Ui},
+    },
     core::Core,
-    model::einladen::{places, shown, start_at, Target, Who, DAYS, HOLDS, SEARCH_FROM},
+    model::einladen::{shown, Target, Who, DAYS, SEARCH_FROM},
     platform::join_link,
     screens::access::radio_row,
     text::t,
     ui::*,
 };
-use fm_protocol::{display_code, Invite, Offer};
-use fm_rights::{may_grant, Role, Scope};
+use fm_protocol::display_code;
 use leptos::prelude::*;
-
-/// Every role and place the person may invite to.
-pub fn targets(core: Core) -> Vec<Target> {
-    core.peek(|i| {
-        let frame = i.device.aktion();
-        let (org, aktion) = (&frame.org, &frame.aktion);
-        let whole = (Scope::Aktion { org: org.clone(), aktion: aktion.clone() }, None);
-        let gruppen = i.device.world().gruppen.values().filter(|h| !h.deleted).map(|h| {
-            let scope = Scope::Gruppe { org: org.clone(), aktion: aktion.clone(), gruppe: h.value.id.clone() };
-            (scope, Some(h.value.name.clone()))
-        });
-        let (access, now) = (&i.device.me().access, crate::core::now());
-        let roles = [Role::Admin, Role::Lead, Role::Member, Role::Helper, Role::Viewer];
-        std::iter::once(whole)
-            .chain(gruppen)
-            .flat_map(|(scope, name)| roles.map(|role| (role, scope.clone(), name.clone())))
-            .filter(|(role, scope, _)| may_grant(access, now, *role, scope).is_allowed())
-            .filter_map(|(role, scope, name)| Target::new(role, scope, name))
-            .collect()
-    })
-    .unwrap_or_default()
-}
 
 fn who_words(who: Who) -> (String, IconName) {
     match who {
@@ -117,141 +97,117 @@ fn Where(#[prop(into)] places: Signal<Vec<Target>>, #[prop(into)] place: Signal<
     }
 }
 
-/// What is done with an invitation once there is one.
-type Then = Box<dyn FnOnce(Invite)>;
-
+/// The choice in one sentence. (Room for two lines, `.invite-says`.)
 #[component]
-pub fn Einladen(core: Core, ui: Ui) -> impl IntoView {
-    let targets = StoredValue::new(targets(core));
-    let whom: Vec<Who> = Who::ALL.into_iter().filter(|w| targets.with_value(|all| all.iter().any(|t| t.who == *w))).collect();
-    let Some(first) = whom.first().copied() else {
-        return view! { <Empty icon=IconName::Lock title=t().allgemein_einladen() text=t().einladen_niemanden() /> }.into_any();
-    };
-    // is there a place to choose, for whomever: then it always stands here, so that nothing moves under the finger with another tile
-    let choice = targets.with_value(|all| whom.iter().any(|w| places(all, *w).len() > 1));
-    let who = RwSignal::new(first);
-    let there = Memo::new(move |_| targets.with_value(|all| places(all, who.get())));
-    let place = RwSignal::new(there.with_untracked(|p| start_at(p, None)));
-    let tapped = StoredValue::new(None::<Scope>);
-    let days = RwSignal::new(HOLDS);
-    let offer = move || there.with(|p| p.get(place.get()).map(|t| t.offer(days.get())));
-    // the link lets one person in only
-    let one = move || offer().is_some_and(|o| o.max_uses == 1);
+fn Says(inviting: Inviting) -> impl IntoView {
     let sentence = move || {
-        let (whom, long) = (who_words(who.get()).0, days_words(days.get()));
-        match (there.with(|p| p.get(place.get()).and_then(|t| t.gruppe.clone())), one()) {
+        let (whom, long) = (who_words(inviting.who.get()).0, days_words(inviting.days.get()));
+        match (inviting.target().and_then(|t| t.gruppe), inviting.for_one()) {
             (Some(gruppe), false) => t().einladen_satz(whom, gruppe, long),
             (None, false) => t().einladen_satz_aktion(whom, long),
             (Some(gruppe), true) => t().einladen_satz_einer(whom, gruppe, long),
             (None, true) => t().einladen_satz_aktion_einer(whom, long),
         }
     };
-    // what was made here so far: who goes back to a choice hands on the same link
-    let made = RwSignal::new(Vec::<(Offer, Invite)>::new());
-    let ready = move || offer().and_then(|now| made.with(|all| all.iter().find(|(o, _)| *o == now).map(|(_, invite)| invite.clone())));
-    let (busy, showing) = (RwSignal::new(false), RwSignal::new(false));
-    // a new invitation for what is chosen, in place of the one there was
-    let make = move |then: Then| {
-        let Some(wanted) = untrack(offer).filter(|_| !busy.get_untracked()) else { return };
-        busy.set(true);
-        core.invite(wanted.clone(), move |answer| {
-            // (the screen may be closed by now)
-            if busy.try_set(false).is_some() {
-                return;
-            }
-            match answer {
-                Ok(invite) => {
-                    let still = untrack(offer).as_ref() == Some(&wanted);
-                    made.update(|all| {
-                        all.retain(|(o, _)| *o != wanted);
-                        all.push((wanted, invite.clone()));
-                    });
-                    // (something else was chosen meanwhile: this link waits until it is wanted)
-                    if still {
-                        then(invite);
-                    }
-                }
-                Err(why) => ui.say(why),
-            }
-        });
-    };
-    // the invitation for what is chosen: the one there is, or a new one
-    let with_link = move |then: Then| match untrack(ready) {
-        Some(invite) => then(invite),
-        None => make(then),
-    };
-    let live = Memo::new(move |_| core.read(|i| i.device.is_live()).unwrap_or(false));
-    let cannot = Signal::derive(move || busy.get() || (!live.get() && ready().is_none()));
-    let choose_who = move |w: Who| {
-        who.set(w);
-        place.set(there.with_untracked(|p| tapped.with_value(|was| start_at(p, was.as_ref()))));
-    };
-    let choose_place = move |n: usize| {
-        tapped.set_value(there.with_untracked(|p| p.get(n).map(|t| t.scope.clone())));
-        place.set(n);
-    };
-    // a link for one person was handed on: the next person needs an own one
+    view! { <p class="invite-says" aria-live="polite">{sentence}</p> }
+}
+
+/// What both screens end with: a link for the next person where one lets in one only, and that it takes a network.
+#[component]
+fn After(core: Core, ui: Ui, inviting: Inviting, #[prop(into)] live: Signal<bool>) -> impl IntoView {
     let next = move |()| {
-        make(Box::new(move |_| {
-            // (its QR code is to be seen: no word needed, and none over the buttons)
-            if !showing.get_untracked() {
-                ui.note(t().einladen_naechster_bereit());
-            }
-        }));
+        inviting.make(
+            core,
+            ui,
+            Box::new(move |_| {
+                // (its QR code is to be seen: no word needed)
+                if ui.place.with_untracked(|p| *p == Some(Place::Invite)) {
+                    ui.note(t().einladen_naechster_bereit());
+                }
+            }),
+        );
     };
-    let whom = StoredValue::new(whom);
+    view! {
+        <Show when=move || inviting.for_one() && inviting.ready().is_some()>
+            <Button label=t().einladen_naechster() tone=Tone::Text icon=IconName::Plus disabled=Signal::derive(move || inviting.busy.get() || !live.get()) on_click=next />
+        </Show>
+        <Show when=move || !live.get() && inviting.ready().is_none()>
+            <Banner icon=IconName::CloudOff text=t().einladen_ohne_netz() />
+        </Show>
+    }
+}
+
+fn is_live(core: Core) -> Memo<bool> {
+    Memo::new(move |_| core.read(|i| i.device.is_live()).unwrap_or(false))
+}
+
+/// Its link handed on, one way or the other.
+fn hand(core: Core, ui: Ui, way: Way) -> Act {
+    let (icon, label) = match way {
+        Way::Share => (IconName::Send, t().einladen_teilen()),
+        Way::Copy => (IconName::Clipboard, t().einladen_link_kopieren()),
+    };
+    Act::new(icon, label, move || ui.inviting.with_link(core, ui, Box::new(move |invite| hand_on(ui, &invite, way))))
+}
+
+#[component]
+pub fn Einladen(core: Core, ui: Ui) -> impl IntoView {
+    let inviting = ui.inviting;
+    inviting.open(core);
+    on_cleanup(move || inviting.leave(ui));
+    let whom = untrack(|| inviting.whom());
+    if whom.is_empty() {
+        return view! { <Empty icon=IconName::Lock title=t().allgemein_einladen() text=t().einladen_niemanden() /> }.into_any();
+    }
+    let there = Memo::new(move |_| inviting.there());
+    let live = is_live(core);
+    let cannot = Signal::derive(move || inviting.busy.get() || (!live.get() && inviting.ready().is_none()));
+    let show_qr = move || inviting.with_link(core, ui, Box::new(move |_| ui.show(Place::InviteQr)));
+    let acts = vec![
+        hand(core, ui, Way::Copy).disabled(cannot),
+        Act::new(IconName::Qr, t().einladen_qr_zeigen(), show_qr).disabled(cannot),
+        hand(core, ui, Way::Share).disabled(cannot),
+    ];
+    let tiles = whom.into_iter().map(|w| {
+        let (words, icon) = who_words(w);
+        (w, words, Some(icon))
+    });
     view! {
         <div class="stack invite">
-            <p class="invite-says" aria-live="polite">{sentence}</p>
-            // (`ready` is only asked while the code is shown: it changes with every choice, and the form would start anew under the finger)
-            {move || match showing.get().then(ready).flatten() {
-                Some(invite) => {
-                    let code = display_code(&invite.code);
-                    view! {
-                        <QrCode text=join_link(&code) label=t().beitreten_qr() />
-                        <button type="button" class="invite-code code-text state" aria-label=format!("{}: {code}", t().einladen_code_kopieren()) on:click={
-                            let code = code.clone();
-                            move |_| copy_code(ui, code.clone())
-                        }>{code.clone()}</button>
-                    }
-                    .into_any()
-                }
-                None => view! {
-                    <h3 class="list-heading">{t().einladen_wer()}</h3>
-                    <Tiles
-                        label=t().einladen_wer()
-                        options=whom.with_value(|all| all.iter().map(|w| { let (words, icon) = who_words(*w); (*w, words, Some(icon)) }).collect())
-                        value=who
-                        on_change=choose_who
-                    />
-                    <Show when=move || choice>
-                        <h3 class="list-heading">{t().einladen_wohin()}</h3>
-                        <Where places=there place=place on_pick=choose_place />
-                    </Show>
-                    <h3 class="list-heading">{t().einladen_gilt()}</h3>
-                    <Tiles label=t().einladen_gilt() options=DAYS.map(|d| (d, days_words(d), None)).to_vec() value=days on_change=move |d| days.set(d) />
-                }
-                .into_any(),
-            }}
-            <Show when=move || !live.get() && ready().is_none()>
-                <Banner icon=IconName::CloudOff text=t().einladen_ohne_netz() />
-            </Show>
-            <Show when=move || one() && ready().is_some()>
-                <Button label=t().einladen_naechster() tone=Tone::Text icon=IconName::Plus disabled=Signal::derive(move || busy.get() || !live.get()) on_click=next />
-            </Show>
-            <div class="invite-acts" role="group">
-                <IconButton icon=IconName::Clipboard label=t().einladen_link_kopieren() tone=Tone::Tonal size=Size::M disabled=cannot
-                    on_click=move |()| with_link(Box::new(move |invite| hand_on(ui, &invite, Way::Copy))) />
-                {move || if showing.get() && ready().is_some() {
-                    view! { <IconButton icon=IconName::Pen label=t().einladen_aendern() tone=Tone::Tonal size=Size::M on_click=move |()| showing.set(false) /> }
-                } else {
-                    view! { <IconButton icon=IconName::Qr label=t().einladen_qr_zeigen() tone=Tone::Tonal size=Size::M disabled=cannot
-                        on_click=move |()| with_link(Box::new(move |_| showing.set(true))) /> }
-                }}
-                <Button label=t().einladen_teilen() tone=Tone::Filled size=Size::M icon=IconName::Send busy=busy disabled=cannot
-                    on_click=move |()| with_link(Box::new(move |invite| hand_on(ui, &invite, Way::Share))) />
-            </div>
+            <Says inviting=inviting />
+            <h3 class="list-heading">{t().einladen_wer()}</h3>
+            <Tiles label=t().einladen_wer() options=tiles.collect() value=inviting.who on_change=move |w| inviting.choose_who(w) />
+            {untrack(|| inviting.has_places()).then(|| view! {
+                <h3 class="list-heading">{t().einladen_wohin()}</h3>
+                <Where places=there place=inviting.place on_pick=move |n| inviting.choose_place(n) />
+            })}
+            <h3 class="list-heading">{t().einladen_gilt()}</h3>
+            <Tiles label=t().einladen_gilt() options=DAYS.map(|d| (d, days_words(d), None)).to_vec() value=inviting.days on_change=move |d| inviting.days.set(d) />
+            <After core=core ui=ui inviting=inviting live=live />
         </div>
+        <Acts acts=Signal::stored(acts) />
     }
     .into_any()
+}
+
+/// The QR code of the link and its short code, to be held out to somebody.
+#[component]
+pub fn EinladenQr(core: Core, ui: Ui) -> impl IntoView {
+    let inviting = ui.inviting;
+    on_cleanup(move || inviting.leave(ui));
+    let code = move || inviting.ready().map(|invite| display_code(&invite.code));
+    view! {
+        <div class="stack invite">
+            <Says inviting=inviting />
+            {move || code().map(|code| {
+                let copied = code.clone();
+                view! {
+                    <QrCode text=join_link(&code) label=t().beitreten_qr() />
+                    <button type="button" class="invite-code code-text state" aria-label=format!("{}: {code}", t().einladen_code_kopieren()) on:click=move |_| copy_code(ui, copied.clone())>{code.clone()}</button>
+                }
+            })}
+            <After core=core ui=ui inviting=inviting live=is_live(core) />
+        </div>
+        <Acts acts=Signal::stored(vec![hand(core, ui, Way::Copy), hand(core, ui, Way::Share)]) />
+    }
 }
