@@ -48,8 +48,8 @@ const NOT_YET: [&str; 42] = [
     "ui/theme.rs",
 ];
 
-/// Capitalised, but not for people: names of keys and of things of the browser, what a browser calls its device.
-const NAMES: [&str; 14] = [
+/// Capitalised, but not for people: names of keys, fonts and things of the browser, what a browser calls its device.
+const NAMES: [&str; 16] = [
     "NotAllowedError",
     "OpenFreeMap",
     "© OpenMapTiles",
@@ -64,6 +64,8 @@ const NAMES: [&str; 14] = [
     "Polygon",
     "LineString",
     "Flyer Map: {info}",
+    "Noto Sans Bold",
+    "Noto Sans Regular",
 ];
 
 /// Never moved: the samples of the design system (`?baukasten`), which nobody reaches from the app.

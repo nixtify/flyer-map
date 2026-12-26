@@ -2961,7 +2961,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
 // 36. the words on the Gebiete are drawn as they are meant: from afar the percent alone, from nearer the name over it. And they stay when the
 //     server of the letters does not have them: the map draws them itself
 {
-  const { context, page, errors } = await open(390, 760, 'Leitung der Aktion', true);
+  const { context, page, errors } = await open(390, 760, 'Leitung der Aktion', true, { alone: true });
   // what the map has drawn, not what it was given
   const words = (zoom) => page.evaluate(async (zoom) => {
     const m = window.__fmMap; const at = m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === 'suedviertel');
