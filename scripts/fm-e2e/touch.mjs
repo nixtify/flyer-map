@@ -11,16 +11,17 @@ export const openHouses = (page) => page.evaluate(() => {
   return out;
 });
 
-/** Brings the camera close to the middle of the houses that are still open (the try-out Aktion marks at random from the clock). */
+/** Brings the camera close to the open house with the most open ones around it (the try-out Aktion marks at random from the clock). */
 export const toOpenHouses = (page, zoom = 16.7) => page.evaluate((zoom) => {
   const m = window.__fmMap; const open = [];
   for (const source of ['houses', 'dots']) for (const f of window.__field.all(source)) {
     if (f.s) continue;
     const g = f.geometry; open.push(g.type === 'Point' ? g.coordinates : [(g.coordinates[0][0][0] + g.coordinates[0][2][0]) / 2, (g.coordinates[0][0][1] + g.coordinates[0][2][1]) / 2]);
   }
-  open.sort((a, b) => a[0] - b[0]); const lng = open[Math.floor(open.length / 2)]?.[0];
-  open.sort((a, b) => a[1] - b[1]); const lat = open[Math.floor(open.length / 2)]?.[1];
-  m.jumpTo({ zoom, center: lng === undefined ? m.getCenter() : [lng, lat] });
+  // a house itself, not the middle of all of them: there may be none to touch there
+  const near = (a) => open.filter((b) => Math.abs(a[0] - b[0]) < 0.0012 && Math.abs(a[1] - b[1]) < 0.0012).length;
+  const some = open.filter((_, i) => i % Math.ceil(open.length / 200) === 0).map((at) => [near(at), at]);
+  m.jumpTo({ zoom, center: some.length ? some.reduce((a, b) => (b[0] > a[0] ? b : a))[1] : m.getCenter() });
 }, zoom);
 
 /** A tap on the house and how long until the first frame that shows its new status, counted from the pointer's own time (waiting in the
