@@ -39,12 +39,8 @@ pub async fn get<D: Db>(db: &D, id: &str) -> Result<Option<Person>, DbError> {
     decode_one(db.first(&stmt(format!("SELECT {COLUMNS} FROM persons WHERE id = ?"), params![id])).await?)
 }
 
-fn by_handle_stmt(handle: &str) -> Stmt {
-    stmt(format!("SELECT {COLUMNS} FROM persons WHERE handle = ?"), params![handle])
-}
-
 pub async fn by_handle<D: Db>(db: &D, handle: &str) -> Result<Option<Person>, DbError> {
-    decode_one(db.first(&by_handle_stmt(handle)).await?)
+    decode_one(db.first(&stmt(format!("SELECT {COLUMNS} FROM persons WHERE handle = ?"), params![handle])).await?)
 }
 
 /// The person behind a session token, whether or not the session still holds.

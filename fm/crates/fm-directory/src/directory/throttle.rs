@@ -6,6 +6,8 @@ use fm_host::{
 
 pub const WINDOW_MS: u64 = 10 * 60_000;
 pub const LOCK_MS: u64 = 10 * 60_000;
+// so the window is over when the lock is, and one more mistake counts as the first
+const _: () = assert!(LOCK_MS >= WINDOW_MS);
 
 /// Whether any of the keys is locked.
 pub async fn locked<D: Db>(db: &D, keys: &[&str], now: u64) -> Result<bool, DbError> {

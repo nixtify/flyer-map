@@ -357,11 +357,11 @@ liegen Schnappschüsse, die einen offenen Takt sofort speichern (§4.3), und Än
 50 Geräten, die ständig kommen und gehen (`fm-sim/tests/einsatz.rs`), sind es im Mittel 1,2 Zeilen je aktivem Takt; der Test bricht über 1,33 ab. Dazu kommt
 dort alle 32 Takte eine Sicherung von bis zu 43 Zeilen, weil in allen Gebieten zugleich gearbeitet wird.
 
-**Rundreisen zu D1**: Jede kostet den Worker eigene Rechenzeit, egal wie viel sie fragt; lokal in workerd sind es rund 1,8 ms. Darum gehen Fragen, die
-einander nicht brauchen, zusammen (`Db::read`), Geschriebenes und sein Protokoll-Eintrag ebenso (`Db::batch`). Wer fragt und was er darf, ist eine
-Rundreise. `fm-directory/tests/trips.rs` hält die Zahl je Anfrage fest, `server-timing` und die Logzeile nennen sie. Über 10 ms bleibt das Anmelden
-mit Passwort: allein die Ableitung des Schlüssels braucht lokal rund 18 ms, und weniger Runden wären weniger Schutz. Wie viel Rechenzeit Cloudflare
-wirklich zählt, ist nicht gemessen.
+**Rundreisen zu D1**: Jede kostet den Worker eigene Rechenzeit, egal wie viel sie fragt; lokal in workerd sind es rund 1,8 ms. Darum gehen Fragen,
+die einander nicht brauchen, zusammen (`Db::read`), beim Anmelden, Anlegen und Einlösen auch Geschriebenes und sein Protokoll-Eintrag (`Db::batch`).
+Wer fragt und was er darf, ist eine Rundreise. `fm-directory/tests/trips.rs` hält die Zahl je Anfrage fest, `server-timing` und die Logzeile nennen
+sie. Über 10 ms bleibt das Anmelden mit Passwort: allein die Ableitung des Schlüssels braucht lokal rund 18 ms, und weniger Runden wären weniger
+Schutz. Wie viel Rechenzeit Cloudflare wirklich zählt, ist nicht gemessen.
 
 ## 5b. QR-Codes und Kamera
 
