@@ -50,15 +50,18 @@ pub(super) fn withdraw(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufI
     Ok(Judged { events, applied: 1, ..Judged::default() })
 }
 
-pub(super) fn remove(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufId, base_rev: u64) -> J<Judged> {
+/// What becomes of its marks is part of the command, not read off the Lauf: who deletes it decides that, whatever somebody else switched meanwhile.
+pub(super) fn remove(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufId, gilt: bool) -> J<Judged> {
     let lauf = over(world, cx, id)?;
-    if lauf.rev != base_rev {
-        return Err(Reason::RevMismatch { current: lauf.rev }.into());
-    }
+    let bis = lauf.ended_at.unwrap_or(cx.now);
+    let word = |blatt| match gilt {
+        true => Event::LaufGilt { blatt, lauf: id.clone(), gilt, rev: lauf.rev + 1 },
+        false => Event::LaufVerworfen { blatt, lauf: id.clone(), bis },
+    };
     let mut events = Vec::new();
-    if lauf.zurueck.is_some() {
-        let bis = lauf.ended_at.unwrap_or(cx.now);
-        events.extend(sheets_of(lauf, sheets)?.into_iter().map(|blatt| Event::LaufVerworfen { blatt, lauf: id.clone(), bis }));
+    // (they count already: nothing to say about them)
+    if !(gilt && lauf.zurueck.is_none()) {
+        events.extend(sheets_of(lauf, sheets)?.into_iter().map(word));
     }
     events.push(Event::LaufRemoved { lauf: lauf.clone() });
     Ok(Judged { events, applied: 1, ..Judged::default() })

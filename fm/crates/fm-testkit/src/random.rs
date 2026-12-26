@@ -90,7 +90,7 @@ fn run_care(rng: &mut Rng, world: &World) -> Body {
     let id = lauf.id.clone();
     match rng.below(10) {
         0 => Body::RunRename { id, name: rng.chance(80).then(|| format!("Lauf {}", rng.below(3))) },
-        1..=5 if lauf.zurueck.is_some() || rng.chance(15) => Body::RunRemove { id, base_rev: base_rev(rng, Some(lauf.rev)) },
+        1..=5 if lauf.zurueck.is_some() || rng.chance(15) => Body::RunRemove { id, gilt: rng.chance(40) },
         _ => Body::RunWithdraw { id, gilt: lauf.zurueck.is_some() },
     }
 }
