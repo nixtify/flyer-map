@@ -20,21 +20,17 @@ use fm_domain::{BlattId, Body, GebietId, GruppeId, GruppeIn, Lauf, LaufStatus};
 use leptos::prelude::*;
 
 /// The list of the chosen section under its title: beside the map on a desktop, a page of its own on a phone or tablet (where the team page
-/// holds people and access, with a choice between the two). The page's head is the search bar turned into it (FEATURES.md N2): back to the
-/// map, and the field filters the list (U11). The panel of a desktop has the same field under its title.
+/// holds people and access). The field under the title filters the list (U11); what the list makes new stands in the corner.
 #[component]
 pub fn Section(core: Core, ui: Ui) -> impl IntoView {
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
     let title = Signal::derive(move || tab_name(ui.studio_tab.get()));
-    // what the page makes new is a plus in its head; it opens a window (design manifest §3)
-    let may_invite = Memo::new(move |_| !crate::screens::access::offers(core).is_empty());
-    let plus = move || {
-        view! {
-            <Show when=move || ui.studio_tab.get() == StudioTab::Personen && may_invite.get()>
-                <IconButton icon=IconName::Plus label=t().allgemein_einladen() tone=Tone::Tonal on_click=move |()| crate::screens::access::open(ui) />
-            </Show>
+    let invite = Signal::derive(move || {
+        if crate::screens::access::offers(core).is_empty() {
+            return Vec::new();
         }
-    };
+        vec![Act::new(IconName::Link, t().allgemein_einladen(), move || crate::screens::access::open(ui))]
+    });
     let back = move || {
         ui.filter.set(String::new());
         ui.studio.set(false);
@@ -63,41 +59,35 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
             </Show>
         }
     };
-    view! {
-        <Show
-            when=move || phone.get()
-            fallback=move || {
-                view! {
-                    <header class="section-head">
-                        <h2 class="headline grow">{move || title.get()}</h2>
-                        {plus()}
-                        <IconButton icon=IconName::Close label=t().gebiete_liste_schliessen() on_click=move |()| back() />
-                    </header>
-                    <div class="section-filter">
-                        <div class="searchbar small">
-                            <Icon name=IconName::Search />
-                            {field()}
-                        </div>
-                    </div>
-                }
+    let filter = move || {
+        view! {
+            <div class="section-filter">
+                <div class="searchbar small">
+                    <Icon name=IconName::Search />
+                    {field()}
+                </div>
+            </div>
+        }
+    };
+    let list = move || match ui.studio_tab.get() {
+        StudioTab::Gebiete => view! { <Gebiete core=core ui=ui /> }.into_any(),
+        StudioTab::Laeufe => view! { <Laeufe core=core ui=ui /> }.into_any(),
+        StudioTab::Personen => view! { <People core=core ui=ui /> <Acts acts=invite /> }.into_any(),
+    };
+    move || {
+        if phone.get() {
+            view! { <Page title=title on_back=move |()| back()>{filter()} {list}</Page> }.into_any()
+        } else {
+            view! {
+                <header class="section-head">
+                    <h2 class="headline grow">{move || title.get()}</h2>
+                    <IconButton icon=IconName::Close label=t().gebiete_liste_schliessen() on_click=move |()| back() />
+                </header>
+                {filter()}
+                <div class="studio-body">{list}</div>
             }
-        >
-            <div class="page-bar searchbar">
-                <IconButton icon=IconName::Back label=t().gebiete_zur_karte() on_click=move |()| back() />
-                {field()}
-            </div>
-            <div class="page-head">
-                <h2 class="headline page-title grow">{move || title.get()}</h2>
-                {plus()}
-            </div>
-        </Show>
-        <div class="studio-body">
-            {move || match ui.studio_tab.get() {
-                StudioTab::Gebiete => view! { <Gebiete core=core ui=ui /> }.into_any(),
-                StudioTab::Laeufe => view! { <Laeufe core=core ui=ui /> }.into_any(),
-                StudioTab::Personen => view! { <People core=core ui=ui /> }.into_any(),
-            }}
-        </div>
+            .into_any()
+        }
     }
 }
 
@@ -108,12 +98,8 @@ pub fn NoneFits() -> impl IntoView {
 }
 
 fn pick_gebiet(core: Core, ui: Ui, g: &GebietId) {
-    // on a phone the list was a page: back to the map, where the sheet opens
-    if ui.form.get_untracked() == Form::Phone {
-        ui.studio.set(false);
-    }
     actions::show_gebiet(core, ui, g);
-    ui.show(Place::Gebiet(g.clone()));
+    ui.enter(Place::Gebiet(g.clone()));
 }
 
 #[derive(Clone, PartialEq)]
@@ -187,15 +173,22 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
         }
     };
     let make = StoredValue::new(make);
+    let acts = Signal::derive(move || {
+        let (draw, group) = may.get();
+        let mut acts = Vec::new();
+        if group {
+            acts.push(Act::new(IconName::Plus, t().gebiete_neue_gruppe(), move || {
+                name.set(String::new());
+                naming.set(true);
+            }));
+        }
+        if draw {
+            acts.push(Act::new(IconName::Pen, t().gebiete_zeichnen(), move || crate::screens::topbar::run_cmd(core, ui, crate::model::search::Cmd::NewGebiet)));
+        }
+        acts
+    });
     view! {
-        <div class="row studio-actions">
-            <Show when=move || may.get().0>
-                <Button label=t().gebiete_zeichnen() tone=Tone::Filled icon=IconName::Pen on_click=move |()| crate::screens::topbar::run_cmd(core, ui, crate::model::search::Cmd::NewGebiet) />
-            </Show>
-            <Show when=move || may.get().1>
-                <Button label=t().gebiete_neue_gruppe() tone=Tone::Tonal icon=IconName::Plus on_click=move |()| { name.set(String::new()); naming.set(true); } />
-            </Show>
-        </div>
+        <Acts acts=acts />
         <Show when=move || groups.with(Vec::is_empty)>
             <Show when=move || ui.filter.with(String::is_empty) fallback=NoneFits>
                 <Empty icon=IconName::MapPin title=t().gebiete_keins() text=t().gebiete_keins_weg() />
@@ -207,7 +200,7 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
                 {match group.3.clone() {
                     // a Gruppe opens its window (P2): name, colour, its Gebiete, delete
                     Some(gid) => view! {
-                        <button type="button" class="list-heading row heading-btn state" on:click=move |_| ui.show(Place::Gruppe(gid.clone()))>
+                        <button type="button" class="list-heading row heading-btn state" on:click=move |_| ui.enter(Place::Gruppe(gid.clone()))>
                             <span class="swatch" style=format!("background:{}", gruppe_color(group.1))></span>
                             <span class="grow">{group.0.clone()}</span>
                             <Icon name=IconName::Chevron />
@@ -297,7 +290,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                     // a Lauf opens its page (U12); the map is a button on it
                     let id = run.1.clone();
                     let lead = if run.0 { Lead::Primary(IconName::Flag) } else { Lead::Icon(IconName::Check) };
-                    view! { <Row headline=run.2.clone() support=run.3.clone() lead=lead on_click=move |()| ui.show(Place::Lauf(id.clone()))>{run.4.clone()}</Row> }
+                    view! { <Row headline=run.2.clone() support=run.3.clone() lead=lead on_click=move |()| ui.enter(Place::Lauf(id.clone()))>{run.4.clone()}</Row> }
                 }
             </For>
         </ul>

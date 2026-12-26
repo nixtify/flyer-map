@@ -81,7 +81,7 @@ pub fn Install() -> impl IntoView {
         }
     };
     view! {
-        <div class="stack steady install">
+        <div class="stack install">
             <Choice label=t().installieren_geraet() tonal=true options=devices value=device on_change=move |d| device.set(d) />
             <Show when=move || device.get() == own && offered.get() && !done.get()>
                 <Button label=t().installieren_knopf() tone=Tone::Filled icon=IconName::Download on_click=move |()| installing.ask() />

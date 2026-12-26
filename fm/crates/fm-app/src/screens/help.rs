@@ -44,7 +44,7 @@ pub fn Help(core: Core, ui: Ui) -> impl IntoView {
     let searching = Memo::new(move |_| query.with(|q| !q.trim().is_empty()));
     let hits = Memo::new(move |_| topics.with(|all| query.with(|q| found(all, q))));
     view! {
-        <div class="stack steady">
+        <div class="stack">
             <div class="searchbar small">
                 <Icon name=IconName::Search />
                 <input
@@ -56,9 +56,9 @@ pub fn Help(core: Core, ui: Ui) -> impl IntoView {
                     on:input=move |e| query.set(event_target_value(&e))
                     on:keydown=move |e: leptos::ev::KeyboardEvent| {
                         if e.key() == "Escape" {
-                            // the first Escape empties the field, the next one closes the help
+                            // the first Escape empties the field, the next one goes back
                             if query.with_untracked(String::is_empty) {
-                                ui.close();
+                                ui.back();
                             } else {
                                 query.set(String::new());
                             }

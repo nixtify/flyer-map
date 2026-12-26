@@ -150,9 +150,7 @@ Gerät (Browser)                                       Cloudflare
   zählt. Die Grenze der Markierungen je Gebiet zählt jede Schicht. Grenzen: Markiert ein Gerät dasselbe Haus ohne Netz in zwei Läufen, kommt nur die letzte
   Markierung an. Lagen auf einem Haus schon fünf Schichten, ist vergessen, was darunter war. Ist ein Lauf gelöscht, können seine Gäste und die Helfer, die
   darin gesammelt haben, nichts mehr nachreichen. Hatte ein Gerät dem Sammel-Lauf ohne Netz eine eigene Kennung gegeben, zählt nach dem Löschen Eintreffendes
-  ohne Lauf. „Gebiet fertig“ bleibt stehen, auch wenn der Lauf dazu zurückgenommen oder gelöscht wird. Eine doppelt zugestellte Markierung erkennt der Server
-  an seinen letzten Antworten (`acks_kept`), danach nur noch, solange sie auf dem Blatt liegt. Ist sie dort ersetzt oder mit ihrem Lauf gelöscht, kann sie ein
-  zweites Mal ohne Lauf zählen. Häuser, die vor Einführung der Schichten umgezogen sind, kennt ihr Lauf im neuen Gebiet nicht.
+  ohne Lauf. „Gebiet fertig“ bleibt stehen, auch wenn der Lauf dazu zurückgenommen oder gelöscht wird. Eine doppelt zugestellte Markierung erkennt der Server an den Antworten, die er sich je Gerät merkt, danach nur noch, solange sie auf dem Blatt liegt. Häuser, die vor Einführung der Schichten umgezogen sind, kennt ihr Lauf im neuen Gebiet nicht.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
@@ -217,8 +215,17 @@ Gerät (Browser)                                       Cloudflare
 - **Ein geordneter Kanal je Aktion** (WebSocket mit Hibernation): Befehle hin, Antworten und Ereignisse zurück, dazu Flüchtiges
   (Anwesenheit, Fortschritt je Gebiet). HTTP für Start, Schnappschuss, Blätter, Stücke und als Ausweichweg.
 - **Takt**: Geräte sammeln bis zum nächsten Schlag; der Akteur nimmt, was eintrifft, als eine Schreibgruppe an und antwortet danach. Den
-  Takt gibt der Server beim Verbinden vor. Die Farbe auf dem eigenen Gerät wartet nie darauf. Lesen wartet nicht auf den Takt: ein offener
-  Takt wird bei einer Leseanfrage sofort gespeichert.
+  Takt gibt der Server beim Verbinden vor. Die Farbe auf dem eigenen Gerät wartet nie darauf. Lesen wartet nicht auf den Takt und kostet meist keine
+  Zeile: Blätter, Fortschritt und Aufholen kommen aus dem Gespeicherten, was im offenen Takt liegt, folgt mit ihm. Vorab gespeichert wird er
+  nur für einen Schnappschuss, für die Fragen, ob jemand Gäste in einen Lauf lassen oder selbst hinein darf, und wenn er Rechte ändert.
+- **Reihenfolge**: Ein Befehl überholt nie die Markierungen und Notizen, die davor gemacht wurden (`fm-client/src/gather.rs`). Ist ein Befehl über die
+  Welt dabei (ein Gebiet übernehmen oder zurückgeben), geht alles Unbeantwortete noch einmal mit, in einer Sendung (bis 100 Befehle): Verliert der
+  Server einen Takt, hört er nicht nur die zweite Hälfte.
+- **Nochmal gesendet**: Der Server behält je Gerät (je Start der App) die Antworten seiner letzten sechs Takte, zusammen höchstens 1 000 (`fm-aktion/src/acks.rs`). So bekommt auch
+  ein Gerät, das Stunden ohne Netz war, die Antwort von damals statt „gibt es schon“. Fragt es erneut, zählt die Antwort wieder als neu.
+- **Nein bleibt nein**: Auch Ablehnungen merkt sich der Server, aber nur im Arbeitsspeicher, denn sie sollen keine Zeile kosten. Kommt derselbe Befehl
+  doppelt an, wird er nicht neu beurteilt und nachträglich doch ausgeführt. Nur wenn der Server genau dazwischen ersetzt wird oder abstürzt, ist das vergessen. Wer mit dem Stand eines Takts abgelehnt wurde, der nicht gespeichert
+  werden konnte, hört „nicht gespeichert“ und sendet erneut.
 - **Aufholen** ab Nummer `n`; liegt `n` hinter der verdichteten Stelle, kommt ein billiges `Resync` (Welt und Blätter der sichtbaren Gebiete).
   Jede Lieferung nennt die Nummer, ab der sie gilt. Endet die Kopie davor, fragt das Gerät nach, statt eine Lücke zu überspringen.
 - **Was jemand nicht mehr sehen darf, verschwindet**: ging ein Gebiet inzwischen an eine andere Gruppe (`moved`) und darf das Gerät das Ereignis nicht
@@ -360,7 +367,9 @@ Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei P
 (das nächste Sichern schreibt Welt und einen Teil des Blatts); ein Aufwachen mitten in der Arbeit
 liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschriebenem Block; `scripts/fm-edge-local.sh` bricht ab, wenn es mehr
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
-liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
+liegen Schnappschüsse, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Im simulierten Tag mit
+50 Geräten, die ständig kommen und gehen (`fm-sim/tests/einsatz.rs`), sind es im Mittel 1,2 Zeilen je aktivem Takt; der Test bricht über 1,33 ab. Dazu kommt
+dort alle 32 Takte eine Sicherung von bis zu 43 Zeilen, weil in allen Gebieten zugleich gearbeitet wird. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
 
 ## 5b. QR-Codes und Kamera
 
@@ -376,6 +385,19 @@ liegen Leseanfragen, die einen offenen Takt sofort speichern (§4.3), und Änder
   Dann vergibt es kein Recht und zählt keinen Platz, die Antwort nennt nur Aktion und Lauf.
 - Vor jedem Schritt, der die Person woandershin bringt, fragt `arrive.rs`, ob etwas Angefangenes verloren ginge (`app/unsaved.rs`: Zeichnung,
   Umriss, Strecke, Getipptes). Dann wartet der Link, bis das fertig ist oder die Person „Öffnen“ tippt. Dieselbe Frage stellt `update.rs`.
+
+## 5c. Oberfläche: ein neuer Bereich
+
+- **Ein Bereich ist ein `Place`** (`fm-app/src/app/state.rs`) mit je einer Zeile in `title` und `body` (`screens/shell.rs`), eigenen Dateien
+  unter `screens/<bereich>/`, eigenen Texten in `i18n/` und, wenn nötig, eigenem CSS. Was ohne Bildschirm zu rechnen ist, steht in `model/`.
+- **Rahmen, Titel und Zurück kommen vom Gerüst**: am Handy `ui::Page` über den ganzen Bildschirm, am Desktop die Spalte rechts. Nur ein Haus
+  ist auch am Handy ein Blatt, weil man es auf der Karte ansieht. Der Inhalt ist ein `<div class="stack">` ohne eigenen Rahmen.
+- **Der Weg** steht in `Ui::trail`: `ui.show(…)` öffnet als nächsten Schritt, `ui.enter(…)` beginnt neu (aus Leiste, Liste, Karte oder Suche
+  gewählt), `ui.back()` geht einen Schritt zurück, `ui.close()` schließt den Bereich,
+  `ui.to_map()` räumt auch die Liste weg, wenn es auf der Karte weitergeht. Ein Bereich baut keinen eigenen Zurück-Knopf.
+- **Aktionen sind `ui::Acts`**, irgendwo im Inhalt geschrieben, immer unten rechts zu sehen: höchstens drei, die letzte ist gefüllt und die
+  Hauptaktion, Löschen (`danger`) ist rot und nie gefüllt. Was jemand nicht darf, fehlt. Dazwischen darf kein Vorfahr `position` oder
+  `transform` haben, sonst hängen sie dort (`design-check.mjs` prüft es).
 
 ## 6. Crates und Ringe
 
@@ -426,7 +448,7 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 | Eigenschaft | Nachweis |
 | --- | --- |
 | Jede Regel steht einmal | Ring-Test; keine Fach- oder Rechteregel in einem Wirt |
-| Geräte laufen nie auseinander | Simulation mit festen und zufälligen Startwerten bei jeder Prüfung |
+| Geräte laufen nie auseinander | Simulation mit festen Startwerten bei jeder Prüfung, auch ein Tag mit 50 Geräten; viele weitere Startwerte von Hand nach jeder Änderung am Sync |
 | Keine gezeigte Änderung geht verloren | Simulation mit Absturz an jeder Stelle; App-Flow mit echtem Abbruch |
 | Niemand sieht oder ändert, was er nicht darf | Tests je Rolle und Angriff, auf dem Server und in der Simulation |
 | Tests prüfen wirklich | je Regel ein absichtlich eingebauter Fehler, der einen Test rot macht |

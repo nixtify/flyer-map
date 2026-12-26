@@ -88,8 +88,8 @@ fn nothing_is_answered_before_it_is_stored_and_a_failed_write_means_it_did_not_h
     assert_eq!(failed.fault, Some(Fault::Quota));
     let verdicts: Vec<_> = failed.answers.iter().map(|(_, a)| a.verdict.clone()).collect();
     assert_eq!(verdicts[0], Verdict::rejected(Reason::Quota), "the day's allowance is used up: the device keeps the edit and tries much later");
-    assert!(matches!(verdicts[1], Verdict::Rejected { reason: Reason::Forbidden { .. } }), "a refusal does not depend on the storage");
-    assert!(matches!(verdicts[2], Verdict::Accepted { applied: 0, stale: 1, .. }), "nor does 'that is already so'… of a beat that is gone");
+    assert_eq!(verdicts[1], verdicts[0], "a refusal judged by what the lost beat had done is none");
+    assert_eq!(verdicts[2], verdicts[0], "nor is 'that is already so'");
     assert!(failed.entries.is_empty() && s.aktion.head() == 7);
     assert_eq!(all_of(&mut s.aktion), before, "the server forgot what it judged");
     s.journal().fail_in = Some((1, Fault::Failed("disk".into())));
@@ -164,6 +164,69 @@ fn the_same_command_again_gets_the_same_answer_and_happens_once() {
     }
     s.aktion.submit(8, &anna(), command("m1", one("a1", 1, NOW)), NOW);
     assert!(matches!(s.aktion.commit().answers[0].1.verdict, Verdict::Accepted { applied: 0, stale: 1, .. }));
+}
+
+#[test]
+fn a_refusal_stands_also_when_the_command_comes_again() {
+    let mut s = Server::furnished(Config::default());
+    let hugo = helper("hugo");
+    let take = || command("hugo-1", collect("l1", "h1"));
+    // one Gebiet at a time, and he is out in h2
+    s.beat(vec![(hugo.clone(), collect("l2", "h2"))]);
+    s.aktion.submit(1, &hugo, take(), NOW);
+    let no = s.aktion.commit().answers;
+    assert_eq!(no[0].1.verdict, Verdict::rejected(Reason::Elsewhere));
+    s.beat(vec![(hugo.clone(), release("h2"))]);
+    // also after a beat that could not be stored, when the server reads its state again
+    s.journal().fail_in = Some((1, Fault::Failed("disk".into())));
+    assert!(s.beat(vec![(anna(), one("a1", 1, NOW))]).fault.is_some());
+    let rows = s.journal().rows_written;
+    s.aktion.submit(1, &hugo, take(), NOW);
+    assert_eq!(s.aktion.commit().answers, no, "he could by now, but he was told no");
+    assert_eq!(s.journal().rows_written, rows, "and that costs no row");
+}
+
+#[test]
+fn a_phone_that_was_away_for_hours_still_gets_the_answer_it_missed() {
+    let mut s = Server::furnished(Config::default());
+    // lea starts a Lauf and marks; her phone loses the network before the answers come
+    let sent = [command("lea-1", run_start("l1", "a1")), command("lea-2", one("a1", 1, NOW)), command("lea-3", new_name(1))];
+    sent.iter().for_each(|c| s.aktion.submit(1, &lead(), c.clone(), NOW));
+    let first = s.aktion.commit().answers;
+    assert!(first.iter().all(|(_, a)| a.verdict.is_accepted()));
+    // fifty others work on for hours: far more answers than are kept
+    for beat in 0..60 {
+        for phone in 0..50 {
+            let mark = one("a2", phone, NOW + beat);
+            s.aktion.submit(2, &ben(), command(&format!("p{phone}-{beat}"), mark), NOW);
+        }
+        s.aktion.commit();
+    }
+    for server in [&mut s.woken(), &mut s.aktion] {
+        sent.iter().for_each(|c| server.submit(1, &lead(), c.clone(), NOW + 9_000));
+        let again = server.commit();
+        assert_eq!(again.answers, first, "the answers they got, not 'there is such a Lauf already'");
+        assert!(again.entries.is_empty(), "and nothing happens twice");
+    }
+}
+
+#[test]
+fn a_phone_that_goes_on_sending_without_an_answer_still_gets_the_first() {
+    let mut s = Server::furnished(Config::default());
+    s.aktion.submit(1, &lead(), command("lea-1", run_start("l1", "a1")), NOW);
+    let first = s.aktion.commit().answers;
+    // 20 seconds go by before it asks again: five beats, in each of which it did something
+    for beat in 2..7 {
+        s.aktion.submit(1, &lead(), command(&format!("lea-{beat}"), one("a1", beat, NOW)), NOW);
+        s.aktion.commit();
+    }
+    s.aktion.submit(1, &lead(), command("lea-1", run_start("l1", "a1")), NOW);
+    assert_eq!(s.aktion.commit().answers, first);
+}
+
+/// `a1` gets another name, as somebody who saw revision `rev` of it asks.
+fn new_name(rev: u64) -> Body {
+    area("a1", fm_domain::Art::Austeilen, Some("nord"), None, square(0, 0), rev)
 }
 
 #[test]

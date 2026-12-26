@@ -60,9 +60,9 @@ pub fn NavRail(ui: Ui) -> impl IntoView {
             {item(StudioTab::Laeufe)}
             {item(StudioTab::Personen)}
             <span class="grow"></span>
-            <NavItem icon=IconName::Chart label=t().navigation_diagnose() on=Signal::derive(move || ui.place.get() == Some(Place::Diagnose)) on_click=move |()| ui.show(Place::Diagnose) />
-            <NavItem icon=IconName::Help label=t().navigation_hilfe() on=Signal::derive(move || ui.place.get() == Some(Place::Help)) on_click=move |()| ui.show(Place::Help) />
-            <NavItem icon=IconName::Settings label=t().navigation_einstellungen() on=Signal::derive(move || ui.place.get() == Some(Place::Settings)) on_click=move |()| ui.show(Place::Settings) />
+            <NavItem icon=IconName::Chart label=t().navigation_diagnose() on=Signal::derive(move || ui.place.get() == Some(Place::Diagnose)) on_click=move |()| ui.enter(Place::Diagnose) />
+            <NavItem icon=IconName::Help label=t().navigation_hilfe() on=Signal::derive(move || ui.place.get() == Some(Place::Help)) on_click=move |()| ui.enter(Place::Help) />
+            <NavItem icon=IconName::Settings label=t().navigation_einstellungen() on=Signal::derive(move || ui.place.get() == Some(Place::Settings)) on_click=move |()| ui.enter(Place::Settings) />
         </nav>
     }
 }
