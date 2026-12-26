@@ -1486,6 +1486,21 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const gone = await page.locator('.lauf-sheet .list-item', { hasText: 'Zählt nicht mit' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
   ok(gone && houses > 0 && /Samstagsrunde/.test(await page2.locator('h2').textContent()) && /Südviertel/.test(await page.locator('.lauf-sheet .body').first().textContent()) && await page.locator('.lauf-sheet .stat', { hasText: 'Häuser' }).count() === 0, `lauf edit: its page has the name and no house (of ${houses})`);
   await shot(page, 'lauf-zurueck');
+  // the timeline of the Gebiet has a grey point for it
+  await home(page);
+  await page.locator('.top .searchbar input').click();
+  await page.locator('.top .searchbar input').fill('Fortschritt');
+  await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click();
+  await page.locator('.bilanz .list-item', { hasText: 'Südviertel' }).click();
+  const point = page.locator('.zeit', { hasText: 'Samstagsrunde' });
+  await point.waitFor();
+  const grounds = await page.locator('.zeit:not(.klein) .zeit-punkt').evaluateAll((all) => all.map((e) => [e.classList.contains('zurueck'), getComputedStyle(e).backgroundColor]));
+  const back1 = grounds.filter(([is]) => is); const others = grounds.filter(([is]) => !is);
+  ok(back1.length === 1 && others.length > 0 && others.every(([, c]) => c !== back1[0][1]) && /zählt nicht mit/.test(await point.textContent()) && await point.locator('.zeit-plus').count() === 0, `lauf edit: its timeline tells of it with a point of another colour and no share (${JSON.stringify(grounds)})`);
+  await shot(page, 'verlauf-zurueck');
+  await home(page);
+  await place('Läufe');
+  await ended.locator('.list-item', { hasText: 'Samstagsrunde' }).click();
   await page.getByRole('button', { name: 'Lauf bearbeiten' }).click();
   await page.getByRole('switch').click();
   await page.getByRole('button', { name: 'Speichern' }).click();
@@ -1540,9 +1555,12 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForTimeout(500);
   await edit();
   ok(await page.locator('.gruppe-sheet .own-color.chosen').count() === 1 && await page.locator('.gruppe-sheet .color-pick[aria-checked="true"]').count() === 0, 'gruppe: a colour of one\'s own');
+  await page.locator('.gruppe-sheet').getByLabel('Name').fill('Probe Ost');
+  await page.locator('.color-pick').nth(6).click();
   await page.getByRole('button', { name: 'Gruppe löschen' }).click();
   ok(await page.getByRole('button', { name: 'Endgültig löschen' }).isDisabled() && /noch 2 Gebiete/.test(await says('Gebiete')), 'gruppe: not deleted while it holds Gebiete, and it says so');
   await back();
+  ok(await page.locator('.gruppe-sheet').getByLabel('Name').inputValue() === 'Probe Ost' && await page.locator('.color-pick').nth(6).getAttribute('aria-checked') === 'true', 'gruppe: name and colour not yet saved are still there on the way back');
   await back();
   // its Gebiete: one of another Gruppe is handed over, and taken back
   await part('Gebiete');
@@ -1585,7 +1603,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   // on the narrowest phone with large letters what follows from it is read to its end
   await page.setViewportSize({ width: 320, height: 844 });
   await page.evaluate(() => { document.documentElement.style.fontSize = '22px'; });
-  const cut = await page.locator('.list.full .list-headline').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+  const cut = await page.locator('.list.full :is(.list-headline, .list-support)').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
   ok(cut.length === 0 && await page.locator('.list.full .list-headline').count() === 2, `gruppe: what renewing does is not cut off (${cut.join(' | ')})`);
   await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
   await page.setViewportSize({ width: 390, height: 844 });

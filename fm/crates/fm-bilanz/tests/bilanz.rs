@@ -418,7 +418,7 @@ fn a_lauf_taken_back_is_in_no_number() {
             of(b, "a1", 20).eintraege.iter().map(|e| e.anteil.done).sum::<u32>(),
         )
     };
-    let taken_back = |b: &Bench| (the_feed(b).gebiete[0].zurueck, fm_bilanz::zurueckgenommen(&b.world, Aufgabe::Verteilen).count());
+    let taken_back = |b: &Bench| (the_feed(b).zurueck(), fm_bilanz::zurueckgenommen(&b.world, Aufgabe::Verteilen).count());
     let before = seen(&b);
     assert_eq!((before, taken_back(&b)), ((1, 1, 10), (0, 0)));
     b.ok(&admin(), Body::RunWithdraw { id: LaufId::new("l1"), gilt: false });

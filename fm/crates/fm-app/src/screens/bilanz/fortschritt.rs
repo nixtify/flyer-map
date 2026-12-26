@@ -53,7 +53,7 @@ fn seen(core: Core, aufgabe: Aufgabe, nach_tag: bool) -> Option<Seen> {
             rows: bilanz::feed_rows(&feed, aufgabe, moment),
             lately: bilanz::lately(&feed),
             laeufe: if nach_tag { bilanz::lauf_rows(&feed, moment(crate::core::now()), moment) } else { Vec::new() },
-            zurueck: fm_bilanz::zurueckgenommen(i.device.world(), aufgabe).count(),
+            zurueck: feed.zurueck(),
         }
     })
 }

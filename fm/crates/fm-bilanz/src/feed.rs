@@ -37,10 +37,19 @@ pub struct Feed<'w> {
 impl<'w> Feed<'w> {
     /// Every ended Lauf that counts, with the Gebiet it was in, the latest first. (What is gone from the Aktion with its Gebiet is not in the feed.)
     pub fn laeufe(&self) -> Vec<(&'w Gebiet, &'w Lauf)> {
-        let zeilen = self.gebiete.iter().flat_map(|main| std::iter::once(main).chain(&main.teile));
-        let mut all: Vec<_> = zeilen.flat_map(|z| z.laeufe.iter().map(|lauf| (z.gebiet, *lauf))).collect();
+        let mut all: Vec<_> = self.zeilen().flat_map(|z| z.laeufe.iter().map(|lauf| (z.gebiet, *lauf))).collect();
         all.sort_by_key(|(_, lauf)| (std::cmp::Reverse(lauf.ended_at), &lauf.id));
         all
+    }
+
+    /// How many Läufe were taken back in all these Gebiete.
+    pub fn zurueck(&self) -> usize {
+        self.zeilen().map(|z| z.zurueck).sum()
+    }
+
+    /// Every Gebiet, each main area before its sub-areas.
+    fn zeilen(&self) -> impl Iterator<Item = &Zeile<'w>> {
+        self.gebiete.iter().flat_map(|main| std::iter::once(main).chain(&main.teile))
     }
 }
 
