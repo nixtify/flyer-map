@@ -43,6 +43,15 @@ fn pass(ui: Ui, url: String, title: String, way: Way) {
     }
 }
 
-pub fn copy_code(ui: Ui, code: String) {
+fn copy_code(ui: Ui, code: String) {
     copy(code, move |ok| if ok { ui.note(t().einladen_code_kopiert()) } else { ui.say(t().einladen_code_bleibt()) });
+}
+
+/// The short code of a link under its QR code; a tap copies it.
+#[component]
+pub fn ShortCode(ui: Ui, code: String) -> impl IntoView {
+    let copied = code.clone();
+    view! {
+        <button type="button" class="invite-code code-text state" aria-label=format!("{}: {code}", t().einladen_code_kopieren()) on:click=move |_| copy_code(ui, copied.clone())>{code.clone()}</button>
+    }
 }
