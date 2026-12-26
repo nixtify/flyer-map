@@ -37,7 +37,6 @@ const NOT_YET: [&str; 41] = [
     "screens/gebiet_edit.rs",
     "screens/gruppe.rs",
     "screens/house.rs",
-    "screens/marker.rs",
     "screens/notes.rs",
     "screens/people.rs",
     "screens/pins.rs",

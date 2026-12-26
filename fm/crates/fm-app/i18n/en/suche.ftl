@@ -1,6 +1,7 @@
 ### suche.ftl
 
 suche-feld = Search or command
+suche-feld-kurz = Search
 suche-schliessen = Close search
 suche-adressen-fehlen = Nothing found. The addresses of some areas are not here.
 suche-person = Person

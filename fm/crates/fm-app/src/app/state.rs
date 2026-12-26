@@ -27,9 +27,9 @@ impl Tool {
     }
 }
 
-/// What kind of screen. A phone and a tablet (up to iPad size) share the mobile layout: the map, the search on top, which is also the way to
-/// the places, each a page of its own (owner, 2026-11-29: a tablet is used like a phone; FEATURES.md N). A desktop has a rail, a list beside the map and
-/// details in a column at the end.
+/// What kind of screen. A phone and a tablet (up to iPad size) share the mobile layout: the map, the search on top, the tiles at the bottom start
+/// as the way to the places, each a page of its own (owner, 2026-11-29: a tablet is used like a phone; FEATURES.md N). A desktop has a rail, a list
+/// beside the map and details in a column at the end.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Form {
     #[default]
@@ -213,6 +213,10 @@ pub struct Ui {
     pub bare: RwSignal<bool>,
     /// The card of the marker button is open (which Gebiet, which Lauf; FEATURES.md N5).
     pub choosing: RwSignal<bool>,
+    /// The tiles are open over their button (a phone has them as its menu, `screens/kacheln.rs`).
+    pub menu: RwSignal<bool>,
+    /// The whole seconds on the clock of the own Lauf (`model/uhr.rs`): changes exactly when what counts on the screen has to.
+    pub second: RwSignal<Option<u64>>,
     /// The words that filter the list on show (FEATURES.md U11); empty: all of it.
     pub filter: RwSignal<String>,
     /// The marking bar is unfolded into the statuses or the tools.
@@ -267,6 +271,8 @@ impl Ui {
             picker: RwSignal::new(None),
             filter: RwSignal::new(String::new()),
             choosing: RwSignal::new(false),
+            menu: RwSignal::new(false),
+            second: RwSignal::new(None),
             rotated: RwSignal::new(false),
             bare: RwSignal::new(false),
             gesture: RwSignal::new(false),
@@ -383,6 +389,16 @@ impl Ui {
     pub fn list_shown(self) -> bool {
         let feed = || self.place.with(|p| p == &Some(Place::Fortschritt)) || self.trail.with(|t| t.contains(&Place::Fortschritt));
         self.studio.get() && !(self.form.get() == Form::Desktop && feed())
+    }
+
+    /// Something else has the screen: a page, a list, the search, the card of the marker, or work on the map.
+    pub fn elsewhere(self) -> bool {
+        [self.searching, self.choosing, self.studio].iter().any(|s| s.get()) || self.place.with(Option::is_some) || self.busy()
+    }
+
+    /// Marking or drawing: the bench has the bottom of the map.
+    pub fn busy(self) -> bool {
+        self.working.with(Option::is_some) || self.drawing.with(Option::is_some)
     }
 
     /// The open place lies over the whole screen: nothing under it can be reached.

@@ -118,8 +118,8 @@ async function check(page, where) {
 }
 
 const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click();
-async function startfeld(page) { await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.locator('.startfeld').waitFor(); }
-async function place(page, label) { await startfeld(page); await page.locator('.start-place', { hasText: label }).click(); }
+async function menu(page) { await page.locator('.menu-btn').click(); await page.locator('.menu-tiles.open').waitFor(); }
+async function place(page, label) { await menu(page); await page.locator('.tile', { hasText: label }).click(); }
 async function fortschritt(page) { const search = page.locator('.top .searchbar input'); await search.click(); await search.fill('Fortschritt'); await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click(); await page.locator('.bilanz-stand').first().waitFor(); }
 async function close(page) { for (let i = 0; i < 8 && (i === 0 || await page.locator(':is(.sheet.open, .page, .search-page)').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } }
 
@@ -167,7 +167,9 @@ for (const [width, height] of SIZES) {
     const { context, page } = await open(width, height, 'Leitung der Aktion', dark);
     await step(page, `${tag} map`, async () => {});
     if (phone) {
-      await step(page, `${tag} startfeld`, () => startfeld(page));
+      await step(page, `${tag} menu`, () => menu(page));
+      await close(page);
+      await step(page, `${tag} search`, () => page.locator('.searchbar input').click());
       await close(page);
       for (const label of ['Gebiete', 'Läufe', 'Team']) {
         await step(page, `${tag} page ${label}`, () => place(page, label));
@@ -181,8 +183,8 @@ for (const [width, height] of SIZES) {
         await page.waitForTimeout(300);
       }
       await step(page, `${tag} lauf`, async () => {
-        await startfeld(page);
-        await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
+        await place(page, 'Läufe');
+        await page.locator('.page .list-item').first().click();
       });
       await close(page);
     } else {
@@ -217,7 +219,7 @@ for (const [width, height] of SIZES) {
       await page.locator('.zeit-plus').first().waitFor();
     });
     await close(page);
-    await step(page, `${tag} settings`, () => page.getByRole('button', { name: phone ? 'Konto und Einstellungen' : 'Einstellungen' }).first().click());
+    await step(page, `${tag} settings`, () => (phone ? place(page, 'Einstellungen') : page.getByRole('button', { name: 'Einstellungen' }).first().click()));
     await helpViews(page, tag, { question: 'Wie fange ich an?', field: 'Hilfe durchsuchen', nothing: 'xylophon', install: 'Als App installieren', back: 'Zurück' });
     await step(page, `${tag} diag Status`, () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: /^Diagnose/ }).first().click());
     for (const tab of ['Engine', 'Sync', 'Netz', 'Karte', 'Markieren', 'Log']) await step(page, `${tag} diag ${tab}`, () => page.locator('.diag-tabs').getByRole('tab', { name: tab }).click());
@@ -258,17 +260,18 @@ if (!process.env.ONLY || process.env.ONLY === '360') {
     if (text.trim() !== words) found.push(`${where}: says "${text.trim()}", not "${words}"`);
   };
   await step(page, '360-en map', () => said('360-en map', '.searchbar input', 'Search or command'));
-  await step(page, '360-en start', () => page.locator('.searchbar input').click());
-  for (const [i, words] of ['Areas', 'Runs', 'Team'].entries()) {
+  await step(page, '360-en menu', () => menu(page));
+  await close(page);
+  for (const [i, words] of ['Runs', 'Areas', 'Team'].entries()) {
     await step(page, `360-en page ${words}`, async () => {
-      if (i) await page.locator('.searchbar input').click();
-      await page.locator('.start-place').nth(i).click();
+      await menu(page);
+      await page.locator('.tile').nth(i).click();
       await said(`360-en page ${words}`, '.page-title', words);
     });
-    await page.locator('.page-back').first().click();
+    await page.locator('.page-back').click();
     await page.waitForTimeout(300);
   }
-  await step(page, '360-en settings', () => page.getByRole('button', { name: 'Account and settings' }).click());
+  await step(page, '360-en settings', async () => { await menu(page); await page.locator('.tile', { hasText: 'Settings' }).click(); });
   await helpViews(page, '360-en', { question: 'How do I start?', field: 'Search help', nothing: 'xylophone', install: 'Install as an app', back: 'Back' });
   await context.close();
   await joining(360, 780, false, '360-en', 'en');

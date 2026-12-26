@@ -44,6 +44,8 @@ await context.route('https://tiles.openfreemap.org/**', (r) => r.abort());
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
+/** To a place by its tile, out of the menu at the bottom left. */
+const tile = async (page, name) => { await page.getByRole('button', { name: 'Menü', exact: true }).click(); await page.locator('.menu-tiles.open .tile', { hasText: name }).click(); };
 const build = () => page.evaluate(() => document.querySelector('meta[name=build]')?.content);
 /** The person comes back to the app: it looks for a newer build. */
 const comeBack = () => page.evaluate(() => dispatchEvent(new Event('visibilitychange')));
@@ -58,7 +60,7 @@ const within = async (what, test, ms = 20000) => {
 };
 const inAktion = () => page.evaluate(() => !!document.querySelector('.shell') && !!window.__fmMap);
 const work = async () => {
-  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+  await tile(page, 'Gebiete');
   await page.locator('.page .list-item:has-text("Nordstadt")').click();
   await page.getByText('Hier verteilen').click();
   await page.waitForFunction(() => window.__field.all('houses').length > 20);
@@ -165,7 +167,7 @@ ok(!(await offered.isVisible()), 'with nobody at work the app changes by itself,
 
 // 5b. looked for by hand, in the settings: the newest is said to be the newest, without a server it says so, a build that does not arrive whole too,
 // and a newer one is offered at once although the settings are open
-const settings = async () => { await page.getByRole('button', { name: 'Konto und Einstellungen' }).click(); await page.locator(':is(.sheet.open, .shell ~ .page)').waitFor(); };
+const settings = async () => { await page.getByRole('button', { name: 'Menü', exact: true }).click(); await page.locator('.tile', { hasText: 'Einstellungen' }).click(); await page.locator(':is(.sheet.open, .shell ~ .page)').waitFor(); };
 const search = () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Nach Updates suchen' }).click();
 const says = (words) => page.getByText(words, { exact: true }).first().isVisible();
 await settings();

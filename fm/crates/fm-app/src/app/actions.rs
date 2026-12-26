@@ -157,10 +157,14 @@ pub fn undo(core: Core, ui: Ui) {
 
 /// A tap on the map.
 pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
-    // an open search (or the start panel under it) or an unfolded bar folds back first; the tap that does it marks nothing
+    // an open search, menu or card or an unfolded bar folds back first; the tap that does it marks nothing
     if ui.searching.get_untracked() {
         ui.searching.set(false);
         ui.search.set(String::new());
+        return;
+    }
+    if ui.menu.get_untracked() {
+        ui.menu.set(false);
         return;
     }
     if ui.choosing.get_untracked() {

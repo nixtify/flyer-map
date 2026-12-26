@@ -1,5 +1,5 @@
-//! Where one goes in the app. A desktop has a navigation rail at the side (the lists open beside the map); a phone and a tablet go from the
-//! search bar (the start panel, `startfeld.rs`; the places are pages of their own).
+//! Where one goes in the app. A desktop has a navigation rail at the side (the lists open beside the map); a phone and a tablet have the tiles
+//! (`kacheln.rs`; the places are pages of their own).
 use crate::{
     app::state::{Place, StudioTab, Ui},
     text::t,
@@ -33,7 +33,7 @@ fn NavItem(#[prop(into)] icon: IconName, label: String, #[prop(into)] on: Signal
     }
 }
 
-/// The rail of a tablet or desktop. Choosing the section that is open closes its panel (the map gets the room).
+/// The rail of a desktop. Choosing the section that is open closes its panel (the map gets the room).
 #[component]
 pub fn NavRail(ui: Ui) -> impl IntoView {
     let item = move |tab: StudioTab| {

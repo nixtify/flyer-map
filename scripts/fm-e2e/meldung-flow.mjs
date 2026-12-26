@@ -95,9 +95,14 @@ async function away(page) {
     await page.waitForTimeout(50);
   }
 }
+/** To a place by its tile, out of the menu at the bottom left of a phone. */
+const tile = async (page, name) => { await page.getByRole('button', { name: 'Menü', exact: true }).click(); await page.locator('.menu-tiles.open .tile', { hasText: name }).click(); };
+// what a phone has in its menu, a desktop has behind the picture of the person
+const ownPlace = (page) => page.getByRole('button', { name: /^(Menü|Konto und Einstellungen)$/ });
 async function settings(page) {
   await away(page);
-  await page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
+  if (await page.locator('.shell.phone').count()) await tile(page, 'Einstellungen');
+  else await ownPlace(page).click();
 }
 const report = async (page) => { await settings(page); await sheet(page).getByText('Problem melden').click(); };
 const reports = async () => (await call('GET', `/v6/meldungen?aktion=${aktion}`, { cookie: owner })).json.meldungen;
@@ -116,8 +121,7 @@ await p.getByLabel('Dein Name').fill(SECRET.person);
 await p.locator('.start-card .btn.filled', { hasText: 'Beitreten' }).click();
 await p.getByRole('searchbox', { name: 'Suchen oder Befehl' }).waitFor();
 await away(p);
-await p.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
-await p.getByRole('button', { name: 'Gebiete', exact: true }).click();
+await tile(p, 'Gebiete');
 await p.locator('.page .list-item', { hasText: SECRET.gebiet }).click();
 await p.getByText('Hier verteilen').click();
 await p.waitForFunction(() => window.__field.all('houses').length > 20, null, { timeout: 15000 });
@@ -328,7 +332,7 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   await l.getByLabel('Passwort').fill(SECRET.password);
   await l.locator('.start-card .btn.filled').first().click();
   await l.locator('.start .list-item', { hasText: SECRET.aktion }).click();
-  await l.getByRole('button', { name: 'Konto und Einstellungen' }).waitFor();
+  await ownPlace(l).waitFor();
   const s = sheet(l);
   const back = s.getByRole('button', { name: 'Zurück', exact: true });
   const open = async () => { await settings(l); await s.getByText('Meldungen', { exact: true }).click(); };
@@ -473,7 +477,7 @@ async function leftWithTheLogOpen(l, s) {
   await l.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
   await l.getByRole('button', { name: /^Aktion verlassen/ }).first().click();
   await l.locator('.start .list-item', { hasText: SECRET.aktion }).click();
-  await l.getByRole('button', { name: 'Konto und Einstellungen' }).waitFor();
+  await ownPlace(l).waitFor();
   await fault(l, 'RangeError');
   await settings(l);
   await s.getByText('Problem melden').click();
@@ -544,7 +548,8 @@ await en.page.locator('.start-card .btn.filled').first().click();
 await en.page.locator('.start .list-item', { hasText: SECRET.aktion }).click();
 for (const [entry, there] of [['Report a problem', 'Send technical logs'], ['Reports', 'Open']]) {
   for (let back = sheet(en.page).getByRole('button', { name: 'Back', exact: true }); await back.count();) await back.click();
-  await en.page.locator('.searchbar .btn, .searchbar button').last().click();
+  await en.page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await en.page.locator('.menu-tiles.open .tile', { hasText: 'Settings' }).click();
   await sheet(en.page).getByText(entry, { exact: true }).click();
   await sheet(en.page).getByText(there, { exact: true }).waitFor();
   await view(en.page, `en-${entry.split(' ')[0]}`);

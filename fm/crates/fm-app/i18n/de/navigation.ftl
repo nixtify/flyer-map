@@ -1,7 +1,6 @@
 ### Wohin man in der App kommt: die Bereiche und die Titel der Seiten und Blätter.
 
 navigation-bereiche = Bereiche
-navigation-start = Start
 navigation-liste = Liste
 navigation-gebiete = Gebiete
 navigation-laeufe = Läufe
@@ -20,3 +19,15 @@ navigation-lauf-in = Lauf in { $gebiet }
 navigation-gruppe = Gruppe
 # $name (String) - Name der Gruppe
 navigation-gruppe-name = Gruppe { $name }
+navigation-menue = Menü
+# $n (Number) - Tage, bis die Aktion endet
+navigation-tage = { $n ->
+    [one] Noch { $n } Tag
+   *[other] Noch { $n } Tage
+}
+navigation-letzter-tag = Letzter Tag
+# $n (Number) - Tage, bis die Aktion beginnt
+navigation-beginnt = { $n ->
+    [one] Beginnt morgen
+   *[other] Beginnt in { $n } Tagen
+}

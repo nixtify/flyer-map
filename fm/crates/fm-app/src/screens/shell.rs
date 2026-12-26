@@ -1,5 +1,5 @@
-//! The app once it runs, in the layout of its screen (`Form`): a phone or tablet has the map, the search bar on top as the way to every
-//! place (each a page of its own, FEATURES.md N) and one button at the bottom; a desktop a navigation rail, a list panel that stays, the map,
+//! The app once it runs, in the layout of its screen (`Form`): a phone or tablet has the map, the search bar on top, at the bottom the tiles as the
+//! way to every place (each a page of its own, FEATURES.md N) and what can be done on the map; a desktop a navigation rail, a list panel that stays, the map,
 //! and details in a column at the end. One sheet at a time, at the object it is about.
 use super::{
     beitreten::{
@@ -28,6 +28,7 @@ use crate::{
     },
     core::{snack_of, Core, Heard},
     map::MapView,
+    model::uhr,
     platform::focus::{arrive, focus_back, Spot},
     text::t,
     ui::*,
@@ -125,7 +126,17 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     }
     crate::screens::meldung::asked_for(core, ui);
     // the device's clock: it sends on its beat, and the try-out server stores on its own
-    let pulse = set_interval_with_handle(move || core.pulse(), std::time::Duration::from_millis(250)).ok();
+    let pulse = set_interval_with_handle(
+        move || {
+            core.pulse();
+            let second = core.peek(|i| uhr::seconds(&i.device, crate::core::now())).flatten();
+            if ui.second.get_untracked() != second {
+                ui.second.set(second);
+            }
+        },
+        std::time::Duration::from_millis(250),
+    )
+    .ok();
     on_cleanup(move || {
         if let Some(h) = pulse {
             h.clear();
@@ -175,6 +186,8 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             if ui.searching.get_untracked() {
                 ui.searching.set(false);
                 ui.search.set(String::new());
+            } else if ui.menu.get_untracked() {
+                ui.menu.set(false);
             } else if ui.choosing.get_untracked() {
                 ui.choosing.set(false);
             } else if ui.picker.with_untracked(Option::is_some) {
@@ -248,12 +261,26 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     let open = Signal::derive(move || ui.place.with(Option::is_some));
     let sheet_side = Signal::derive(move || ui.wide.get());
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
-    let busy = Signal::derive(move || ui.working.with(Option::is_some) || ui.drawing.with(Option::is_some));
+    // the tiles fold as soon as something else has the screen, whoever opened it
+    Effect::new(move |_| {
+        if ui.elsewhere() {
+            ui.menu.set(false);
+        }
+    });
+    let sheet_was = StoredValue::new(false);
     // on a phone a list is a page over the map
-    let listed = Memo::new(move |_| phone.get() && ui.studio.get() && !busy.get());
+    let listed = Memo::new(move |_| phone.get() && ui.studio.get() && !ui.busy());
     // where the keyboard was before a place opened: there it goes on when the place is gone
     let came_from = StoredValue::new_local(None);
-    let remember = move |e: leptos::ev::FocusEvent| came_from.set_value(e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into(t).ok()).map(Spot::new));
+    // and where it was on the map: there it goes on when a list is gone too
+    let on_map = StoredValue::new_local(None);
+    let spot = |e: leptos::ev::FocusEvent| e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into(t).ok()).map(Spot::new);
+    let remember = move |e: leptos::ev::FocusEvent| came_from.set_value(spot(e));
+    let remember_on_map = move |e: leptos::ev::FocusEvent| {
+        let spot = spot(e);
+        on_map.set_value(spot.clone());
+        came_from.set_value(spot);
+    };
     Effect::new(move |_| {
         if ui.place.with(Option::is_some) {
             arrive(ui.starts_at());
@@ -268,6 +295,15 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         }
         open
     });
+    Effect::new(move |was: Option<bool>| {
+        let listed = listed.get();
+        if was == Some(true) && !listed && !ui.covered() {
+            if let Some(spot) = on_map.get_value() {
+                focus_back(spot);
+            }
+        }
+        listed
+    });
     view! {
         <div
             // each class switched by itself: a `class=` that changes with the layout would wipe out the others
@@ -281,7 +317,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             class:left-hand=move || ui.left_hand.get()
             class:bare=move || ui.bare.get()
             inert=move || ui.covered() || listed.get() && !open.get()
-            on:focusin=remember
+            on:focusin=remember_on_map
             class:moving=move || ui.gesture.get() && ui.working.with(Option::is_none)
         >
             <MapView core=core ui=ui on_tap=on_tap on_stroke=on_stroke />
@@ -314,6 +350,11 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         </Show>
         {move || {
             let Some(place) = ui.place.get() else {
+                // only a sheet that was open folds away: one put in anew would slide out of the screen, empty
+                if !sheet_was.get_value() {
+                    return ().into_any();
+                }
+                sheet_was.set_value(false);
                 return view! { <Sheet open=false title="" on_close=move |()| ui.close() side=sheet_side.get() end=true>""</Sheet> }.into_any();
             };
             let heading = Signal::derive({
@@ -322,6 +363,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             });
             let side = sheet_side.get();
             // a house is looked at on the map: a sheet leaves it in view. Everything else has the whole screen of a phone
+            sheet_was.set_value(side || matches!(place, Place::House(..)));
             if !side && !matches!(place, Place::House(..)) {
                 return view! { <Page title=heading on_back=move |()| ui.back()>{body(core, ui, place)}</Page> }.into_any();
             }
