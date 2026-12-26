@@ -1,7 +1,5 @@
 //! The proof the architecture rests on: after any weather, every device shows exactly what the server would show its person, and no edit a
 //! person saw take effect is lost.
-mod truth;
-
 use fm_sim::Sim;
 use fm_testkit::*;
 
@@ -17,13 +15,18 @@ fn people() -> Vec<fm_domain::Caller> {
     vec![admin(), lead(), anna(), anna(), ben(), helper("hugo"), helper("heidi"), viewer(), gerd, gero]
 }
 
-fn run(seed: u64, steps: usize) -> Sim {
+/// The phones after a run, and how many marks of each stand.
+fn run(seed: u64, steps: usize) -> (Sim, Vec<usize>) {
     let mut sim = Sim::new(seed, people());
     for _ in 0..steps {
         sim.step();
     }
-    truth::check(&mut sim, seed);
-    sim
+    sim.settle();
+    for phone in sim.phones.iter().filter(|phone| phone.device.is_shut()) {
+        assert_eq!(phone.who.principal, "gero", "seed {seed}: put out for good, and not even a guest");
+    }
+    let stand = sim.prove(&format!("seed {seed}"));
+    (sim, stand)
 }
 
 #[test]
@@ -31,11 +34,10 @@ fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_los
     // (seeds in which the admin does not switch both tasks off early on: then nobody marks anything any more, and little is shown)
     let (mut seen, mut made) = (std::collections::BTreeMap::new(), vec![0; 10]);
     for seed in [1, 2, 3, 4, 0xC0FFEE, 0xBAD5EED + 1, 20261115] {
-        let sim = run(seed, 10_000);
+        let (sim, stand) = run(seed, 10_000);
         for (what, n) in &sim.stats {
             *seen.entry(*what).or_insert(0) += n;
         }
-        let stand: Vec<usize> = sim.phones.iter().map(|p| p.made.len()).collect();
         assert!(
             sim.server.head() > 200 && stand.iter().sum::<usize>() > 100,
             "seed {seed}: things happened (head {}, marks that stand {stand:?})",
@@ -48,7 +50,8 @@ fn after_any_weather_every_device_shows_what_the_server_shows_and_nothing_is_los
         made[..7].iter().all(|n| *n >= 60) && made[7] == 0 && made[8..].iter().all(|n| *n >= 20),
         "marks that stand, per phone: {made:?} (vera only looks, gerd and gero mark as guests)"
     );
-    for what in ["crashes", "sleeps", "connections lost", "storage faults felt", "fetches lost", "rights changed", "handed in after the end"] {
+    for what in ["crashes", "sleeps", "connections lost", "storage faults felt", "storage outages", "fetches lost", "rights changed", "handed in after the end"]
+    {
         assert!(seen.get(what).copied().unwrap_or(0) >= 20, "{what} happened often enough: {seen:?}");
     }
 }

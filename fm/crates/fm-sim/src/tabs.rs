@@ -2,7 +2,7 @@
 //! a tab that is out of sight can be frozen, with everything it still wanted to do.
 use crate::{Phone, Sim};
 use fm_client::{Errand, Errands, StoredOutbox};
-use fm_domain::{BlattId, Key, OpId, Status};
+use fm_domain::{BlattId, Key};
 use std::collections::VecDeque;
 
 pub(crate) struct Tab {
@@ -18,7 +18,6 @@ pub(crate) struct Tab {
 }
 
 type Note = (String, u64);
-type Made = ((BlattId, Key), (OpId, Status));
 
 enum Heard {
     Left(Note),
@@ -63,12 +62,11 @@ impl Sim {
     }
 
     /// The person saw these marks take effect. Of two they made on one house in two tabs only the later one is to stand.
-    pub(crate) fn stands(&mut self, p: usize, made: Vec<Made>) {
-        for (at, mark) in made {
-            let later = self.browser(p).any(|phone| phone.made.get(&at).is_some_and(|(op, _)| *op > mark.0));
-            if !later {
-                self.browser(p).for_each(|phone| drop(phone.made.remove(&at)));
-                self.phones[p].made.insert(at, mark);
+    pub(crate) fn stands(&mut self, p: usize, marked: &[(BlattId, Key)]) {
+        for at in marked {
+            let latest = self.browser(p).filter_map(|phone| Some(phone.made.get(at)?.0.clone())).max();
+            for phone in self.browser(p).filter(|phone| phone.made.get(at).is_some_and(|(op, _)| Some(op) != latest.as_ref())) {
+                phone.made.remove(at);
             }
         }
     }
@@ -79,7 +77,7 @@ impl Sim {
             return self.errand(p, |errands, device, now| errands.hand_over(device, now));
         }
         assert!(self.leads(p), "a tab that was relieved stores nothing any more");
-        let out = self.phones[p].device.outbox().clone();
+        let out = self.phones[p].to_keep();
         self.browser(p).for_each(|phone| phone.disk_out = out.clone());
         if let Some(other) = self.phones[p].tabs.as_ref().map(|t| t.other) {
             self.tab(other).stored.push_back(out);
@@ -107,9 +105,9 @@ impl Sim {
         }
     }
 
-    /// The lock goes to this tab. The other one hears of it when it runs next ([`Sim::look`]).
+    /// The lock goes to this tab. The other one hears of it when it runs next ([`Sim::look_who_leads`]).
     fn lead(&mut self, p: usize) {
-        self.look(p);
+        self.look_who_leads(p);
         let now = self.clock(p);
         let other = self.tab(p).other;
         if self.phones[other].device.leads() {
@@ -124,7 +122,7 @@ impl Sim {
     }
 
     /// Before a tab does anything it looks whether it still leads. What it last stored is what the other one took over.
-    pub(crate) fn look(&mut self, p: usize) {
+    pub(crate) fn look_who_leads(&mut self, p: usize) {
         if !self.phones[p].tabs.as_mut().is_some_and(|tab| std::mem::take(&mut tab.relieved)) {
             return;
         }
@@ -147,9 +145,6 @@ impl Sim {
         let other = self.tab(p).other;
         self.tab(other).heard.push_back(Heard::Taken(id.clone()));
         self.count("notes taken");
-        if self.phones[p].device.is_shut() {
-            self.unheard(p);
-        }
     }
 
     /// The tab was killed and opened again. If it led, the other one leads now.
@@ -196,7 +191,7 @@ impl Sim {
             }
             return true;
         }
-        self.look(p);
+        self.look_who_leads(p);
         match self.rng.below(100) {
             0..=24 => self.hear(p),
             25..=44 => {
@@ -220,7 +215,7 @@ impl Sim {
             return;
         }
         self.tab(p).frozen = false;
-        self.look(p);
+        self.look_who_leads(p);
         while !(self.tab(p).stored.is_empty() && self.tab(p).heard.is_empty()) {
             self.hear(p);
         }

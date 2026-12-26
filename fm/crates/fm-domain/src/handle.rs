@@ -16,7 +16,7 @@ use crate::{
     world::World,
 };
 use fm_rights::{Action, AktionId, OrgId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The Aktion a command is for, and the bounds the host has set for it.
 #[derive(Clone, Debug)]
@@ -32,7 +32,7 @@ pub struct Handled {
     pub verdict: Verdict,
     /// What happened, in order. Empty when the command was refused or changed nothing.
     pub events: Vec<Event>,
-    /// The command changed who may read a Gebiet: whoever held it may have to start over from a snapshot.
+    /// The command changed who may read a Gebiet, or the notes in it: whoever held it may have to start over from a snapshot.
     pub rights_moved: bool,
 }
 
@@ -112,12 +112,15 @@ pub fn handle(
             let old = world.laeufe.get(&lauf.id);
             old.is_some_and(lets_guests_in) != lets_guests_in(lauf) || old.is_some_and(|old| old.join != lauf.join)
         };
+        // whoever collects along reads the notes there for as long as they do
+        let along = |lauf: &Lauf| lauf.dabei().map(|m| m.wer.clone()).collect::<BTreeSet<_>>();
+        let comes_or_leaves = |lauf: &Lauf| world.laeufe.get(&lauf.id).map(along).unwrap_or_default() != along(lauf);
         match event {
             Event::LaufSet { lauf, moved } => {
                 *moved = flips(lauf);
-                judged.rights_moved |= *moved;
+                judged.rights_moved |= *moved || comes_or_leaves(lauf);
             }
-            Event::LaufEnded { lauf } => judged.rights_moved |= flips(lauf),
+            Event::LaufEnded { lauf } => judged.rights_moved |= flips(lauf) || comes_or_leaves(lauf),
             _ => {}
         }
         done.add(sheets, event, -1);
@@ -131,7 +134,8 @@ pub fn handle(
     // Läufe everybody forgot are over. No clock of the server rings for that: the next command of anybody brings it to light.
     let forgotten: Vec<Event> = world.laeufe.values().filter_map(|l| Some(judge::ended(l, l.forgotten(now)?))).collect();
     for event in forgotten {
-        judged.rights_moved |= matches!(&event, Event::LaufEnded { lauf } if world.laeufe.get(&lauf.id).is_some_and(lets_guests_in));
+        judged.rights_moved |=
+            matches!(&event, Event::LaufEnded { lauf } if world.laeufe.get(&lauf.id).is_some_and(|old| lets_guests_in(old) || old.dabei().next().is_some()));
         apply_event(world, sheets, &caller.principal, &event);
         judged.events.push(event);
     }

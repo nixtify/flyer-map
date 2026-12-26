@@ -101,6 +101,10 @@ impl StoredOutbox {
 }
 
 impl Untold {
+    pub fn edits(&self) -> &StoredOutbox {
+        &self.edits
+    }
+
     /// How many edits are in it.
     pub fn len(&self) -> usize {
         self.edits.waiting()
