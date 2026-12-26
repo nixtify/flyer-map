@@ -19,6 +19,7 @@ pub mod help;
 pub mod house;
 pub mod install;
 pub mod lauf;
+pub mod lauf_pflege;
 pub mod live;
 pub mod making;
 pub mod marker;

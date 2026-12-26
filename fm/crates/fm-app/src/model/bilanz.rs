@@ -217,8 +217,12 @@ fn punkt(e: &Eintrag, held: bool, today: Moment, moment: &impl Fn(u64) -> Moment
         lauf: Some(e.lauf.clone()),
         under_way: e.under_way,
         title,
-        line: format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), time),
-        plus: held.then(|| plus(e.anteil.percent, houses)),
+        line: [e.name.clone(), Some(t().allgemein_personen(u32::from(e.persons))), Some(time), e.zurueck.then(|| t().laeufe_zurueck())]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · "),
+        plus: (held && !e.zurueck).then(|| plus(e.anteil.percent, houses)),
         houses,
     }
 }

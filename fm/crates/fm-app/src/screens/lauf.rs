@@ -2,7 +2,10 @@
 //! run it changes how many are counted and who may join (`beitreten::lauf`), and ends it. What can be done stands in the corner.
 //! Every offer is a hint from the rights; what happens is the server's to decide.
 use crate::{
-    app::{actions, state::Ui},
+    app::{
+        actions,
+        state::{Place, Ui},
+    },
     core::Core,
     model::{bilanz, lauf, overview},
     screens::{
@@ -33,6 +36,8 @@ struct Seen {
     /// Who did how much is for those who may read the marks; an ended Lauf is known to more people than that.
     may_read: bool,
     may_run: bool,
+    /// Correct it: its name, and once it is over whether it counts.
+    may_edit: bool,
     /// How many people are out is theirs to say.
     may_count: bool,
     may_join: bool,
@@ -57,7 +62,10 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         let active = l.status == LaufStatus::Active;
         // pauses do not count
         let ran = if fm_bilanz::vergessen(l) { t().bilanz_vergessen() } else { bilanz::how_long(&l.time(i.device.server_time(now))) };
-        let when = format!("{} · {ran}", bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment));
+        // (the title says its name, if it has one, and else its Gebiet)
+        let wo = l.name.is_some().then(|| g.name.clone());
+        let when = [wo, Some(bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment)), Some(ran), l.zurueck.map(|_| t().laeufe_zurueck())];
+        let when = when.into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let me = i.device.me().principal.clone();
         let sheet = i.device.sheet(&l.blatt);
         let held = sheet.is_some();
@@ -82,6 +90,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             who,
             held,
             may_read: i.device.may_in(Action::Read, &l.blatt, now),
+            may_edit: i.device.may_in(Action::ManageGroup, &l.blatt, now),
             may_run: active && i.device.may_in(Action::StartRun, &l.blatt, now),
             may_count: active && l.is_counted_by(&me) && i.device.may_in(Action::CountPersons, &l.blatt, now),
             may_join: active && i.device.may_join(id, now),
@@ -143,6 +152,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                 <div class="row">
                     {s.active.then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
                     <p class="body muted grow">{s.when.clone()}</p>
+                    {s.may_edit.then(|| view! { <IconButton icon=IconName::Pen label=t().lauf_pflege_titel() on_click=move |()| ui.show(Place::LaufEdit(id.get_value())) /> })}
                     <IconButton icon=IconName::MapPin label=t().lauf_auf_der_karte() on_click=move |()| {
                         ui.to_map();
                         actions::show_gebiet(core, ui, &gebiet);

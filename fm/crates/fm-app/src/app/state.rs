@@ -65,6 +65,9 @@ pub enum Place {
     Gruppe(fm_domain::GruppeId),
     /// The page of a Lauf (FEATURES.md P6).
     Lauf(fm_domain::LaufId),
+    /// Correct it: name, whether it counts; and delete it (W7b).
+    LaufEdit(fm_domain::LaufId),
+    LaufRemove(fm_domain::LaufId),
     House(GebietId, Key),
     Settings,
     Help,
@@ -338,6 +341,12 @@ impl Ui {
             }
             None => self.close(),
         }
+    }
+
+    /// Back from something that is not there any more, past the places that were about it (`gone`).
+    pub fn leave(self, gone: impl Fn(&Place) -> bool) {
+        self.trail.update(|t| t.retain(|place| !gone(place)));
+        self.back();
     }
 
     pub fn close(self) {

@@ -316,20 +316,31 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
             let today = moment(crate::core::now());
             let of = |l: &Lauf| world.gebiet(&l.blatt.gebiet).map(|g| g.name.clone());
             let now = crate::core::now();
-            let mut v: Vec<_> = world.laeufe.values().filter_map(|l| of(l).filter(|name| search::fits(name, &q)).map(|name| (l, name))).collect();
+            let mut v: Vec<_> = world
+                .laeufe
+                .values()
+                .filter_map(|l| {
+                    of(l).filter(|gebiet| search::fits(&format!("{gebiet} {}", l.name.as_deref().unwrap_or_default()), &q)).map(|gebiet| (l, gebiet))
+                })
+                .collect();
             // under way first, and of those the ones the person can come along in
             v.sort_by_cached_key(|(l, _)| {
                 let active = l.status == LaufStatus::Active;
                 std::cmp::Reverse((active, active && i.device.may_join(&l.id, now), l.started_at))
             });
-            let said = |(l, name): (&Lauf, String)| {
+            let said = |(l, gebiet): (&Lauf, String)| {
                 let active = l.status == LaufStatus::Active;
                 let began = lauf_began(l.started_at, today, moment);
                 let when = if active { t().laeufe_seit(began) } else { began };
                 let join = (active && i.device.lauf() != Some(&l.id) && i.device.may_join(&l.id, now)).then(|| l.blatt.gebiet.clone());
                 // (a number and its word stay on one line)
                 let when = format!("{when} · {}", t().allgemein_personen(l.persons).replace(' ', "\u{a0}"));
-                Listed { active, id: l.id.clone(), name, when, houses: t().allgemein_haeuser(l.houses), join }
+                let (name, when) = match &l.name {
+                    Some(name) => (name.clone(), format!("{gebiet} · {when}")),
+                    None => (gebiet, when),
+                };
+                let houses = if l.zurueck.is_some() { t().laeufe_zurueck() } else { t().allgemein_haeuser(l.houses) };
+                Listed { active, id: l.id.clone(), name, when, houses, join }
             };
             (v.len(), v.into_iter().take(shown.get()).map(said).collect::<Vec<_>>())
         })

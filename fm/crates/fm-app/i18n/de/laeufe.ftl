@@ -17,3 +17,5 @@ laeufe-keiner-weg = Einen Lauf startest du auf der Karte mit dem Knopf unten rec
 # $tag (String) - „22.12.“
 # $uhrzeit (String) - „16:05“
 laeufe-tag = { $tag }, { $uhrzeit }
+# statt der Häuser eines Laufs, den die Leitung zurückgenommen hat
+laeufe-zurueck = zählt nicht mit
