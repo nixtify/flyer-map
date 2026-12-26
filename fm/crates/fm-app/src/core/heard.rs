@@ -13,8 +13,10 @@ pub enum Heard {
     Shut,
     /// The app is older than the server.
     Update,
-    /// Words of the app itself.
+    /// Something went wrong in the app, in its words.
     Said(String),
+    /// Something to know that is no fault of the app.
+    Told(String),
     /// Something done that went well: said quietly (FEATURES.md U9), not as a message.
     Done(String),
 }
@@ -28,6 +30,6 @@ pub fn snack_of(heard: &Heard) -> Snack {
         Heard::Shut => Snack::tell("Du hast keinen Zugang mehr zu dieser Aktion."),
         Heard::Update => Snack::tell(crate::model::words::UPDATE_NEEDED),
         Heard::Said(text) => Snack::say(text),
-        Heard::Done(text) => Snack::tell(text),
+        Heard::Told(text) | Heard::Done(text) => Snack::tell(text),
     }
 }

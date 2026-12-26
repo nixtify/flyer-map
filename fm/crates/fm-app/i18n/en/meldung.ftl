@@ -8,9 +8,9 @@ meldung-fehler = Problem
 meldung-idee = Idea
 meldung-was-ist-passiert = What happened?
 meldung-was-fehlt-dir = What is missing?
-meldung-logs-gehen-mit = Technical logs are included
-meldung-logs-ohne = Without names, places and links
-meldung-logs-ansehen = View logs
+meldung-logs-mitsenden = Send technical logs
+meldung-logs-ohne = 7 days, no names, places, links
+meldung-was-gesendet-wird = What is sent
 meldung-senden = Send
 meldung-angekommen = Report sent
 meldung-wartet = Is sent once you have a connection
@@ -74,3 +74,20 @@ meldung-beides-beim-abmelden = Not on the server yet: { $aenderungen ->
     [one] one report
    *[other] { $meldungen } reports
 }. Signing out deletes everything from this device. Open the campaign with a connection and it is sent.
+meldung-wo-hakt-es = Where is the problem?
+meldung-freiwillig = Optional
+meldung-idee-statt-fehler = Idea instead of a problem
+meldung-bereich = Area
+meldung-alle-bereiche = All areas
+meldung-bereich-karte = Map and houses
+meldung-bereich-markieren = Marking
+meldung-bereich-lauf = Run
+meldung-bereich-abgleich = Syncing with others
+meldung-bereich-einladen = Inviting and joining
+meldung-bereich-anmelden = Signing in
+meldung-bereich-sonst = Something else
+meldung-alle = All
+meldung-ideen = Ideas
+meldung-schwer = Serious problems
+meldung-zeitraum = Period
+meldung-von-bis = { $von } to { $bis }
