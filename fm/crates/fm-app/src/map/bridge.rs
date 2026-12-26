@@ -35,9 +35,6 @@ extern "C" {
     /// Another value for one property of one feature: only that feature goes to the map again.
     #[wasm_bindgen(js_name = setProperty)]
     pub fn set_property(map: &MlMap, source: &str, key: &str, name: &str, value: &str);
-    /// A picture the layers draw by name, in the stead of one of the same name.
-    #[wasm_bindgen(js_name = setImage)]
-    pub fn set_image(map: &MlMap, name: &str, image: &web_sys::ImageData, ratio: f64);
     pub fn retile(map: &MlMap, source: &str);
     #[wasm_bindgen(js_name = setFilter)]
     pub fn set_filter(map: &MlMap, layer: &str, json: &str);

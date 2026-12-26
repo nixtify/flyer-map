@@ -8,7 +8,7 @@ use super::{
     bridge::{self, MlMap},
     layers::{self, Colors, AREAS, SIGNS},
     measure, signs,
-    view::{colors, with},
+    view::with,
 };
 use crate::{app::state::Ui, core::Core, model::overview};
 use fm_domain::{Art, GebietId, World};
@@ -59,6 +59,7 @@ pub(super) fn line() -> Value {
 #[derive(Clone, Debug, PartialEq)]
 struct Outline {
     key: GebietId,
+    name: String,
     art: Art,
     color: &'static str,
     ring: Vec<[f64; 2]>,
@@ -77,6 +78,7 @@ fn outlines(world: &World) -> Vec<Outline> {
     let live = world.gebiete.values().filter(|h| !h.deleted).map(|h| &h.value);
     live.map(|g| Outline {
         key: g.id.clone(),
+        name: g.name.clone(),
         art: g.art,
         color: g.gruppe.as_ref().and_then(|id| world.gruppe(id)).map_or("#868e96", |gr| layers::gruppe_color(gr.color)),
         ring: g.ring.clone(),
@@ -98,7 +100,7 @@ fn areas(outlines: &[Outline]) -> String {
 fn spots(outlines: &[Outline]) -> Vec<signs::Spot> {
     let mut signed: Vec<&Outline> = outlines.iter().filter(|o| !o.parted).collect();
     signed.sort_by_cached_key(|o| (o.art == Art::Abholen, std::cmp::Reverse(fm_area::area_m2(&o.ring).round() as u64)));
-    signed.into_iter().enumerate().map(|(rank, o)| signs::Spot::of(o.key.clone(), &o.ring, rank)).collect()
+    signed.into_iter().enumerate().map(|(rank, o)| signs::Spot::of(o.key.clone(), &o.name, &o.ring, rank)).collect()
 }
 
 /// How far each Gebiet is, in percent; `None`: not known here.
@@ -123,7 +125,6 @@ struct Told {
     outlines: Option<(u32, Arc<Vec<Outline>>)>,
     levels: Levels,
     open: Open,
-    signs: signs::Drawn,
 }
 
 impl Told {
@@ -131,14 +132,12 @@ impl Told {
         [AREAS, SIGNS].iter().for_each(|source| bridge::tell(map, source, key.as_str(), &state.to_string()));
     }
 
-    fn follow(mut self, map: &MlMap, at: (u32, Arc<Vec<Outline>>), levels: &Levels, open: Open, c: &Colors) -> Told {
+    fn follow(mut self, map: &MlMap, at: (u32, Arc<Vec<Outline>>), levels: &Levels, open: Open) -> Told {
         let same = self.outlines.as_ref().is_some_and(|(epoch, o)| *epoch == at.0 && Arc::ptr_eq(o, &at.1));
         if !same {
-            // new outlines may have new keys: all of it once. The pictures of the signs the map still has, unless the style is a new one
-            let signs = self.outlines.filter(|(epoch, _)| *epoch == at.0).map(|_| self.signs).unwrap_or_default();
-            self = Told { signs, ..Told::default() };
+            // new outlines may have new keys: all of it once
+            self = Told::default();
             measure::feed(map, AREAS, &areas(&at.1));
-            levels.values().for_each(|p| self.signs.draw(map, *p, c));
             measure::feed(map, SIGNS, &signs::data(&spots(&at.1), levels));
             // the map keeps what it was told of a key through new data, also of one that has parts now and is told no percent any more
             at.1.iter().for_each(|o| Self::tell(map, &o.key, &json!({"on": false, "seen": false, "p": null})));
@@ -146,7 +145,6 @@ impl Told {
         for (key, percent) in levels.iter().filter(|(key, p)| self.levels.get(*key) != Some(*p)) {
             bridge::tell(map, AREAS, key.as_str(), &json!({ "p": percent }).to_string());
             if same {
-                self.signs.draw(map, *percent, c);
                 signs::change(map, key, *percent);
             }
         }
@@ -154,12 +152,12 @@ impl Told {
         for key in known.into_iter().filter(|key| self.open.flags(key) != open.flags(key)) {
             Self::tell(map, key, &open.flags(key));
         }
-        Told { outlines: Some(at), levels: levels.clone(), open, signs: self.signs }
+        Told { outlines: Some(at), levels: levels.clone(), open }
     }
 }
 
 /// Keep the Gebiete on the map as the device knows them.
-pub fn follow(core: Core, ui: Ui, dark: Memo<bool>, epoch: RwSignal<u32>, city: Signal<Vec<GebietId>>) {
+pub fn follow(core: Core, ui: Ui, epoch: RwSignal<u32>, city: Signal<Vec<GebietId>>) {
     let drawn = Memo::new(move |_| core.read(|i| outlines(i.device.world())).unwrap_or_default());
     let drawn = Memo::new(move |_| Arc::new(drawn.get()));
     let levels = Memo::new(move |_| {
@@ -173,7 +171,7 @@ pub fn follow(core: Core, ui: Ui, dark: Memo<bool>, epoch: RwSignal<u32>, city: 
         let open = Open { seen: city.get().into_iter().chain(on.clone()).collect(), on };
         let told = told.unwrap_or_default();
         // (no map yet, or it is in use: `epoch` moves when it is there)
-        levels.with(|levels| with(|h| told.follow(&h.map, at, levels, open, colors(dark.get_untracked())))).unwrap_or_default()
+        levels.with(|levels| with(|h| told.follow(&h.map, at, levels, open))).unwrap_or_default()
     });
 }
 
@@ -182,7 +180,14 @@ mod tests {
     use super::*;
 
     fn outline(key: &str, art: Art, side: f64, parted: bool) -> Outline {
-        Outline { key: GebietId::new(key), art, color: "#4f7cff", ring: vec![[0.0, 0.0], [side, 0.0], [side, side], [0.0, side], [0.0, 0.0]], parted }
+        Outline {
+            key: GebietId::new(key),
+            name: key.into(),
+            art,
+            color: "#4f7cff",
+            ring: vec![[0.0, 0.0], [side, 0.0], [side, side], [0.0, side], [0.0, 0.0]],
+            parted,
+        }
     }
 
     #[test]
