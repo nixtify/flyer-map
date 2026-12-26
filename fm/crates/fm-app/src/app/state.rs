@@ -210,6 +210,8 @@ pub struct Ui {
     pub locate: RwSignal<Locate>,
     /// The device's position while it is shown.
     pub me: RwSignal<Option<super::locate::Fix>>,
+    /// What was done once in this Aktion (`app/entry.rs`).
+    pub entry: StoredValue<super::entry::Entry>,
 }
 
 impl Ui {
@@ -256,6 +258,7 @@ impl Ui {
             studio: RwSignal::new(false),
             locate: RwSignal::new(Locate::Off),
             me: RwSignal::new(None),
+            entry: StoredValue::new(Default::default()),
         }
     }
 

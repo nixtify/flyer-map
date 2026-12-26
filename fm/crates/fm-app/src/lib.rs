@@ -42,7 +42,8 @@ fn App() -> impl IntoView {
             let _ = store.set_item(ui::theme::KEY, t.as_str());
         }
     });
-    // another language: every screen anew, the data and where the person is stay
+    // another language: every screen anew. What the person is at stays, held in `Ui` and the core; what a screen holds itself (a half filled
+    // field) starts over
     move || {
         text::language();
         view! {

@@ -34,6 +34,20 @@ impl Draft {
         }
     }
 
+    /// Saved: what was sent leaves the draft. What was changed again while the answer was on its way stays.
+    pub fn saved(&mut self, sent: &Draft) {
+        fn keep<T: PartialEq>(now: &mut Option<T>, sent: &Option<T>) {
+            if now == sent {
+                *now = None;
+            }
+        }
+        keep(&mut self.name, &sent.name);
+        keep(&mut self.von, &sent.von);
+        keep(&mut self.bis, &sent.bis);
+        keep(&mut self.verteilen, &sent.verteilen);
+        keep(&mut self.einsammeln, &sent.einsammeln);
+    }
+
     /// The new name, if it is another than the one that is.
     pub fn new_name(&self, now: &str) -> Option<&str> {
         self.name.as_deref().map(str::trim).filter(|n| *n != now)
@@ -59,6 +73,47 @@ pub fn ending(world: &World, new: &RahmenIn, aufgabe: Aufgabe) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::probe;
+    use fm_domain::{Change, LaufStatus};
+    use fm_local::Persona;
+
+    #[test]
+    fn saving_takes_only_what_was_sent() {
+        let sent = Draft { name: Some("Winter".into()), von: Some(Some(5)), verteilen: Some(Stand::Abgeschlossen), ..Draft::default() };
+        let mut draft = sent.clone();
+        // while the answer was on its way
+        draft.name = Some("Winter 2".into());
+        draft.bis = Some(Some(9));
+        draft.put(Aufgabe::Verteilen, Stand::Laeuft);
+        draft.saved(&sent);
+        assert_eq!(draft, Draft { name: Some("Winter 2".into()), bis: Some(Some(9)), verteilen: Some(Stand::Laeuft), ..Draft::default() });
+        let mut untouched = sent.clone();
+        untouched.saved(&sent);
+        assert_eq!(untouched, Draft::default());
+    }
+
+    #[test]
+    fn the_laeufe_that_end_are_those_under_way_in_the_task() {
+        let mut world = probe::device(Persona::Admin).world().clone();
+        world.rahmen.verteilen.stand = Stand::Laeuft;
+        world.rahmen.einsammeln.stand = Stand::Laeuft;
+        let closed = |a| {
+            let mut draft = Draft::default();
+            draft.put(a, Stand::Abgeschlossen);
+            draft
+        };
+        let count = |world: &World, a| ending(world, &closed(a).rahmen(&world.rahmen), a);
+        assert_eq!(count(&world, Aufgabe::Verteilen), 1, "the one of the try-out");
+        assert_eq!(count(&world, Aufgabe::Einsammeln), 0, "none of the other task");
+        assert_eq!(ending(&world, &RahmenIn::of(&world.rahmen), Aufgabe::Verteilen), 0, "it goes on running");
+
+        let lauf = world.laeufe.values_mut().find(|l| l.status == LaufStatus::Active).expect("one is under way");
+        lauf.uhr.push(Change { at: lauf.started_at + 1, persons: lauf.persons, paused: true });
+        assert_eq!(count(&world, Aufgabe::Verteilen), 1, "a paused one is under way too");
+
+        world.rahmen.verteilen.stand = Stand::Geplant;
+        assert_eq!(count(&world, Aufgabe::Verteilen), 0, "what does not run ends nothing");
+    }
 
     #[test]
     fn what_was_not_touched_follows_the_others() {

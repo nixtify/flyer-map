@@ -97,6 +97,8 @@ pub fn leave(core: Core, ui: Ui) {
     stop_drawing(ui);
     stop_working(core, ui);
     ui.arriving.set(None);
+    // the next one is shown all of, from the start
+    ui.entry.set_value(Default::default());
     core.stop();
 }
 

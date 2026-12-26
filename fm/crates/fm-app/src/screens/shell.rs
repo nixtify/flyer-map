@@ -20,9 +20,9 @@ use super::{
 use crate::{
     app::{
         actions,
-        state::{Camera, Form, Place, Tool, Ui},
+        state::{Form, Place, Tool, Ui},
     },
-    core::{snack_of, Core, Heard},
+    core::Core,
     map::MapView,
     model::uhr,
     platform::focus::{arrive, focus_back, Spot},
@@ -99,11 +99,9 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     crate::app::reshape::watch(ui);
     // the screen stays on while marking, as long as that is wanted (P1, as v5)
     Effect::new(move |_| crate::platform::keep_awake(ui.awake.get() && ui.working.with(Option::is_some)));
-    // diagnose mode (`?diag=1` or kept on): the readout on the map, and with `?diag=1` the panel once at the start (as v5)
+    // diagnose mode (`?diag=1` or kept on): the readout on the map
     let diag_mode = crate::diag::mode();
-    if web_sys::window().and_then(|w| w.location().search().ok()).is_some_and(|s| s.contains("diag=1")) {
-        ui.show(Place::Diagnose);
-    }
+    crate::app::entry::watch(core, ui);
     // the device's clock: it sends on its beat, and the try-out server stores on its own
     let pulse = set_interval_with_handle(
         move || {
@@ -119,35 +117,6 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     on_cleanup(move || {
         if let Some(h) = pulse {
             h.clear();
-        }
-    });
-    Effect::new(move |_| {
-        if let Some((_, heard)) = core.heard.get() {
-            // what went well is said quietly; a message is for what went wrong (FEATURES.md U9)
-            match heard {
-                Heard::Done(text) => ui.note(text),
-                other => {
-                    if other == Heard::Update {
-                        crate::platform::worker::look();
-                    }
-                    ui.snack.set(Some(snack_of(&other)))
-                }
-            }
-        }
-    });
-    // the first time the world is there: show all of it
-    let shown = StoredValue::new(false);
-    Effect::new(move |_| {
-        if shown.get_value() {
-            return;
-        }
-        let rings: Vec<[f64; 2]> =
-            core.read(|i| i.device.world().gebiete.values().filter(|h| !h.deleted).flat_map(|h| h.value.ring.clone()).collect()).unwrap_or_default();
-        let b = fm_field::geo::Bounds::of(&rings);
-        if !b.is_empty() {
-            shown.set_value(true);
-            ui.camera.set(Some(Camera::Fit([b.min[0], b.min[1], b.max[0], b.max[1]])));
-            crate::app::actions::back_out(core, ui);
         }
     });
     // the keys of a desktop: Escape closes what is on top (and lets a Strecke go), Enter sets a Strecke; while working, 1 2 3 choose the status, A T W S L the tool, Ctrl+Z goes back

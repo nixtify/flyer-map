@@ -2811,6 +2811,17 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   // the page of the Aktion: a tile on a phone, no row in the settings any more
   ok(await button('Aktion').count() === 0, 'einstellungen: on a phone the Aktion is a tile, not a row here');
   await button('Zurück').click();
+  // what the tile of the Läufe says, for the end of this block
+  const laeufe = async () => {
+    await page.locator('.menu-btn').click();
+    await page.locator('.menu-tiles.open').waitFor();
+    const value = (await page.locator('.tile', { hasText: 'Läufe' }).locator('.tile-value').allTextContents()).join();
+    await page.locator('.menu-btn').click();
+    await page.locator('.menu-tiles.open').waitFor({ state: 'detached' });
+    return value;
+  };
+  const under = await laeufe();
+  ok(under === '1 läuft', `aktion: one Lauf is under way before (${under})`);
   await go('Aktion');
   const deliver = page.getByRole('radiogroup', { name: 'Verteilen' });
   const from = page.getByLabel('Anfang');
@@ -2818,7 +2829,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   ok(await deliver.getByRole('radio', { name: 'Läuft' }).getAttribute('aria-checked') === 'true' && await button('Speichern').count() === 0, 'aktion: both tasks run, nothing to save');
   await deliver.getByRole('radio', { name: 'Beendet' }).click();
   const said = await page.locator('.page .banner').textContent();
-  ok(/^\d+ (Lauf endet|Läufe enden) beim Speichern$/.test(said), `aktion: says which Läufe end with it (${said})`);
+  ok(said === '1 Lauf endet beim Speichern', `aktion: says which Läufe end with it (${said})`);
   await deliver.getByRole('radio', { name: 'Läuft' }).click();
   ok(await page.locator('.page .banner').count() === 0 && await button('Speichern').count() === 0, 'aktion: back as it was, nothing to save');
   await from.fill('2026-12-29');
@@ -2843,8 +2854,8 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await button('Speichern').click();
   await button('Speichern').waitFor({ state: 'detached' });
   await button('Zurück').click();
-  const quiet = await page.waitForFunction(() => !document.querySelector('.top .live-pill'), null, { timeout: 5000 }).then(() => true, () => false);
-  ok(quiet, 'aktion: with the task its Läufe have ended');
+  const after = await laeufe();
+  ok(!after.includes('läuft'), `aktion: with the task its Läufe have ended (${after})`);
   // a desktop has no tiles: there the settings lead to it
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('.rail-nav').getByRole('button', { name: 'Einstellungen' }).click();
@@ -2852,6 +2863,62 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await deliver.waitFor();
   ok(true, 'aktion: on a desktop the way there is in the settings');
   ok(errors.length === 0, `einstellungen, aktion: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 36. another language while at work: the screens are made anew, but the map shows what it showed, the tool and the Strecke begun are still
+//     there, the panel asked for by ?diag=1 does not come back, and a language there is none of does not undo the chosen one
+{
+  const { context, page, errors } = await open(390, 844, 'Mitglied', false, { alone: true });
+  await work(page);
+  await page.keyboard.press('s');
+  await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 17.2, bearing: 25 }));
+  await page.waitForTimeout(700);
+  const house = await page.evaluate(() => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+    for (const f of m.queryRenderedFeatures({ layers: ['houses-fill'] })) {
+      const r = f.geometry.coordinates[0].map((p) => m.project(p));
+      const x = r.reduce((a, p) => a + p.x, 0) / r.length, y = r.reduce((a, p) => a + p.y, 0) / r.length;
+      if (x > 80 && x < c.width - 100 && y > 250 && y < c.height - 300) return [c.x + x, c.y + y];
+    }
+    return null;
+  });
+  await page.mouse.click(house[0], house[1]);
+  await page.locator('.walk-set').waitFor();
+  const shown = () => page.evaluate(() => { const m = window.__fmMap, c = m.getCenter(); return [c.lng.toFixed(5), c.lat.toFixed(5), m.getZoom().toFixed(2), m.getBearing().toFixed(0)].join(); });
+  const [view, begun] = [await shown(), await page.locator('.walk-count').textContent()];
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.search-results').getByRole('button', { name: 'Einstellungen' }).click();
+  for (const [language, title] of [['English', 'Settings'], ['Deutsch', 'Einstellungen']]) {
+    await page.evaluate(() => { window.__oldMap = window.__fmMap; });
+    await page.getByRole('radio', { name: language }).click();
+    await page.getByRole('heading', { name: title }).waitFor();
+    await page.waitForFunction(() => window.__fmMap !== window.__oldMap && window.__fmMap.loaded());
+  }
+  await page.locator('.page-back').click();
+  await page.locator('.walk-set').waitFor({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  ok(await shown() === view, `language: the map shows what it showed (${view} → ${await shown()})`);
+  const after = [await tool(page), await page.locator('.walk-count').textContent().catch(() => 'no Strecke')];
+  ok(after.join() === ['Werkzeug: Strecke', begun].join(), `language: tool and Strecke stay (${after.join()} for ${begun})`);
+
+  await page.goto(`${base}?debug&diag=1`);
+  await page.waitForSelector('#splash', { state: 'detached' });
+  await page.getByText('Mitglied', { exact: true }).first().click();
+  await page.getByRole('heading', { name: 'Diagnose' }).waitFor();
+  await page.locator('.page-back').click();
+  await page.locator('.menu-btn').click();
+  await page.locator('.tile', { hasText: 'Einstellungen' }).click();
+  await page.getByRole('radio', { name: 'English' }).click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  await page.waitForTimeout(800);
+  const titles = await page.locator('.page-title').allTextContents();
+  ok(titles.join() === 'Settings', `language: the panel of ?diag=1 does not come back (${titles.join()})`);
+  await page.goto(`${base}?debug&sprache=xx`);
+  await page.waitForSelector('#splash', { state: 'detached' });
+  const lang = await page.evaluate(() => document.documentElement.lang);
+  ok(lang === 'en', `language: one there is none of leaves the chosen one (${lang})`);
+  ok(errors.length === 0, `language: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

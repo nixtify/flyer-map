@@ -9,7 +9,7 @@ extern "C" {
     #[wasm_bindgen(catch)]
     pub async fn load() -> Result<JsValue, JsValue>;
     #[wasm_bindgen(catch)]
-    pub fn create(container: &web_sys::HtmlElement, style: &str, lng: f64, lat: f64, zoom: f64) -> Result<MlMap, JsValue>;
+    pub fn create(container: &web_sys::HtmlElement, style: &str, lng: f64, lat: f64, zoom: f64, bearing: f64) -> Result<MlMap, JsValue>;
     pub fn on(map: &MlMap, name: &str, callback: &Function);
     pub fn stats(map: &MlMap) -> JsValue;
     pub fn basemap(map: &MlMap, on: bool);

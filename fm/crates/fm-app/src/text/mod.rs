@@ -41,7 +41,9 @@ pub fn language() -> L10n {
 pub fn start() {
     let search = window().location().search().unwrap_or_default();
     let asked = web_sys::UrlSearchParams::new_with_str(&search).ok().and_then(|p| p.get("sprache"));
-    if let Some(language) = asked.or_else(|| crate::platform::kept(KEY)).and_then(|l| l.parse().ok()) {
+    // one that there is none of does not stand in the way of the chosen one
+    let known = |l: Option<String>| l.and_then(|l| l.parse().ok());
+    if let Some(language) = known(asked).or_else(|| known(crate::platform::kept(KEY))) {
         put(language);
     }
 }

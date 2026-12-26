@@ -42,14 +42,19 @@ fn Accents() -> impl IntoView {
         accent.set(hue);
         theme::apply_accent(hue);
     };
-    // as `theme::ACCENTS`
-    let names =
-        [t.einstellungen_gruen(), t.einstellungen_blau(), t.einstellungen_violett(), t.einstellungen_pink(), t.einstellungen_rot(), t.einstellungen_orange()];
+    let [green, blue, violet, pink, red, orange] = theme::ACCENTS;
+    let offered = [
+        (green, t.einstellungen_gruen()),
+        (blue, t.einstellungen_blau()),
+        (violet, t.einstellungen_violett()),
+        (pink, t.einstellungen_pink()),
+        (red, t.einstellungen_rot()),
+        (orange, t.einstellungen_orange()),
+    ];
     view! {
         <div class="accents" data-row="" role="radiogroup" aria-label=t.einstellungen_akzent()>
-            {theme::ACCENTS
+            {offered
                 .into_iter()
-                .zip(names)
                 .map(|(hue, name)| {
                     let style = hue.map_or_else(|| "--sw: #006b56".to_string(), |h| format!("--sw: hsl({h} 80% 30%)"));
                     view! {

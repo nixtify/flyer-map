@@ -45,7 +45,7 @@ pub fn Konto(core: Core, ui: Ui) -> impl IntoView {
                     </span>
                 </li>
                 <Show when=move || runs.get() && ui.form.get() == Form::Desktop>
-                    <Row headline=t.navigation_aktion() lead=Lead::Icon(IconName::Flag) on_click=move |()| ui.show(Place::Aktion)>
+                    <Row headline=t.navigation_aktion() lead=Lead::Icon(IconName::Shield) on_click=move |()| ui.show(Place::Aktion)>
                         <Icon name=IconName::Chevron />
                     </Row>
                 </Show>

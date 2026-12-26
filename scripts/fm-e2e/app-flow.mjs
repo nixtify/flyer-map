@@ -367,7 +367,10 @@ const renameTo = async (name) => {
   // saved: nothing is left to save
   await lea.page.locator('.sheet.open').getByRole('button', { name: 'Speichern', exact: true }).waitFor({ state: 'detached', timeout: 8000 });
   await lea.page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).click();
-  const shown = await lea.page.getByRole('region', { name: 'Konto' }).locator('.list-support').textContent();
+  const account = lea.page.getByRole('region', { name: 'Konto' });
+  // the name the person signed in with (the device itself knows only an id)
+  assert.equal(await account.locator('.list-headline').first().textContent(), 'Lea');
+  const shown = await account.locator('.list-support').textContent();
   await lea.page.keyboard.press('Escape');
   return shown.split(' · ')[1];
 };

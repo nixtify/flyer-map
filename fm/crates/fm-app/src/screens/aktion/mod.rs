@@ -50,8 +50,10 @@ pub fn AktionSheet(core: Core, ui: Ui) -> impl IntoView {
         if busy.get_untracked() || !save_rahmen() {
             return;
         }
+        // only this leaves the draft: the fields stay open while the answer is on its way
+        let sent = draft.get_untracked();
         let done = move || {
-            draft.try_set(Draft::default());
+            draft.try_update(|d| d.saved(&sent));
             ui.note(t.aktion_gespeichert());
         };
         // the name is the directory's: it answers over the network
@@ -110,11 +112,18 @@ pub fn AktionSheet(core: Core, ui: Ui) -> impl IntoView {
                     <TextField label=t.aktion_anfang() kind="date" value=von on_input=move |v: String| if let Some(day) = picked(&v, day::start) { draft.update(|d| d.von = Some(day)) } />
                     <TextField label=t.aktion_ende() kind="date" value=bis on_input=move |v: String| if let Some(day) = picked(&v, day::end) { draft.update(|d| d.bis = Some(day)) } bad=Signal::derive(move || refused.get() == Some(Reason::BadValue)) />
                 </div>
-                // the only value of the frame that can be wrong
-                <Show when=move || refused.get() == Some(Reason::BadValue)>
-                    <Banner icon=IconName::Warning text=t.aktion_ende_vor_anfang() kind=BannerKind::Error />
-                </Show>
             </Block>
+            // why it cannot be saved
+            {move || {
+                refused.get().map(|reason| {
+                    // the only value of the frame that can be wrong is the window
+                    let text = match reason {
+                        Reason::BadValue => t.aktion_ende_vor_anfang(),
+                        other => t.allgemein_geht_nicht(words::reason(&other)),
+                    };
+                    view! { <Banner icon=IconName::Warning text=text kind=BannerKind::Error /> }
+                })
+            }}
             <vorlage::Vorlage core=core ui=ui />
             <Acts acts=acts />
         </div>
