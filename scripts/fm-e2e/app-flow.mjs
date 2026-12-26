@@ -188,8 +188,21 @@ const turned = await mio.page.waitForSelector('.search-results li:has-text("Lind
 ok(turned, 'the address turns up once its map is there');
 await looked.fill('Xqzzw');
 ok(await mio.page.locator('.search-none').textContent().then((t) => t.trim()) === 'Nichts gefunden.', 'with every map there, nothing found is all it says');
-await looked.fill(''); await mio.page.keyboard.press('Escape');
 await mio.context.unroute(/\/v7\/pieces\//);
+// a Gebiet his Gruppe collects in, and then no longer: its addresses leave the open search and its sign the map, without a reload
+const lager = { id: 'lager', art: 'abholen', einsammeln: 'nord', name: 'Lager', ring: PIECE.beside, base_rev: 0 };
+const edited = async (...bodies) => assert.ok((await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: bodies.map(command) } })).json.answers.every((a) => a.verdict.t === 'accepted'), 'the edit is taken');
+const sight = () => mio.page.evaluate(() => ({ found: document.querySelectorAll('.search-results li').length, sign: window.__fmMap.getSource('fm-signs').serialize().data.features.some((f) => f.properties.key === 'lager') }));
+const comes = async (want) => { let s; for (let i = 0; i < 75; i++) { s = await sight(); if ((s.found > 1) === want && s.sign === want && (want || !s.found)) break; await sleep(200); } return s; };
+await looked.fill('Lager 1');
+await edited({ t: 'gebiet', gebiet: lager }, { t: 'map-pin', gebiet: 'lager', base_rev: 1, map: { pins: [{ cell: PIECE.cell, name: PIECE.name }], engine: 'e2e', houses: 0 } });
+const given = await comes(true);
+ok(given.found > 1 && given.sign, `a Gebiet given to his Gruppe is there with its addresses and its sign (${JSON.stringify(given)})`);
+await edited({ t: 'gebiet', gebiet: { ...lager, einsammeln: undefined, base_rev: 2 } });
+const taken = await comes(false);
+ok(!taken.found && !taken.sign, `taken from it, neither is left (${JSON.stringify(taken)})`);
+await edited({ t: 'gebiet-remove', id: 'lager', base_rev: 3 });
+await looked.fill(''); await mio.page.keyboard.press('Escape');
 // once Mio is in the Aktion, Lea's open list shows him without a reload (B9: someone who joined by invitation was missing)
 const joined = await lea.page.waitForFunction(() => [...document.querySelectorAll('.panel .list-headline')].some((h) => h.textContent.startsWith('Mio')), null, { timeout: 30000 }).then(() => true, () => false);
 ok(joined, `who joins by invitation shows in the open list of people (${(await lea.page.locator('.panel .list-headline').allTextContents()).join(', ')})`);
