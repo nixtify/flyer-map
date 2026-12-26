@@ -54,17 +54,10 @@ fn place_of(core: Core, g: &GebietId, key: &Key) -> String {
 
 #[component]
 pub fn NotesSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
-    // the marks and notes of the Gebiet while the window is open (unless the person works there anyway)
-    let held = core.peek(|i| i.device.opened().contains(&BlattId::own(&gebiet))).unwrap_or(false);
-    if !held {
-        core.open(&gebiet);
-        let g = gebiet.clone();
-        on_cleanup(move || {
-            if ui.working.get_untracked().as_ref() != Some(&g) {
-                core.close(&g);
-            }
-        });
-    }
+    // the marks and notes of the Gebiet while the window is open
+    core.open(&gebiet);
+    let held = gebiet.clone();
+    on_cleanup(move || core.close(&held));
     let g = StoredValue::new(gebiet);
     let kind = RwSignal::new(String::new());
     let text = RwSignal::new(String::new());
@@ -78,7 +71,7 @@ pub fn NotesSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
         v.sort_by(|a, b| b.rev.cmp(&a.rev));
         v
     });
-    let loaded = Memo::new(move |_| core.read(|i| i.device.sheet(&BlattId::own(&g.get_value())).is_some()).unwrap_or(false));
+    let loaded = Memo::new(move |_| core.read(|i| i.device.holds_sheet(&BlattId::own(&g.get_value()))).unwrap_or(false));
     let shown = move || {
         let k = kind.get();
         notes.get().into_iter().filter(|n| k.is_empty() || kind_of(n) == k).collect::<Vec<_>>()

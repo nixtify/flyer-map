@@ -90,9 +90,10 @@ Gerät (Browser)                                       Cloudflare
 - **Neue Versionen** (`fm-app/src/app/update.rs`): Eine Seite startet immer ganz aus einem Build, nie halb aus zweien. Nach einem neuen
   sieht sie beim Start, beim Zurückkommen und alle zehn Minuten. Er wird im Hintergrund geladen (nur, was sich geändert hat), Datei für
   Datei am SHA-256 geprüft und wartet dann. Gewechselt wird von selbst, wenn niemand markiert, zeichnet oder schreibt, sonst auf „Jetzt
-  aktualisieren“. Wer in den Einstellungen selbst sucht, bekommt den neuen Build sofort angeboten. Fehlt eine Datei, bleibt der alte
-  Build. Solange etwas verloren ginge (Text in einem Feld, Änderungen, für die auf dem Gerät kein Platz war), wechselt auch ein Tipp
-  nicht. Kann ein Build nicht starten, übernimmt der nächste sofort.
+  aktualisieren“. Wechselt die offene App von selbst, sagt sie danach einmal „Aktualisiert“, sobald jemand die Karte sieht. Wer in
+  den Einstellungen selbst sucht, bekommt den neuen Build sofort angeboten. Fehlt eine Datei, bleibt der alte Build. Solange etwas verloren
+  ginge (Text in einem Feld, Änderungen, für die auf dem Gerät kein Platz war), wechselt auch ein Tipp nicht. Kann ein Build nicht starten,
+  übernimmt der nächste sofort.
 - **Texte**: `fm-app/build.rs` macht mit `fluent-typed` aus jedem Text in `fm-app/i18n/<sprache>/` eine Funktion, die Ansichten rufen `t().…` auf
   (`fm-app/src/text`). Fehlt ein Text in einer Sprache, baut die App nicht.
 - **Was die Seite darf**, steht in `fm-app/web/index.html` (Content-Security-Policy: nur eigene Skripte, Verbindungen nur zu den dort
@@ -242,6 +243,10 @@ Gerät (Browser)                                       Cloudflare
   Schnappschuss andere Rechte als der Kanal, verbindet es sich neu. Erst wenn auch der Schnappschuss verweigert wird (auch: abgemeldet), ist der Zugang zu.
   Kommt gar kein Kanal zustande, sagt der Browser nicht, warum; darum fragt das Gerät bei den nächsten Versuchen auch nach dem Schnappschuss.
   Dabei zählt nur, ob er verweigert wird; was das Gerät hält, bleibt.
+- **Wer verbunden ist, wird nachgefragt** (`fm-aktion/src/channel/standing.rs`): Die Nachricht, dass eine Sitzung oder ein Recht endet, trennt sofort.
+  Verlassen darf sich darauf niemand, deshalb fragt der Akteur das Verzeichnis einmal je Minute nach allen Verbundenen (eine Rundreise zu D1), bevor er
+  etwas ausliefert oder annimmt. Wer nicht mehr angemeldet ist oder andere Rechte hat, wird getrennt. Schläft der Akteur, fragt er beim Aufwachen.
+  Antwortet das Verzeichnis nicht, gilt sein letztes Wort höchstens fünf Minuten, danach arbeiten die Geräte ohne Netz weiter.
 - **Verbinden** wird nach jedem Versuch seltener (1 s bis 60 s), bis der Strom wieder läuft, auch wenn der Kanal aufgeht und dann nichts passt.
 - **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.
 - **Format**: JSON über serde, Protokollversion in jedem Rahmen; neue Felder sind verträglich, weil ein gespeicherter Ausgang auch die nächste
@@ -266,9 +271,10 @@ Gerät (Browser)                                       Cloudflare
 - **Meldungen aus der App** (`fm-directory/src/api/meldungen.rs`): Melden darf, wer die Aktion betreten darf, lesen und abhaken nur, wer sie verwaltet.
   Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB
   (`fm-protocol/src/meldung.rs`, für App und Server). Die Liste beginnt mit dem Offenen, auch wenn es alt ist.
-  Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie,
-  sobald sich jemand anmeldet oder etwas meldet: nach der Uhr läuft hier nichts. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
-  steht in ihnen, welche Person und welche Sitzung an dem Tag gemeldet hat, lesbar nur mit Zugriff auf die Datenbank. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.
+  Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie
+  einmal am Tag nach der Uhr (`App::daily`, Cron in `scripts/fm-edge-deploy.sh`; ein kostenloses Konto hat fünf davon), ein Teil schon, wenn sich jemand
+  anmeldet oder etwas meldet. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
+  steht in ihnen, welche Person und welche Sitzung an dem Tag gemeldet hat, lesbar nur mit Zugriff auf die Datenbank. Die Sicherung von D1 (Time Travel) hält Gelöschtes im kostenlosen Tarif noch sieben Tage. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.
 
 ### 4.5 Zwei Links und der Weg zurück
 
@@ -325,6 +331,10 @@ Gerät (Browser)                                       Cloudflare
   nach denen die Karte fragt (`fm://z/x/y`): bis Zoom 15 Punkte, ab 16 Umrisse, Straßen ab 14. Ein Haus hat auf der Karte eine Zahl: Platz
   des Gebiets mal 2^20 plus Stelle im `Field`. Die Kachel trägt den Status, den es beim Auslegen hatte; was sich danach ändert, sagt die App
   der Karte je Haus (`fm-app/src/map/paint.rs`), ohne dass eine Kachel neu gemacht wird.
+- **Häuser aller Gebiete** (`fm-app/src/map/city.rs`): Geladen wird nur, was im Bild ist, bei mehr als 40 Gebieten oder unter Zoom 12 nichts; 60
+  bleiben für den Weg zurück. `Device::turn` sagt je Blatt, ob sich ein Status geändert haben kann, also sieht die Karte bei einer Markierung nur
+  ein Gebiet durch. Wer ein Blatt braucht, hält es (`core/holds.rs`), es geht mit dem Letzten. Was nur zum Ansehen da ist, kommt nicht in die Kopie
+  auf dem Gerät: eine beendete App sagt niemandem, dass sie fertig ist, und die Blätter blieben für immer.
 - **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
   übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist
   sein ganzer Umriss ein Weg, der selbst schon Gebäude ist, zählt nur dieser und übernimmt Adresse, Art und Innenhöfe. Innenhöfe (`holes`)
@@ -367,6 +377,7 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Anfragen, Worker und Durable Objects | je 100 000 | Sync über den WebSocket (20 Nachrichten zählen als eine Anfrage), App als statische Dateien |
 | Rechenzeit je Anfrage, Worker | 10 ms (Warten zählt nicht) | Ableiten auf dem Gerät, schlanker Rand ohne Engine, wenige Rundreisen zu D1 |
 | Rechenzeit je Anfrage oder Nachricht, Durable Objects | 30 s | kein Engpass |
+| Zeilen gelesen, D1 | 5 Mio. | der Akteur fragt einmal je Minute nach allen Verbundenen (§4.3), nur solange er wach ist; ohne Antwort enden Live-Verbindungen nach fünf Minuten, die Geräte arbeiten offline weiter |
 | Zeilen geschrieben, D1 | 100 000 | keine Schreibzugriffe im Normalbetrieb einer Sitzung |
 | Speicher, D1 | 500 MB je Datenbank | nur kleine Zeilen; allein Logs von Meldungen sind groß und zusammen auf 200 MB begrenzt (§4.4) |
 | Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |
@@ -471,6 +482,7 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 | Im Stillstand ruht die App | `measure-city.mjs` (`?stadt`: 100 Gebiete, rund 40 000 Häuser): die Karte bekommt keine neuen Daten, solange nichts geschieht |
 | Die Suche bleibt flüssig | `measure-city.mjs`: Obergrenze für die Rechenzeit je Buchstabe bei rund 40 000 Adressen; `model/addresses.rs` findet dasselbe wie die einfache Suche (Test) |
 | Eine volle Stadt bleibt leicht | `measure-map.mjs`: 39 000 Häuser und 96 000 Straßenstücke auf der Karte; Obergrenzen für Eckpunkte je Bild und für die Rechenzeit nach dem Loslassen, im Stillstand kein Bild |
+| Alle Häuser einblenden bleibt leicht | `measure-all-houses.mjs`: Obergrenzen für das Einschalten, eine Markierung mit allen Gebieten im Bild und das Weiterziehen, im Stillstand Ruhe; `fm-sim`: ändert sich ein Status, bewegt sich `Device::turn` |
 | Größe spielt keine Rolle | Übersicht ohne Markierungen; Gebiete laden nach Bedarf |
 | Der Gratis-Tarif hält | Tests halten geschriebene und gelesene Zeilen je Takt und je Aufwachen fest |
 

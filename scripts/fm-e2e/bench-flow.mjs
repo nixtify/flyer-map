@@ -553,7 +553,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item:has-text("Am Hang")').click();
   const counted = await page.waitForFunction(() => document.querySelector('.lauf-sheet .stat-n')?.textContent === '1', null, { timeout: 8000 }).then(() => true, () => false);
   ok(counted, `marker: what the starter marks counts for the Lauf (${await page.locator('.lauf-sheet .stat-n').first().textContent()})`);
-  ok(await page.locator('.lauf-sheet').getByRole('button', { name: 'Mitmachen' }).count() === 0, 'marker: the starter is in it already');
+  ok(await page.locator('.acts').getByRole('button', { name: 'Mitmachen' }).count() === 0, 'marker: the starter is in it already');
   ok(errors.length === 0, `marker: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
@@ -565,7 +565,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
   const names = await page.locator('.rail button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
-  ok(names.join('|') === 'Näher|Weiter weg|Alle Gebiete zeigen|Mein Standort', `buttons: closer, farther, all Gebiete, where I am (${names.join('|')})`);
+  ok(names.join('|') === 'Näher|Weiter weg|Alle Gebiete zeigen|Mein Standort|Häuser aller Gebiete zeigen', `buttons: closer, farther, all Gebiete, where I am, the houses of all (${names.join('|')})`);
   // all Gebiete: the map goes far enough out to hold every one of them (owner, 2026-11-29: the focus over all is wanted on the map)
   await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 18 }));
   await page.waitForTimeout(300);
@@ -973,11 +973,17 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const after = Number((await page.locator('.lauf-sheet .stat').nth(1).textContent()).replace(/\D/g, ''));
   ok(after === people + 1, `lauf: one more person counted (${people} -> ${after})`);
   // for those let in alone, by a link the Leitung hands on (here: copied); it holds an invitation code after "#", which no server sees
-  await page.locator('.lauf-sheet').getByRole('radio', { name: 'Nur mit Einladung' }).click();
-  await page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
+  await page.locator('.lauf-sheet').getByRole('radio', { name: 'Eingeladene' }).click();
+  await page.locator('.acts button[aria-label="Link teilen"]:enabled').click();
   await page.waitForTimeout(600);
   const link = await page.evaluate(() => navigator.clipboard.readText());
   ok(/#code=[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(link) && !link.includes('?'), `lauf: the link to join holds the code after # (${link.replace(/code=.*/, 'code=…')})`);
+  // the same link as a QR code; it stays while others mark and the numbers above it change
+  await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
+  await page.getByRole('img', { name: 'QR-Code der Einladung' }).waitFor({ timeout: 3000 });
+  const shown = async () => (await page.locator('.lauf-join .code-text').textContent()).trim();
+  ok(link.endsWith(`#code=${await shown()}`), 'lauf: the QR code holds the link that was shared');
+  await shot(page, 'lauf');
   // a Lauf ends after asking
   await page.getByRole('button', { name: 'Lauf beenden' }).click();
   await page.waitForTimeout(3000);
@@ -1014,6 +1020,23 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const linkRow = await page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Gast im Lauf' }).first().textContent({ timeout: 5000 }).catch(() => '');
   ok(/Lauf in Nordstadt/.test(linkRow), `lauf: the link is listed as an invitation into the Lauf, by the name of its Gebiet (${linkRow})`);
   ok(errors.length === 0, `lauf: no errors: ${errors.join(' | ')}`);
+  // whoever comes next on this device gets nothing of it: another person in the same Lauf makes a link of their own
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const intoLauf = async () => {
+    await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+    await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
+    await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor();
+    return shown();
+  };
+  const mine = await intoLauf();
+  await page.keyboard.press('Escape');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
+  await page.getByRole('button', { name: /^Aktion verlassen/ }).first().click();
+  await page.getByText('Mitglied', { exact: true }).first().click();
+  await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
+  ok(await intoLauf() !== mine, 'lauf: the next person on the device does not hand on the link of the one before');
   await context.close();
 }
 
@@ -1150,6 +1173,16 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     ok(await open1.count() === rows - 1 && await code.count() === 0 && await says(page) === 'Mitglieder in Süd, 1 Woche gültig' && await page.locator('.invite [role="radiogroup"]').count() > 0, 'invite, wide: withdrawn, its code is gone and the choice is there');
     await sheet.getByRole('button', { name: 'QR-Code zeigen' }).click();
     ok(await code.textContent() !== first, 'invite, wide: the next link is a new one');
+    // the same for the link into a Lauf, on its page
+    await sheet.getByRole('button', { name: 'Schließen' }).click();
+    await page.locator('.rail-nav').getByRole('button', { name: 'Läufe' }).click();
+    await page.locator('ul[aria-label="Gerade unterwegs"] .list-text').first().click();
+    await page.locator('.rail-nav').getByRole('button', { name: 'Team' }).click();
+    await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor();
+    await open1.filter({ hasText: 'Gast im Lauf' }).first().getByRole('button', { name: 'Einladung zurückziehen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    ok(await page.locator('.lauf-join .code-text').count() === 0, 'lauf, wide: withdrawn, its code is gone from the page of the Lauf');
     ok(errors.length === 0, `invite, wide: no errors: ${errors.join(' | ')}`);
     await context.close();
   }
@@ -1164,10 +1197,45 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await member.page.evaluate(() => { delete Navigator.prototype.share; });
   await member.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
   await member.page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
-  await member.page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
+  await member.page.locator('.acts button[aria-label="Link teilen"]:enabled').click();
   await member.page.waitForTimeout(600);
   ok(/#code=/.test(await member.page.evaluate(() => navigator.clipboard.readText())), 'invite: a member hands on the link to a Lauf');
   await member.context.close();
+}
+
+// 17b. the Läufe as a list (FEATURES.md P6): those under way first, and one the person may be in takes one tap to come along; one shut to them is
+//      not in the list at all
+{
+  const { context, page, errors } = await open(360, 740, 'Mitglied');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.start-place', { hasText: 'Läufe' }).click();
+  await page.locator('ul[aria-label="Beendet"] .list-item').first().waitFor();
+  const running = page.locator('ul[aria-label="Gerade unterwegs"] .list-item');
+  const ended = page.locator('ul[aria-label="Beendet"] .list-item');
+  ok(await ended.count() > 0 && await ended.getByRole('button', { name: /^Mitmachen/ }).count() === 0, 'laeufe: those that ended stand apart and offer nothing to join');
+  const join = running.getByRole('button', { name: 'Mitmachen in Nordstadt' });
+  ok(await join.count() === 1, `laeufe: coming along is offered (${(await running.allTextContents()).join(' / ')})`);
+  await page.waitForTimeout(400);
+  await shot(page, 'laeufe');
+  // others mark in it all the time: the button under the finger stays the one it was
+  await join.evaluate((el) => { el.dataset.kept = 'yes'; });
+  await page.waitForTimeout(6000);
+  ok(await join.getAttribute('data-kept') === 'yes', 'laeufe: the button stays while others mark');
+  await running.filter({ hasText: 'Nordstadt' }).locator('.list-text').click();
+  const main = page.locator('.shell ~ .page .acts button').last();
+  ok(await main.getAttribute('aria-label') === 'Mitmachen', 'laeufe: a tap on the row opens its page, coming along is the main action there');
+  await page.locator('.shell ~ .page').getByRole('button', { name: 'Zurück' }).click();
+  await join.click();
+  ok(await page.waitForSelector('.bench', { timeout: 5000 }).then(() => true, () => false), 'laeufe: one tap, and the person marks in it');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item', { hasText: 'Nordstadt' }).click();
+  await page.waitForTimeout(300);
+  ok(await main.getAttribute('aria-label') === 'Markieren', 'laeufe: on its page the way leads back to marking');
+  await main.click();
+  await page.waitForTimeout(400);
+  ok(await page.locator('.bench').isVisible() && await page.locator('.page').count() === 0, 'laeufe: and there it is');
+  ok(errors.length === 0, `laeufe: no errors: ${errors.join(' | ')}`);
+  await context.close();
 }
 
 // 18. diagnostics (FEATURES.md P1, as v5): from the settings; what is wrong in words first; the parts (engine, sync, network, map, marking)
@@ -2394,6 +2462,16 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     await page.locator('.zeit-plus').first().waitFor();
     const points = await page.locator('.zeit').allTextContents();
     ok(points.length === 2 && /als Ganzes fertig gemeldet.*\+100 %/.test(points[0]) && /nicht beendet/.test(points[1]), `bilanz: its timeline says both (${points.join(' | ')})`);
+    // every other place says the same, such as its own page
+    await home(page);
+    await page.locator('.top .searchbar input').click();
+    await page.locator('.start-place', { hasText: 'Gebiete' }).click();
+    await page.locator('.page .list-item', { hasText: 'Ost 2' }).first().click();
+    await page.locator('.gebiet-sheet').waitFor();
+    // (its houses may still be put together)
+    await page.locator('.gebiet-sheet .title.tabular', { hasText: /^100 %$/ }).waitFor({ timeout: 8000 }).catch(() => {});
+    const whole = await page.locator('.gebiet-sheet .title.tabular').textContent();
+    ok(/^100 %$/.test(whole), `bilanz: the page of a Gebiet said to be done as a whole says 100 % (${whole})`);
   }
   ok(errors.length === 0, `bilanz ${persona}: no errors: ${errors.join(' | ')}`);
   await context.close();
@@ -2514,14 +2592,15 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await work(page);
   // every tile in view is there, and houses are in them
   const drawn = () => page.evaluate(() => (window.__fmMap.areTilesLoaded() ? ['houses', 'dots'].reduce((n, s) => n + window.__field.all(s).length, 0) : 0));
-  const back = async () => { for (let i = 0; i < 60 && !await drawn(); i++) await page.waitForTimeout(100); return drawn(); };
+  // what was seen, not counted once more: the map goes on loading tiles, and for that moment the count is 0
+  const back = async () => { let n = await drawn(); for (let i = 0; i < 60 && !n; i++) { await page.waitForTimeout(100); n = await drawn(); } return n; };
   const thread = () => page.workers().find((w) => w.url().includes('derive-worker'));
   const deaths = {
     'an error nobody caught': () => { setTimeout(() => { throw new Error('gone'); }); },
     'Rust stopped in its work': () => { self.onmessage({ data: { id: -1, kind: 'codes', get rgba() { throw new WebAssembly.RuntimeError('unreachable'); } } }); },
   };
   for (const [name, die] of Object.entries(deaths)) {
-    const before = await drawn(); const old = thread();
+    const before = await back(); const old = thread();
     // closer in, tiles nobody asked for before: the thread dies before it answers
     await old.evaluate(() => { const real = self.onmessage; self.onmessage = (e) => (e.data.kind === 'tile' ? undefined : real(e)); });
     await page.evaluate(() => { const m = window.__fmMap; m.jumpTo({ zoom: Math.floor(m.getZoom()) + 1.2 }); });
@@ -2765,6 +2844,119 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const gone = await found('Zuckerdorf 1');
   ok(gone.length === 0, `search: no address of a deleted Gebiet (${gone.slice(0, 3).join(' | ')})`);
   ok(errors.length === 0, `search: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 35. the houses of all Gebiete (FEATURES.md N9): the eye shows them where the map is near enough, each with its own marks, and only what is
+//     on the screen is asked for; it stays on until it is switched off
+{
+  const { context, page, errors } = await open(390, 844, 'Leitung der Aktion', false, { alone: true, city: true });
+  /** The Gebiete whose houses are in the tiles, each with how many of its houses are done. */
+  const shown = () => page.evaluate(() => {
+    const m = window.__fmMap; const out = {};
+    for (const kind of ['houses', 'dots']) for (const f of m.querySourceFeatures('fm-field', { sourceLayer: kind })) {
+      const g = (out[Math.floor(f.id / 2 ** 20)] ??= {});
+      g[f.id] = m.getFeatureState({ source: 'fm-field', sourceLayer: kind, id: f.id }).s ?? f.properties.s ?? 0;
+    }
+    return Object.fromEntries(Object.entries(out).map(([g, all]) => [g, Object.values(all).filter((s) => s === 1).length]));
+  });
+  const until = async (fits) => { let is; for (let i = 0; i < 100 && !fits(is = await shown()); i++) await page.waitForTimeout(100); return is; };
+  const many = (is) => Object.keys(is).length;
+  const engine = () => page.evaluate(() => JSON.parse(window.__fmDiag()).probes.engine.gebiete_held);
+  const seen = () => page.evaluate(() => Array.from({ length: 100 }, (_, i) => `stadt-${i + 1}`).filter((id) => window.__fmMap.getFeatureState({ source: 'fm-areas', id }).seen).length);
+  const near = (zoom) => page.evaluate((zoom) => { window.__fmMap.jumpTo({ zoom }); }, zoom);
+  const eye = (on) => page.getByRole('button', { name: on ? 'Häuser aller Gebiete zeigen' : 'Häuser aller Gebiete ausblenden' });
+
+  await near(15.5);
+  await page.waitForTimeout(800);
+  ok(many(await shown()) === 0 && await engine() === 0, 'all houses: none until asked for, and none loaded');
+  await near(11);
+  await page.waitForTimeout(300);
+  await eye(true).click();
+  await page.locator('.note.open', { hasText: 'näher heran' }).waitFor();
+  await page.waitForTimeout(500);
+  ok(await engine() === 0 && await seen() === 0, 'all houses: from afar the whole city stays with its green, and nothing is loaded');
+  await near(15.5);
+  const first = await until((is) => many(is) >= 4);
+  ok(many(first) >= 4 && await engine() < 20, `all houses: those of every Gebiet on the screen, and of no other (${many(first)} shown, ${await engine()} loaded)`);
+  ok(await seen() >= many(first), `all houses: their green and signs make way for them (${await seen()})`);
+  ok(Object.values(first).some((n) => n > 20) && new Set(Object.values(first)).size > 2, `all houses: each in the colours of its own marks (${Object.values(first)})`);
+
+  // work in one of them: the others stay, and a mark counts in the one
+  const [x, y] = await page.evaluate(() => { const c = window.__fmMap.getCanvas().getBoundingClientRect(); return [c.x + c.width / 2 - 40, c.y + c.height / 2 + 60]; });
+  await page.mouse.click(x, y);
+  await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
+  await page.waitForSelector('.bench');
+  await near(16.5);
+  await page.waitForTimeout(1200);
+  const before = await until((is) => many(is) >= 2);
+  const open_ = await page.evaluate(() => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const on = Array.from({ length: 100 }, (_, i) => `stadt-${i + 1}`).find((id) => m.getFeatureState({ source: 'fm-areas', id }).on);
+    const ring = m.getSource('fm-areas').serialize().data.features.find((f) => f.properties.key === on).geometry.coordinates[0]; const xs = ring.map((p) => p[0]); const ys = ring.map((p) => p[1]);
+    for (const f of window.__field.all('houses')) {
+      const r = f.geometry.coordinates[0]; const at = [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]; const p = m.project(at);
+      const inside = at[0] > Math.min(...xs) && at[0] < Math.max(...xs) && at[1] > Math.min(...ys) && at[1] < Math.max(...ys);
+      if (!f.s && inside && document.elementFromPoint(c.x + p.x, c.y + p.y) === m.getCanvas()) return [c.x + p.x, c.y + p.y];
+    }
+    return null;
+  });
+  await page.evaluate(() => { window.__made = 0; const s = window.__fmMap.getSource('fm-field'); const real = s.setTiles; s.setTiles = function (...a) { window.__made += 1; return real.apply(this, a); }; });
+  await page.mouse.click(...open_);
+  const after = await until((is) => Object.keys(is).some((g) => is[g] === before[g] + 1));
+  const moved = Object.keys(after).filter((g) => after[g] !== before[g]);
+  ok(many(before) >= 2 && moved.length === 1 && await page.evaluate(() => window.__made) === 0, `all houses: a mark colours one house in one Gebiet, and no tile is made anew (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
+
+  // out of the Gebiet: its houses stay like those of the others
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await page.locator('.bench').waitFor({ state: 'detached' });
+  await page.waitForTimeout(600);
+  ok(many(await shown()) >= 2 && (await shown())[moved[0]] === after[moved[0]], 'all houses: done in the Gebiet, its houses stay with their marks');
+  await eye(false).click();
+  ok(many(await until((is) => many(is) === 0)) === 0 && await seen() === 0, 'all houses: switched off, the green is back');
+  const open2 = await page.evaluate(() => JSON.parse(window.__fmDiag()).probes);
+  ok(JSON.stringify(open2).includes('"sheets_open":0'), `all houses: and no marks are held any more`);
+  await eye(true).click();
+  ok(many(await until((is) => many(is) >= 2)) >= 2 && (await shown())[moved[0]] === after[moved[0]], 'all houses: on again, with the marks of now');
+  await page.reload();
+  await page.waitForSelector('#splash', { state: 'detached' });
+  await page.getByText('Leitung der Aktion', { exact: true }).first().click();
+  await eye(false).waitFor();
+  ok(await eye(false).getAttribute('aria-pressed') === 'true', 'all houses: it is still on after a restart');
+
+  // another colour scheme makes the map anew: everything comes back, each house with its mark
+  await page.waitForFunction(() => window.__fmMap?.getSource('fm-field'));
+  await near(15.5);
+  // (they come a few at a time: all are there when every Gebiet that is shown has its houses, and a second later still the same)
+  let light = {}; let last = '';
+  for (let i = 0; i < 20 && (many(light) < 2 || many(light) !== await seen() || JSON.stringify(light) !== last); i++) {
+    last = JSON.stringify(light);
+    await page.waitForTimeout(1000);
+    light = await shown();
+  }
+  const colour = () => page.evaluate(() => { const m = window.__fmMap; return m.getLayer('houses-fill') ? JSON.stringify(m.getPaintProperty('houses-fill', 'fill-color')) : ''; });
+  const day = await colour();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  let night = day;
+  for (let i = 0; i < 80 && (!night || night === day); i++) { await page.waitForTimeout(100); night = await colour(); }
+  const dark = await until((is) => JSON.stringify(is) === JSON.stringify(light));
+  ok(many(light) >= 2 && Object.values(light).some((n) => n > 20) && night && night !== day && JSON.stringify(dark) === JSON.stringify(light), `all houses: in the dark the same houses with the same marks (${JSON.stringify(light)} -> ${JSON.stringify(dark)})`);
+  ok(errors.length === 0, `all houses: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+{
+  // few Gebiete, all of them on the screen, but from where the map draws no house: that is said, and nothing is loaded
+  const { context, page, errors } = await open(390, 844, 'Leitung der Aktion', false, { alone: true });
+  await page.evaluate(() => { window.__fmMap.jumpTo({ zoom: 11.5 }); });
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Häuser aller Gebiete zeigen' }).click();
+  await page.locator('.note.open', { hasText: 'näher heran' }).waitFor();
+  const held = () => page.evaluate(() => JSON.parse(window.__fmDiag()).probes.engine.gebiete_held);
+  await page.waitForTimeout(500);
+  const far = await held();
+  await page.evaluate(() => { window.__fmMap.jumpTo({ zoom: 15.4 }); });
+  await page.waitForFunction(() => window.__fmMap.querySourceFeatures('fm-field', { sourceLayer: 'dots' }).length > 20, null, { timeout: 15000 });
+  ok(far === 0 && await held() > 0, `all houses: few Gebiete from afar: nothing is loaded until the map is near (${far}, ${await held()})`);
+  ok(errors.length === 0, `all houses, few: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

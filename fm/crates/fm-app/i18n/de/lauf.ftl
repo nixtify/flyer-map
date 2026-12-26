@@ -1,0 +1,31 @@
+### Die Seite eines Laufs: seine Zahlen, wer mitmachen darf, und was sich dort tun lässt.
+
+lauf-weg = Nicht mehr da
+lauf-weg-warum = Diesen Lauf gibt es nicht mehr, oder du siehst ihn nicht.
+lauf-du = Du
+lauf-jemand = Jemand aus dem Team
+lauf-haeuser = Häuser
+lauf-personen = Personen
+lauf-online = gerade online
+lauf-gezaehlt = Personen gezählt
+lauf-eine-weniger = Eine Person weniger
+lauf-eine-mehr = Eine Person mehr
+lauf-wer-wie-viel = Wer hat wie viel
+lauf-noch-nichts = In diesem Lauf ist noch nichts markiert.
+lauf-niemand-bekannt = Wer in diesem Lauf markiert hat, wurde nicht festgehalten.
+lauf-beitreten = Beitreten
+lauf-wer-darf = Wer darf mitmachen
+lauf-die-gruppe = Gruppe
+lauf-nur-eingeladen = Eingeladene
+lauf-alle-gruppen = Alle
+lauf-link-teilen = Link teilen
+lauf-mitmachen = Mitmachen
+lauf-markieren = Markieren
+lauf-auf-der-karte = Auf der Karte
+lauf-fortsetzen = Fortsetzen
+lauf-geht-weiter = Lauf geht weiter
+lauf-beenden = Lauf beenden
+lauf-beenden-frage = Lauf beenden?
+lauf-beenden-was = Danach zählt nichts mehr zu diesem Lauf. Die Markierungen bleiben.
+lauf-beenden-ja = Beenden
+lauf-beendet = Lauf beendet
