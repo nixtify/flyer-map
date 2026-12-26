@@ -55,8 +55,7 @@ fn pin_maps(local: &mut Local, now: u64) {
             put(local, "p-kim", Body::MapPin { gebiet: GebietId::new(plan.id), base_rev, map }, now);
         }
     }
-    let done = local.server.commit();
-    debug_assert!(done.answers.iter().all(|(_, a)| a.verdict.is_accepted()), "the maps are pinned by the rules: {:?}", done.answers);
+    store(local);
 }
 
 /// The houses of a planned Gebiet, as its pinned pieces give them.
@@ -67,6 +66,13 @@ fn field_of(local: &Local, plan: &Plan) -> Field {
 /// A stamp of a person's device at `wall` (ms).
 pub(crate) fn stamp(node: &str, wall: u64, counter: u32) -> fm_domain::OpId {
     encode_clock(&ClockState { wall, counter, node: node.to_string() })
+}
+
+/// Everything put in since the last beat, stored; what the rules refuse of it, also of the single marks, is a mistake in the try-out data.
+pub(crate) fn store(local: &mut Local) {
+    let done = local.server.commit();
+    let taken = |v: &fm_domain::Verdict| matches!(v, fm_domain::Verdict::Accepted { refused, .. } if refused.is_empty());
+    debug_assert!(done.answers.iter().all(|(_, a)| taken(&a.verdict)), "furnished by the rules: {:?}", done.answers);
 }
 
 pub(crate) fn put(local: &mut Local, principal: &str, body: Body, now: u64) {
@@ -129,8 +135,7 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
         };
         put(local, "p-kim", Body::Gebiet { gebiet }, now);
     }
-    let done = local.server.commit();
-    debug_assert!(done.answers.iter().all(|(_, a)| a.verdict.is_accepted()), "the Gebiete are drawn by the rules: {:?}", done.answers);
+    store(local);
     pin_maps(local, now);
     let mut done: Vec<Done> = PLANS.iter().filter(|p| p.done > 0).map(|plan| worked(local, plan)).collect();
     // the Läufe of the last days come first: the log is in the order of what happened
@@ -144,15 +149,15 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
     let blatt = BlattId::own(&GebietId::new("nordstadt"));
     let run = LaufIn { id: lauf.clone(), blatt, persons: 3, join: Join::Team, sonder: false, at: Some(began) };
     put(local, "p-lea", Body::RunStart { run }, now);
-    // the rest of the work: in the last hours, by the people of the Gruppe
+    // what the past Läufe left is done in it, by the people of the Gruppe
     for of in done {
         let workers = workers_of(of.plan);
         let mut marks: Vec<(usize, MarkIn)> = Vec::new();
-        for (n, key, status) in of.houses {
+        let step = (now - began) / (of.houses.len() as u64 + 1);
+        for (n, (_, key, status)) in of.houses.into_iter().enumerate() {
             let who = n % workers.len();
-            let wall = now - 3 * 60 * 60 * 1000 + n as u64 * 9_000;
-            let in_it = of.plan.id == "nordstadt" && wall >= began;
-            marks.push((who, MarkIn { key, status, op: stamp(workers[who], wall, 0), lauf: in_it.then(|| lauf.clone()), nachtrag: false }));
+            let wall = began + step * (n as u64 + 1);
+            marks.push((who, MarkIn { key, status, op: stamp(workers[who], wall, 0), lauf: Some(lauf.clone()), nachtrag: false }));
         }
         for (w, worker) in workers.iter().enumerate() {
             let mine: Vec<MarkIn> = marks.iter().filter(|(who, _)| *who == w).map(|(_, m)| m.clone()).collect();
@@ -161,9 +166,8 @@ pub(crate) fn furnish(local: &mut Local, now: u64) {
             }
         }
     }
-    let done = local.server.commit();
-    debug_assert!(done.answers.iter().all(|(_, a)| a.verdict.is_accepted()), "the try-out Aktion is furnished by the rules: {:?}", done.answers);
-    // the others: they connect, say where they are, and work on through the open houses
+    store(local);
+    // the others: they connect, say where they are, and work on through the open houses (Ben is only there: no Lauf is under way in his Gebiet)
     for (principal, gebiet, lauf) in [("p-anna", "nordstadt", true), ("p-lea", "nordstadt", true), ("p-ben", "suedviertel", false)] {
         let open: Vec<Key> = field_of(local, PLANS.iter().find(|p| p.id == gebiet).expect("a planned Gebiet")).houses.into_iter().map(|h| h.key).collect();
         let other = Other::new(local, principal, GebietId::new(gebiet), open, lauf.then(|| LaufId::new("lauf-nordstadt")), now);

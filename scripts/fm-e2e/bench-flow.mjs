@@ -2529,7 +2529,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.waitForTimeout(400);
   const [x, y] = await page.evaluate(() => { const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const p = m.project(m.getCenter()); return [c.x + p.x + 6, c.y + p.y + 30]; });
   await page.mouse.click(x, y);
-  await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
+  for (let n = 0; n < 2; n++) { await page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf starten' }).click(); await page.waitForTimeout(400); }
   await page.waitForFunction(() => window.__field.all('dots').length > 0, null, { timeout: 30000 });
   await page.waitForTimeout(1200);
   const opened = await told();

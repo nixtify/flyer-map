@@ -61,7 +61,7 @@ const at = await page.evaluate(() => {
   const p = m.project(m.getCenter()); return [c.x + p.x + 6, c.y + p.y + 6];
 });
 await page.mouse.click(...at);
-await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
+for (let n = 0; n < 2; n++) { await page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf starten' }).click(); await page.waitForTimeout(400); }
 await page.waitForSelector('.bench');
 await page.waitForFunction(() => window.__field.all('houses').length + window.__field.all('dots').length > 0, null, { timeout: 60000 });
 await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 16.6 }));

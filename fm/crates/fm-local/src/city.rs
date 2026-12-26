@@ -1,13 +1,17 @@
 //! A large Aktion for measuring: a whole city of Gebiete, partly done, and nobody else at work, so that whatever the app does while nobody
 //! touches it is its own doing. Put in through the server's front door, like the try-out Aktion.
-use crate::{furnish::put, furnish::stamp, Local};
-use fm_domain::{Art, BlattId, Body, GebietId, GebietIn, GruppeId, GruppeIn, MarkIn, Status};
+use crate::{
+    furnish::{put, stamp, store},
+    Local,
+};
+use fm_domain::{Art, BlattId, Body, GebietId, GebietIn, GruppeId, GruppeIn, Join, LaufId, LaufIn, MarkIn, Status};
 use fm_maps::{assemble, made_up, Piece};
 use std::collections::BTreeMap;
 
 /// Gebiete per side of the city, and the blocks of one (columns, rows): about 400 houses each, 40 000 in all.
 const SIDE: i64 = 10;
 const BLOCKS: (i64, i64) = (9, 6);
+const HOUR: u64 = 60 * 60 * 1000;
 const GRUPPEN: [&str; 5] = ["Nord", "Süd", "Ost", "West", "Mitte"];
 /// How much is done, in percent of the houses: from nothing to all of it, 45 in the mean, spread over the city.
 const DONE: [u64; 10] = [0, 100, 45, 20, 70, 10, 90, 30, 60, 25];
@@ -25,8 +29,7 @@ pub(crate) fn build(local: &mut Local, now: u64) {
     for n in 0..SIDE * SIDE {
         gebiet(local, n, &mut pieces, now);
     }
-    let done = local.server.commit();
-    debug_assert!(done.answers.iter().all(|(_, a)| a.verdict.is_accepted()), "the city is built by the rules");
+    store(local);
 }
 
 fn gruppe_id(n: usize) -> GruppeId {
@@ -63,18 +66,26 @@ fn gebiet(local: &mut Local, n: i64, pieces: &mut BTreeMap<String, Piece>, now: 
         put(local, "p-kim", Body::MapPin { gebiet: id.clone(), base_rev: 1, map }, now);
     }
     let field = assemble(&named.into_iter().map(|(_, p)| p).collect::<Vec<_>>(), &ring);
+    // done in a Lauf that has ended: nobody is out there any more
+    let (lauf, began) = (LaufId::new(format!("lauf-{n}")), now - 2 * HOUR);
     let marks: Vec<MarkIn> = (0u64..)
         .zip(&field.houses)
         .filter(|_| local.roll(100) < done(n))
         .map(|(i, house)| MarkIn {
             key: house.key.clone(),
             status: Status::Completed,
-            op: stamp("p-kim", now - 60 * 60 * 1000 + i, 0),
-            lauf: None,
+            op: stamp("p-kim", began + 1 + i, 0),
+            lauf: Some(lauf.clone()),
             nachtrag: false,
         })
         .collect();
-    for chunk in marks.chunks(fm_domain::limits::MAX_MARKS) {
-        put(local, "p-kim", Body::Marks { blatt: BlattId::own(&id), marks: chunk.to_vec() }, now);
+    if marks.is_empty() {
+        return;
     }
+    let run = LaufIn { id: lauf.clone(), blatt: BlattId::own(&id), persons: 1, join: Join::Team, sonder: false, at: None };
+    put(local, "p-kim", Body::RunStart { run }, began);
+    for chunk in marks.chunks(fm_domain::limits::MAX_MARKS) {
+        put(local, "p-kim", Body::Marks { blatt: BlattId::own(&id), marks: chunk.to_vec() }, now - HOUR);
+    }
+    put(local, "p-kim", Body::RunEnd { id: lauf, at: None }, now - HOUR);
 }

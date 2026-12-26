@@ -258,6 +258,8 @@ fn the_city_is_large_and_still() {
     assert_eq!((world.gebiete.len(), maps.len()), (100, 100));
     let houses: u32 = maps.iter().map(|m| m.houses).sum();
     assert!((38_000..45_000).contains(&houses), "{houses} houses");
+    let done: u32 = (0..100).map(|n| pair.device.tally(&BlattId::own(&GebietId::new(format!("stadt-{n}")))).houses.iter().skip(1).sum::<u32>()).sum();
+    assert!((40..50).contains(&(done * 100 / houses)), "{done} of them are done");
     assert!(!pair.device.online().is_empty(), "the device follows the feed");
     assert_eq!(pair.messages_in(20), 0, "nobody works in the city");
     assert!(Pair::new(Persona::Admin).messages_in(20) > 0, "in the town people do");
