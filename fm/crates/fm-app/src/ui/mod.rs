@@ -11,6 +11,7 @@ pub mod qr;
 pub mod sheet;
 pub mod surface;
 pub mod theme;
+pub mod tile;
 
 pub use button::{Button, ButtonGroup, Choice, IconButton, Size, Tone, Width};
 pub use disclosure::{Disclosure, Disclosures};
@@ -24,3 +25,4 @@ pub use qr::QrCode;
 pub use sheet::{Dialog, Menu, MenuItem, Note, OnFailed, Scrim, Sheet, Snack, Snackbar};
 pub use surface::{Avatar, Chip, Lead, List, More, Row, ROWS};
 pub use theme::Theme;
+pub use tile::{Tile, Tiles};

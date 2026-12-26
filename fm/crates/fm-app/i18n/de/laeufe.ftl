@@ -17,3 +17,10 @@ laeufe-keiner-weg = Einen Lauf startest du auf der Karte mit dem Knopf unten rec
 # $tag (String) - „22.12.“
 # $uhrzeit (String) - „16:05“
 laeufe-tag = { $tag }, { $uhrzeit }
+# $n (Number) - laufende Läufe
+laeufe-laufen = { $n ->
+    [one] { $n } läuft
+   *[other] { $n } laufen
+}
+laeufe-eigener = Mein Lauf
+laeufe-eigener-pause = Mein Lauf, Pause

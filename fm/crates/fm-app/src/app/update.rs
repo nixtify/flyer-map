@@ -157,7 +157,8 @@ impl Updates {
     }
 
     fn settle(self) {
-        if !self.there.get_value() {
+        // (after a fault the card for it stays until the person answers it: whichever way they take leads to the new version)
+        if !self.there.get_value() || crate::has_crashed() {
             return;
         }
         let next = next(self.moment());
@@ -197,6 +198,7 @@ impl Updates {
                 || (ui.studio.get_untracked() && ui.form.get_untracked() == Form::Phone)
                 || ui.searching.get_untracked()
                 || ui.choosing.get_untracked()
+                || ui.menu.get_untracked()
                 || ui.locate.get_untracked() != Locate::Off
                 // a window of the browser's own kind (the QR scanner)
                 || document().query_selector("dialog[open]").ok().flatten().is_some()

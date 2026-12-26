@@ -302,7 +302,16 @@ impl Device {
         if self.base.sheets.contains_key(blatt) || self.opening.contains_key(blatt) || validate::id(blatt.gebiet.as_str()).is_err() {
             return Vec::new();
         }
+        if self.is_new(&blatt.gebiet) {
+            self.await_news(blatt.clone());
+            return Vec::new();
+        }
         vec![self.fetch(blatt.clone(), now)]
+    }
+
+    /// Was this Gebiet drawn on this device, and the server has not said yet that it is there?
+    pub(crate) fn is_new(&self, gebiet: &fm_domain::GebietId) -> bool {
+        !self.base.world.gebiete.contains_key(gebiet) && self.seen.gebiete.contains_key(gebiet)
     }
 
     /// Let the marks and notes of a Gebiet go (it is no longer shown). Pending edits in it stay pending.

@@ -13,3 +13,4 @@ gebiete-keins-weg = Areas are drawn on the map. Houses and streets are then adde
 gebiete-abholen-in = Collecting · in { $gebiet }
 gebiete-abholen = Collecting
 gebiete-keiner-gruppe = not in a group yet
+gebiete-prozent = { $prozent }%

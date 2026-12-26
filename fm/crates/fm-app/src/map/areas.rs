@@ -11,7 +11,8 @@ use super::{
     view::with,
 };
 use crate::{app::state::Ui, core::Core, model::overview};
-use fm_domain::{Art, GebietId, World};
+use fm_client::Device;
+use fm_domain::{Art, Gebiet, GebietId, World};
 use leptos::prelude::*;
 use serde_json::{json, Value};
 use std::{
@@ -24,8 +25,11 @@ use std::{
 pub(super) const HOUSES_FROM: [f64; 2] = [12.0, 13.0];
 /// The edge, and of the Gebiet worked in (px).
 const EDGE: [f64; 2] = [2.5, 3.5];
+/// The edge of the Gebiet chosen in the feed.
+const EDGE_CHOSEN: f64 = 6.0;
 
-/// `yes` where the map was told `flag` of a Gebiet: `on`, it is the one worked in; `seen`, its houses are shown.
+/// `yes` where the map was told `flag` of a Gebiet: `on`, it is the one worked in; `seen`, its houses are shown; `chosen`, it stands beside
+/// the feed.
 fn told(flag: &str, yes: Value, no: Value) -> Value {
     json!(["case", ["boolean", ["feature-state", flag], false], yes, no])
 }
@@ -48,10 +52,11 @@ pub(super) fn fill(c: &Colors) -> Value {
 }
 
 pub(super) fn line() -> Value {
+    let edge = |part: f64| told("chosen", json!(EDGE_CHOSEN * part), told("on", json!(EDGE[1] * part), json!(EDGE[0] * part)));
     json!({"id": "areas-line", "type": "line", "source": AREAS, "layout": {"line-join": "round"}, "paint": {
-        "line-color": ["get", "color"], "line-width": told("on", json!(EDGE[1]), json!(EDGE[0])),
+        "line-color": ["get", "color"], "line-width": edge(1.0),
         // inside its own outline: where two Gruppen meet, both colours are to be seen
-        "line-offset": told("on", json!(EDGE[1] / 2.0), json!(EDGE[0] / 2.0)),
+        "line-offset": edge(0.5),
         "line-dasharray": ["case", ["==", ["get", "art"], "abholen"], ["literal", [2, 1.5]], ["literal", [1, 0]]]}})
 }
 
@@ -106,16 +111,17 @@ fn spots(outlines: &[Outline]) -> Vec<signs::Spot> {
 /// How far each Gebiet is, in percent; `None`: not known here.
 type Levels = BTreeMap<GebietId, Option<u32>>;
 
-/// The Gebiet worked in, and those whose houses are shown (that one too).
+/// The Gebiet worked in, those whose houses are shown (that one too), and the one that stands beside the feed.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Open {
     on: Option<GebietId>,
     seen: BTreeSet<GebietId>,
+    chosen: Option<GebietId>,
 }
 
 impl Open {
     fn flags(&self, key: &GebietId) -> Value {
-        json!({"on": self.on.as_ref() == Some(key), "seen": self.seen.contains(key)})
+        json!({"on": self.on.as_ref() == Some(key), "seen": self.seen.contains(key), "chosen": self.chosen.as_ref() == Some(key)})
     }
 }
 
@@ -140,7 +146,7 @@ impl Told {
             measure::feed(map, AREAS, &areas(&at.1));
             measure::feed(map, SIGNS, &signs::data(&spots(&at.1), levels));
             // the map keeps what it was told of a key through new data, also of one that has parts now and is told no percent any more
-            at.1.iter().for_each(|o| Self::tell(map, &o.key, &json!({"on": false, "seen": false, "p": null})));
+            at.1.iter().for_each(|o| Self::tell(map, &o.key, &json!({"on": false, "seen": false, "chosen": false, "p": null})));
         }
         for (key, percent) in levels.iter().filter(|(key, p)| self.levels.get(*key) != Some(*p)) {
             bridge::tell(map, AREAS, key.as_str(), &json!({ "p": percent }).to_string());
@@ -148,7 +154,7 @@ impl Told {
                 signs::change(map, key, *percent);
             }
         }
-        let known: BTreeSet<&GebietId> = [&self.open, &open].into_iter().flat_map(|o| o.seen.iter().chain(&o.on)).collect();
+        let known: BTreeSet<&GebietId> = [&self.open, &open].into_iter().flat_map(|o| o.seen.iter().chain(&o.on).chain(&o.chosen)).collect();
         for key in known.into_iter().filter(|key| self.open.flags(key) != open.flags(key)) {
             Self::tell(map, key, &open.flags(key));
         }
@@ -160,15 +166,22 @@ impl Told {
 pub fn follow(core: Core, ui: Ui, epoch: RwSignal<u32>, city: Signal<Vec<GebietId>>) {
     let drawn = Memo::new(move |_| core.read(|i| outlines(i.device.world())).unwrap_or_default());
     let drawn = Memo::new(move |_| Arc::new(drawn.get()));
+    let aufgabe = Memo::new(move |_| ui.feeding.with(|f| f.as_ref().map(|f| f.aufgabe)));
     let levels = Memo::new(move |_| {
-        let of = |o: &Outline| core.peek(|i| i.device.world().gebiet(&o.key).map(|g| overview::progress(&i.device, g).map(|p| p.percent()))).flatten();
+        let aufgabe = aufgabe.get();
+        let far = |device: &Device, g: &Gebiet| match aufgabe {
+            Some(aufgabe) => overview::progress_in(device, g, aufgabe),
+            None => overview::progress(device, g),
+        };
+        let of = |o: &Outline| core.peek(|i| i.device.world().gebiet(&o.key).map(|g| far(&i.device, g).map(|p| p.percent()))).flatten();
         core.rev.track();
         drawn.with(|all| all.iter().filter(|o| !o.parted).filter_map(|o| Some((o.key.clone(), of(o)?))).collect::<Levels>())
     });
     Effect::new(move |told: Option<Told>| {
         let at = (epoch.get(), drawn.get());
         let on = ui.working.get();
-        let open = Open { seen: city.get().into_iter().chain(on.clone()).collect(), on };
+        let chosen = ui.feeding.with(|f| f.as_ref().and_then(|f| f.gebiet.clone()));
+        let open = Open { seen: city.get().into_iter().chain(on.clone()).collect(), on, chosen };
         let told = told.unwrap_or_default();
         // (no map yet, or it is in use: `epoch` moves when it is there)
         levels.with(|levels| with(|h| told.follow(&h.map, at, levels, open))).unwrap_or_default()

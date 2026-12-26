@@ -11,14 +11,16 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 ## A. Was die App kann
 
 **Navigation (Telefon und Tablet; der Desktop hat Seitenleiste, Liste und Details rechts, N8)**
-- N1 Startfeld: die leere Suchleiste klappt Orte (Gebiete, Läufe, Team, Einladen), „Gerade unterwegs“ und die eigenen Gebiete auf; Tippen
-  macht die Suche daraus (Straßen, Häuser, Gebiete, Personen, Befehle; Umlaute und Groß/Klein egal, ein Tippfehler verziehen).
+- N1 Kachelmenü: der Knopf unten links klappt die Orte auf (Läufe, Gebiete, Team, Fortschritt, Einladen, Hilfe, Einstellungen; nur, was man darf), jeder mit der
+  Zahl, die zählt, darüber die Restzeit der Aktion. Suche: Straßen, Häuser, Gebiete, Personen, Befehle (leer: die Befehle); Umlaute und Groß/Klein
+  egal, ein Tippfehler verziehen.
   Adressen findet sie in allen Gebieten der Aktion und sagt, wenn Karten dafür noch fehlen.
 - N2 Seiten: jeder Bereich ist am Handy Vollbild, unten links Zurück (Schritt für Schritt), unten rechts höchstens drei Aktionen; Listen mit Filter. U11: Suche in allen langen Listen.
-- N3 Avatar: Einstellungen mit Konto und Hilfe. N4: „X unterwegs“ als Punkt mit Zahl in der Leiste.
-- N5 Marker: der eine Knopf unten. Wählt das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird
-  zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
-- N6 Kartenknöpfe: Näher, Weiter weg, Mein Standort, Alle Gebiete zeigen; Kompass nur bei gedrehter Karte. Mein Standort verlässt das Gerät nie.
+- N3 Stand: die Suchleiste nennt das Gebiet, um das es geht, und wie weit es ist (sonst alle zusammen), mit einer dünnen Linie am unteren Rand; ein Tipp
+  öffnet es. N4: Wie viele Läufe laufen, steht auf der Kachel.
+- N5 Knöpfe unten rechts: Mein Standort, Lauf starten (im eigenen Lauf seine Uhr), Markieren; nur, was man darf. Markieren führt im eigenen Lauf direkt hinein;
+  sonst wählt es das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
+- N6 Kartenknöpfe rechts: Näher, Weiter weg, Alle Gebiete zeigen, beim Markieren auch Mein Standort; Kompass nur bei gedrehter Karte. Mein Standort verlässt das Gerät nie.
 - N7 Karte auf Zuruf: Tipp auf leere Karte blendet alles Schwebende aus; beim Ziehen treten die Knöpfe zurück. Die Zeile mit den Quellen der Karte bleibt immer stehen.
 - N9 Alle Häuser: das Auge in den Kartenknöpfen zeigt die Häuser aller Gebiete, die man lesen darf, sobald die Karte nah genug ist (höchstens
   40 Gebiete im Bild). Weiter weg bleibt es bei Grün und Prozent. Es bleibt an, bis man es ausschaltet, auch nach einem Neustart.
@@ -132,13 +134,17 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W8 Sicherheit mit Angriffstests prüfen und verbessern.
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.
-- W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig: melden mit einem Satz, Logs vorher ansehen
-  oder weglassen, ohne Netz warten lassen, Liste für die Leitung (Offenes zuerst) mit Suche und Abhaken. An jeder Fehlermeldung
+- W10 Fehler oder Idee aus der App melden, technische Logs nur auf eigene Auswahl. Fertig: melden mit einem Satz, vorher alles ansehen,
+  was gesendet wird (der Schalter für die Logs ist anfangs aus, nur für die Leitung an), ohne Netz warten lassen, Liste für die Leitung mit Suche und Abhaken.
+  „Wo hakt es?“ ist freiwillig, reicht aber auch ohne Text; über die Suche („Problem melden“) beginnt das Melden damit. Schwere Fehler (Abgleich,
+  Anmelden, oder das Log zeigt, dass Arbeit verloren gehen kann) stehen vor dem übrigen Offenen, gefiltert wird nach Art und Bereich. An jeder Fehlermeldung
   in einer Aktion steht „Melden“ und nimmt ihre Worte mit, nach einem Absturz auch. Vor dem Beitreten geht es nicht, dort gibt es noch keine Leitung.
 - W11 Statistik: Fortschritt aller Gebiete mit ihren beendeten Läufen, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung (Personenstunden, Häuser je
   Personenstunde je Gruppe und Gebiet, Personen je Lauf), CSV. Gerechnet wird in `fm-bilanz`. Beendete Läufe bleiben für immer im Schnappschuss.
   Läuft ein Einsammel-Lauf 12 Stunden ohne Pause, gilt er als vergessen: seine Häuser zählen, seine Zeit nicht. Ein als fertig gemeldetes Gebiet steht bei
   100 % mit dem Hinweis, dass es als Ganzes gemeldet ist. Seine geschätzte Dauer steht nur in der Zeitleiste, weil niemand sagt, wie viele unterwegs waren.
+  Ein kleiner Umschalter zeigt statt der Gebiete die beendeten Läufe nach Tag. Am PC steht die Zeitleiste des gewählten Gebiets neben allen Gebieten,
+  die Karte zeigt es im Stand der gewählten Aufgabe, und die Liste links macht so lange Platz.
   Fortschritt und Zeitleiste sagen auch, wie lang die Straßen und wie groß die Fläche sind. Gezählt werden die Straßen beim Anheften der Karte
   (`MapPins.streets_m`): Gebiete von vorher sagen nur ihre Fläche, bis ihre Karte neu gemacht wird,
   also bis ihr Umriss sich ändert. Eine Straße auf der Grenze zählt in beiden Gebieten, wenn in beiden Häuser daran stehen.
@@ -193,6 +199,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - **Zu lange Dateien teilen** (über 300 Zeilen): `fm-app/src/core/mod.rs`, `fm-app/src/map/layers.rs`, `fm-app/src/screens/start.rs`,
   `fm-app/src/map/view.rs`, `fm-client/src/device.rs`, `fm-client/tests/device.rs`.
 - Die Engine aus der Byte-Gleichheit mit v5 lösen (camelCase, JS-Zahlenformat); die Testvektoren in `fm-pack` bleiben als Verhaltensprüfung.
+- Abmelden, seltene Reste: Ein anderer Tab kann seine Kopie oder sein Protokoll knapp nach dem Löschen noch einmal ablegen, und antwortet
+  IndexedDB gar nicht, wartet das Abmelden darauf ohne Zeitgrenze (`fm-app/src/core/abmelden.rs`).
 - Kommentare und Namen bereinigen, die noch „aus 6“ oder „v5 request“ sagen.
 
 ## V. Aus v5, noch nicht in Version 8

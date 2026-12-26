@@ -1,14 +1,17 @@
-//! Reporting a fault or an idea, and reading what was reported (FEATURES.md W10). Reporting takes one sentence; the log goes along unless the person
-//! leaves it out, and they can read before what goes. Who manages the Aktion has the list, reads and ticks off.
+//! Reporting a fault or an idea, and reading what was reported (FEATURES.md W10). Reporting takes one sentence; the log goes along only when the
+//! person chooses it, and they can read before all that goes. Who manages the Aktion has the list, reads and ticks off.
+mod bereich;
 mod board;
 mod eine;
+mod entwurf;
 mod liste;
 mod log;
 mod melden;
 
+pub use bereich::MeldungenBereich;
 pub use eine::{Meldung, MeldungLog};
 pub use liste::Meldungen;
-pub use melden::{about, Melden, MeldenLog};
+pub use melden::{about, Melden, MeldenBereich, MeldenLog};
 
 use crate::{
     app::state::{Place, Ui},
@@ -29,7 +32,7 @@ pub fn can_report(core: Core) -> bool {
 pub fn on_failed(core: Core, ui: Ui) -> OnFailed {
     OnFailed {
         label: Callback::new(|()| t().meldung_titel()),
-        when: Signal::derive(move || can_report(core) && !ui.place.with(|p| matches!(p, Some(Place::Melden | Place::MeldenLog)))),
+        when: Signal::derive(move || can_report(core) && !ui.place.with(|p| matches!(p, Some(Place::Melden | Place::MeldenBereich | Place::MeldenLog)))),
         run: Callback::new(move |said: String| about(core, ui, &said)),
     }
 }

@@ -12,31 +12,60 @@ pub enum Step {
     Deriving,
     /// The finished part goes up.
     Uploading,
-    /// The parts are put together and the houses counted.
+    /// The part is up. Once all are, they are put together and the houses counted.
     Pinning,
     /// It did not work; the words say why.
     Failed(String),
+}
+
+impl Step {
+    /// How many of the three steps of a part lie behind it.
+    fn behind(&self) -> u32 {
+        match self {
+            Step::Loading | Step::Asking(_) | Step::Failed(_) => 0,
+            Step::Deriving => 1,
+            Step::Uploading => 2,
+            Step::Pinning => 3,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Making {
     /// The name of the Gebiet.
     pub name: String,
-    /// Which part (from 1) of how many.
-    pub part: u32,
-    pub parts: u32,
-    pub step: Step,
+    /// Where each part is: several are under way at a time.
+    pub parts: Vec<Step>,
 }
 
 impl Making {
-    pub fn failed(&self) -> bool {
-        matches!(self.step, Step::Failed(_))
+    pub fn new(name: String, parts: u32) -> Making {
+        Making { name, parts: vec![Step::Loading; parts.max(1) as usize] }
     }
 
-    /// "Kartendaten laden · Teil 2 von 4 · overpass-api.de".
+    /// The part (from 1) has come to this step.
+    pub fn at(&mut self, part: u32, step: Step) {
+        if let Some(at) = self.parts.get_mut(part.saturating_sub(1) as usize) {
+            *at = step;
+        }
+    }
+
+    fn failure(&self) -> Option<&String> {
+        self.parts.iter().find_map(|s| if let Step::Failed(why) = s { Some(why) } else { None })
+    }
+
+    pub fn failed(&self) -> bool {
+        self.failure().is_some()
+    }
+
+    /// "Kartendaten laden · Teil 2 von 4 · overpass-api.de": the part that is furthest behind is what is waited for.
     pub fn words(&self) -> String {
-        let part = if self.parts > 1 { format!(" · {}", t().karte_daten_teil(self.part, self.parts)) } else { String::new() };
-        match &self.step {
+        if let Some(why) = self.failure() {
+            return why.clone();
+        }
+        let Some((n, step)) = self.parts.iter().enumerate().min_by_key(|(_, s)| s.behind()) else { return String::new() };
+        let part = if self.parts.len() > 1 { format!(" · {}", t().karte_daten_teil(n as u32 + 1, self.parts.len() as u32)) } else { String::new() };
+        match step {
             Step::Loading => format!("{}{part}", t().karte_daten_laden()),
             Step::Asking(host) => format!("{}{part} · {host}", t().karte_daten_laden()),
             Step::Deriving => format!("{}{part}", t().karte_daten_rechnen()),
@@ -48,15 +77,10 @@ impl Making {
 
     /// How far, in percent: three steps for each part, one at the end.
     pub fn percent(&self) -> u32 {
-        let total = self.parts.max(1) * 3 + 1;
-        let done = match self.step {
-            Step::Loading | Step::Asking(_) => (self.part.max(1) - 1) * 3,
-            Step::Deriving => (self.part.max(1) - 1) * 3 + 1,
-            Step::Uploading => (self.part.max(1) - 1) * 3 + 2,
-            Step::Pinning => self.parts.max(1) * 3,
-            Step::Failed(_) => return 0,
-        };
-        done * 100 / total
+        if self.failed() {
+            return 0;
+        }
+        self.parts.iter().map(Step::behind).sum::<u32>() * 100 / (self.parts.len() as u32 * 3 + 1)
     }
 }
 
@@ -64,28 +88,39 @@ impl Making {
 mod tests {
     use super::*;
 
-    fn at(part: u32, parts: u32, step: Step) -> Making {
-        Making { name: "Nord".into(), part, parts, step }
+    fn at(steps: &[Step]) -> Making {
+        Making { name: "Nord".into(), parts: steps.to_vec() }
     }
 
     #[test]
-    fn every_step_says_what_happens_and_how_far_it_is() {
-        assert_eq!(at(2, 4, Step::Asking("overpass-api.de".into())).words(), "Kartendaten laden · Teil 2 von 4 · overpass-api.de");
-        assert_eq!(at(1, 2, Step::Loading).words(), "Kartendaten laden · Teil 1 von 2", "our own server needs no name");
-        assert_eq!(at(1, 1, Step::Deriving).words(), "Straßen berechnen", "one part needs no count");
-        assert_eq!(at(3, 4, Step::Uploading).words(), "Hochladen · Teil 3 von 4");
-        assert_eq!(at(4, 4, Step::Pinning).words(), "Häuser zählen");
-        let steps = [
-            at(1, 2, Step::Asking("a".into())),
-            at(1, 2, Step::Deriving),
-            at(1, 2, Step::Uploading),
-            at(2, 2, Step::Asking("a".into())),
-            at(2, 2, Step::Pinning),
-        ];
-        let p: Vec<u32> = steps.iter().map(Making::percent).collect();
-        assert_eq!(p, [0, 14, 28, 42, 85]);
-        assert!(p.windows(2).all(|w| w[0] < w[1]), "it only goes forward");
-        let failed = at(2, 4, Step::Failed("Die Kartendatenquelle …".into()));
-        assert!(failed.failed() && failed.words().starts_with("Die Kartendatenquelle"));
+    fn it_names_the_part_that_is_waited_for() {
+        use Step::*;
+        let asking = || Asking("overpass-api.de".into());
+        assert_eq!(at(&[Pinning, asking(), Loading, Uploading]).words(), "Kartendaten laden · Teil 2 von 4 · overpass-api.de");
+        assert_eq!(at(&[Loading, Uploading]).words(), "Kartendaten laden · Teil 1 von 2", "our own server needs no name");
+        assert_eq!(at(&[Deriving]).words(), "Straßen berechnen", "one part needs no count");
+        assert_eq!(at(&[Pinning, Pinning, Uploading, Pinning]).words(), "Hochladen · Teil 3 von 4");
+        assert_eq!(at(&[Pinning, Pinning]).words(), "Häuser zählen");
+    }
+
+    #[test]
+    fn it_only_goes_forward_in_whatever_order_the_parts_come() {
+        let mut making = Making::new("Nord".into(), 2);
+        let mut seen = vec![making.percent()];
+        for (part, step) in
+            [(2, Step::Uploading), (1, Step::Asking("a".into())), (2, Step::Pinning), (1, Step::Deriving), (1, Step::Uploading), (1, Step::Pinning)]
+        {
+            making.at(part, step);
+            seen.push(making.percent());
+        }
+        assert_eq!(seen, [0, 28, 28, 42, 57, 71, 85]);
+        making.at(3, Step::Loading);
+        assert_eq!(making.percent(), 85, "there is no third part");
+    }
+
+    #[test]
+    fn one_part_that_failed_is_the_whole_that_failed() {
+        let failed = at(&[Step::Uploading, Step::Failed("Die Kartendatenquelle …".into()), Step::Loading]);
+        assert!(failed.failed() && failed.words().starts_with("Die Kartendatenquelle") && failed.percent() == 0);
     }
 }

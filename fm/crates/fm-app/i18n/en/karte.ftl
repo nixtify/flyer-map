@@ -23,6 +23,7 @@ karte-daten-teil = Part { $n } of { $von }
 karte-daten-rechnen = Working out streets
 karte-daten-hochladen = Uploading
 karte-daten-zaehlen = Counting houses
+karte-daten-nicht-gemacht = Map not made: { $grund }
 karte-fortschritt = { $prozent }%
 karte-fortschritt-unbekannt = ?%
 karte-haeuser-alle = Show houses of all areas

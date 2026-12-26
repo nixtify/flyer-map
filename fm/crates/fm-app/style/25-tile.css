@@ -1,0 +1,28 @@
+/* Tiles (src/ui/tile.rs): three columns, one wider than the others where a name needs it. The first is two wide and coloured, the
+   last one fills its row. The symbol and the value stand on top, the name below. */
+.tiles { --tile-h: 5.75rem; display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); grid-auto-rows: var(--tile-h); gap: 0.25rem; }
+.tile {
+  display: grid; grid-template: "icon value" 1fr "name name" auto / auto minmax(min-content, 1fr); gap: 0.25rem; min-width: 0; padding: 0.75rem 0.625rem; border-radius: var(--shape-lg-inc);
+  background: var(--surface-high); color: var(--on-surface); --ink: var(--on-surface); text-align: start; transition: border-radius var(--move-fast);
+}
+.tile:active { border-radius: var(--shape-md); }
+.tile .icon { grid-area: icon; }
+.tile-value { grid-area: value; justify-self: end; font: var(--type-label-l); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile-name { grid-area: name; font: var(--type-label-l); letter-spacing: -0.01em; white-space: nowrap; }
+.tile:first-child { grid-column: span 2; background: var(--primary-container); color: var(--on-primary-container); --ink: var(--on-primary-container); }
+.tile:first-child .tile-name { font: var(--type-title-l); }
+/* one more than there are, since the first counts twice: one left over in its row fills all of it, two fill the rest */
+.tile:last-child:nth-child(3n + 1) { grid-column: span 2; }
+.tile:last-child:nth-child(3n), .tile:only-child { grid-column: 1 / -1; }
+/* the narrowest phones: two columns, so the names fit in a wide typeface too, and rows a little lower. The last one fills its row here as well. */
+@media (max-width: 22rem) {
+  .tiles { --tile-h: 5rem; grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
+  .tile:last-child:nth-child(n) { grid-column: auto; }
+  .tile:last-child:nth-child(even), .tile:only-child:nth-child(n) { grid-column: 1 / -1; }
+}
+/* a phone held sideways has no height for a symbol over its name */
+@media (max-height: 28rem) {
+  .tiles { --tile-h: 3rem; }
+  .tile { grid-template: "icon name value" 1fr / auto auto 1fr; align-items: center; gap: 0.5rem; padding-block: 0; }
+  .tile:first-child .tile-name { font: var(--type-title); }
+}
