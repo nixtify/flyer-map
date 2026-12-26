@@ -11,6 +11,7 @@ use crate::{
         words,
     },
     platform::worker::{self, Looked},
+    screens::meldung::{is_reporting, unsent},
     text::t,
     ui::Snack,
 };
@@ -34,6 +35,8 @@ pub enum Found {
     There,
     /// It is there, but words that somebody typed would be lost.
     Typing,
+    /// It is there, but a Meldung is begun and not sent.
+    Reporting,
     /// It is there, but the device has no room for edits that are not sent yet.
     Full,
     Broken,
@@ -165,8 +168,9 @@ impl Updates {
         if self.asked.get_value() {
             // whoever asked is only ever kept waiting by something unsaved
             self.found.set(Some(match next {
-                Next::Wait if store::outbox_safe() => Found::Typing,
-                Next::Wait => Found::Full,
+                Next::Wait if !store::outbox_safe() => Found::Full,
+                Next::Wait if unsent() => Found::Reporting,
+                Next::Wait => Found::Typing,
                 _ => Found::There,
             }));
         }
@@ -190,10 +194,11 @@ impl Updates {
         let marking = ui.working.with_untracked(Option::is_some);
         let out = self.core.peek(|i| i.device.lauf().is_some()).unwrap_or(false);
         Moment {
-            unsaved: writing() || !store::outbox_safe(),
+            unsaved: writing() || unsent() || !store::outbox_safe(),
             wanted: self.wanted.get_value(),
             asked: self.asked.get_value(),
-            at_work: marking || begun(self.core, ui) || out || kept_on_device() == Some(false),
+            // (picking a picture for a Meldung puts the app out of sight)
+            at_work: marking || begun(self.core, ui) || ui.place.with_untracked(is_reporting) || out || kept_on_device() == Some(false),
             reading: ui.place.with_untracked(Option::is_some)
                 || (ui.studio.get_untracked() && ui.form.get_untracked() == Form::Phone)
                 || ui.searching.get_untracked()
