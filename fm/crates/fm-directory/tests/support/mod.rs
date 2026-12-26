@@ -32,6 +32,8 @@ pub struct Reply {
     pub cookie: Option<String>,
     /// Every cookie that was set, as a browser sends them back.
     pub cookies: String,
+    /// What the server says it asked of its database: `2 q, 1 b` are two trips that read and one that writes.
+    pub trips: String,
 }
 
 impl Reply {
@@ -65,6 +67,13 @@ impl Db for TestDb {
             let_others_in().await;
         }
         self.inner.all(stmt).await
+    }
+
+    async fn read<const N: usize>(&self, stmts: [Stmt; N]) -> Result<[Vec<Row>; N], DbError> {
+        if self.waits.get() {
+            let_others_in().await;
+        }
+        self.inner.read(stmts).await
     }
 
     async fn batch(&self, stmts: &[Stmt]) -> Result<Vec<u64>, DbError> {
@@ -173,7 +182,8 @@ impl World {
         }
         let response = self.app.handle(&request).await.expect("a /v6 route");
         let set: Vec<_> = response.headers.iter().filter(|(n, _)| n == "set-cookie").filter_map(|(_, c)| c.split(';').next()).collect();
-        Reply { status: response.status, json: response.body_json(), cookie: set.first().map(|c| c.to_string()), cookies: set.join("; ") }
+        let trips = response.header("server-timing").and_then(|t| t.split('"').nth(1)).unwrap_or_default().to_string();
+        Reply { status: response.status, json: response.body_json(), cookie: set.first().map(|c| c.to_string()), cookies: set.join("; "), trips }
     }
 
     pub fn call(&self, method: &str, path: &str, body: Option<Value>, cookie: Option<&str>) -> Reply {
@@ -230,7 +240,7 @@ impl World {
         let request = Request::new("GET", &format!("{ORIGIN}/v6/aktionen/{aktion}/live")).with_header("cookie", cookie).with_header("origin", origin);
         match futures::executor::block_on(self.app.live_link(&request)).expect("a live route") {
             Ok(link) => Ok(self.app.akteure.connect(link)),
-            Err(f) => Err(Reply { status: f.code.status(), json: f.response().body_json(), cookie: None, cookies: String::new() }),
+            Err(f) => Err(Reply { status: f.code.status(), json: f.response().body_json(), cookie: None, cookies: String::new(), trips: String::new() }),
         }
     }
 

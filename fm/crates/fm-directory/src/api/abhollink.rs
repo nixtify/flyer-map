@@ -1,14 +1,14 @@
 //! The Abhol-Link of an Aktion: one link for everybody who helps to collect, in every Gebiet and in no Gruppe. Whoever may let people collect without an end
 //! gets the same one, today and next week, on whatever device they are; so its code is kept, sealed.
 use super::{
-    invites::{handed_out, new_row, public, record_made},
+    invites::{handed_out, made, new_row, public},
     opt_int, Ctx,
 };
 use crate::{
     akteur::Akteure,
     auth::caller::access_of,
     directory::{
-        aktionen,
+        aktionen, audit,
         invites::{self, InviteRow},
     },
     error::{fail, Code, Done},
@@ -93,7 +93,7 @@ pub async fn ensure<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, aktion: &str
     let row = InviteRow { code_sealed: Some(sealed), ..new };
     let ours = invites::insert_abhollink(c.db, &row, &there.stale).await?;
     if ours {
-        record_made(c, me, &row).await?;
+        audit::record(c.db, c.now(), &made(me, &row)).await?;
     }
     // whoever of two at once came second shows the link of the first
     let (row, code) = kept(c, akteure, &grant).await?.open.ok_or_else(|| fail(Code::Unavailable, "try again"))?;

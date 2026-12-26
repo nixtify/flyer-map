@@ -48,8 +48,10 @@ pub async fn remove<D: Db>(c: &Ctx<'_, D>) -> Done {
     let code = text(&body, "code", 30)?;
     let (as_totp, as_recovery) =
         if code.chars().filter(|ch| !ch.is_whitespace()).count() <= 8 { (Some(code.as_str()), None) } else { (None, Some(code.as_str())) };
-    if !super::sign_in::check_second_factor(c, &me.person.id, as_totp, as_recovery).await? {
-        return Err(fail(Code::InvalidCredentials, "code wrong"));
+    if let Some(factor) = credentials::totp_of(c.db, &me.person.id).await?.filter(|t| t.confirmed_at.is_some()) {
+        if !super::sign_in::check_second_factor(c, &me.person.id, &factor, as_totp, as_recovery).await? {
+            return Err(fail(Code::InvalidCredentials, "code wrong"));
+        }
     }
     credentials::remove_totp(c.db, &me.person.id).await?;
     audit::record(

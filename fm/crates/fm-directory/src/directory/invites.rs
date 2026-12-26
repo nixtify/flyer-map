@@ -1,4 +1,5 @@
-//! Invitations. The code is not stored, only its hash (but for the Abhol-Link, whose code is kept sealed); redeeming is one guarded update, so two devices cannot use the last place together.
+//! Invitations. The code is not stored, only its hash (but for the Abhol-Link, whose code is kept sealed); redeeming is one
+//! guarded update, so two devices cannot use the last place together.
 use super::grants::capabilities;
 use fm_host::{
     db::{decode, decode_one, stmt, Db, DbError, Param, Stmt},
@@ -59,7 +60,7 @@ impl InviteRow {
 }
 
 /// The one INSERT of an invitation: stored if `condition` holds, whose placeholders take `more`.
-fn insert_stmt(row: &InviteRow, condition: &str, more: Vec<Param>) -> Stmt {
+fn insert_if_stmt(row: &InviteRow, condition: &str, more: Vec<Param>) -> Stmt {
     let sql = format!("INSERT INTO invites (id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, plus, minus, lauf_id, code_sealed) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE {condition}");
     let mut p = params![
         row.id.as_str(),
@@ -85,8 +86,9 @@ fn insert_stmt(row: &InviteRow, condition: &str, more: Vec<Param>) -> Stmt {
     stmt(sql, p)
 }
 
-pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
-    db.batch(&[insert_stmt(row, "true", Vec::new())]).await.map(|_| ())
+/// The statement that stores an invitation (so it can be part of a larger batch).
+pub fn insert_stmt(row: &InviteRow) -> Stmt {
+    insert_if_stmt(row, "true", Vec::new())
 }
 
 /// Stores `row` as the Abhol-Link of its Aktion, unless another one is there. The `stale` ones give up their sealed code first (they are not
@@ -94,7 +96,7 @@ pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
 pub async fn insert_abhollink<D: Db>(db: &D, row: &InviteRow, stale: &[String]) -> Result<bool, DbError> {
     let mut batch: Vec<Stmt> = stale.iter().map(|id| stmt("UPDATE invites SET code_sealed = NULL WHERE id = ?", params![id])).collect();
     let none_yet = "NOT EXISTS (SELECT 1 FROM invites WHERE org_id = ? AND aktion_id = ? AND code_sealed IS NOT NULL)";
-    batch.push(insert_stmt(row, none_yet, params![row.org_id.as_str(), row.aktion_id.clone()]));
+    batch.push(insert_if_stmt(row, none_yet, params![row.org_id.as_str(), row.aktion_id.clone()]));
     Ok(db.batch(&batch).await?.last() == Some(&1))
 }
 

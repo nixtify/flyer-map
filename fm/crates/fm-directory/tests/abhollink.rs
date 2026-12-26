@@ -243,3 +243,13 @@ fn it_holds_as_many_hours_as_asked() {
     s.w.advance(1);
     assert_eq!(s.shown(&s.owner), Value::Null);
 }
+
+/// Not even a statement that forgets to ask can store a second one.
+#[test]
+fn the_database_itself_holds_one_per_aktion() {
+    let s = Setup::new();
+    s.ensure(&s.owner);
+    let other = s.w.post("/v6/invites", json!({ "role": "helper", "scope": s.whole() }), Some(&s.owner)).json["invite"]["id"].as_str().expect("id").to_string();
+    let seal = fm_host::db::stmt("UPDATE invites SET code_sealed = 'x' WHERE id = ?", fm_host::params![other]);
+    assert!(futures::executor::block_on(fm_host::db::Db::batch(&s.w.app.db, &[seal])).is_err());
+}

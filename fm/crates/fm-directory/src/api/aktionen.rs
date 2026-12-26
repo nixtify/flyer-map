@@ -22,13 +22,8 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
     if aktionen::organisation_name(c.db, &org_id).await?.is_none() {
         return Err(fail(Code::NotFound, "organisation not found"));
     }
-    aktionen::insert(c.db, &row).await?;
-    audit::record(
-        c.db,
-        c.now(),
-        &Event { actor: Some(&me.person.id), org: Some(&org_id), aktion: Some(&row.id), action: "aktion.create", target: Some(&row.id), detail: None },
-    )
-    .await?;
+    let event = Event { actor: Some(&me.person.id), org: Some(&org_id), aktion: Some(&row.id), action: "aktion.create", target: Some(&row.id), detail: None };
+    c.db.batch(&[aktionen::insert_stmt(&row), audit::record_stmt(c.now(), &event)]).await?;
     Ok(Response::json(201, &json!({ "aktion": row })))
 }
 
