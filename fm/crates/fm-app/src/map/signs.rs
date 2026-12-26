@@ -17,13 +17,17 @@ const HEAVY: &str = "Noto Sans Bold";
 const PLAIN: &str = "Noto Sans Regular";
 /// How large the words are at a zoom (px): as steps, between which they grow evenly.
 const SIZES: [(f64, f64); 4] = [(10.0, 12.0), (13.0, 15.0), (16.0, 21.0), (19.0, 28.0)];
-/// How wide "100 %" is where it first shows, and a letter of a name on average where names begin (px).
+/// How wide "100 %" is where it first shows (px).
 const PERCENT: f64 = 42.0;
-const LETTER: f64 = 7.5;
+/// How wide a letter of a name is on average, and how high a line, measured by the size of the words.
+const LETTER: f64 = 0.58;
+const HIGH: f64 = 1.15;
+/// A name comes only where it leaves clear room around itself: the Gebiet is to be this much wider and higher than the words.
+const ROOM: f64 = 1.5;
 /// Where a name is broken into lines (letters).
 const LINE: usize = 14;
 /// The zoom steps at which a name may begin: further out the percent stands alone, from the last on every Gebiet has its name.
-const NAMES: std::ops::RangeInclusive<i32> = 10..=16;
+const NAMES: std::ops::RangeInclusive<i32> = 10..=18;
 
 /// Where the words of a Gebiet stand, and their place in the order in which they find room.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,22 +36,35 @@ pub struct Spot {
     pub name: String,
     pub at: [f64; 2],
     pub rank: usize,
-    /// The first zoom step at which the percent is not wider than the Gebiet by more than half, and the first for the name.
+    /// The first zoom step at which the percent is not wider than the Gebiet by more than half, and the first at which the name has clear room.
     pub from: i32,
     pub named: i32,
 }
 
 impl Spot {
     pub fn of(key: GebietId, name: &str, ring: &[[f64; 2]], rank: usize) -> Spot {
-        let (at, width) = middle(ring);
-        // the world is 512 px wide at zoom 0. Whole steps, because the map asks a filter only at those: at the step before the one the words
-        // fit in they still say something, further out they would only hide the green of the neighbours
-        let from = |px: f64| (px * 360.0 / (512.0 * width.max(1e-9))).log2().floor() as i32;
+        let (at, width, height) = middle(ring);
+        // the world is 512 px wide at zoom 0, and higher by degrees the further from the equator. Whole steps, because the map asks a filter only at
+        // those: at the step before the one the percent fits in it still says something, further out it would only hide the green of the neighbours
+        let px = |degrees: f64, zoom: i32| degrees * 512.0 / 360.0 * f64::from(zoom).exp2();
+        let from = (PERCENT / px(width.max(1e-9), 0)).log2().floor() as i32;
         let word = name.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0);
-        let widest = name.chars().count().min(LINE).max(word) as f64 * LETTER;
-        // (a name is to fit: over a percent alone nobody wonders which Gebiet it means, a name that sticks out does not tell)
-        Spot { key, name: name.trim().into(), at, rank, from: from(PERCENT), named: (from(widest) + 1).max(from(PERCENT)).clamp(*NAMES.start(), *NAMES.end()) }
+        let letters = name.chars().count();
+        let (widest, lines) = (letters.min(LINE).max(word) as f64, letters.div_ceil(LINE) as f64 + 1.0);
+        let fits = |zoom: &i32| {
+            let (size, high) = (size(f64::from(*zoom)) * ROOM, height / at[1].to_radians().cos());
+            px(width, *zoom) >= widest * LETTER * size && px(high, *zoom) >= lines * HIGH * size
+        };
+        let named = NAMES.clone().find(|zoom| *zoom >= from && fits(zoom)).unwrap_or(*NAMES.end());
+        Spot { key, name: name.trim().into(), at, rank, from, named }
     }
+}
+
+/// How large the words are at a zoom (px), as the map reckons it from [`SIZES`].
+fn size(zoom: f64) -> f64 {
+    let step = SIZES.windows(2).find(|s| zoom <= s[1].0).unwrap_or(&SIZES[SIZES.len() - 2..]);
+    let along = ((zoom - step[0].0) / (step[1].0 - step[0].0)).clamp(0.0, 1.0);
+    step[0].1 + (step[1].1 - step[0].1) * along
 }
 
 pub(super) fn layer(c: &Colors) -> Value {
@@ -60,7 +77,7 @@ pub(super) fn layer(c: &Colors) -> Value {
     let mut size = vec![json!("interpolate"), json!(["linear"]), json!(["zoom"])];
     size.extend(SIZES.iter().flat_map(|(zoom, px)| [json!(zoom), json!(px)]));
     json!({"id": "signs", "type": "symbol", "source": SIGNS, "filter": [">=", ["zoom"], ["get", "from"]],
-        "layout": {"text-field": words, "text-font": [HEAVY], "text-size": size, "text-max-width": LINE as f64 * 0.6, "text-line-height": 1.15,
+        "layout": {"text-field": words, "text-font": [HEAVY], "text-size": size, "text-max-width": LINE as f64 * 0.6, "text-line-height": HIGH,
             "text-padding": 3, "symbol-sort-key": ["get", "rank"]},
         // close in, the words of the Gebiet worked in would lie on its houses
         "paint": {"text-color": c.sign_text, "text-halo-color": c.sign, "text-halo-width": 1.8, "text-halo-blur": 0.6,
@@ -86,29 +103,37 @@ pub fn change(map: &MlMap, key: &GebietId, percent: Option<u32>) {
     bridge::set_property(map, SIGNS, key.as_str(), "share", &words(percent));
 }
 
-/// Where in a Gebiet its sign has the most room to both sides: on the widest line across it, near its middle rather than at an end. And how wide the
-/// Gebiet is there (degrees).
-fn middle(ring: &[[f64; 2]]) -> ([f64; 2], f64) {
+/// Where the line on which `axis` is `v` runs through a Gebiet: from and to, on the other axis.
+fn inside(ring: &[[f64; 2]], axis: usize, v: f64) -> Vec<(f64, f64)> {
+    let mut cuts: Vec<f64> = (0..ring.len())
+        .map(|i| (ring[i], ring[(i + 1) % ring.len()]))
+        .filter(|(a, b)| (a[axis] > v) != (b[axis] > v))
+        .map(|(a, b)| a[1 - axis] + (b[1 - axis] - a[1 - axis]) * (v - a[axis]) / (b[axis] - a[axis]))
+        .collect();
+    cuts.sort_by(f64::total_cmp);
+    cuts.chunks_exact(2).map(|c| (c[0], c[1])).collect()
+}
+
+/// Where in a Gebiet its sign has the most room to both sides: on the widest line across it, near its middle rather than at an end. And how wide and
+/// how high the Gebiet is there (degrees).
+fn middle(ring: &[[f64; 2]]) -> ([f64; 2], f64, f64) {
     const LINES: i32 = 15;
     let (south, north) = ring.iter().fold((f64::MAX, f64::MIN), |(s, n), p| (s.min(p[1]), n.max(p[1])));
     let mut best = (f64::MIN, ring.first().copied().unwrap_or_default(), 0.0);
     for i in 1..=LINES {
         let up = f64::from(i) / f64::from(LINES + 1);
         let y = south + (north - south) * up;
-        let mut cuts: Vec<f64> = (0..ring.len())
-            .map(|i| (ring[i], ring[(i + 1) % ring.len()]))
-            .filter(|(a, b)| (a[1] > y) != (b[1] > y))
-            .map(|(a, b)| a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]))
-            .collect();
-        cuts.sort_by(f64::total_cmp);
-        for inside in cuts.chunks_exact(2) {
-            let room = (inside[1] - inside[0]) * (1.0 - (up - 0.5).abs());
+        for (west, east) in inside(ring, 1, y) {
+            let room = (east - west) * (1.0 - (up - 0.5).abs());
             if room > best.0 {
-                best = (room, [(inside[0] + inside[1]) / 2.0, y], inside[1] - inside[0]);
+                best = (room, [(west + east) / 2.0, y], east - west);
             }
         }
     }
-    (best.1, best.2)
+    let (_, at, width) = best;
+    // (the words stand on `at`: what counts is the nearer of the two edges above and below)
+    let height = inside(ring, 0, at[0]).into_iter().find(|(s, n)| *s <= at[1] && at[1] <= *n).map_or(0.0, |(s, n)| 2.0 * (at[1] - s).min(n - at[1]));
+    (at, width, height)
 }
 
 #[cfg(test)]
@@ -121,8 +146,9 @@ mod tests {
         assert!(near(middle(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0], [0.0, 0.0]]).0, [2.0, 1.0]));
         // a U: its middle is the gap, the bottom has the most room
         let u = [[0.0, 0.0], [10.0, 0.0], [10.0, 9.0], [8.0, 9.0], [8.0, 3.0], [2.0, 3.0], [2.0, 9.0], [0.0, 9.0], [0.0, 0.0]];
-        let (at, width) = middle(&u);
+        let (at, width, height) = middle(&u);
         assert!(fm_field::geo::contains(&u, at) && at[0] == 5.0 && width == 10.0, "{at:?}");
+        assert_eq!(height, 2.0 * at[1].min(3.0 - at[1]), "under the gap, not over all of it");
         assert_eq!(middle(&[]).0, [0.0, 0.0]);
     }
 
@@ -133,12 +159,21 @@ mod tests {
         let of = |name: &str, d: f64| Spot::of(GebietId::new("a"), name, &side(d), 0);
         let from = |d: f64| of("Nord", d).from;
         assert_eq!((from(0.0116), from(0.0232), from(0.0029)), (11, 10, 13));
+        // 34 px wide at zoom 11, 68 at 12, 135 at 13: a name that only just fits is none yet
         let named = |name: &str| of(name, 0.0116).named;
-        assert_eq!((named("Nord"), named("Alt Nord"), named("Donaudampfschifffahrt")), (11, 12, 14));
+        assert_eq!((named("Nord"), named("Stadt 45"), named("Donaudampfschifffahrt")), (12, 13, 15));
         // a long name is broken into lines, so it needs no more room than its longest word or one line
         assert_eq!(named("Altstadt am alten Hafen"), named("Altstadt Hafen"));
+        // a flat Gebiet has the width for a name long before it has the height
+        let flat = Spot::of(GebietId::new("a"), "Nord", &[[0.0, 0.0], [0.0116, 0.0], [0.0116, 0.002], [0.0, 0.002]], 0);
+        assert_eq!(flat.named, 15);
         // never before the percent, and close enough every one, however small
-        assert_eq!((of("N", 0.0029).named, of("Nordstadt", 0.0001).named), (13, 16));
+        assert_eq!((of("N", 0.0029).named, of("Nordstadt", 0.0001).named), (14, 18));
+    }
+
+    #[test]
+    fn the_words_are_reckoned_as_large_as_the_map_draws_them() {
+        assert_eq!((size(5.0), size(10.0), size(11.0), size(16.0), size(19.0), size(22.0)), (12.0, 12.0, 13.0, 21.0, 28.0, 28.0));
     }
 
     #[test]

@@ -2677,23 +2677,26 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   });
   const counts = {};
   const sizes = [];
-  for (const zoom of [10.5, 11, 11.7, 13]) {
+  for (const zoom of [10.5, 11, 12, 13]) {
     await page.evaluate(([center, zoom]) => window.__fmMap.jumpTo({ center, zoom }), [box, zoom]);
     await page.waitForTimeout(500);
     const signs = await page.evaluate(() => {
       const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const pen = new OffscreenCanvas(1, 1).getContext('2d');
+      const wide = Object.fromEntries(m.getSource('fm-areas').serialize().data.features.map((f) => { const xs = f.geometry.coordinates[0].map((p) => m.project(p).x); return [f.properties.key, Math.max(...xs) - Math.min(...xs)]; }));
       return [...new Map(m.queryRenderedFeatures({ layers: ['signs'] }).map((f) => [f.properties.key, f])).values()].map((f) => {
         const p = m.project(f.geometry.coordinates); const size = f.layer.layout['text-size']; pen.font = `bold ${size}px sans-serif`;
-        const lines = (m.getZoom() >= f.properties.named ? [f.properties.name] : []).concat(f.properties.share);
-        return { x: p.x, y: p.y, size, w: Math.max(...lines.map((l) => pen.measureText(l).width)), h: size * lines.length, on: p.x > 0 && p.x < c.width && p.y > 0 && p.y < c.height };
+        const lines = f.layer.layout['text-field'].sections.map((s) => s.text).join('').split('\n');
+        return { x: p.x, y: p.y, size, named: lines.length > 1, wide: wide[f.properties.key], w: Math.max(...lines.map((l) => pen.measureText(l).width)), h: size * lines.length, on: p.x > 0 && p.x < c.width && p.y > 0 && p.y < c.height };
       });
     });
     const covered = signs.filter((a, i) => signs.some((b, k) => k > i && Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2)).length;
     ok(covered === 0, `green: at zoom ${zoom} no sign covers another (${signs.length} signs, ${covered} covered)`);
     counts[zoom] = signs.length;
+    const [names, tight] = [signs.filter((s) => s.named), signs.filter((s) => s.named && s.w * 1.2 > s.wide)];
+    ok(zoom < 13 ? names.length === 0 : names.length === signs.length && tight.length === 0, `green: at zoom ${zoom} a name stands only where it leaves clear room (${names.length} names, ${tight.length} tight)`);
     if (signs.length) sizes.push(signs[0].size);
   }
-  ok(counts[10.5] === 0 && counts[11] >= 20 && counts[11.7] >= 45, `green: too far out the green alone, then the signs (${JSON.stringify(counts)})`);
+  ok(counts[10.5] === 0 && counts[11] >= 20 && counts[12] >= 45, `green: too far out the green alone, then the signs (${JSON.stringify(counts)})`);
   ok(sizes.length === 3 && sizes[0] < sizes[1] && sizes[1] < sizes[2], `green: the words grow with the map (${sizes.map((s) => s.toFixed(1)).join(', ')} px)`);
   await page.evaluate((center) => window.__fmMap.jumpTo({ center, zoom: 11.7 }), box);
   await shot(page, 'green-1280');
