@@ -5,8 +5,8 @@ use crate::{
 };
 use fm_aktion::{Fault, Out, Read};
 use fm_client::{Do, Notice};
-use fm_domain::Body;
-use fm_protocol::{ClientFrame, ServerMsg};
+use fm_domain::{BlattId, Body, Key, OpId, Reason};
+use fm_protocol::{ClientFrame, ClientMsg, ServerMsg};
 
 impl Sim {
     pub(crate) fn route(&mut self, outs: Vec<Out>) {
@@ -36,6 +36,7 @@ impl Sim {
 
     /// The connection of a phone is gone. `lost`: with everything that was on the way.
     pub(crate) fn hang_up(&mut self, p: usize, lost: bool) {
+        self.look_who_leads(p);
         let now = self.clock(p);
         let Some(id) = self.phones[p].conn.take() else { return };
         self.channel.disconnect(id);
@@ -79,6 +80,8 @@ impl Sim {
                     self.route(outs);
                 }
                 Do::Send(msg) => {
+                    let edits = matches!(msg, ClientMsg::Commands { .. });
+                    assert!(!edits || self.leads(p), "only the tab that leads sends edits");
                     if self.phones[p].conn.is_some() {
                         self.phones[p].up.push_back(msg);
                     }
@@ -86,29 +89,28 @@ impl Sim {
                 Do::HandIn(commands) => self.phones[p].fetches.push_back(Fetch::HandIn(commands)),
                 Do::FetchSnapshot => self.phones[p].fetches.push_back(Fetch::Snapshot),
                 Do::FetchSheet(g) => self.phones[p].fetches.push_back(Fetch::Sheet(g)),
-                Do::SaveOutbox => self.phones[p].save_outbox(),
+                Do::SaveOutbox => self.save_outbox(p),
+                Do::SaveBase if !self.phones[p].device.leads() => {}
                 Do::SaveBase => {
                     // "soon": sometimes the app dies before
                     if !self.rough || self.rng.chance(60) {
-                        self.phones[p].disk_base = Some(self.phones[p].device.base().clone());
-                        self.phones[p].save_outbox();
+                        let base = self.phones[p].device.base().clone();
+                        self.browser(p).for_each(|phone| phone.disk_base = Some(base.clone()));
+                        self.save_outbox(p);
                     }
                 }
                 Do::Tell(notice) => {
-                    let phone = &mut self.phones[p];
+                    // (what is refused may have been made in another tab)
                     match &notice {
                         Notice::Rejected { body: Body::Marks { blatt, marks }, .. } => {
-                            for m in marks {
-                                let key = (blatt.clone(), m.key.clone());
-                                if phone.made.get(&key).is_some_and(|(op, _)| *op == m.op) {
-                                    phone.made.remove(&key);
-                                }
+                            for phone in self.browser(p) {
+                                phone.made.retain(|(g, key), (op, _)| g != blatt || !marks.iter().any(|m| m.key == *key && m.op == *op));
                             }
                         }
-                        Notice::Refused { blatt, key, reason } => phone.told_of(blatt, key, reason),
+                        Notice::Refused { blatt, key, reason } => self.told_of(p, blatt, key, reason),
                         _ => {}
                     }
-                    phone.notices.push(notice);
+                    self.phones[p].notices.push(notice);
                 }
             }
         }
@@ -116,6 +118,19 @@ impl Sim {
         let now = self.clock(p);
         let phone = &mut self.phones[p];
         phone.open.retain(|g| phone.device.may_in(fm_domain::Action::Read, g, now));
+    }
+
+    /// One mark was refused on its own, and the person was told: it need not stand. (Unless they have set it again since.)
+    fn told_of(&mut self, p: usize, g: &BlattId, key: &Key, reason: &Reason) {
+        let at = (g.clone(), key.clone());
+        let made: Vec<OpId> = self.browser(p).filter_map(|phone| Some(phone.made.get(&at)?.0.clone())).collect();
+        let gone: Vec<OpId> = made.into_iter().filter(|op| !self.phones[p].still_waits(g, key, op)).collect();
+        for op in gone {
+            for phone in self.browser(p).filter(|phone| phone.made.get(&at).is_some_and(|(own, _)| *own == op)) {
+                phone.refused.push((g.clone(), op.clone(), reason.clone()));
+                phone.made.remove(&at);
+            }
+        }
     }
 
     pub(crate) fn commit(&mut self) {
