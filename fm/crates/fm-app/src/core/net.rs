@@ -139,8 +139,9 @@ pub enum Failed {
     Other,
 }
 
-/// Gives a request up after a while; dropped, it no longer does.
+/// Gives a request up after a while, and at once when nobody waits for it any more (dropped; what has come whole stays).
 struct Limit {
+    abort: web_sys::AbortController,
     passed: std::rc::Rc<std::cell::Cell<bool>>,
     id: i32,
     _timer: wasm_bindgen::closure::Closure<dyn FnMut()>,
@@ -152,13 +153,13 @@ impl Limit {
         let abort = web_sys::AbortController::new().ok()?;
         init.set_signal(Some(&abort.signal()));
         let passed = std::rc::Rc::new(std::cell::Cell::new(false));
-        let flag = passed.clone();
+        let (flag, late) = (passed.clone(), abort.clone());
         let timer = wasm_bindgen::closure::Closure::once(move || {
             flag.set(true);
-            abort.abort();
+            late.abort();
         });
         let id = window.set_timeout_with_callback_and_timeout_and_arguments_0(timer.as_ref().unchecked_ref(), wait_ms as i32).ok()?;
-        Some(Limit { passed, id, _timer: timer })
+        Some(Limit { abort, passed, id, _timer: timer })
     }
 }
 
@@ -167,6 +168,7 @@ impl Drop for Limit {
         if let Some(window) = web_sys::window() {
             window.clear_timeout_with_handle(self.id);
         }
+        self.abort.abort();
     }
 }
 
