@@ -44,6 +44,10 @@
 .bilanz-wahl { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; }
 .bilanz-wahl .btn-group .btn { padding-inline: 0.25rem; font-size: min(0.875rem, 4.2vw); }
 
+/* the feed by day: most days have one Lauf only, so they stand close */
+.bilanz-tage .list-heading { padding-block: 0.75rem 0.375rem; }
+.bilanz-tag-zahl { font: var(--type-title-s); color: var(--on-surface); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 /* on a desktop the feed and, beside it (with very large letters: under it), the timeline of one Gebiet: it stays in view while the feed scrolls */
 .bilanz-breit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.75rem; align-items: start; }
 .bilanz-daneben { position: sticky; top: 0; max-height: calc(100dvh - 12.5rem); overflow-y: auto; margin-inline: -0.75rem; padding-inline: 0.75rem; }

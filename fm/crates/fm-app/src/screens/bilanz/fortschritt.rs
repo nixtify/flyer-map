@@ -98,7 +98,17 @@ pub fn Fortschritt(core: Core, ui: Ui) -> impl IntoView {
             ui.show(Place::Verlauf(blatt));
         }
     });
-    let choose_lauf = Callback::new(move |row: LaufRow| if beside { choose.run(row.blatt) } else { ui.show(Place::Lauf(row.lauf)) });
+    // on a desktop the Lauf that was tapped stays marked as long as its Gebiet stands beside the feed
+    let tapped = RwSignal::new(None::<LaufRow>);
+    let marked = Signal::derive(move || tapped.get().filter(|row| shown.with(|g| g.as_ref() == Some(&row.blatt.gebiet))).map(|row| row.lauf));
+    let choose_lauf = Callback::new(move |row: LaufRow| {
+        if beside {
+            choose.run(row.blatt.clone());
+            tapped.set(Some(row));
+        } else {
+            ui.show(Place::Lauf(row.lauf));
+        }
+    });
     let turn = move |()| {
         nach_tag.update(|on| *on = !*on);
         platform::keep(NACH_TAG, if nach_tag.get_untracked() { "1" } else { "0" });
@@ -139,7 +149,7 @@ pub fn Fortschritt(core: Core, ui: Ui) -> impl IntoView {
                             <Rows heading=t().bilanz_fertig() rows=done chosen=shown on_choose=choose />
                         }
                     >
-                        <Tage rows=laeufe chosen=shown on_choose=choose_lauf />
+                        <Tage rows=laeufe beside=beside chosen=marked on_choose=choose_lauf />
                     </Show>
                     <Show when=move || nothing.get()>
                         <p class="body muted">{move || if none_ended.get() { t().bilanz_keine_laeufe() } else { t().allgemein_nichts_gefunden() }}</p>

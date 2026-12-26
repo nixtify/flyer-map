@@ -2412,7 +2412,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const days = await page.locator('.bilanz section').evaluateAll((all) => all.map((s) => [s.querySelector('h3').textContent, s.querySelectorAll('.list-item').length]));
   const dates = days.map(([day]) => { const [d, m] = day.split('.').map(Number); return new Date(new Date().getFullYear() - (m > new Date().getMonth() + 1 ? 1 : 0), m - 1, d).getTime(); });
   ok(days.reduce((n, [, laeufe]) => n + laeufe, 0) === 6 && dates.every((d, i) => i === 0 || d < dates[i - 1]), `bilanz ${persona}: all six ended Läufe by day, the latest first (${days.join(' | ')})`);
-  ok(/Personen? · .*\+\d+/.test(await page.locator('.bilanz .list-item').first().textContent()), `bilanz ${persona}: each says how many were out, how long and how many houses (${await page.locator('.bilanz .list-item').first().textContent()})`);
+  ok(/Personen? · .*\d+ fertig/.test(await page.locator('.bilanz .list-item').first().textContent()), `bilanz ${persona}: each says how many were out, how long and how many houses (${await page.locator('.bilanz .list-item').first().textContent()})`);
   await page.locator('.bilanz .list-item').first().click();
   ok(await page.locator('.lauf-sheet').waitFor({ timeout: 4000 }).then(() => true, () => false), `bilanz ${persona}: a tap opens the Lauf`);
   await page.locator('.shell ~ .page').getByRole('button', { name: 'Zurück' }).click();
@@ -2532,6 +2532,16 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   ok(chosenThere.join() === 'suedviertel', `bilanz desktop: and marks the chosen one (${chosenThere})`);
   const free = await page.evaluate(() => { const [sheet, top] = ['.sheet.open', '.top'].map((s) => document.querySelector(s).getBoundingClientRect()); return sheet.left - top.right; });
   ok(free >= 0, `bilanz desktop: the search stays free (${free} px)`);
+  // by day the Lauf that was tapped is marked, and only the timeline beside it says how many houses
+  const day = page.locator('.bilanz').getByRole('button', { name: 'Nach Tag' });
+  await day.click();
+  await row('Nordstadt').nth(1).click();
+  await beside.locator('h3', { hasText: 'Nordstadt' }).waitFor();
+  ok(await page.locator('.bilanz .list-item[aria-current="true"]').count() === 1 && await row('Nordstadt').nth(1).getAttribute('aria-current') === 'true', 'bilanz desktop: by day the one Lauf that was tapped is marked');
+  ok(!/fertig/.test(await page.locator('.bilanz-tage').textContent()), 'bilanz desktop: one Lauf has one number of houses');
+  await day.click();
+  await row(other).click();
+  await beside.locator('h3', { hasText: other }).waitFor();
   // collecting: the map says how far each is in that task, as the feed does, and nothing of a Gebiet that has nothing to do with it
   await page.locator('.bilanz').getByRole('radio', { name: 'Einsammeln' }).click();
   await page.waitForTimeout(500);

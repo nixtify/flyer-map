@@ -30,8 +30,8 @@ bilanz-suchen = Gebiet suchen
 # Umschalter neben Verteilen und Einsammeln: alle Läufe untereinander statt der Gebiete
 bilanz-nach-tag = Nach Tag
 bilanz-heute = Heute
-# $n (String) - Häuser in diesem Lauf, als Zahl geschrieben
-bilanz-plus-haeuser = +{ $n }
+# $n (String) - in diesem Lauf fertig gewordene Häuser, als Zahl geschrieben
+bilanz-fertige-haeuser = { $n } fertig
 bilanz-kein-gebiet = Noch kein Gebiet
 # $n (Number) - wie viele
 bilanz-laeufe = { $n ->

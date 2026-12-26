@@ -23,7 +23,7 @@ bilanz-fertig = Done
 bilanz-suchen = Search areas
 bilanz-nach-tag = By day
 bilanz-heute = Today
-bilanz-plus-haeuser = +{ $n }
+bilanz-fertige-haeuser = { $n } done
 bilanz-kein-gebiet = No area yet
 bilanz-laeufe = { $n ->
     [one] { $n } run
