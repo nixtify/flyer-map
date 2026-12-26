@@ -353,7 +353,8 @@ Gerät (Browser)                                       Cloudflare
 - **Vorbereitetes zuerst**: Wer ein Gebiet anlegt, fragt je Zelle den eigenen Server danach (`GET /v7/karte/…`,
   `fm-app/src/core/prepared.rs`) und erst dann Overpass: wenn nichts vorbereitet, etwas kaputt, das Format neuer als die App oder nach
   15 Sekunden keine Antwort da ist. Das Stück geht danach denselben Weg wie ein selbst abgeleitetes: hochladen, anheften. So bleibt ein
-  Gebiet vollständig, auch wenn die Stadt neu vorbereitet wird. Der Rand holt die Dateien über die Bindung `KARTEN` von einem eigenen Worker
+  Gebiet vollständig, auch wenn die Stadt neu vorbereitet wird. Bis zu vier Zellen sind zugleich unterwegs; Overpass gehört allen und wird
+  je Gebiet für eine nach der anderen gefragt. Der Rand holt die Dateien über die Bindung `KARTEN` von einem eigenen Worker
   (`fm-edge/src/maps.rs`); ohne sie gibt es nichts Vorbereitetes. Lesen darf nur, wer Gebiete zeichnen darf: Welche Orte vorbereitet sind,
   verrät, wo eine Gruppe arbeitet.
 - **Vorbereitetes ausliefern**: GitHub Actions, „Karten ausliefern“ (`karten.yml`), von Hand und nur von `main`. Es bereitet die Orte aus dem
