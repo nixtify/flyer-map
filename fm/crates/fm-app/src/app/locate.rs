@@ -66,7 +66,7 @@ fn start(ui: Ui) {
         match code {
             1 => {
                 stop(ui);
-                ui.say(t().karte_standort_verboten());
+                ui.tell(t().karte_standort_verboten());
             }
             0 => {
                 stop(ui);
