@@ -182,6 +182,17 @@ fn the_timeline_says_what_is_no_ordinary_lauf() {
 }
 
 #[test]
+fn the_bar_and_the_points_have_the_same_colours() {
+    let v = Verlauf {
+        eintraege: vec![eintrag("a", 0, 10, 10, 0), eintrag("b", 1, 0, 0, 0), eintrag("c", 2, 20, 20, 0)],
+        uebrige: Anteil { done: 5, nope: 0, percent: 5 },
+        ..Verlauf::default()
+    };
+    assert_eq!(teile(&v), [(10, 1), (20, 3), (5, NEUTRAL)], "one that settled nothing has no part");
+    assert_eq!(punkte(&v, true, at(3), at).iter().map(|p| p.farbe).collect::<Vec<_>>(), [3, 2, 1, NEUTRAL]);
+}
+
+#[test]
 fn the_comparison_names_what_was_left_out() {
     let line = |laeufe, vergessene| vergleich("Ost".into(), &Summe { vergessene, basis: Basis { laeufe, ..Basis::default() }, ..Summe::default() }).line;
     assert!(!line(1, 0).contains("vergessen"));

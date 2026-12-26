@@ -95,8 +95,17 @@ pub enum Place {
     Fortschritt,
     /// How one Gebiet got there, in one task.
     Verlauf(fm_domain::BlattId),
+    /// The same on a phone with the map over it, where every Lauf has its colour.
+    VerlaufKarte(fm_domain::BlattId),
     /// What the Läufe took, for the Leitung.
     Auswertung,
+}
+
+impl Place {
+    /// It is looked at on the map: also on a phone it leaves that in view.
+    pub fn on_map(&self) -> bool {
+        matches!(self, Place::House(..) | Place::VerlaufKarte(_))
+    }
 }
 
 /// What the feed of a desktop shows, for the map beside it: every Gebiet as far as it is in this task, and the chosen one.
@@ -166,6 +175,8 @@ pub struct Ui {
     pub marking: RwSignal<super::marking::Marking>,
     pub place: RwSignal<Option<Place>>,
     pub feeding: RwSignal<Option<Feeding>>,
+    /// The Gebiet the map shows in the colours of its Läufe.
+    pub laeufe: RwSignal<Option<crate::model::lauffarben::Gefaerbt>>,
     /// The places that led to the open one, the nearest last: the way back goes through them one by one.
     pub trail: RwSignal<Vec<Place>>,
     /// How far down the places of the way were scrolled, and how far the open one starts.
@@ -244,6 +255,7 @@ impl Ui {
             marking: RwSignal::new(super::marking::Marking::kept()),
             place: RwSignal::new(None),
             feeding: RwSignal::new(None),
+            laeufe: RwSignal::new(None),
             trail: RwSignal::new(Vec::new()),
             scrolled: StoredValue::new(Vec::new()),
             drawing: RwSignal::new(None),
@@ -375,9 +387,9 @@ impl Ui {
         self.selected.set(None);
     }
 
-    /// A sheet leaves the map in view beside or above it: on a phone only the one of a house, everything else is a page over it.
+    /// A sheet leaves the map in view beside or above it: on a phone only what is looked at on the map, everything else is a page over it.
     pub fn sheet_open(self) -> bool {
-        self.place.with_untracked(|p| matches!((p, self.form.get_untracked()), (Some(Place::House(..)), _) | (Some(_), Form::Desktop)))
+        self.place.with_untracked(|p| p.as_ref().is_some_and(|p| p.on_map() || self.form.get_untracked() == Form::Desktop))
     }
 
     /// The feed stands wide beside the map of a desktop, with the timeline of one Gebiet next to it.
@@ -403,7 +415,7 @@ impl Ui {
 
     /// The open place lies over the whole screen: nothing under it can be reached.
     pub fn covered(self) -> bool {
-        self.form.get() == Form::Phone && self.place.with(|p| p.as_ref().is_some_and(|p| !matches!(p, Place::House(..))))
+        self.form.get() == Form::Phone && self.place.with(|p| p.as_ref().is_some_and(|p| !p.on_map()))
     }
 
     /// To the map: on a phone everything lies over it.

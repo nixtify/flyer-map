@@ -1,6 +1,10 @@
 //! What the pages of the Bilanz say (FEATURES.md W11): the numbers of `fm-bilanz` in words. Pure: the clock on the wall comes in as [`Moment`].
 use crate::{
-    model::{lauf::duration, search, words},
+    model::{
+        lauf::duration,
+        lauffarben::{farbe, NEUTRAL},
+        search, words,
+    },
     text::t,
 };
 use fm_bilanz::{most_persons, vergessen, Auswertung, Eintrag, Feed, Groesse, Meldung, Progress, Summe, Verlauf, Zeile};
@@ -256,6 +260,8 @@ pub struct Punkt {
     /// "+12 %"; `None` while the marks are not on the device.
     pub plus: Option<String>,
     pub houses: u32,
+    /// The colour of what it settled ([`super::lauffarben`]).
+    pub farbe: u8,
 }
 
 fn plus(percent: u32, houses: u32) -> String {
@@ -265,7 +271,7 @@ fn plus(percent: u32, houses: u32) -> String {
     t().bilanz_plus(percent)
 }
 
-fn punkt(e: &Eintrag, held: bool, today: Moment, moment: &impl Fn(u64) -> Moment) -> Punkt {
+fn punkt(e: &Eintrag, farbe: u8, held: bool, today: Moment, moment: &impl Fn(u64) -> Moment) -> Punkt {
     let begin = moment(e.started_at);
     let title = if e.under_way { t().bilanz_laeuft_seit(said(begin, today)) } else { t().bilanz_beginn(begin.tag(), begin.uhrzeit()) };
     let houses = e.anteil.done + e.anteil.nope;
@@ -276,6 +282,7 @@ fn punkt(e: &Eintrag, held: bool, today: Moment, moment: &impl Fn(u64) -> Moment
         line: persons_and_time(e.persons, &e.time, e.vergessen),
         plus: held.then(|| plus(e.anteil.percent, houses)),
         houses,
+        farbe,
     }
 }
 
@@ -286,18 +293,33 @@ fn meldung(m: &Meldung, held: bool, moment: &impl Fn(u64) -> Moment) -> Punkt {
     let time = (m.geschaetzt > 0).then(|| how_long(&geschaetzt));
     let line = [Some(t().bilanz_gemeldet()), time].into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let plus = held.then(|| plus(m.anteil.percent, m.anteil.done));
-    Punkt { lauf: None, under_way: false, title: t().bilanz_beginn(at.tag(), at.uhrzeit()), line, plus, houses: m.anteil.done }
+    Punkt { lauf: None, under_way: false, title: t().bilanz_beginn(at.tag(), at.uhrzeit()), line, plus, houses: m.anteil.done, farbe: NEUTRAL }
+}
+
+/// The colour of every Lauf, oldest first.
+fn farben(verlauf: &Verlauf) -> impl DoubleEndedIterator<Item = u8> + ExactSizeIterator {
+    let all = verlauf.eintraege.len();
+    (0..all).map(move |i| farbe(i, all))
+}
+
+/// The parts of the bar, oldest first, in whole percent and with their colour: every Lauf, then what no Lauf did, then what the word settled that all
+/// is done.
+pub fn teile(verlauf: &Verlauf) -> Vec<(u32, u8)> {
+    let laeufe = verlauf.eintraege.iter().map(|e| e.anteil.percent).zip(farben(verlauf));
+    let rest = [verlauf.uebrige.percent].into_iter().chain(verlauf.meldung.map(|m| m.anteil.percent)).map(|p| (p, NEUTRAL));
+    laeufe.chain(rest).filter(|(percent, _)| *percent > 0).collect()
 }
 
 /// The timeline, newest first (nothing runs any more in what was said to be done, so that word is the newest); what no Lauf did stands at its foot.
 /// `held`: the marks are on the device, so the shares are known.
 pub fn punkte(verlauf: &Verlauf, held: bool, today: Moment, moment: impl Fn(u64) -> Moment) -> Vec<Punkt> {
-    let laeufe = verlauf.eintraege.iter().rev().map(|e| punkt(e, held, today, &moment));
+    let farben = farben(verlauf);
+    let laeufe = verlauf.eintraege.iter().zip(farben).rev().map(|(e, farbe)| punkt(e, farbe, held, today, &moment));
     let mut all: Vec<Punkt> = verlauf.meldung.iter().map(|m| meldung(m, held, &moment)).chain(laeufe).collect();
     let rest = verlauf.uebrige.done + verlauf.uebrige.nope;
     if held && rest > 0 {
         let plus = Some(plus(verlauf.uebrige.percent, rest));
-        all.push(Punkt { lauf: None, under_way: false, title: t().bilanz_ohne_lauf(), line: String::new(), plus, houses: rest });
+        all.push(Punkt { lauf: None, under_way: false, title: t().bilanz_ohne_lauf(), line: String::new(), plus, houses: rest, farbe: NEUTRAL });
     }
     all
 }

@@ -6,6 +6,7 @@ pub mod einladen;
 pub mod help;
 pub mod kacheln;
 pub mod lauf;
+pub mod lauffarben;
 pub mod making;
 pub mod meldung;
 pub mod overview;

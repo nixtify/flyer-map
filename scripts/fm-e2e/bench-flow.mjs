@@ -2522,6 +2522,25 @@ for (const [persona, can, places] of [
 
 // 27. how far everybody is (FEATURES.md W11): the feed with every Gebiet, the timeline of one whose shares add up to its number, and for the
 //     Leitung the comparison with a table to keep; a member is offered no comparison
+/** The houses on the map in the colours of the Läufe, and what the points of the timeline say of each colour. */
+const laufColours = (page) => {
+  const byColour = () => page.evaluate(() => {
+    const m = window.__fmMap;
+    const state = (sourceLayer, id) => m.getFeatureState({ source: 'fm-field', sourceLayer, id }).l;
+    const houses = new Map(m.queryRenderedFeatures({ layers: ['houses-fill', 'dots'] }).map((f) => [f.id, state(f.sourceLayer, f.id)]));
+    const map = {};
+    for (const l of houses.values()) if (l != null && l !== 10) map[l - 11] = (map[l - 11] ?? 0) + 1;
+    const points = {};
+    for (const z of document.querySelectorAll('.zeitleiste .zeit')) {
+      const n = parseInt(z.querySelector('.zeit-anteil .list-support')?.textContent ?? '0', 10);
+      const colour = z.querySelector('.zeit-punkt').getAttribute('style').match(/--lauf-(\d)/)[1];
+      if (n > 0) points[colour] = (points[colour] ?? 0) + n;
+    }
+    return { map: JSON.stringify(map), points: JSON.stringify(points), told: [...houses.values()].filter((l) => l != null).length };
+  });
+  const settles = async (is) => { let seen; for (let i = 0; i < 40; i++) { seen = await byColour(); if (is(seen)) return [true, seen]; await page.waitForTimeout(150); } return [false, seen]; };
+  return { byColour, settles };
+};
 for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const { context, page, errors } = await open(360, 780, persona);
   const lead = persona !== 'Mitglied';
@@ -2561,6 +2580,31 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   ok(line.plus.length === 5 && sum === parseInt(line.stand, 10) && sum > 0, `bilanz ${persona}: the shares add up to the number on top (${line.plus.join(' ')} = ${line.stand})`);
   const size = await page.locator('.bilanz-von').textContent();
   ok(/[\d,]+\s(k?m) Straßen · [\d,]+\s(ha|km²)$/.test(size), `bilanz ${persona}: how many streets and how much ground (${size})`);
+  {
+    // the Läufe on the map: it keeps the upper half, with the houses of every Lauf in the colour of its point; a tap leaves one alone
+    const { byColour, settles } = laufColours(page);
+    const same = (seen) => seen.map !== '{}' && seen.map === seen.points;
+    await page.getByRole('button', { name: 'Läufe auf der Karte' }).click();
+    await page.locator('.sheet.open .zeitleiste').waitFor();
+    await page.waitForTimeout(1200);
+    const [there, seen] = await settles(same);
+    ok(there && Object.keys(JSON.parse(seen.map)).length > 2, `bilanz ${persona}: on the map every Lauf has as many houses in its colour as it settled (${JSON.stringify(seen)})`);
+    const inView = await page.evaluate(() => {
+      const m = window.__fmMap;
+      const ys = m.getSource('fm-areas').serialize().data.features.find((f) => f.properties.key === 'nordstadt').geometry.coordinates[0].map((p) => m.project(p).y);
+      return [Math.min(...ys), document.querySelector('.sheet.open').getBoundingClientRect().top - Math.max(...ys)].map(Math.round);
+    });
+    ok(Math.min(...inView) >= 0, `bilanz ${persona}: the whole Gebiet stands over the timeline (${inView})`);
+    const last = page.locator('.zeitleiste button.zeit').last();
+    await last.click();
+    const [alone] = await settles((s) => Object.keys(JSON.parse(s.map)).length === 1);
+    ok(alone && await last.getAttribute('aria-pressed') === 'true', `bilanz ${persona}: a tapped Lauf has its houses alone`);
+    await last.click();
+    ok((await settles(same))[0], `bilanz ${persona}: tapped again, the others are back`);
+    await page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).click();
+    await page.locator('.shell ~ .page .zeitleiste').waitFor();
+    ok((await settles((s) => s.told === 0))[0] && (await byColour()).told === 0, `bilanz ${persona}: back in the timeline, the map shows the statuses again`);
+  }
   await page.locator('.zeit').nth(1).click();
   ok(await page.locator('.lauf-sheet').waitFor({ timeout: 4000 }).then(() => true, () => false), `bilanz ${persona}: a point opens its Lauf`);
   if (lead) {
@@ -2584,6 +2628,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     await page.locator('.zeit').first().waitFor();
     ok(await page.evaluate(() => { const bar = document.querySelector('.bilanz-leiste'); return Math.abs(bar.firstElementChild.offsetWidth / bar.offsetWidth * 100 - parseInt(document.querySelector('.bilanz-zahl').textContent, 10)) < 2; }), "bilanz: another Gruppe's bar is as long as its number says");
     ok(/^\d+ %$/.test(await page.locator('.bilanz-zahl').textContent()) && await page.locator('.zeit').count() === 2 && await page.locator('.zeit-plus').count() === 0, "bilanz: another Gruppe's Gebiet says how far it is and when its Läufe were, and no shares");
+    ok(await page.getByRole('button', { name: 'Läufe auf der Karte' }).count() === 0, "bilanz: and offers no map of them");
     await page.locator('.zeit').first().click();
     await page.locator('.lauf-sheet').waitFor();
     ok(!/Wer hat wie viel|Wird geladen/.test(await page.locator('.lauf-sheet').textContent()), "bilanz: the page of another Gruppe's Lauf does not wait for marks that never come");
@@ -2673,6 +2718,31 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   ok(await page.locator('.bilanz .list-item[aria-current="true"]').count() === 1 && await row('Nordstadt').nth(1).getAttribute('aria-current') === 'true', 'bilanz desktop: by day the one Lauf that was tapped is marked');
   ok(!/fertig/.test(await page.locator('.bilanz-tage').textContent()), 'bilanz desktop: one Lauf has one number of houses');
   await day.click();
+  await row(other).click();
+  await beside.locator('h3', { hasText: other }).waitFor();
+  // the Läufe in a colour each: on the map as many houses have the colour of a point as its Lauf settled, and pointed at it has them alone
+  const colours = page.locator('.bilanz').getByRole('button', { name: 'Läufe auf der Karte' });
+  const { byColour, settles } = laufColours(page);
+  ok((await byColour()).told === 0 && await colours.getAttribute('aria-pressed') === 'false', 'bilanz desktop: the map shows the statuses at first');
+  await colours.click();
+  {
+    const [same, seen] = await settles((s) => s.map !== '{}' && s.map === s.points);
+    ok(same && Object.keys(JSON.parse(seen.map)).length > 1, `bilanz desktop: every Lauf has as many houses in its colour as it settled (${JSON.stringify(seen)})`);
+    await beside.locator('button.zeit').last().hover();
+    const [alone, only] = await settles((s) => Object.keys(JSON.parse(s.map)).length === 1);
+    const first = await beside.locator('button.zeit').last().locator('.zeit-punkt').getAttribute('style');
+    ok(alone && first.includes(`--lauf-${Object.keys(JSON.parse(only.map))[0]})`), `bilanz desktop: pointed at, a Lauf has its houses alone (${only.map}, ${first})`);
+    await page.locator('.bilanz-zahl').first().hover();
+    const [all] = await settles((s) => s.map !== '{}' && s.map === s.points);
+    ok(all, 'bilanz desktop: and then the others are back');
+    await row('Nordstadt').click();
+    await beside.locator('h3', { hasText: 'Nordstadt' }).waitFor();
+    await page.waitForTimeout(1200);
+    const [next, there] = await settles((s) => s.map !== '{}' && s.map === s.points);
+    ok(next, `bilanz desktop: the next Gebiet has its own (${JSON.stringify(there)})`);
+    await colours.click();
+    ok((await settles((s) => s.told === 0))[0], 'bilanz desktop: switched off, the statuses are back');
+  }
   await row(other).click();
   await beside.locator('h3', { hasText: other }).waitFor();
   // collecting: the map says how far each is in that task, as the feed does, and nothing of a Gebiet that has nothing to do with it

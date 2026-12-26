@@ -7,7 +7,7 @@ use super::{
         JoinPage,
     },
     bench::{Bench, DrawBench},
-    bilanz::{Auswertung, Fortschritt, Zeitleiste},
+    bilanz::{Auswertung, Fortschritt, VerlaufKarte, Zeitleiste},
     controls::Rail,
     credit::Credit,
     forms::{SaveDrawing, StartLauf},
@@ -75,7 +75,7 @@ fn title(core: Core, place: &Place) -> String {
         Place::Join => t().beitreten_titel(),
         Place::SaveDrawing => t().navigation_neues_gebiet(),
         Place::Fortschritt => t().bilanz_fortschritt(),
-        Place::Verlauf(blatt) => {
+        Place::Verlauf(blatt) | Place::VerlaufKarte(blatt) => {
             core.read(|i| i.device.world().gebiet(&blatt.gebiet).map(|g| g.name.clone())).flatten().unwrap_or_else(|| t().bilanz_verlauf())
         }
         Place::Auswertung => t().bilanz_auswertung(),
@@ -108,6 +108,7 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
         Place::Fortschritt => view! { <Fortschritt core=core ui=ui /> }.into_any(),
         Place::Verlauf(blatt) => view! { <Zeitleiste core=core ui=ui blatt=blatt /> }.into_any(),
+        Place::VerlaufKarte(blatt) => view! { <VerlaufKarte core=core ui=ui blatt=blatt /> }.into_any(),
         Place::Auswertung => view! { <Auswertung core=core /> }.into_any(),
     }
 }
@@ -343,7 +344,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             }}
         </div>
         <Show when=move || listed.get()>
-            // under an open place it waits as it is, scrolled where it was; a house is looked at on the map, so there it steps aside
+            // under an open place it waits as it is, scrolled where it was; for what is looked at on the map it steps aside
             <div class="under" inert=move || open.get() class:aside=move || open.get() && !ui.covered() on:focusin=remember>
                 <Section core=core ui=ui />
             </div>
@@ -362,9 +363,9 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 move || title(core, &place)
             });
             let side = sheet_side.get();
-            // a house is looked at on the map: a sheet leaves it in view. Everything else has the whole screen of a phone
-            sheet_was.set_value(side || matches!(place, Place::House(..)));
-            if !side && !matches!(place, Place::House(..)) {
+            // what is looked at on the map: a sheet leaves it in view. Everything else has the whole screen of a phone
+            sheet_was.set_value(side || place.on_map());
+            if !side && !place.on_map() {
                 return view! { <Page title=heading on_back=move |()| ui.back()>{body(core, ui, place)}</Page> }.into_any();
             }
             let body = body(core, ui, place);

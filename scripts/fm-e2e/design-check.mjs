@@ -204,6 +204,12 @@ for (const [width, height] of SIZES) {
       await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).first().click();
       await page.locator('.zeit-plus').first().waitFor();
     });
+    await step(page, `${tag} läufe auf der karte`, async () => {
+      await page.getByRole('button', { name: 'Läufe auf der Karte' }).click();
+      await page.locator('.farbig .zeitleiste').waitFor();
+    });
+    if (phone) await step(page, `${tag} ein lauf auf der karte`, () => page.locator('.zeitleiste button.zeit').nth(1).click());
+    else await page.getByRole('button', { name: 'Läufe auf der Karte' }).click();
     await step(page, `${tag} auswertung`, async () => {
       await close(page);
       await fortschritt(page);

@@ -1,8 +1,10 @@
 //! What the map draws, as MapLibre JSON: the style, our sources and layers, and the data of each source. Pure, tested without a browser.
 //!
 //! A tile says the status (`s`: 0 open … 3 not deliverable) each house had when it was made; what changed since is feature-state by
-//! number, so a mark repaints one house and makes no tile again.
+//! number, so a mark repaints one house and makes no tile again. While a Gebiet is shown in the colours of its Läufe, `l` stands in place of the
+//! status ([`lauf_code`]).
 use super::{areas, signs};
+use crate::model::lauffarben::FARBEN;
 use fm_domain::Status;
 use fm_field::Field;
 use serde_json::{json, Value};
@@ -35,6 +37,8 @@ pub struct Colors {
     pub done: &'static str,
     pub later: &'static str,
     pub nope: &'static str,
+    /// The colours of the Läufe: the neutral one, then one each.
+    pub laeufe: [&'static str; 1 + FARBEN],
     pub ink: &'static str,
     pub halo: &'static str,
     /// The device's own position.
@@ -53,6 +57,7 @@ pub const LIGHT: Colors = Colors {
     done: "#2a7d3b",
     later: "#c58a00",
     nope: "#c4352c",
+    laeufe: ["#4a5551", "#1a4eda", "#b27402", "#259cb5", "#fb4580", "#9e78fc", "#9e0799"],
     ink: "#006b56",
     halo: "#ffffff",
     me: "#1a6dff",
@@ -69,6 +74,7 @@ pub const DARK: Colors = Colors {
     done: "#6fcf7e",
     later: "#f1c04c",
     nope: "#ff8a80",
+    laeufe: ["#c3cdc8", "#2055e1", "#95521f", "#0f9ca0", "#fc425d", "#c472f2", "#b01fab"],
     ink: "#84d6bd",
     halo: "#0f1513",
     me: "#7aa7ff",
@@ -115,12 +121,29 @@ pub fn status_code(status: Status) -> u8 {
     status.index() as u8
 }
 
-fn status() -> Value {
-    json!(["coalesce", ["feature-state", "s"], ["get", "s"], 0])
+/// Not settled, where the colours of the Läufe are shown. (Apart from the codes of the statuses: both stand in one expression.)
+const UNSETTLED: u8 = 10;
+
+/// What the map is told of a house in the colours of the Läufe: its colour ([`crate::model::lauffarben`]), or that nothing is settled there.
+pub fn lauf_code(farbe: Option<u8>) -> u8 {
+    farbe.map_or(UNSETTLED, |f| UNSETTLED + 1 + f)
 }
 
-fn by_status(c: &Colors) -> Value {
-    json!(["match", status(), 1, c.done, 2, c.later, 3, c.nope, c.open])
+/// The status, or the code of the Lauf in its place.
+fn shown() -> Value {
+    json!(["coalesce", ["feature-state", "l"], ["feature-state", "s"], ["get", "s"], 0])
+}
+
+fn by_shown(c: &Colors) -> Value {
+    let mut colours = vec![json!("match"), shown(), json!(1), json!(c.done), json!(2), json!(c.later), json!(3), json!(c.nope)];
+    colours.extend(c.laeufe.iter().zip(0..).flat_map(|(colour, f)| [json!(lauf_code(Some(f))), json!(colour)]));
+    colours.push(json!(c.open));
+    Value::Array(colours)
+}
+
+/// Pale where nothing is settled yet.
+fn strength(open: f64, settled: f64) -> Value {
+    json!(["match", shown(), [0, UNSETTLED], open, settled])
 }
 
 fn flag(name: &str) -> Value {
@@ -166,18 +189,19 @@ pub fn layers(c: &Colors) -> Vec<Value> {
         areas::line(),
         json!({"id": STREETS_LINE, "type": "line", "source": FIELD, "source-layer": fm_tiles::STREETS, "minzoom": fm_tiles::STREETS_FROM,
             "layout": {"line-cap": ["step", ["zoom"], "butt", ROUND_FROM, "round"], "line-join": ["step", ["zoom"], "miter", ROUND_FROM, "round"]},
-            "paint": {"line-color": by_status(c), "line-opacity": ["case", ["==", status(), 0], 0.35, 0.8],
+            "paint": {"line-color": by_shown(c), "line-opacity": strength(0.35, 0.8),
                 "line-width": width(1.0, 8.0)}}),
         // the pieces of a Strecke being put together, wide in ink under nothing else
         json!({"id": "streets-hint", "type": "line", "source": HINT, "minzoom": 13, "layout": {"line-cap": "round", "line-join": "round"},
             "paint": {"line-color": c.ink, "line-opacity": 0.5, "line-width": width(3.0, 16.0)}}),
         json!({"id": "dots", "type": "circle", "source": FIELD, "source-layer": fm_tiles::DOTS, "maxzoom": fm_tiles::RINGS_FROM,
-            "paint": {"circle-color": by_status(c), "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 1.5, 16, 5],
+            // (what no Lauf settled yet steps back behind their colours)
+            "paint": {"circle-color": by_shown(c), "circle-opacity": ["match", shown(), UNSETTLED, 0.45, 1], "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 1.5, 16, 5],
                 "circle-stroke-width": ["case", flag("sel"), 2.5, flag("hint"), 1.5, flag("note"), 1.5, 0],
                 "circle-stroke-color": ["case", ["all", flag("note"), ["!", flag("sel")], ["!", flag("hint")]], NOTE, c.ink]}}),
         json!({"id": "houses-fill", "type": "fill", "source": FIELD, "source-layer": fm_tiles::HOUSES, "minzoom": fm_tiles::RINGS_FROM,
             // its own edge would be drawn a second time under the line of `houses-line`
-            "paint": {"fill-antialias": false, "fill-color": by_status(c), "fill-opacity": ["case", ["==", status(), 0], 0.45, 0.92]}}),
+            "paint": {"fill-antialias": false, "fill-color": by_shown(c), "fill-opacity": strength(0.45, 0.92)}}),
         json!({"id": "houses-line", "type": "line", "source": FIELD, "source-layer": fm_tiles::HOUSES, "minzoom": fm_tiles::RINGS_FROM,
             "paint": {"line-color": ["case", ["any", flag("sel"), flag("hint")], c.ink, flag("note"), NOTE, c.halo], "line-width": ["case", flag("sel"), 3.5, ["case", flag("hint"), 2.5, flag("note"), 2.5, 1]]}}),
         signs::layer(c),
@@ -274,8 +298,21 @@ mod tests {
 
     #[test]
     fn a_mark_counts_more_than_the_tile_it_came_after() {
-        assert_eq!(status(), json!(["coalesce", ["feature-state", "s"], ["get", "s"], 0]));
+        assert_eq!(shown(), json!(["coalesce", ["feature-state", "l"], ["feature-state", "s"], ["get", "s"], 0]));
         assert_eq!((street_filter(false).as_str(), street_filter(true).as_str()), ("null", r#"["!",["has","bare"]]"#));
+    }
+
+    #[test]
+    fn a_lauf_has_the_same_colour_on_the_map_and_in_the_timeline() {
+        let tokens = include_str!("../../style/00-tokens.css");
+        let (light, dark) = tokens.split_once(":root[data-theme=\"dark\"] {").unwrap();
+        for (css, c) in [(light, &LIGHT), (dark, &DARK)] {
+            for (i, colour) in c.laeufe.iter().enumerate() {
+                assert!(css.contains(&format!("--lauf-{i}: {colour};")), "{i} {colour}");
+                assert!(by_shown(c).to_string().contains(&format!("{},\"{colour}\"", lauf_code(Some(i as u8)))));
+            }
+        }
+        assert!(!Status::ALL.map(status_code).contains(&lauf_code(None)));
     }
 
     #[test]
