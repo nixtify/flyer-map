@@ -388,6 +388,15 @@ const renamed = (await call('GET', `/v6/invites?aktion=${aktion}`, { cookie: own
 ok(renamed === 'Treppenhaus', `an invitation renamed from the team list, kept by the directory (${renamed})`);
 ok(await lea.page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Treppenhaus' }).count() === 1, 'and the list shows it');
 
+// the Abhol-Link (FEATURES.md P9b): the app shows the one the directory keeps, on whatever device it was first asked for
+const theOne = (await call('POST', `/v6/aktionen/${aktion}/abhollink`, { body: {}, cookie: owner })).json.abhollink.code;
+await lea.page.locator('.panel').getByRole('button', { name: 'Einladen' }).click();
+await lea.page.getByRole('radio', { name: 'Helfer' }).click();
+await lea.page.getByRole('button', { name: 'QR-Code zeigen' }).click();
+const abholen = await lea.page.locator('.invite-code').textContent({ timeout: 8000 });
+ok(abholen === theOne, 'the Abhol-Link is the one the directory keeps');
+for (let i = 0; i < 2; i++) await lea.page.keyboard.press('Escape');
+
 // the street map of a new Gebiet, made on this device (as v5; on the owner's phone, 2026-11-30, the one Overpass server answered 502, no
 // map was made and nothing was said): our own server never answers whether its cell is prepared, the first map server answers 502, the next
 // one gives the data; under the search bar the Gebiet is named as one without a map, "Kartendaten laden" makes it and the step shows

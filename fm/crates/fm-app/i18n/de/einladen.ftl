@@ -35,6 +35,7 @@ einladen-satz-einer = { $wer } in { $gruppe }, für eine Person, { $dauer } gül
 # $wer (String) - zum Beispiel „Leitung“
 # $dauer (String) - zum Beispiel „1 Woche“
 einladen-satz-aktion-einer = { $wer } in der ganzen Aktion, für eine Person, { $dauer } gültig
+einladen-satz-abhollink = Helfer in der ganzen Aktion, für alle derselbe Link
 einladen-naechster = Link für die nächste Person
 einladen-naechster-bereit = Neuer Link für die nächste Person
 einladen-link-kopieren = Link kopieren
