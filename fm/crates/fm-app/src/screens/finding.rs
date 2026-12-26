@@ -8,6 +8,7 @@ use crate::{
         overview,
         search::{self, Cmd, Entry, Kind, Target},
     },
+    screens::beitreten::can_join,
     text::t,
 };
 use fm_domain::GebietId;
@@ -51,6 +52,9 @@ fn entries(core: Core) -> Vec<Entry> {
     }
     if manage {
         out.push(cmd(t.allgemein_einladen(), t.suche_einladen_auch(), Cmd::People));
+    }
+    if can_join(core) {
+        out.push(cmd(t.beitreten_titel(), t.suche_beitreten_auch(), Cmd::Join));
     }
     out.push(cmd(t.navigation_einstellungen(), t.suche_einstellungen_auch(), Cmd::Settings));
     out.push(cmd(t.navigation_hilfe(), t.suche_hilfe_auch(), Cmd::Help));

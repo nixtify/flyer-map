@@ -19,6 +19,7 @@ einladen-wochen = { $n ->
    *[other] { $n }{"\u00A0"}weeks
 }
 einladen-satz = { $wer } in { $gruppe }, valid for { $dauer }
+einladen-satz-abhollink = Helpers in the whole campaign, the same link for everybody
 einladen-satz-aktion = { $wer } in the whole campaign, valid for { $dauer }
 einladen-satz-einer = { $wer } in { $gruppe }, for one person, valid for { $dauer }
 einladen-satz-aktion-einer = { $wer } in the whole campaign, for one person, valid for { $dauer }

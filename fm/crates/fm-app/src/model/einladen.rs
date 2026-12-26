@@ -1,6 +1,6 @@
 //! Inviting (FEATURES.md P5): whom one can invite, where to, and how the choice is shown.
 use fm_protocol::Offer;
-use fm_rights::{Role, Scope};
+use fm_rights::{hand_out, AccessSet, Grant, Role, Scope};
 
 /// How long a link can hold, in days; [`HOLDS`] is what it holds if nobody says otherwise.
 pub const DAYS: [u32; 4] = [1, 3, 7, 28];
@@ -35,6 +35,15 @@ impl Who {
     }
 }
 
+/// The link for a choice.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Link {
+    /// The one everybody who collects comes in by. There is one for the Aktion, so nothing about it is chosen.
+    Abholen,
+    /// An invitation of its own.
+    Own(Offer),
+}
+
 /// A place one can invite into, with the role people get there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
@@ -43,17 +52,26 @@ pub struct Target {
     pub scope: Scope,
     /// The name of the Gruppe; `None` is the whole Aktion.
     pub gruppe: Option<String>,
+    /// People come here by the Abhol-Link.
+    abholen: bool,
 }
 
 impl Target {
-    pub fn new(role: Role, scope: Scope, gruppe: Option<String>) -> Option<Target> {
-        Some(Target { who: Who::of(role)?, role, scope, gruppe })
+    /// What `access` may invite to there, if it may.
+    pub fn new(access: &AccessSet, now: u64, role: Role, scope: Scope, gruppe: Option<String>) -> Option<Target> {
+        let given = hand_out(access, now, Grant::new(role, scope.clone())).ok()?;
+        // the Abhol-Link outlives the day: whose own right ends makes an invitation instead, as the directory has it
+        let abholen = role == Role::Helper && matches!(scope, Scope::Aktion { .. }) && given.not_after.is_none();
+        Some(Target { who: Who::of(role)?, role, scope, gruppe, abholen })
     }
 
     /// A link that lets people lead is for one person: whoever finds it later does not get in.
-    pub fn offer(&self, valid_days: u32) -> Offer {
+    pub fn link(&self, valid_days: u32) -> Link {
+        if self.abholen {
+            return Link::Abholen;
+        }
         let max_uses = if self.who == Who::Leads { 1 } else { MANY };
-        Offer { role: self.role, scope: self.scope.clone(), label: String::new(), valid_days, max_uses }
+        Link::Own(Offer { role: self.role, scope: self.scope.clone(), label: String::new(), valid_days, max_uses })
     }
 }
 
@@ -96,12 +114,25 @@ mod tests {
             Some(g) => Scope::Gruppe { org, aktion, gruppe: GruppeId::new(g) },
             None => Scope::Aktion { org, aktion },
         };
-        Target::new(role, scope, gruppe.map(Into::into)).unwrap()
+        by(None, role, scope, gruppe)
+    }
+
+    /// What somebody who runs everything, until `end`, may invite to.
+    fn by(end: Option<u64>, role: Role, scope: Scope, gruppe: Option<&str>) -> Target {
+        let own = Grant { not_after: end, ..Grant::new(Role::Owner, Scope::Organisation { org: OrgId::new("o") }) };
+        Target::new(&AccessSet::new(vec![own]), 1, role, scope, gruppe.map(Into::into)).unwrap()
+    }
+
+    fn offer(target: &Target, days: u32) -> Offer {
+        match target.link(days) {
+            Link::Own(offer) => offer,
+            Link::Abholen => panic!("the Abhol-Link"),
+        }
     }
 
     #[test]
     fn who_leads_leads_a_gruppe_or_the_aktion() {
-        let all = [target(Role::Lead, Some("Süd")), target(Role::Admin, None), target(Role::Member, None), target(Role::Lead, Some("nord"))];
+        let all = [target(Role::Lead, Some("Süd")), target(Role::Admin, None), target(Role::Member, Some("Ost")), target(Role::Lead, Some("nord"))];
         let leads = places(&all, Who::Leads);
         assert_eq!(
             leads.iter().map(|t| (t.role, t.gruppe.as_deref())).collect::<Vec<_>>(),
@@ -114,9 +145,19 @@ mod tests {
 
     #[test]
     fn only_one_person_leads_by_a_link() {
-        assert_eq!(target(Role::Admin, None).offer(1).max_uses, 1);
-        assert_eq!(target(Role::Lead, Some("n")).offer(1).max_uses, 1);
-        assert_eq!(target(Role::Member, Some("n")).offer(28), Offer { max_uses: 100, valid_days: 28, ..target(Role::Member, Some("n")).offer(1) });
+        assert_eq!(offer(&target(Role::Admin, None), 1).max_uses, 1);
+        assert_eq!(offer(&target(Role::Lead, Some("n")), 1).max_uses, 1);
+        let members = target(Role::Member, Some("n"));
+        assert_eq!(offer(&members, 28), Offer { max_uses: 100, valid_days: 28, ..offer(&members, 1) });
+    }
+
+    #[test]
+    fn who_collects_everywhere_comes_by_the_one_link_whatever_was_chosen() {
+        let helpers = target(Role::Helper, None);
+        assert_eq!((helpers.link(1), helpers.link(28)), (Link::Abholen, Link::Abholen));
+        assert_eq!(offer(&target(Role::Viewer, None), 3).valid_days, 3, "others in the whole Aktion do not");
+        let for_now = by(Some(9), Role::Helper, helpers.scope, None);
+        assert_eq!(offer(&for_now, 3).role, Role::Helper, "whose right ends invites as ever");
     }
 
     #[test]
