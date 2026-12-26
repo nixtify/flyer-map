@@ -54,6 +54,25 @@ pub fn about(core: Core, ui: Ui, said: &str) {
     ui.show(Place::Melden);
 }
 
+/// The page with an idea chosen.
+pub fn idea(core: Core) -> Place {
+    write(core, true)
+}
+
+/// The page with a fault chosen.
+pub fn fault(core: Core) -> Place {
+    write(core, false)
+}
+
+/// What was begun there before stays, and is what they chose now.
+fn write(core: Core, idee: bool) -> Place {
+    let draft = draft(core);
+    if draft.with_untracked(|d| d.idee != idee) {
+        draft.update(|d| d.change(|d| d.idee = idee));
+    }
+    Place::Melden
+}
+
 /// Once the page and its log are left, the log that was read is an old one: a fault may come after it that the next Meldung is about.
 fn forget_the_log_on_leaving(core: Core, ui: Ui) {
     // (taken now: when the Aktion itself is left, it is not the open one any more by then)

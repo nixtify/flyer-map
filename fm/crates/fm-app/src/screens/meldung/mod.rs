@@ -12,7 +12,7 @@ mod melden;
 pub use bereich::MeldungenBereich;
 pub use eine::{Meldung, MeldungLog};
 pub use liste::Meldungen;
-pub use melden::{about, unsent, Melden, MeldenBereich, MeldenLog};
+pub use melden::{about, fault, idea, unsent, Melden, MeldenBereich, MeldenLog};
 
 use crate::{
     app::state::{Place, Ui},

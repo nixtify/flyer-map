@@ -17,8 +17,11 @@
 /* the narrowest phones: two columns, so the names fit in a wide typeface too, and rows a little lower. The first is wide
    only when that fills the rows: an odd one of its own would make the menu too high to see at once. */
 @media (max-width: 22rem) {
-  .tiles { --tile-h: 5rem; grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
+  .tiles { --tile-h: 4.25rem; grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
   .tile:last-child:nth-child(n), .tile:first-child:nth-last-child(even) { grid-column: auto; }
+  .tile { padding-block: 0.5rem; }
+  .tile:first-child .tile-name { font: var(--type-title); }
+  .tile:first-child:nth-last-child(odd) { grid-column: span 2; }
   .tile:only-child:nth-child(n) { grid-column: 1 / -1; }
 }
 /* a phone held sideways has no height for a symbol over its name */
@@ -26,4 +29,6 @@
   .tiles { --tile-h: 3rem; }
   .tile { grid-template: "icon name value" 1fr / auto auto 1fr; align-items: center; gap: 0.5rem; padding-block: 0; }
   .tile:first-child .tile-name { font: var(--type-title); }
+  /* nor for another row: nine fill three as they are, a wide one would begin a fourth */
+  .tile:first-child:nth-last-child(3n + 9), .tile:last-child:nth-child(3n + 9) { grid-column: auto; }
 }

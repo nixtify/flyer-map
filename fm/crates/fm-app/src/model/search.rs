@@ -22,6 +22,7 @@ pub enum Cmd {
     Settings,
     Help,
     Report,
+    Idea,
     Dark,
     Light,
     ShowAll,
