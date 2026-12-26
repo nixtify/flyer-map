@@ -3317,7 +3317,13 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
 
   // another colour scheme makes the map anew: everything comes back, each house with its mark
   await page.waitForFunction(() => window.__fmMap?.getSource('fm-field'));
-  await near(15.5);
+  // (over the Gebiet that is furthest: the marks are rolled anew at every start, and two beside each other can both have none)
+  const furthest = await page.waitForFunction(() => {
+    const m = window.__fmMap; if (!m.getSource('fm-areas') || !m.getSource('fm-signs')) return null;
+    const signs = m.getSource('fm-signs').serialize().data.features.map((f) => ({ at: f.geometry.coordinates, p: m.getFeatureState({ source: 'fm-areas', id: f.properties.key }).p }));
+    return signs.length === 100 && signs.every((s) => s.p !== undefined) ? signs.sort((a, b) => b.p - a.p)[0].at : null;
+  }).then((h) => h.jsonValue());
+  await page.evaluate((center) => window.__fmMap.jumpTo({ center, zoom: 15.5 }), furthest);
   // (they come a few at a time: all are there when every Gebiet that is shown has its houses, and a second later still the same)
   let light = {}; let last = '';
   for (let i = 0; i < 20 && (many(light) < 2 || many(light) !== await seen() || JSON.stringify(light) !== last); i++) {
