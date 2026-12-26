@@ -18,5 +18,8 @@ wasm-bindgen = "0.2"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rusqlite = { version = "0.37", features = ["bundled"] }
 
+[dev-dependencies]
+futures = { version = "0.3", default-features = false, features = ["executor"] }
+
 [lints]
 workspace = true

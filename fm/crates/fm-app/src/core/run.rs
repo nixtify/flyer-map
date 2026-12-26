@@ -26,7 +26,11 @@ pub fn run(inner: &mut Inner, dos: Vec<Do>, at: u64, core: Core) -> Vec<Heard> {
             fm_diag::count(do_name(&what), 1);
             if let Do::Tell(notice) = what {
                 note(&notice);
-                told.push(heard(notice));
+                let heard = heard(notice);
+                if let Server::Remote(r) = &inner.server {
+                    r.pass_on(&heard);
+                }
+                told.push(heard);
                 continue;
             }
             match &mut inner.server {
