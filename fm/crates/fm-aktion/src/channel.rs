@@ -264,7 +264,7 @@ impl Channel {
                 out.push(Out::Send(*id, ServerMsg::Resync { head: done.head, floor: aktion.floor() }));
                 continue;
             }
-            let entries: Vec<_> = done.entries.iter().filter(|e| cx.sees(aktion.world(), &e.event)).cloned().collect();
+            let entries: Vec<_> = done.entries.iter().filter_map(|e| cx.told(aktion.world(), e)).collect();
             if !done.entries.is_empty() {
                 out.push(Out::Send(*id, ServerMsg::Entries { from, entries, head: done.head }));
             }

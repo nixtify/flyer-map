@@ -64,7 +64,7 @@ impl<J: Journal> Aktion<J> {
         let cx = Ctx::new(&self.frame.org, &self.frame.aktion, caller, &self.state.world, now, &self.frame.limits);
         cx.enter()?;
         let world = &self.state.world;
-        let laeufe: BTreeMap<_, _> = world.laeufe.iter().filter(|(_, l)| cx.sees_lauf(world, l)).map(|(id, l)| (id.clone(), l.clone())).collect();
+        let laeufe: BTreeMap<_, _> = world.laeufe.iter().filter(|(_, l)| cx.sees_lauf(world, l)).map(|(id, l)| (id.clone(), cx.lauf_for(world, l))).collect();
         let worked: BTreeSet<_> = laeufe.values().map(|l| &l.blatt.gebiet).collect();
         // (also by a Lauf the caller does not see yet: when it ends they do, and are told nothing of the Gruppe then)
         let named: BTreeSet<_> = world.laeufe.values().filter_map(|l| l.gruppe.as_ref()).collect();
@@ -136,8 +136,8 @@ impl<J: Journal> Aktion<J> {
             next = entry.seq;
             // a Lauf that let the caller in ended, or goes on: with it went, or came, all there is to see of its Gebiet
             lost |= cx.comes_or_goes(caller, &self.state.world, &entry.event);
-            if cx.sees(&self.state.world, &entry.event) {
-                entries.push(entry.clone());
+            if let Some(told) = cx.told(&self.state.world, entry) {
+                entries.push(told);
             } else {
                 // it may be gone from the caller's sight with this very change: what the device holds of it must go
                 lost |= cx.loses(&entry.event);

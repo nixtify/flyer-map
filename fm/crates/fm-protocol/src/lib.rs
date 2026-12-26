@@ -17,8 +17,8 @@ pub const VERSION: u16 = 12;
 /// (or holds too many), and no entry of the log says so. 1: Helpers see every Gebiet they can collect in. 2: ended Läufe are
 /// everybody's to see, private ones only of those who were let in. 3: also those that ended more than two days ago, and how far
 /// every Gebiet is that a person knows. 4: also whether somebody said that it is done. 5: notes are read by those who work where they are,
-/// and collecting in one Gebiet shows the outline of no other.
-pub const SIGHT: u32 = 5;
+/// and collecting in one Gebiet shows the outline of no other. 6: who collected along in a Lauf is told to those who read its sheet.
+pub const SIGHT: u32 = 6;
 /// Commands in one HTTP push.
 pub const MAX_COMMANDS: usize = 100;
 /// Entries in one catch-up answer.
