@@ -46,22 +46,25 @@ pub async fn confirm<D: Db>(c: &Ctx<'_, D>) -> Done {
     Ok(Response::json(200, &json!({ "ok": true, "recovery_codes": codes })))
 }
 
+/// Whoever has a second factor shows it once more before it is weakened (`code`: from the app, or a recovery code): a signed-in device that
+/// somebody took must not be enough. Without a factor there is nothing to show. Guessing the six digits is braked.
+pub async fn shown<D: Db>(c: &Ctx<'_, D>, code: Option<&str>) -> Done<()> {
+    let me = c.me()?;
+    let Some(factor) = credentials::totp_of(c.db, &me.person.id).await?.filter(|t| t.confirmed_at.is_some()) else { return Ok(()) };
+    let code = code.ok_or_else(|| fail(Code::SecondFactorRequired, "enter the code of the authenticator app"))?;
+    let as_totp = code.chars().filter(|ch| !ch.is_whitespace()).count() <= 8;
+    let (totp_code, recovery_code) = if as_totp { (Some(code), None) } else { (None, Some(code)) };
+    brake::guard(c.db, c.env, &[brake::own("second-factor", &me.person.id)], async {
+        let right = super::sign_in::check_second_factor(c, &me.person.id, &factor, totp_code, recovery_code).await?;
+        right.then_some(()).ok_or_else(|| fail(Code::InvalidCredentials, "code wrong"))
+    })
+    .await
+}
+
 /// `DELETE /v6/totp` `{code}`: switching the factor off needs a valid code (or a recovery code).
 pub async fn remove<D: Db>(c: &Ctx<'_, D>) -> Done {
     let me = c.me()?;
-    let body = c.body(500)?;
-    let code = text(&body, "code", 30)?;
-    let (as_totp, as_recovery) =
-        if code.chars().filter(|ch| !ch.is_whitespace()).count() <= 8 { (Some(code.as_str()), None) } else { (None, Some(code.as_str())) };
-    if let Some(factor) = credentials::totp_of(c.db, &me.person.id).await?.filter(|t| t.confirmed_at.is_some()) {
-        // whoever took a signed-in device must not guess the six digits until they fit
-        let keys = [brake::own("totp-remove", &me.person.id)];
-        brake::guard(c.db, c.env, &keys, async {
-            let right = super::sign_in::check_second_factor(c, &me.person.id, &factor, as_totp, as_recovery).await?;
-            right.then_some(()).ok_or_else(|| fail(Code::InvalidCredentials, "code wrong"))
-        })
-        .await?;
-    }
+    shown(c, Some(&text(&c.body(500)?, "code", 30)?)).await?;
     credentials::remove_totp(c.db, &me.person.id).await?;
     audit::record(
         c.db,

@@ -73,20 +73,22 @@ pub fn name(request: &Request, env: &Env, what: &str, handle: &str, person: Opti
     ]
 }
 
-async fn take<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<()> {
+/// When it was counted.
+async fn take<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<u64> {
+    let now = env.now();
     let counted = keys.iter().map(|k| (k.id.as_str(), k.most)).collect::<Vec<_>>();
-    if !throttle::take(db, &counted, env.now()).await? {
+    if !throttle::take(db, &counted, now).await? {
         return Err(fail(Code::RateLimited, "too many attempts"));
     }
-    Ok(())
+    Ok(now)
 }
 
 /// Lets `attempt` try a secret, unless one of the keys is locked. It counts as a failure from the start, and only a right secret, or an answer
 /// that says nothing about the secret, takes that back: so many attempts at once are no way around the count, nor is hanging up before the answer.
 pub async fn guard<D: Db, T>(db: &D, env: &Env, keys: &[Key], attempt: impl Future<Output = Done<T>>) -> Done<T> {
-    take(db, env, keys).await?;
+    let taken = take(db, env, keys).await?;
     let done = attempt.await;
-    let give_back = |k: &Key| throttle::give_back_stmt(&k.id, k.most);
+    let give_back = |k: &Key| throttle::give_back_stmt(&k.id, k.most, taken);
     match &done {
         // also the moment to throw away what nobody will ask for again: rare enough to read the whole table
         Ok(_) => {
@@ -102,5 +104,5 @@ pub async fn guard<D: Db, T>(db: &D, env: &Env, keys: &[Key], attempt: impl Futu
 
 /// Counts every request, right or wrong: for what costs something each time.
 pub async fn each<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<()> {
-    take(db, env, keys).await
+    take(db, env, keys).await.map(|_| ())
 }

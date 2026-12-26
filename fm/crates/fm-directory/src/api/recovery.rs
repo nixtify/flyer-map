@@ -1,5 +1,9 @@
 //! Recovery codes: making new ones, and signing in with one when every device and passkey is gone.
-use super::{opt_text, second_factor::new_recovery_codes, text, Ctx};
+use super::{
+    opt_text,
+    second_factor::{self, new_recovery_codes},
+    text, Ctx,
+};
 use crate::directory::audit::Event;
 use crate::{
     auth::brake,
@@ -10,8 +14,9 @@ use fm_host::{db::Db, http::response::Response};
 use fm_identity::{account::clean_handle, recovery};
 use serde_json::json;
 
-/// `POST /v6/recovery-codes`: replaces the codes. Shown once.
+/// `POST /v6/recovery-codes` `{code?}`: replaces the codes. Shown once. They stand in for the second factor, so whoever has one shows it first.
 pub async fn generate<D: Db>(c: &Ctx<'_, D>) -> Done {
+    second_factor::shown(c, opt_text(&c.body(500)?, "code", 30)?.as_deref()).await?;
     Ok(Response::json(200, &json!({ "recovery_codes": new_recovery_codes(c).await? })))
 }
 

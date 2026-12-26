@@ -1,6 +1,9 @@
 //! What a stranger may cost others: guessing is braked without shutting anybody out, and nobody uses up the day of the whole account.
 mod support;
-use fm_directory::{directory::quota, pieces};
+use fm_directory::{
+    directory::{quota, throttle},
+    pieces,
+};
 use fm_host::{
     db::{stmt, Db},
     params,
@@ -221,4 +224,18 @@ fn so_many_attempts_at_once_get_no_further_than_one_after_the_other() {
     assert_eq!(wrong.iter().filter(|r| r.code() == "invalid_credentials").count(), 8);
     assert_eq!(wrong.iter().filter(|r| r.code() == "rate_limited").count(), 22);
     assert_eq!(sign_in(&w, "anna", RIGHT, "192.0.2.1", None).code(), "rate_limited");
+}
+
+#[test]
+fn an_attempt_of_the_window_before_gives_nothing_back_in_this_one() {
+    let w = World::new();
+    let (db, start) = (&w.app.db, w.clock.get());
+    let take = |now: u64| block_on(throttle::take(db, &[("k", 2)], now)).unwrap();
+    assert!(take(start));
+    let later = start + throttle::WINDOW_MS + 1;
+    assert!(take(later) && take(later), "a new window");
+    block_on(db.batch(&[throttle::give_back_stmt("k", 2, start)])).unwrap();
+    assert!(!take(later), "both failures of now still count");
+    block_on(db.batch(&[throttle::give_back_stmt("k", 2, later)])).unwrap();
+    assert!(take(later));
 }

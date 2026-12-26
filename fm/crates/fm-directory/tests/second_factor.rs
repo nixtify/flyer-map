@@ -124,3 +124,25 @@ fn being_asked_for_the_code_is_no_failure() {
     let with_code = json!({ "handle": "anna", "password": "correct horse battery", "totp": totp::code(&secret, step(&w)) });
     assert_eq!(w.post("/v6/session/password", with_code, None).status, 200);
 }
+
+/// New recovery codes would open what the factor closes, so they are not to be had for a taken device either.
+#[test]
+fn new_recovery_codes_need_the_factor_once_there_is_one() {
+    let w = World::new();
+    let (cookie, _) = w.organisation("anna");
+    let new_codes = |body: serde_json::Value| w.post("/v6/recovery-codes", body, Some(&cookie));
+    assert_eq!(new_codes(json!({})).status, 200, "no factor, nothing to show");
+    let secret = enroll(&w, &cookie);
+    assert_eq!(w.post("/v6/totp/confirm", json!({ "code": totp::code(&secret, step(&w)) }), Some(&cookie)).status, 200);
+    w.advance(30_000);
+    assert_eq!(new_codes(json!({})).code(), "second_factor_required");
+    let with = new_codes(json!({ "code": totp::code(&secret, step(&w)) }));
+    assert_eq!(with.status, 200, "{:?}", with.json);
+    let recovery = with.json["recovery_codes"][0].clone();
+    assert_eq!(new_codes(json!({ "code": recovery })).status, 200, "one of the old ones does as well");
+    // and guessing here is the same guessing as when switching it off
+    for _ in 0..8 {
+        assert_eq!(new_codes(json!({ "code": "12345" })).code(), "invalid_credentials");
+    }
+    assert_eq!(w.call("DELETE", "/v6/totp", Some(json!({ "code": "12345" })), Some(&cookie)).code(), "rate_limited");
+}

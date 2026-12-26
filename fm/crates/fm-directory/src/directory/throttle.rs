@@ -31,11 +31,12 @@ pub async fn take<D: Db>(db: &D, keys: &[(&str, u32)], now: u64) -> Result<bool,
     Ok(db.batch(&batch).await?.first().is_some_and(|counted| *counted > 0))
 }
 
-/// An attempt that was no failure after all does not count, nor does a lock it brought about.
-pub fn give_back_stmt(key: &str, most: u32) -> Stmt {
+/// An attempt that was no failure after all does not count, nor does a lock it brought about. When a new window has begun since it was `taken`,
+/// there is nothing to give back.
+pub fn give_back_stmt(key: &str, most: u32, taken: u64) -> Stmt {
     let sql = "UPDATE throttle SET failures = failures - 1, locked_until = CASE WHEN failures <= ? THEN NULL ELSE locked_until END
-        WHERE key = ? AND failures > 0";
-    stmt(sql, params![most, key])
+        WHERE key = ? AND failures > 0 AND window_start <= ?";
+    stmt(sql, params![most, key, taken])
 }
 
 /// Forget every key that neither counts nor locks any more.
