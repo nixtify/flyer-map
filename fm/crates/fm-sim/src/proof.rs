@@ -37,6 +37,7 @@ impl Sim {
                 Ok(sheet) => assert_eq!(self.phones[p].device.sheet(g), Some(sheet), "{name}: the sheet of {g}"),
                 Err(_) => assert_eq!(self.phones[p].device.sheet(g), None, "{name}: holds {g}, which it may not read"),
             }
+            assert_eq!(self.phones[p].device.notes(g), self.phones[p].device.sheet(g).map(|s| s.notes), "{name}: the notes of {g} on their own");
         }
         for g in &self.phones[p].open.clone() {
             assert!(self.true_sheet(&who, g).is_err() || opened.contains(g), "{name}: opened {g} and does not hold it");

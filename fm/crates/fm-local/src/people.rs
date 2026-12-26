@@ -3,7 +3,7 @@
 use crate::{aktion, org, Local};
 use fm_domain::{Caller, GruppeId, Reason, Why};
 use fm_protocol::{Invite, Offer, People, PeopleAsk, Person};
-use fm_rights::{may_grant, may_take, AccessSet, Action, Grant, Resource, Role, Scope};
+use fm_rights::{hand_out, may_grant, may_take, AccessSet, Action, Grant, Resource, Role, Scope};
 
 /// As whom the app is tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +101,20 @@ impl Local {
         Ok(invite)
     }
 
+    /// The Abhol-Link: the one there is, or the first, as the directory has it.
+    pub fn abhollink(&mut self, now: u64) -> Result<Invite, Reason> {
+        let given = hand_out(&self.me().access, now, Grant::new(Role::Helper, in_aktion()));
+        if !given.is_ok_and(|g| g.not_after.is_none()) {
+            return Err(Reason::Forbidden { why: Why::MissingCapability });
+        }
+        if let Some(there) = self.invites.iter().find(|i| Some(&i.id) == self.abhollink.as_ref() && i.not_after > now) {
+            return Ok(there.clone());
+        }
+        let first = self.invite(Offer { role: Role::Helper, scope: in_aktion(), label: "Abhol-Link".into(), valid_days: 90, max_uses: 10_000 }, now)?;
+        self.abhollink = Some(first.id.clone());
+        Ok(first)
+    }
+
     /// What the device asks about the people of the Aktion. The answer is the list as it is afterwards, cut to what the caller may know.
     pub fn people(&mut self, ask: PeopleAsk, now: u64) -> Result<People, Reason> {
         let no = || Reason::Forbidden { why: Why::MissingCapability };
@@ -147,6 +161,18 @@ impl Local {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn there_is_one_abhol_link_until_it_is_withdrawn() {
+        let now = 1_800_000_000_000;
+        let mut admin = Local::new(Persona::Admin, now);
+        let first = admin.abhollink(now).unwrap();
+        admin.people(PeopleAsk::Change { id: first.id.clone(), label: "Aushang".into(), valid_days: None }, now).unwrap();
+        assert_eq!((admin.abhollink(now + 1).unwrap().code, first.role), (first.code.clone(), Role::Helper), "whatever it is called");
+        admin.people(PeopleAsk::Withdraw { id: first.id }, now + 2).unwrap();
+        assert_ne!(admin.abhollink(now + 3).unwrap().code, first.code);
+        assert!(Local::new(Persona::Member, now).abhollink(now).is_err());
+    }
 
     #[test]
     fn an_invitation_in_another_gruppe_is_not_the_leads_to_change() {

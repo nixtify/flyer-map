@@ -1,6 +1,11 @@
 /* Joining (src/screens/beitreten/): the card of the first screen and the QR scanner over everything. */
+/* (inside the app it is a page of its own: no card in it) */
+.join-card { display: flex; flex-direction: column; gap: 0.75rem; container-type: inline-size; outline: none; }
 .join-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .join-actions .btn { --pad-x: 0.75rem; }
+.join-code { text-align: center; padding-block: 0.5rem; }
+.join-code.code-text { font: var(--type-headline); letter-spacing: 0.08em; }
+@container (max-width: 16rem) { .join-code.code-text { font: var(--type-title); } }
 .join-actions > :only-child { grid-column: 1 / -1; }
 
 /* the same in both colour schemes: what the camera sees, quiet black around it, and white controls that stand out from any picture */
@@ -69,7 +74,7 @@ html:has(.scanner[open]) { overflow: hidden; }
 .laeufe-now { container-type: inline-size; }
 .laeufe-now .list-item { gap: 0.75rem; }
 .laeufe-now .list-text { min-height: 3rem; justify-content: center; }
-@container (max-width: 16rem) {
+@container (max-width: 19rem) {
   .laeufe-now .list-item { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .laeufe-now .list-support { white-space: normal; }
   .laeufe-now .list-trail { grid-column: 2; justify-self: start; }
@@ -77,4 +82,5 @@ html:has(.scanner[open]) { overflow: hidden; }
 
 /* The page of a Lauf (src/screens/lauf.rs) */
 .lauf-sheet .stat { padding-inline: 0; }
+.lauf-sheet .stats { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .lauf-join .qr { width: min(100%, 17.5rem, 55dvh); }

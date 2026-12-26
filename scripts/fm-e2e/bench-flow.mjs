@@ -87,6 +87,19 @@ async function work(page) {
   await page.waitForTimeout(800);
 }
 
+/** On the screen, clear of the bars: the open house with the most others close by. A loop around it holds several; for a single one the app
+ *  says no number. */
+async function crowd(page) {
+  return page.evaluate(() => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+    const open = ['dots', 'houses'].flatMap((s) => window.__field.all(s)).filter((f) => !f.s)
+      .map(({ geometry: g }) => m.project(g.type === 'Point' ? g.coordinates : g.coordinates[0][0]))
+      .filter((p) => p.x > 85 && p.x < c.width - 85 && p.y > 200 && p.y < c.height - 220).map((p) => [c.x + p.x, c.y + p.y]);
+    const near = ([x, y]) => open.filter((p) => Math.hypot(p[0] - x, p[1] - y) < 60).length;
+    return open.reduce((best, p) => (near(p) > near(best) ? p : best));
+  });
+}
+
 /** A spot of the map on the screen that is in no Gebiet and under no control (for a tap on "nothing"). */
 /** All the way back to the map: every open place, then the list. */
 async function home(page) {
@@ -209,13 +222,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('radio', { name: 'Lasso' }).click();
   await page.waitForTimeout(400);
   ok((await tool(page)) === 'Werkzeug: Lasso', `${w}: Lasso in the hand`);
-  const houses = await page.evaluate(() => {
-    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
-    return m.queryRenderedFeatures({ layers: m.getStyle().layers.filter((l) => ['houses', 'dots'].includes(l['source-layer'])).map((l) => l.id) })
-      .map((f) => m.project(f.geometry.type === 'Point' ? f.geometry.coordinates : f.geometry.coordinates[0][0])).map((p) => [p.x + c.x, p.y + c.y]);
-  });
-  ok(houses.length > 4, `${w}: houses on screen (${houses.length})`);
-  const [cx, cy] = houses[Math.floor(houses.length / 2)];
+  const [cx, cy] = await crowd(page);
   const loop = Array.from({ length: 24 }, (_, i) => [cx + 70 * Math.cos((i / 23) * 2 * Math.PI), cy + 70 * Math.sin((i / 23) * 2 * Math.PI)]);
   await page.mouse.move(loop[0][0], loop[0][1]);
   await page.mouse.down();
@@ -646,16 +653,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const centre = () => page.evaluate(() => window.__fmMap.getCenter().toArray().join());
   const choose = async (name) => { await page.locator('.bench-tool').tap(); await page.waitForTimeout(300); await page.getByRole('radio', { name }).tap(); await page.waitForTimeout(400); };
   const said = () => page.evaluate(() => Number(document.querySelector('.bench-flash')?.textContent.replace(/\D/g, '') || 0));
-  // the middle of the open houses on screen
-  const [cx, cy] = await page.evaluate(() => {
-    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const xs = [];
-    for (const s of ['dots', 'houses']) for (const f of window.__field.all(s)) {
-      if (f.s) continue;
-      const g = f.geometry; const p = m.project(g.type === 'Point' ? g.coordinates : g.coordinates[0][0]);
-      if (p.x > 60 && p.x < c.width - 60 && p.y > 200 && p.y < c.height - 220) xs.push([c.x + p.x, c.y + p.y]);
-    }
-    xs.sort((a, b) => a[0] - b[0]); return xs[Math.floor(xs.length / 2)] ?? [195, 420];
-  });
+  const [cx, cy] = await crowd(page);
   // Tippen by finger
   await page.touchscreen.tap(cx, cy);
   await page.waitForTimeout(300);
@@ -689,7 +687,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   for (const p of line.slice(15)) await touch('touchMove', [p]);
   await touch('touchEnd', []);
   await page.waitForTimeout(400);
-  ok(await page.locator('.bench-flash').count() === 1 && await centre() === was, 'finger: Wischen sets the houses along it, the map stays');
+  ok(await page.evaluate(() => JSON.parse(window.__fmDiag()).counters['marking.brush']) === 1 && await centre() === was, 'finger: Wischen sets the houses along it, the map stays');
   // a finger that moves at once moves the map, and sets nothing
   const flashes = await page.locator('.bench-flash').getAttribute('data-seq');
   await touch('touchStart', [[200, 380]]);
@@ -1085,8 +1083,9 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForTimeout(300);
   ok(short === stood && await tile() === stood, `invite: the tiles stay under the finger when another is tapped (${stood}, ${short}, ${await tile()})`);
   const helpers = await says(page);
+  ok((await choices(page, 'Link gilt')).length === 0, 'invite: how long the Abhol-Link holds is not asked');
   await pick('Wer', 'Leitung');
-  ok(helpers === 'Helfer in der ganzen Aktion, 1 Woche gültig' && await says(page) === 'Leitung in Süd, für eine Person, 1 Woche gültig', `invite: who has only the whole Aktion does not take the place along (${helpers}, then ${await says(page)})`);
+  ok(helpers === 'Helfer in der ganzen Aktion, für alle derselbe Link' && await says(page) === 'Leitung in Süd, für eine Person, 1 Woche gültig', `invite: who has only the whole Aktion does not take the place along (${helpers}, then ${await says(page)})`);
   await pick('Link gilt', '4 Wochen');
   await shot(page, 'invite-choice');
   const acts = page.locator('.shell ~ .page .acts');
@@ -1145,6 +1144,20 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await named.getByRole('button', { name: 'Einladung zurückziehen' }).click();
   await page.waitForTimeout(400);
   ok(await openOnes.count() === before + 2, 'invite: withdrawn');
+  // the Abhol-Link: another time, the same one again
+  const abhollink = async () => {
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await page.locator('.page').getByRole('button', { name: 'Einladen' }).click();
+    await pick('Wer', 'Helfer');
+    await acts.getByRole('button', { name: 'Link kopieren' }).click();
+    const text = await copied();
+    await shot(page, 'invite-abhollink');
+    await back();
+    return text;
+  };
+  const once = await abhollink();
+  ok(/#code=/.test(once) && await abhollink() === once, 'invite: there is one Abhol-Link, whenever it is asked for');
+  ok(await openOnes.count() === before + 3, 'invite: and one row for it');
   ok(errors.length === 0, `invite: no errors: ${errors.join(' | ')}`);
   await context.close();
   // on a computer the map and the list stay in reach beside it: something else opened over the QR code leads back to it, and a link that is
@@ -2167,10 +2180,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 
   /** The first screen of a server where nobody is signed in, on a phone with this camera (`null`: the person does not allow it). */
-  const first = async (camera, { signedIn = false, refuses = false, hash = '' } = {}) => {
+  const first = async (camera, { signedIn = false, refuses = false, hash = '', userAgent = undefined } = {}) => {
     const args = ['--use-fake-device-for-media-stream', ...(camera ? ['--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${camera}`] : ['--use-fake-ui-for-media-stream=deny'])];
     const own = await chromium.launch({ args });
-    const ctx = await own.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const ctx = await own.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block', userAgent });
     const p = await ctx.newPage();
     const [errors, sent] = [[], []];
     p.on('pageerror', (e) => errors.push(String(e)));
@@ -2295,6 +2308,25 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     await p.evaluate(() => { for (const t of window.__tracks) t.stop(); });
     await scanner.getByText('Keine freie Kamera gefunden.').waitFor({ timeout: 3000 }).catch(() => {});
     ok(await scanner.getByText('Keine freie Kamera gefunden.').isVisible() && errors.length === 0, `scan: a camera that goes away is named: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    // a link on an iPhone opens in Safari, never in the app on the home screen: both ways are offered, and the code goes over by hand
+    const userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+    const { own, p, field, errors, sent } = await first(without, { hash: `#code=${code}`, userAgent });
+    await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await p.getByLabel('Dein Name').fill('Mio');
+    await p.getByRole('button', { name: 'Ich habe die App' }).click();
+    ok((await p.locator('.join-code').textContent()).trim() === code && await field.count() === 0, 'join: who has the app sees the code to take along');
+    ok(await p.waitForFunction(() => document.activeElement?.classList.contains('join-card'), null, { timeout: 3000 }).then(() => true, () => false), 'join: the keyboard and a screen reader go on there');
+    await shot(p, 'join-app');
+    await p.getByRole('button', { name: 'Code kopieren' }).click();
+    await p.getByRole('button', { name: 'Code kopiert' }).waitFor({ timeout: 3000 });
+    ok(await p.evaluate(() => navigator.clipboard.readText()) === code && sent.length === 0, 'join: one tap copies it, and nothing is redeemed here');
+    await p.getByRole('button', { name: 'Hier mitmachen' }).click();
+    ok(await field.inputValue() === code && await p.getByLabel('Dein Name').inputValue() === 'Mio', 'join: back to joining here, as it was');
+    await shot(p, 'join-iphone');
+    ok(errors.length === 0, `join: no errors on an iPhone: ${errors.join(' | ')}`);
     await own.close();
   }
   {
