@@ -1,6 +1,6 @@
 //! Every Gebiet of a task with how far it is, who is out in it and the Läufe that ended there. It needs no sheet: the server says how many houses stand how
 //! in every Gebiet the person knows. Where it did not say (no map yet), that is said, and never shown as nothing done.
-use crate::{ended, houses, Groesse, Progress};
+use crate::{ended, houses, stand, Groesse, Progress};
 use fm_domain::{Aufgabe, BlattId, Fertig, Gebiet, GebietId, Lauf, LaufStatus, Tally, World};
 use std::collections::BTreeMap;
 
@@ -49,9 +49,8 @@ pub fn feed<'w>(world: &'w World, aufgabe: Aufgabe, tally: impl Fn(&BlattId) -> 
     let mut gebiete = Vec::new();
     for gebiet in world.gebiete.values().filter(|held| !held.deleted).map(|held| &held.value) {
         let Some(blatt) = gebiet.blatt(aufgabe) else { continue };
-        let stand = tally(&blatt).map(|tally| Progress::of(&tally, houses(gebiet))).filter(|stand| stand.houses > 0);
+        let stand = tally(&blatt).map(|tally| stand(world, &blatt, &tally, houses(gebiet))).filter(|stand| stand.houses > 0);
         let gemeldet = world.fertig.get(&blatt);
-        let stand = if gemeldet.is_some() { stand.map(Progress::as_a_whole) } else { stand };
         let laeufe = laeufe.remove(&blatt).unwrap_or_default();
         let zeile = Zeile { gebiet, stand, mindestens: false, gemeldet, laeufe, unterwegs: unterwegs.get(&blatt).copied(), teile: Vec::new() };
         match gebiet.parent.as_ref().filter(|main| world.gebiet(main).is_some()) {

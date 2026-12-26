@@ -8,7 +8,12 @@ use fm_rights::Role;
 /// did not say.
 pub fn progress(device: &fm_client::Device, g: &Gebiet) -> Option<Progress> {
     let houses = Some(houses(g)).filter(|n| *n > 0)?;
-    Some(Progress::of(&device.known_tally(&BlattId::own(&g.id))?, houses))
+    counted(device, &BlattId::own(&g.id), houses)
+}
+
+/// How far one sheet with `houses` houses is ([`fm_bilanz::stand`]). `None`: the server did not say how its houses stand.
+pub fn counted(device: &fm_client::Device, blatt: &BlattId, houses: u32) -> Option<Progress> {
+    Some(fm_bilanz::stand(device.world(), blatt, &device.known_tally(blatt)?, houses))
 }
 
 /// The line under a Gebiet's name: its Gruppe (or what kind it is) and its size.
@@ -108,6 +113,22 @@ mod tests {
         assert_eq!(resumable(&over, &g, 30).map(|l| l.ended_at), Some(Some(10)), "the Lauf, not what was put right after it");
         let going = |sonder| Lauf { status: LaufStatus::Active, ended_at: None, ..ended(1, sonder) };
         assert!(running_in(&world(vec![going(true)]), &g).is_none() && running_in(&world(vec![going(false)]), &g).is_some());
+    }
+
+    /// In the try-out somebody said of "Ost 2" that all of it is done, and marked no house there.
+    #[test]
+    fn a_gebiet_said_to_be_done_as_a_whole_is_at_100_in_lists_and_on_the_map() {
+        let now = 1_800_000_000_000;
+        let mut local = fm_local::Local::new(fm_local::Persona::Admin, now);
+        let mut device = fm_client::Device::new(fm_local::frame(), local.me().clone(), "dev", fm_client::Config::default(), None, None, now);
+        device.connected();
+        for said in local.connect(now) {
+            device.frame(said, now);
+        }
+        device.got_snapshot(local.snapshot(now).expect("the Admin sees all"), now);
+        let ost = device.world().gebiet(&GebietId::new("ost-2")).expect("in the try-out");
+        let p = progress(&device, ost).expect("its houses are counted");
+        assert_eq!((p.percent(), p.done, p.open()), (100, houses(ost), 0));
     }
 
     #[test]
