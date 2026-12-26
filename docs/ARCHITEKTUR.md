@@ -143,17 +143,16 @@ Gerät (Browser)                                       Cloudflare
 - **Einen Lauf zurücknehmen, wieder zählen lassen, löschen** (`judge/lauf_pflege.rs`, nur beendet, nur die Leitung): Ein einziges Ereignis (`LaufGilt`) sagt
   dem Blatt, ob der Lauf zählt, egal wie viele Häuser er hat. Auch das ist ein Register, das spätere Wort gilt, also bleibt verspätet Eintreffendes eines
   zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Löschen lässt die Häuser stehen; war er zurückgenommen, sind seine Markierungen
-  danach endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Mit ihm gehen
-  alle Häuser, die der Server ihm beim Eintreffen zugeordnet hat; ein nachträglich früher gesetztes Ende ändert die Zuordnung nicht, auch ein zweites Eintreffen derselben Markierung nicht. Was erst nach dem
-  Löschen eintrifft und nach seinem Ende markiert wurde, zählt ohne Lauf. Die Statistik lässt zurückgenommene Läufe aus.
-  Zieht ein Haus in ein anderes Gebiet um, nimmt es seine Schichten mit. Der Lauf merkt sich das Blatt (`Lauf.auch`) und wird auch dort zurückgenommen.
-  Aufräumen entfernt auch, was gerade nicht zählt. Die Grenze der Markierungen je Gebiet zählt jede Schicht. Grenzen: Markiert ein Gerät dasselbe Haus ohne
-  Netz in zwei Läufen, kommt nur die letzte Markierung an. Lagen auf einem Haus schon fünf Schichten, ist vergessen, was darunter war. Ist ein Lauf gelöscht,
-  können seine Gäste und die Helfer, die darin gesammelt haben, nichts mehr nachreichen. Hatte ein Gerät dem Sammel-Lauf ohne Netz eine eigene Kennung
-  gegeben, zählt nach dem Löschen Eintreffendes ohne Lauf. „Gebiet fertig“ bleibt stehen, auch wenn der Lauf dazu
-  zurückgenommen oder gelöscht wird. Eine doppelt
-  zugestellte Markierung erkennt der Server an seinen letzten Antworten (`acks_kept`), danach nur noch, solange sie auf dem Blatt liegt. Ist sie dort
-  ersetzt oder mit ihrem Lauf gelöscht, kann sie ein zweites Mal ohne Lauf zählen. Häuser, die vor Einführung der Schichten umgezogen sind, kennt ihr Lauf im neuen Gebiet nicht.
+  danach endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Mit ihm gehen alle Häuser, die der Server ihm beim Eintreffen zugeordnet hat;
+  ein nachträglich früher gesetztes Ende ändert die Zuordnung nicht, auch ein zweites Eintreffen derselben Markierung nicht. Was erst nach dem Löschen
+  eintrifft und nach seinem Ende markiert wurde, zählt ohne Lauf. Die Statistik lässt zurückgenommene Läufe aus. Zieht ein Haus in ein anderes Gebiet um,
+  nimmt es seine Schichten mit. Der Lauf merkt sich das Blatt (`Lauf.auch`) und wird auch dort zurückgenommen. Aufräumen entfernt auch, was gerade nicht
+  zählt. Die Grenze der Markierungen je Gebiet zählt jede Schicht. Grenzen: Markiert ein Gerät dasselbe Haus ohne Netz in zwei Läufen, kommt nur die letzte
+  Markierung an. Lagen auf einem Haus schon fünf Schichten, ist vergessen, was darunter war. Ist ein Lauf gelöscht, können seine Gäste und die Helfer, die
+  darin gesammelt haben, nichts mehr nachreichen. Hatte ein Gerät dem Sammel-Lauf ohne Netz eine eigene Kennung gegeben, zählt nach dem Löschen Eintreffendes
+  ohne Lauf. „Gebiet fertig“ bleibt stehen, auch wenn der Lauf dazu zurückgenommen oder gelöscht wird. Eine doppelt zugestellte Markierung erkennt der Server
+  an seinen letzten Antworten (`acks_kept`), danach nur noch, solange sie auf dem Blatt liegt. Ist sie dort ersetzt oder mit ihrem Lauf gelöscht, kann sie ein
+  zweites Mal ohne Lauf zählen. Häuser, die vor Einführung der Schichten umgezogen sind, kennt ihr Lauf im neuen Gebiet nicht.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
