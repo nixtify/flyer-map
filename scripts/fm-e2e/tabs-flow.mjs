@@ -309,6 +309,11 @@ const signIn = async (page) => {
   await page.getByText('Hallo Tabea').waitFor();
 };
 // the server does not answer at all: the Aktion is shut at once, one attempt runs at a time, and an answer that comes late does nothing to who is in by then
+// (and a hasty second tap, while the device is still being asked what is unsent, signs out once)
+await signIn(second.page);
+await second.page.getByRole('button', { name: 'Abmelden', exact: true }).evaluate((b) => { b.click(); b.click(); });
+await second.page.getByLabel('Passwort').waitFor();
+ok(errors.length === 0, `two hasty taps sign out once: ${errors[0]}`);
 await signIn(second.page);
 const held = [];
 await context.route('**/v6/session/logout', (r) => { held.push(r); });

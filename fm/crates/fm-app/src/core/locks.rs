@@ -1,6 +1,11 @@
 //! Web Locks: what only one tab of this browser may do at a time.
-use std::{cell::RefCell, future::Future, rc::Rc};
+use std::{cell::RefCell, collections::HashSet, future::Future, rc::Rc};
 use wasm_bindgen::{closure::Closure, JsCast, JsValue};
+
+thread_local! {
+    /// What this tab is doing, in a browser without locks.
+    static DOING: RefCell<HashSet<String>> = RefCell::default();
+}
 
 /// `navigator.locks` and its `request` (web-sys has them only behind its unstable switch).
 pub(super) fn locks() -> Option<(JsValue, js_sys::Function)> {
@@ -31,9 +36,17 @@ impl Drop for Held {
     }
 }
 
-/// Do `work` unless it is being done already, here or in another tab: then `None`, at once. A browser without locks just does it.
+/// Do `work` unless it is being done already, here or in another tab: then `None`, at once. A browser without locks
+/// tells only within a tab.
 pub(super) async fn if_free<T>(name: &str, work: impl Future<Output = T>) -> Option<T> {
-    let Some((locks, request)) = locks() else { return Some(work.await) };
+    let Some((locks, request)) = locks() else {
+        if !DOING.with_borrow_mut(|doing| doing.insert(name.to_string())) {
+            return None;
+        }
+        let done = work.await;
+        DOING.with_borrow_mut(|doing| doing.remove(name));
+        return Some(done);
+    };
     let (answer, tell) = promise();
     let (held, release) = promise();
     let _held = Held(release);

@@ -60,6 +60,10 @@ fn ask_anew() -> u32 {
 fn look(found: RwSignal<Found>) {
     spawn_local(async move {
         let left = abmelden::go_on().await;
+        // (left meanwhile: what the screen after it asks must go on to count)
+        if found.is_disposed() {
+            return;
+        }
         let asked = ask_anew();
         if left == Left::Session {
             found.try_set(Found::Leaving);
@@ -190,6 +194,8 @@ fn Aktionen(core: Core, me: Me, list: Vec<AktionRow>, found: RwSignal<Found>) ->
     let person = StoredValue::new(me.id.clone());
     let waiting = RwSignal::new(0usize);
     let meldungen = RwSignal::new(0usize);
+    // asking what is unsent takes a moment, and a second tap meanwhile must not sign out twice
+    let asking = RwSignal::new(false);
     // the Organisations in which this person may make Aktionen (owner, admin; P3): a new one goes into the first
     let mut orgs: Vec<String> = me.access.grants.iter().map(|g| g.scope.org().0.clone()).collect();
     orgs.sort();
@@ -264,11 +270,18 @@ fn Aktionen(core: Core, me: Me, list: Vec<AktionRow>, found: RwSignal<Found>) ->
                 label="Abmelden"
                 tone=Tone::Text
                 icon=IconName::Exit
+                busy=asking
                 on_click=move |()| {
+                    asking.set(true);
+                    let person = person.get_value();
                     // edits that are not at the server yet would go with what is taken off the device: ask first
                     spawn_local(async move {
-                        let edits = crate::core::store::unsent(&person.get_value());
-                        let reports = crate::core::meldung::unsent(&person.get_value()).await;
+                        let edits = crate::core::store::unsent(&person);
+                        let reports = crate::core::meldung::unsent(&person).await;
+                        // (the screen may be gone by now)
+                        if asking.try_set(false).is_some() {
+                            return;
+                        }
                         if edits + reports > 0 {
                             meldungen.set(reports);
                             waiting.set(edits);
