@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+import { OTHER_CODE, codePath } from './other-code.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const DIST = fileURLToPath(new URL('../../dist-fm/', import.meta.url));
@@ -22,7 +23,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const found = [];
 let views = 0;
 
@@ -31,7 +32,7 @@ function audit() {
   const out = [];
   const seen = (el) => { if (el.closest('.dialog:not(.open), [inert], .sheet:not(.open)')) return false; if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05 && r.bottom > 0 && r.top < innerHeight; };
   const name = (el) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 3).join('.') : ''}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : ''}`;
-  const controls = 'button, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
+  const controls = 'button, summary, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
   // §1.3: nothing runs out of the screen sideways
   if (document.scrollingElement.scrollWidth > innerWidth + 1) out.push(`page wider than the screen (${document.scrollingElement.scrollWidth} > ${innerWidth})`);
   for (const el of document.querySelectorAll(':is(.sheet.open, .shell ~ .page), .sheet.open .sheet-body, .page, .page-scroll, .dialog.open, .panel')) {
@@ -71,12 +72,27 @@ function audit() {
     }
     for (const [kind, hs] of by) if (Math.max(...hs) - Math.min(...hs) > 2) out.push(`${name(list)}: rows of the same kind (${kind}) are ${Math.min(...hs)} to ${Math.max(...hs)} px high`);
   }
+  for (const stack of document.querySelectorAll('.disclosures')) {
+    const hs = [...stack.querySelectorAll('summary')].filter(seen).map((s) => Math.round(s.getBoundingClientRect().height));
+    if (Math.max(...hs) - Math.min(...hs) > 2) out.push(`${name(stack)}: lines are ${Math.min(...hs)} to ${Math.max(...hs)} px high`);
+  }
   // §5.3, §5.4: readable, and big enough for a thumb
   for (const el of document.querySelectorAll(controls)) {
     if (!seen(el) || el.closest('.maplibregl-ctrl, .diag-log, [aria-hidden="true"]') || el.matches('input[type="color"]')) continue;
     // a field is tapped on its whole box (the search bar), not on its line of text
     const r = (el.matches('input, select') ? el.closest('.searchbar, .field, .select-field, label') ?? el : el).getBoundingClientRect();
     if (Math.min(r.width, r.height) < 39.5) out.push(`${name(el)} is ${Math.round(r.width)}×${Math.round(r.height)} px (too small to tap)`);
+  }
+  // a strip of tabs is not pressed together by what stands under it
+  for (const el of document.querySelectorAll('[role="tablist"]')) if (seen(el) && el.scrollHeight > el.clientHeight + 1) out.push(`${name(el)} is ${el.clientHeight} px high, its tabs need ${el.scrollHeight}`);
+  // §5c of docs/ARCHITEKTUR.md: what can be done stands in the corner, at most three, at most one filled, never a red one filled
+  for (const el of document.querySelectorAll('.acts')) {
+    if (!seen(el)) continue;
+    const acts = [...el.querySelectorAll('.act')];
+    if (acts.length > 3) out.push(`${acts.length} actions in the corner (at most three)`);
+    if (acts.filter((a) => a.classList.contains('main')).length > 1 || el.querySelector('.act.main.danger')) out.push('the filled action is not the one main one');
+    const frame = el.closest('.page, .sheet, .panel');
+    if (frame && el.offsetParent !== frame) out.push(`the actions hang in ${name(el.offsetParent ?? document.body)}, not in the corner of their page`);
   }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const small = new Set();
@@ -112,6 +128,64 @@ async function open(width, height, persona, dark, language = 'de') {
   return { context, page };
 }
 
+/** The first screen where a server answers and nobody is signed in: joining with an invitation, and its QR scanner. */
+async function joining(width, height, dark, tag, language = 'de') {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600, colorScheme: dark ? 'dark' : 'light', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.route('**/v6/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }));
+  // the camera as the step wants it: the one of the browser, one still being asked for, one refused, or one that sees a foreign code
+  await page.addInitScript((other) => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (wanted) => {
+      if (window.camera === 'asked') return new Promise(() => {});
+      if (window.camera === 'refused') return Promise.reject(new DOMException('', 'NotAllowedError'));
+      if (window.camera !== 'other') return real(wanted);
+      const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
+      const c = canvas.getContext('2d');
+      const draw = () => {
+        c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#ffffff'; c.fillRect(0, 0, 640, 480);
+        c.setTransform(300 / other.side, 0, 0, 300 / other.side, 170, 90); c.fillStyle = '#000000'; c.fill(new Path2D(other.path));
+      };
+      draw(); setInterval(draw, 100);
+      return Promise.resolve(canvas.captureStream(10));
+    };
+  }, codePath(OTHER_CODE));
+  await page.goto(`${base}?debug&sprache=${language}`);
+  await page.waitForSelector('#splash', { state: 'detached' });
+  await step(page, `${tag} join`, async () => {
+    await page.locator('.join-actions').waitFor();
+    await page.locator('.start-card input[placeholder="ABCDE-FGHJK"]').fill('abcdefghjk');
+    await page.locator('.join-actions').scrollIntoViewIfNeeded();
+  });
+  await step(page, `${tag} scanner`, async () => {
+    await page.locator('.join-actions .btn').first().click();
+    await page.locator('.scanner video.on').waitFor();
+  });
+  for (const [camera, ready] of [['asked', '.scanner .loading'], ['refused', '.scanner-says.failed .btn'], ['other', '.scanner-says:not(.failed) p:not(:empty)']]) {
+    await step(page, `${tag} scanner ${camera}`, async () => {
+      await page.keyboard.press('Escape');
+      await page.locator('.scanner').waitFor({ state: 'detached' });
+      await page.evaluate((c) => { window.camera = c; }, camera);
+      await page.locator('.join-actions .btn').first().click();
+      await page.locator(ready).waitFor();
+    });
+  }
+  await context.close();
+}
+
+/** The start screen of a deployment nobody has set up yet, with the answers a server would give. */
+async function setup(width, height, dark) {
+  const touch = width < 600;
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' });
+  const page = await context.newPage();
+  const answer = { open: true, missing: ['SEAL_KEY', 'SETUP_KEY_SHA256'] };
+  await page.route('**/v6/me', (r) => r.fulfill({ status: 401, json: {} }));
+  await page.route('**/v6/setup', (r) => r.fulfill({ json: answer }));
+  await page.goto(`${base}?debug&sprache=de`);
+  await page.waitForSelector('#splash', { state: 'detached' });
+  return { context, page, answer };
+}
+
 /** One view: reached and checked, or named as not reached (the check goes on with the next). */
 async function step(page, where, go) {
   try {
@@ -132,9 +206,28 @@ async function check(page, where) {
 }
 
 const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click();
-async function startfeld(page) { await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.locator('.startfeld').waitFor(); }
-async function place(page, label) { await startfeld(page); await page.locator('.start-place', { hasText: label }).click(); }
-async function close(page) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); await page.keyboard.press('Escape'); await page.waitForTimeout(250); }
+async function menu(page) { await page.locator('.menu-btn').click(); await page.locator('.menu-tiles.open').waitFor(); }
+async function place(page, label) { await menu(page); await page.locator('.tile', { hasText: label }).click(); }
+async function fortschritt(page) { const search = page.locator('.top .searchbar input'); await search.click(); await search.fill('Fortschritt'); await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click(); await page.locator('.bilanz-stand').waitFor(); }
+async function close(page) { for (let i = 0; i < 8 && (i === 0 || await page.locator(':is(.sheet.open, .page, .search-page)').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } }
+
+/** The help (closed, a question open, searched, nothing found) and the way to install on each device; ends in the settings again. */
+async function helpViews(page, tag, words) {
+  const sheet = page.locator(':is(.sheet.open, .shell ~ .page)');
+  await step(page, `${tag} help`, async () => { await sheet.getByRole('button', { name: words.help ?? 'Hilfe', exact: true }).click(); await sheet.locator('.disclosures').first().waitFor(); });
+  // every question, further down than the screen reaches too
+  for (const s of await sheet.locator('summary').all()) {
+    const box = await s.evaluate((el) => ({ high: el.getBoundingClientRect().height, wide: el.scrollWidth > el.clientWidth + 1, text: el.textContent }));
+    if (box.high > 58 || box.wide) found.push(`${tag} help: "${box.text}" does not fit into one line`);
+  }
+  await step(page, `${tag} help open`, () => sheet.locator('summary', { hasText: words.question }).click());
+  await step(page, `${tag} help search`, () => sheet.getByRole('searchbox', { name: words.field }).fill('link'));
+  await step(page, `${tag} help none`, async () => { await sheet.getByRole('searchbox', { name: words.field }).fill(words.nothing); await sheet.locator('.search-none').waitFor(); });
+  await page.keyboard.press('Escape');
+  await step(page, `${tag} install`, () => sheet.getByRole('button', { name: words.install }).click());
+  for (const device of ['iPhone', 'iPad', 'Android', 'PC']) await step(page, `${tag} install ${device}`, () => sheet.getByRole('radio', { name: device }).click());
+  for (let i = 0; i < 2; i++) { await sheet.getByRole('button', { name: words.back, exact: true }).click(); await page.waitForTimeout(250); }
+}
 
 // ONLY=360 checks one width, light only (for Gegenproben)
 const SIZES = process.env.ONLY ? [[Number(process.env.ONLY), 800]] : [[360, 780], [390, 844], [1280, 800]];
@@ -145,7 +238,9 @@ for (const [width, height] of SIZES) {
     const { context, page } = await open(width, height, 'Leitung der Aktion', dark);
     await step(page, `${tag} map`, async () => {});
     if (phone) {
-      await step(page, `${tag} startfeld`, () => startfeld(page));
+      await step(page, `${tag} menu`, () => menu(page));
+      await close(page);
+      await step(page, `${tag} search`, () => page.locator('.searchbar input').click());
       await close(page);
       for (const label of ['Gebiete', 'Läufe', 'Team']) {
         await step(page, `${tag} page ${label}`, () => place(page, label));
@@ -159,16 +254,42 @@ for (const [width, height] of SIZES) {
         await page.waitForTimeout(300);
       }
       await step(page, `${tag} lauf`, async () => {
-        await startfeld(page);
-        await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
+        await place(page, 'Läufe');
+        await page.locator('.page .list-item').first().click();
       });
       await close(page);
     } else {
-      for (const label of ['Gebiete', 'Läufe', 'Team']) await step(page, `${tag} panel ${label}`, () => page.locator('.rail-nav').getByRole('button', { name: label }).click());
+      for (const label of ['Gebiete', 'Läufe', 'Team']) await step(page, `${tag} panel ${label}`, async () => {
+        // the button of the open list closes it
+        const button = page.locator('.rail-nav').getByRole('button', { name: label });
+        if (await button.getAttribute('aria-current') !== 'page') await button.click();
+        await page.locator('.panel').waitFor();
+      });
       await step(page, `${tag} invite`, () => page.locator('.panel').getByRole('button', { name: 'Einladen' }).click());
       await close(page);
     }
-    await step(page, `${tag} settings`, () => page.getByRole('button', { name: phone ? 'Konto und Einstellungen' : 'Einstellungen' }).first().click());
+    await step(page, `${tag} fortschritt`, () => fortschritt(page));
+    await step(page, `${tag} verlauf`, async () => {
+      await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).first().click();
+      await page.locator('.zeit-plus').first().waitFor();
+    });
+    await step(page, `${tag} auswertung`, async () => {
+      await close(page);
+      await fortschritt(page);
+      await page.locator('.bilanz').getByRole('button', { name: 'Auswertung' }).click();
+    });
+    await step(page, `${tag} auswertung gebiete`, () => page.locator('.bilanz').getByRole('radio', { name: 'Gebiete' }).click());
+    await step(page, `${tag} auswertung einsammeln`, () => page.locator('.bilanz').getByRole('radio', { name: 'Einsammeln' }).click());
+    await step(page, `${tag} verlauf gemeldet`, async () => {
+      await close(page);
+      await fortschritt(page);
+      await page.locator('.bilanz').getByRole('radio', { name: 'Einsammeln' }).click();
+      await page.locator('.bilanz .list-item', { hasText: 'Ost 2' }).click();
+      await page.locator('.zeit-plus').first().waitFor();
+    });
+    await close(page);
+    await step(page, `${tag} settings`, () => (phone ? place(page, 'Einstellungen') : page.getByRole('button', { name: 'Einstellungen' }).first().click()));
+    await helpViews(page, tag, { question: 'Wie fange ich an?', field: 'Hilfe durchsuchen', nothing: 'xylophon', install: 'Als App installieren', back: 'Zurück' });
     await step(page, `${tag} settings low`, () => page.getByRole('region', { name: 'Konto' }).locator('li').last().scrollIntoViewIfNeeded());
     if (dark) {
       await step(page, `${tag} settings black contrast`, async () => {
@@ -178,18 +299,29 @@ for (const [width, height] of SIZES) {
       await page.getByRole('switch', { name: 'OLED-Schwarz' }).click();
       await page.getByRole('switch', { name: 'Mehr Kontrast' }).click();
     }
-    await step(page, `${tag} aktion`, () => page.getByRole('button', { name: 'Aktion', exact: true }).click());
+    // a phone has a tile for the Aktion, a desktop the row in the settings
+    await step(page, `${tag} aktion`, async () => {
+      if (!phone) return page.getByRole('button', { name: 'Aktion', exact: true }).click();
+      await close(page);
+      await place(page, 'Aktion');
+    });
     await step(page, `${tag} aktion changed`, async () => {
       await page.getByRole('radiogroup', { name: 'Verteilen' }).getByRole('radio', { name: 'Beendet' }).click();
       await page.getByLabel('Anfang').fill('2026-12-29');
       await page.getByLabel('Ende', { exact: true }).fill('2026-12-10');
     });
+    // (by the way back: Escape in a date field is the field's)
     await page.getByRole('button', { name: 'Zurück' }).click();
+    await page.waitForTimeout(300);
+    await close(page);
+    if (phone) await place(page, 'Einstellungen');
+    else await page.getByRole('button', { name: 'Einstellungen' }).first().click();
     await step(page, `${tag} diag Status`, () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: /^Diagnose/ }).first().click());
     for (const tab of ['Engine', 'Sync', 'Netz', 'Karte', 'Markieren', 'Log']) await step(page, `${tag} diag ${tab}`, () => page.locator('.diag-tabs').getByRole('tab', { name: tab }).click());
     await close(page);
     await context.close();
     // marking, as a member: the card of the marker, the bench and its rows
+    await joining(width, height, dark, tag);
     const m = await open(width, height, 'Mitglied', dark);
     await step(m.page, `${tag} marker`, () => press(m.page, 'Markieren'));
     await step(m.page, `${tag} bench`, async () => {
@@ -201,6 +333,17 @@ for (const [width, height] of SIZES) {
     await m.page.keyboard.press('Escape');
     await step(m.page, `${tag} bench tools`, () => m.page.locator('.bench-tool').click());
     await m.context.close();
+    // the first setup of a deployment: the secrets it lacks, then the form
+    const s = await setup(width, height, dark);
+    await step(s.page, `${tag} setup secrets`, () => s.page.locator('.start-card .list-item').first().waitFor());
+    await step(s.page, `${tag} setup form`, () => { s.answer.missing = []; return press(s.page, 'Weiter'); });
+    await step(s.page, `${tag} setup form wrong`, async () => {
+      for (const [label, value] of Object.entries({ Einrichtungsschlüssel: 'x', Organisation: 'Verein', 'Erste Aktion': 'Herbst', Anmeldename: 'a!', Passwort: 'kurz', 'Passwort wiederholen': 'lang' })) await s.page.getByLabel(label).first().fill(value);
+      await press(s.page, 'Einrichten');
+      await s.page.locator('.field.bad').first().waitFor();
+    });
+    await step(s.page, `${tag} setup form end`, () => s.page.getByRole('button', { name: 'Einrichten', exact: true }).scrollIntoViewIfNeeded());
+    await s.context.close();
   }
 }
 
@@ -212,26 +355,33 @@ if (!process.env.ONLY || process.env.ONLY === '360') {
     if (text.trim() !== words) found.push(`${where}: says "${text.trim()}", not "${words}"`);
   };
   await step(page, '360-en map', () => said('360-en map', '.searchbar input', 'Search or command'));
-  await step(page, '360-en start', () => page.locator('.searchbar input').click());
-  for (const [i, words] of ['Areas', 'Runs', 'Team'].entries()) {
+  await step(page, '360-en menu', () => menu(page));
+  await close(page);
+  for (const [i, words] of ['Runs', 'Areas', 'Team'].entries()) {
     await step(page, `360-en page ${words}`, async () => {
-      if (i) await page.locator('.searchbar input').click();
-      await page.locator('.start-place').nth(i).click();
+      await menu(page);
+      await page.locator('.tile').nth(i).click();
       await said(`360-en page ${words}`, '.page-title', words);
     });
-    await page.locator('.page-back').first().click();
+    await page.locator('.page-back').click();
     await page.waitForTimeout(300);
   }
   await step(page, '360-en settings', async () => {
-    await page.getByRole('button', { name: 'Account and settings' }).click();
+    await menu(page);
+    await page.locator('.tile', { hasText: 'Settings' }).click();
     await said('360-en settings', '.page-title', 'Settings');
   });
   await step(page, '360-en settings low', () => page.getByRole('region', { name: 'Account' }).locator('li').last().scrollIntoViewIfNeeded());
+  await close(page);
   await step(page, '360-en aktion', async () => {
-    await page.getByRole('button', { name: 'Campaign', exact: true }).click();
+    await place(page, 'Campaign');
     await said('360-en aktion', '.page-title', 'Campaign');
   });
+  await close(page);
+  await place(page, 'Settings');
+  await helpViews(page, '360-en', { help: 'Help', question: 'How do I start?', field: 'Search help', nothing: 'xylophone', install: 'Install as an app', back: 'Back' });
   await context.close();
+  await joining(360, 780, false, '360-en', 'en');
 }
 
 await browser.close();

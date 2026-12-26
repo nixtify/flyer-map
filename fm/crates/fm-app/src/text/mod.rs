@@ -3,6 +3,8 @@
 //! uses is a warning, which `scripts/rs-check.sh` does not let pass.
 #[cfg(test)]
 mod fixed;
+#[cfg(test)]
+mod labels;
 
 // (made by a program; Clippy would write one `impl` of it shorter)
 #[allow(clippy::derivable_impls)]

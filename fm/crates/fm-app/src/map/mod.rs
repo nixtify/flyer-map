@@ -1,10 +1,13 @@
 //! The map: MapLibre (the one foreign part) through a thin bridge, our layers, and the gestures of the tools.
+mod areas;
 mod basemap;
 pub mod bridge;
 mod ink;
 pub mod layers;
 pub mod measure;
 mod paint;
+pub mod pins;
+mod signs;
 mod strokes;
 mod view;
 mod watch;

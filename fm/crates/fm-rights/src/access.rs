@@ -84,6 +84,13 @@ fn touches(scope: &Scope, org: &OrgId, aktion: &AktionId) -> bool {
     scope.org() == org && scope.aktion().is_none_or(|a| a == aktion)
 }
 
+/// What no Gruppe collects in is anybody's to take over, whichever Gruppe they work in. (Whoever was let into a single Gebiet or Lauf stays there.)
+fn open_to(grant: &Grant, resource: &Resource) -> bool {
+    let free = resource.gebiet.is_some() && resource.gruppe.is_none() && resource.aufgabe == Some(Aufgabe::Einsammeln);
+    let in_a_gruppe = matches!(grant.scope, Scope::Gruppe { .. });
+    free && in_a_gruppe && resource.aktion.as_ref().is_some_and(|aktion| touches(&grant.scope, &resource.org, aktion))
+}
+
 /// The decision. Pure: grants, the time and the question are all it needs.
 pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource) -> Decision {
     if access.grants.is_empty() {
@@ -117,8 +124,9 @@ pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource)
         Action::Outline => {
             let Some(aktion) = resource.aktion.as_ref() else { return Decision::Deny(Denial::OutOfScope) };
             let mut seen = false;
-            // (a guest of a Lauf knows of no other Gebiet)
-            let knows = |g: &&&Grant| if matches!(g.scope, Scope::Lauf { .. }) { covers(&g.scope, resource) } else { touches(&g.scope, &resource.org, aktion) };
+            // (a guest of a Lauf knows of no other Gebiet by that, nor does whoever took one over: what else they see follows from their own grants)
+            let here = |g: &Grant| matches!((&g.scope, g.role), (Scope::Lauf { .. }, _) | (Scope::Gebiet { .. }, Role::Helper));
+            let knows = |g: &&&Grant| if here(g) { covers(&g.scope, resource) } else { touches(&g.scope, &resource.org, aktion) };
             for g in active.iter().filter(knows) {
                 seen = true;
                 if resource.aufgabe.is_none_or(|a| g.role.sees_outlines(a, &g.scope, resource.gruppe.is_some())) {
@@ -130,7 +138,7 @@ pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource)
         _ => {
             let Some(capability) = action.capability() else { return Decision::Deny(Denial::MissingCapability) };
             let mut reason = Denial::OutOfScope;
-            for g in active.iter().filter(|g| covers(&g.scope, resource)) {
+            for g in active.iter().filter(|g| covers(&g.scope, resource) || (action == Action::Collect && open_to(g, resource))) {
                 if resource.aufgabe.is_some_and(|a| !g.role.works_in(a, &g.scope)) {
                     if reason == Denial::OutOfScope {
                         reason = Denial::WrongAufgabe;
@@ -185,6 +193,10 @@ pub fn hand_out(access: &AccessSet, now: u64, grant: Grant) -> Result<Grant, Den
             rests_on(&|g| g.has(capability) && g.role.works_in(aufgabe, &g.scope))?;
         }
     }
+    // what is added for one person goes before the switches of their Gruppe: so only who has it whatever is switched gives it
+    for capability in grant.plus.iter().filter(|c| Capability::OF_A_TEAM.contains(c)) {
+        rests_on(&|g| g.has(*capability) && (g.role != Role::Member || g.plus.contains(capability)))?;
+    }
     end = end.min(grant.not_after.unwrap_or(u64::MAX));
     let given = Grant { not_after: (end != u64::MAX).then_some(end), ..grant };
     if given.is_sound() {
@@ -199,12 +211,14 @@ pub fn may_grant(access: &AccessSet, now: u64, role: Role, scope: &Scope) -> Dec
     hand_out(access, now, Grant::new(role, scope.clone())).map_or_else(Decision::Deny, |_| Decision::Allow)
 }
 
-/// The grant with which a guest joins `lauf`, by the link of somebody who works where it is (`resource`): whoever may start Läufe there may let others
+/// The grant with which a guest joins `lauf`, by the link of somebody who works where it is (`resource`): whoever may start Läufe there and let others
 /// in, whether or not they manage people. The guest gets no capability this person lacks there and stays no longer than they do, nor
 /// than [`GUEST_MS`].
 pub fn let_in(access: &AccessSet, now: u64, lauf: Scope, resource: &Resource) -> Result<Grant, Denial> {
-    if let Decision::Deny(denial) = decide(access, now, Action::StartRun, resource) {
-        return Err(denial);
+    for action in [Action::StartRun, Action::LetIn] {
+        if let Decision::Deny(denial) = decide(access, now, action, resource) {
+            return Err(denial);
+        }
     }
     let mut grant = Grant::new(Role::Guest, lauf);
     if !grant.is_sound() {
@@ -212,7 +226,8 @@ pub fn let_in(access: &AccessSet, now: u64, lauf: Scope, resource: &Resource) ->
     }
     let there = |g: &&Grant| covers(&g.scope, resource) && resource.aufgabe.is_none_or(|a| g.role.works_in(a, &g.scope));
     let longest = |c: Capability| access.active(now).filter(there).filter(|g| g.has(c)).map(|g| g.not_after.unwrap_or(u64::MAX)).max();
-    let mut end = longest(Capability::StartRun).unwrap_or(now).min(now.saturating_add(GUEST_MS));
+    let own = longest(Capability::StartRun).min(longest(Capability::LetIn)).unwrap_or(now);
+    let mut end = own.min(now.saturating_add(GUEST_MS));
     for capability in Role::Guest.capabilities() {
         match longest(*capability) {
             Some(until) => end = end.min(until),

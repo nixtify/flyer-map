@@ -1,7 +1,9 @@
 ### Die Suche, die auch Befehle versteht. „…-auch“ sind weitere Wörter, unter denen ein Befehl gefunden wird; sie sind nie zu sehen.
 
 suche-feld = Suchen oder Befehl
+suche-feld-kurz = Suchen
 suche-schliessen = Suche schließen
+suche-adressen-fehlen = Nichts gefunden. Aus manchen Gebieten fehlen hier die Adressen.
 suche-person = Person
 suche-neues-gebiet = Neues Gebiet zeichnen
 suche-neues-gebiet-auch = anlegen erstellen umriss

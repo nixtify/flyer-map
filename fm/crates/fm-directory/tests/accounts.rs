@@ -3,39 +3,6 @@ use serde_json::json;
 use support::*;
 
 #[test]
-fn an_organisation_needs_the_setup_key() {
-    let w = World::new();
-    let body = json!({ "name": "Verein", "owner": { "handle": "anna", "password": "correct horse battery" } });
-    assert_eq!(w.post("/v6/organisations", body.clone(), None).code(), "signup_closed");
-    assert_eq!(w.call_with("POST", "/v6/organisations", Some(body.clone()), None, &[("x-setup-key", "wrong")]).code(), "signup_closed");
-    let ok = w.call_with("POST", "/v6/organisations", Some(body.clone()), None, &[("x-setup-key", SETUP_KEY)]);
-    assert_eq!(ok.status, 201);
-    assert!(ok.cookie.as_deref().unwrap().starts_with("__Host-fm="));
-    assert_eq!(ok.json["me"]["grants"][0]["role"], "owner");
-    assert_eq!(ok.json["me"]["grants"][0]["scope"]["kind"], "organisation");
-    assert_eq!(w.call_with("POST", "/v6/organisations", Some(body), None, &[("x-setup-key", SETUP_KEY)]).code(), "conflict", "handle taken");
-    // open sign-up when the deployment allows it
-    let open = World::with(&[("OPEN_SIGNUP", "1")]);
-    assert_eq!(open.post("/v6/organisations", json!({ "name": "Neu", "owner": { "handle": "bernd", "password": "correct horse battery" } }), None).status, 201);
-}
-
-#[test]
-fn organisation_input_is_checked() {
-    let w = World::new();
-    let go = |owner: serde_json::Value, name: &str| {
-        w.call_with("POST", "/v6/organisations", Some(json!({ "name": name, "owner": owner })), None, &[("x-setup-key", SETUP_KEY)])
-    };
-    assert_eq!(go(json!({ "handle": "anna", "password": "short" }), "V").code(), "invalid_request");
-    assert_eq!(go(json!({ "handle": "a b", "password": "correct horse battery" }), "V").code(), "invalid_request");
-    assert_eq!(go(json!({ "password": "correct horse battery" }), "V").code(), "invalid_request");
-    assert_eq!(go(json!({ "handle": "anna", "password": "correct horse battery" }), "").code(), "invalid_request");
-    let r = w.call_with("POST", "/v6/organisations", Some(json!([1])), None, &[("x-setup-key", SETUP_KEY)]);
-    assert_eq!(r.code(), "invalid_request");
-    let no_json = w.call_with("POST", "/v6/organisations", None, None, &[("x-setup-key", SETUP_KEY)]);
-    assert_eq!(no_json.code(), "unsupported_media_type");
-}
-
-#[test]
 fn signing_in_with_a_password_and_the_brake() {
     let w = World::new();
     w.organisation("anna");

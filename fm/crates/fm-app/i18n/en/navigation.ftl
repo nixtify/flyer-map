@@ -1,7 +1,6 @@
 ### navigation.ftl
 
 navigation-bereiche = Places
-navigation-start = Start
 navigation-liste = List
 navigation-gebiete = Areas
 navigation-laeufe = Runs
@@ -19,3 +18,13 @@ navigation-lauf-in = Run in { $gebiet }
 navigation-gruppe = Group
 navigation-gruppe-name = Group { $name }
 navigation-aktion = Campaign
+navigation-menue = Menu
+navigation-tage = { $n ->
+    [one] { $n } day left
+   *[other] { $n } days left
+}
+navigation-letzter-tag = Last day
+navigation-beginnt = { $n ->
+    [one] Starts tomorrow
+   *[other] Starts in { $n } days
+}

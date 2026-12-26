@@ -1,0 +1,42 @@
+/* How far everybody is (src/screens/bilanz/). */
+.bilanz-stand { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-block: 0.75rem 0.25rem; }
+.bilanz-zahl { font: 300 4rem/1 var(--font); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bilanz-von { font: var(--type-body); color: var(--on-surface-variant); text-align: end; padding-bottom: 0.375rem; }
+
+/* one part for every Lauf; the ground is what is still open */
+.bilanz-leiste { display: flex; height: 0.75rem; border-radius: 0.375rem; overflow: hidden; background: var(--surface-highest); }
+.bilanz-leiste > div { display: flex; gap: 2px; }
+.bilanz-leiste > div > span { flex: 1 1 0; min-width: 0.125rem; background: var(--done); }
+
+/* The timeline: points on a line, the newest on top. */
+/* (the points stand under the edge of the bar; what is pressed reaches further out) */
+.zeitleiste { margin: 0 -0.75rem; padding: 0; list-style: none; }
+.zeitleiste > li { position: relative; }
+.zeitleiste > li::before { content: ""; position: absolute; inset-inline-start: 1.1875rem; top: 0; bottom: 0; width: 0.125rem; background: var(--outline-variant); }
+.zeitleiste > li:first-child::before { top: 50%; }
+.zeitleiste > li:last-child::before { bottom: 50%; }
+.zeitleiste > li:only-child::before { display: none; }
+.zeit { position: relative; display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 4.25rem; padding: 0.5rem 0.75rem; text-align: start; border-radius: var(--shape-lg); color: var(--on-surface); --ink: var(--on-surface); }
+.zeit.klein { min-height: 3rem; }
+.zeit-punkt { flex: none; width: 1rem; height: 1rem; border-radius: 50%; background: var(--done); }
+.zeit-punkt.laeuft { background: var(--surface-low); box-shadow: inset 0 0 0 0.25rem var(--done); }
+.zeit.klein .zeit-punkt { width: 0.5rem; height: 0.5rem; margin-inline: 0.25rem; background: var(--outline); }
+.zeit-wann { font: var(--type-title); overflow-wrap: anywhere; }
+.zeit .list-support { white-space: normal; }
+.zeit.klein .zeit-wann { font: var(--type-body); color: var(--on-surface-variant); }
+.zeit-anteil { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.zeit-plus { font: var(--type-title); }
+.zeit.klein .zeit-plus { font: var(--type-title-s); }
+
+/* "Personenstunden" is the longest word of the three, and has to fit at 360 px */
+.bilanz .stats { grid-template-columns: 1fr 1.3fr 1fr; }
+.bilanz .stat { padding-inline: 0.25rem; }
+.bilanz-vergleich { margin-top: 0.5rem; }
+.bilanz-tempo { font: var(--type-title); color: var(--on-surface); font-variant-numeric: tabular-nums; }
+
+/* how many go out together */
+.bilanz-verteilung { display: grid; grid-template-columns: auto 1fr auto; gap: 0.75rem 1rem; align-items: center; margin: 0; padding: 0 1rem; list-style: none; font: var(--type-body); font-variant-numeric: tabular-nums; }
+.bilanz-verteilung > li { display: contents; }
+.bilanz-verteilung > li > :last-child { text-align: end; color: var(--on-surface-variant); }
+.bilanz-balken { height: 0.75rem; border-radius: 0.375rem; background: linear-gradient(var(--done), var(--done)) no-repeat 0 0 / calc(100% * var(--anteil)) 100%, var(--surface-highest); }
+.bilanz > .btn:last-child { margin-top: 1rem; }

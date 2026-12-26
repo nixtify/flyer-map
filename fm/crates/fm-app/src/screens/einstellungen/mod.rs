@@ -6,6 +6,7 @@ mod karte;
 mod konto;
 mod markieren;
 mod sprache;
+mod updates;
 
 use crate::{app::state::Ui, core::Core};
 use leptos::prelude::*;

@@ -45,6 +45,7 @@ pub fn Geraet(core: Core, ui: Ui) -> impl IntoView {
                     })}
                 </li>
                 <Row headline=build support=from lead=Lead::Icon(IconName::Info) />
+                <super::updates::SearchUpdates />
                 <Row headline=t.navigation_diagnose() lead=Lead::Icon(IconName::Chart) on_click=move |()| ui.show(Place::Diagnose)>
                     <Icon name=IconName::Chevron />
                 </Row>

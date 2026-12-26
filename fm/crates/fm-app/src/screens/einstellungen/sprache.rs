@@ -12,11 +12,14 @@ const ID: &str = "sprache";
 /// Every screen is made anew in the other language, this one too: the person stays at the choice they just made.
 fn choose(language: L10n) {
     text::choose(language);
+    // a frame later than the new page, which starts at its top and takes the focus (`platform::focus::arrive`)
     request_animation_frame(|| {
-        let chosen = document().query_selector(&format!("#{ID} [aria-checked=true]")).ok().flatten();
-        if let Some(button) = chosen.and_then(|b| b.dyn_into::<web_sys::HtmlElement>().ok()) {
-            let _ = button.focus();
-        }
+        request_animation_frame(|| {
+            let chosen = document().query_selector(&format!("#{ID} [aria-checked=true]")).ok().flatten();
+            if let Some(button) = chosen.and_then(|b| b.dyn_into::<web_sys::HtmlElement>().ok()) {
+                let _ = button.focus();
+            }
+        });
     });
 }
 

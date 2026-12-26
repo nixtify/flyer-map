@@ -85,6 +85,21 @@ fn what_somebody_with_more_rights_added_does_not_protect_a_grant() {
     }
 }
 
+/// The switches of a Gruppe are not known where rights are handed out, and what is added for one person goes before them.
+#[test]
+fn a_member_who_manages_people_adds_nothing_their_gruppe_may_have_switched_off() {
+    let manager = Grant { plus: vec![Capability::ManagePeople], ..member() };
+    for capability in Capability::OF_A_TEAM {
+        let wanted = Grant { plus: vec![capability], ..member() };
+        assert_eq!(hand_out(&set(vec![manager.clone()]), NOW, wanted.clone()), Err(Denial::CannotHandOut), "{capability:?}");
+        let own = Grant { plus: vec![Capability::ManagePeople, capability], ..member() };
+        assert_eq!(hand_out(&set(vec![own]), NOW, wanted.clone()), Ok(wanted.clone()), "said for them too: {capability:?}");
+        let lead = Grant::new(Role::Lead, member().scope);
+        assert_eq!(hand_out(&set(vec![lead]), NOW, wanted.clone()), Ok(wanted), "{capability:?}");
+    }
+    assert_eq!(hand_out(&set(vec![manager]), NOW, member()), Ok(member()), "one like their own, with the same switches");
+}
+
 /// Whoever starts Läufe somewhere lets others into them, and gives them nothing they lack there.
 #[test]
 fn a_guest_is_let_in_by_who_may_start_a_lauf_there() {
@@ -97,6 +112,9 @@ fn a_guest_is_let_in_by_who_may_start_a_lauf_there() {
     assert_eq!(ask(member().until(5_000)), Ok(guest.clone().until(5_000)));
     assert_eq!(ask(Grant { minus: vec![Capability::SeeLocations], ..member() }), Ok(Grant { minus: vec![Capability::SeeLocations], ..guest.clone() }));
     assert_eq!(ask(Grant { minus: vec![Capability::Mark], ..member() }), Err(Denial::CannotHandOut));
+    for needed in [Capability::StartRun, Capability::LetIn] {
+        assert_eq!(ask(Grant { minus: vec![needed], ..member() }), Err(Denial::MissingCapability), "{needed:?}");
+    }
     assert_eq!(ask(Grant::new(Role::Member, at_gruppe("a1", "sued"))), Err(Denial::OutOfScope));
     assert_eq!(ask(Grant::new(Role::Viewer, at_aktion("a1"))), Err(Denial::MissingCapability));
     let inside = Resource { laeufe: vec![LaufId::new("l1")], ..there.clone() };

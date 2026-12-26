@@ -1,0 +1,16 @@
+/* Lines that fold out (src/ui/disclosure.rs): the stack of a list, each line a surface that grows with its answer. */
+.disclosures { display: flex; flex-direction: column; gap: 0.125rem; }
+.disclosure { background: var(--surface-container); color: var(--on-surface); border-radius: var(--shape-xs); overflow: hidden; transition: border-radius var(--move-fast); }
+.disclosure:first-child { border-start-start-radius: var(--shape-lg); border-start-end-radius: var(--shape-lg); }
+.disclosure:last-child { border-end-start-radius: var(--shape-lg); border-end-end-radius: var(--shape-lg); }
+.disclosure[open] { border-radius: var(--shape-lg); }
+.disclosure-line { display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0.5rem 1rem; font: var(--type-body-l); cursor: pointer; list-style: none; }
+.disclosure-line::-webkit-details-marker { display: none; }
+/* the ring goes around the whole surface, whose corners would cut off one inside it */
+.disclosure:has(> .disclosure-line:focus-visible) { position: relative; z-index: 1; outline: 0.1875rem solid var(--secondary); outline-offset: 0.125rem; }
+.disclosure-line:focus-visible { outline: none; }
+.disclosure-line .icon { width: 1.25rem; height: 1.25rem; color: var(--on-surface-variant); transform: rotate(90deg); transition: transform var(--move-fast); }
+.disclosure[open] .disclosure-line .icon { transform: rotate(-90deg); }
+.disclosure-body { padding: 0 1rem 1rem; color: var(--on-surface-variant); }
+.disclosure[open] > .disclosure-body { animation: disclosed var(--fade); }
+@keyframes disclosed { from { opacity: 0; } }

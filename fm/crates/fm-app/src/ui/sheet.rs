@@ -4,6 +4,7 @@ use super::{
     button::{IconButton, Tone},
     icon::{Icon, IconName},
 };
+use crate::platform::focus;
 use crate::text::t;
 use leptos::{ev, prelude::*};
 use wasm_bindgen::JsCast;
@@ -101,17 +102,38 @@ pub fn Dialog(
     body: Option<ViewFn>,
     children: Children,
 ) -> impl IntoView {
+    // the keyboard is in the dialog while it is open (so Escape closes it and nothing else) and then again where it was
+    let dialog = NodeRef::<leptos::html::Div>::new();
+    let before = StoredValue::new_local(None);
+    Effect::new(move |was: Option<bool>| {
+        let open = open.get();
+        if open && was != Some(true) {
+            before.set_value(focus::held().map(focus::Spot::new));
+            if let Some(el) = dialog.get_untracked() {
+                focus::focus_on(el);
+            }
+        } else if !open && was == Some(true) {
+            if let Some(el) = before.get_value() {
+                focus::focus_back(el);
+            }
+        }
+        open
+    });
     let made = view! {
         <Scrim open=open on_close=on_close />
         <div
+            node_ref=dialog
             class="dialog"
+            tabindex="-1"
             class:open=move || open.get()
             role="alertdialog"
             aria-modal="true"
             aria-label=move || title.get()
             inert=move || !open.get()
             on:keydown=move |e: ev::KeyboardEvent| {
-                if e.key() == "Escape" {
+                // just answered, it holds the keyboard a moment longer: that Escape is for what lies under it
+                if e.key() == "Escape" && open.get_untracked() {
+                    e.stop_propagation();
                     on_close.run(())
                 }
             }

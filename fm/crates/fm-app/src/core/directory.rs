@@ -21,15 +21,18 @@ pub struct AktionRow {
     pub name: String,
 }
 
+/// The person as the directory tells them.
+fn who(v: &Value) -> Me {
+    let grants: Vec<Grant> = v["grants"].as_array().into_iter().flatten().filter_map(|g| serde_json::from_value(g.clone()).ok()).collect();
+    let id = v["person"]["id"].as_str().unwrap_or_default().to_string();
+    let name = v["person"]["display_name"].as_str().or(v["person"]["handle"].as_str()).unwrap_or_default().to_string();
+    Me { id, name, access: AccessSet::new(grants) }
+}
+
 /// Is there a server, and who is signed in? `Err`: no server answers here (the app was opened from files: only the try-out works).
 pub async fn me() -> Result<Option<Me>, ()> {
     match net::json("GET", "/v6/me", None).await {
-        Ok((200, v)) => {
-            let grants: Vec<Grant> = v["grants"].as_array().into_iter().flatten().filter_map(|g| serde_json::from_value(g.clone()).ok()).collect();
-            let id = v["person"]["id"].as_str().unwrap_or_default().to_string();
-            let name = v["person"]["display_name"].as_str().or(v["person"]["handle"].as_str()).unwrap_or_default().to_string();
-            Ok(Some(Me { id, name, access: AccessSet::new(grants) }))
-        }
+        Ok((200, v)) => Ok(Some(who(&v))),
         Ok((401, _)) => Ok(None),
         _ => Err(()),
     }
@@ -55,9 +58,18 @@ pub async fn sign_in(handle: &str, password: &str) -> Result<(), String> {
     }
 }
 
-pub async fn redeem(code: &str, name: &str) -> Result<(), String> {
+/// Where an invitation leads: the Aktion it is for (`None`: a whole Organisation), and its Lauf, with who the person is now.
+pub struct Joined {
+    pub me: Me,
+    pub aktion: Option<AktionRow>,
+    pub lauf: Option<fm_domain::LaufId>,
+}
+
+pub async fn redeem(code: &str, name: &str) -> Result<Joined, String> {
     match net::json("POST", "/v6/invites/redeem", Some(json!({ "code": code, "display_name": name }))).await {
-        Ok((200, _)) => Ok(()),
+        Ok((200, v)) => {
+            Ok(Joined { me: who(&v["me"]), aktion: serde_json::from_value(v["aktion"].clone()).ok(), lauf: v["lauf"].as_str().map(fm_domain::LaufId::new) })
+        }
         Ok((_, v)) => Err(words(&v)),
         Err(_) => Err(words(&Value::Null)),
     }

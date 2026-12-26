@@ -25,7 +25,16 @@ pub fn assemble(pieces: &[Piece], ring: &[[f64; 2]]) -> Field {
             let street = h.street.as_ref().and_then(|k| at.get(k).copied());
             // the address the house names, unless it is the name of its piece anyway
             let addr = h.addr.clone().filter(|a| street.is_none_or(|s| field.streets[s as usize].name != *a));
-            field.houses.push(House { key: h.key.clone(), at: h.at, ring: h.ring.clone(), street, number: h.number.clone(), addr });
+            field.houses.push(House {
+                key: h.key.clone(),
+                at: h.at,
+                ring: h.ring.clone(),
+                holes: h.holes.clone(),
+                street,
+                number: h.number.clone(),
+                addr,
+                more: h.more.clone(),
+            });
         }
     }
     field.within(ring)
@@ -56,11 +65,11 @@ pub fn pins(ring: &[[f64; 2]], named: &[(String, Piece)]) -> Option<MapPins> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::piece::{PieceHouse, PieceStreet, FORMAT};
+    use crate::piece::{PieceHouse, PieceStreet};
     use fm_domain::map::CellId;
 
     fn piece(x: i32, streets: Vec<PieceStreet>, houses: Vec<PieceHouse>) -> Piece {
-        Piece { v: FORMAT, cell: CellId { x, y: 2560 }, engine: "t".into(), streets, houses }
+        Piece { cell: CellId { x, y: 2560 }, engine: "t".into(), streets, houses }
     }
     fn street(key: &str, name: &str, from: [f64; 2], to: [f64; 2]) -> PieceStreet {
         PieceStreet { key: Key::segment(key), name: name.into(), line: vec![from, to], path: false }
@@ -68,7 +77,16 @@ mod tests {
     fn house(key: &str, at: [f64; 2], street: Option<&str>, addr: Option<&str>) -> PieceHouse {
         let d = 0.00005;
         let ring = vec![[at[0] - d, at[1] - d], [at[0] + d, at[1] - d], [at[0] + d, at[1] + d], [at[0] - d, at[1] + d], [at[0] - d, at[1] - d]];
-        PieceHouse { key: Key::house(key), at, ring, street: street.map(Key::segment), number: "1".into(), addr: addr.map(String::from) }
+        PieceHouse {
+            key: Key::house(key),
+            at,
+            ring,
+            holes: Vec::new(),
+            street: street.map(Key::segment),
+            number: "1".into(),
+            addr: addr.map(String::from),
+            more: Vec::new(),
+        }
     }
 
     #[test]

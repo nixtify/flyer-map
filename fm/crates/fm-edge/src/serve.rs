@@ -1,7 +1,7 @@
 //! What the Durable Object of an Aktion answers over HTTP: the snapshot, a sheet, what happened since a position, and commands
 //! pushed by a device that has no socket (their answers come back in the same request, once they are stored). The paths are those the edge
 //! of 6 forwards to (`fm_directory::api::route::Part`).
-use fm_aktion::{Aktion, Channel, Journal, Out};
+use fm_aktion::{Aktion, Channel, Journal, Out, Read};
 use fm_domain::{BlattId, Caller, LaufId, Reason};
 use fm_protocol::{Push, Pushed, MAX_COMMANDS, MAX_PAGE_ENTRIES};
 use serde_json::json;
@@ -17,6 +17,8 @@ pub enum Part {
     Catchup(u64),
     /// May the caller let guests into this Lauf? Asked by the directory, for an invitation; no device gets here.
     Guest(LaufId),
+    /// May the caller be in this Lauf already? Asked by the directory when they redeem a link to it; no device gets here.
+    Join(LaufId),
 }
 
 /// The longest name of a sheet: an id and the suffix of the second task.
@@ -34,6 +36,7 @@ pub fn part(path_and_query: &str) -> Option<Part> {
         "/snapshot" => Some(Part::Snapshot),
         "/marks" => query(q, "gebiet").filter(|g| !g.is_empty() && g.len() <= MAX_BLATT).map(|g| Part::Sheet(BlattId::from(g.to_string()))),
         "/guest" => query(q, "lauf").map(|id| Part::Guest(LaufId::new(id))),
+        "/join" => query(q, "lauf").map(|id| Part::Join(LaufId::new(id))),
         "/catchup" => query(q, "since").and_then(|s| s.parse().ok()).map(Part::Catchup),
         _ => None,
     }
@@ -62,9 +65,14 @@ fn refused(reason: &Reason) -> Served {
 }
 
 pub fn serve<J: Journal>(aktion: &mut Aktion<J>, channel: &mut Channel, caller: &Caller, part: Part, body: &[u8], now: u64) -> Served {
-    // A read sees only what is stored. While a beat is open (up to a beat after any edit, so nearly always in a busy Aktion) it is stored
-    // now, early, instead of turning the reader away: the sockets hear it as with any beat, and the next beat simply has less to do.
-    let early = if part != Part::Push && aktion.has_open() { channel.commit(aktion, now) } else { Vec::new() };
+    // A read sees only what is stored. A sheet and what was missed are read as they are stored; the world lies in memory with the open beat in it, so
+    // that is stored now, early: the sockets hear it as with any beat, and the next beat simply has less to do. It costs a row of its own.
+    let early = match part {
+        Part::Push => false,
+        Part::Snapshot | Part::Guest(_) | Part::Join(_) => aktion.store_first(Read::World),
+        Part::Sheet(_) | Part::Catchup(_) => aktion.store_first(Read::Stored),
+    };
+    let early = if early { channel.commit(aktion, now) } else { Vec::new() };
     let mut served = answer(aktion, channel, caller, part, body, now);
     if !early.is_empty() {
         let mut outs = early;
@@ -90,6 +98,10 @@ fn answer<J: Journal>(aktion: &mut Aktion<J>, channel: &mut Channel, caller: &Ca
         },
         Part::Guest(lauf) => match fm_domain::judge::guest(aktion.world(), &aktion.ctx(caller, now), &lauf) {
             Ok(grant) => json_of(200, serde_json::to_value(grant).unwrap_or_default()),
+            Err(r) => refused(&r),
+        },
+        Part::Join(lauf) => match fm_domain::judge::may_join(aktion.world(), &aktion.ctx(caller, now), &lauf) {
+            Ok(()) => json_of(200, json!({})),
             Err(r) => refused(&r),
         },
         Part::Push => {

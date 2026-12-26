@@ -8,7 +8,7 @@ use crate::{
     command::Body,
     event::Event,
     ids::LaufId,
-    judge::{judge, No},
+    judge::{self, judge, No},
     limits::Limits,
     model::Lauf,
     rights::{lets_guests_in, Ctx},
@@ -16,7 +16,7 @@ use crate::{
     world::World,
 };
 use fm_rights::{Action, AktionId, OrgId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The Aktion a command is for, and the bounds the host has set for it.
 #[derive(Clone, Debug)]
@@ -32,7 +32,7 @@ pub struct Handled {
     pub verdict: Verdict,
     /// What happened, in order. Empty when the command was refused or changed nothing.
     pub events: Vec<Event>,
-    /// The command changed who may read a Gebiet: whoever held it may have to start over from a snapshot.
+    /// The command changed who may read a Gebiet, or the notes in it: whoever held it may have to start over from a snapshot.
     pub rights_moved: bool,
 }
 
@@ -42,10 +42,10 @@ impl Handled {
     }
 }
 
-/// How many houses more (or fewer) each Lauf has done. Every event is looked at once, before and after it is applied: an edit that arrives twice or
+/// What the marks of a command did to the Läufe: how many houses more (or fewer) each has done, and when somebody showed a sign in it. Every event is looked at once, before and after it is applied: an edit that arrives twice or
 /// loses its race changes nothing, and a mark handed to another Gebiet still counts for the Lauf it was made in.
 #[derive(Default)]
-struct Done(BTreeMap<LaufId, i64>);
+struct Done(BTreeMap<LaufId, (i64, Vec<u64>)>);
 
 impl Done {
     fn add(&mut self, sheets: &impl Sheets, event: &Event, by: i64) {
@@ -56,15 +56,22 @@ impl Done {
             _ => return,
         };
         for lauf in keys.iter().filter_map(|key| sheet.counts_for(key)) {
-            *self.0.entry(lauf.clone()).or_default() += by;
+            self.0.entry(lauf.clone()).or_default().0 += by;
+        }
+        if let Event::MarkSet { lauf: Some(lauf), op, .. } = event {
+            self.0.entry(lauf.clone()).or_default().1.extend(op.decode().map(|c| c.wall));
         }
     }
 
-    fn events(self, world: &World) -> Vec<Event> {
-        let changed = self.0.into_iter().filter(|(_, n)| *n != 0).filter_map(|(id, n)| Some((world.laeufe.get(&id)?, n)));
-        changed
-            .map(|(l, n)| Event::LaufSet { lauf: Lauf { houses: l.houses.saturating_add_signed(n as i32), rev: l.rev + 1, ..l.clone() }, moved: false })
-            .collect()
+    fn events(self, world: &World, now: u64) -> Vec<Event> {
+        let changed = |(id, (houses, signs)): (LaufId, (i64, Vec<u64>))| {
+            let mut lauf = world.laeufe.get(&id)?.clone();
+            // (a phone whose clock is ahead shows no sign of tomorrow)
+            let woken = signs.into_iter().filter(|at| lauf.sign((*at).min(now))).count() > 0;
+            let lauf = Lauf { houses: lauf.houses.saturating_add_signed(houses as i32), rev: lauf.rev + 1, ..lauf };
+            (houses != 0 || woken).then_some(Event::LaufSet { lauf, moved: false })
+        };
+        self.0.into_iter().filter_map(changed).collect()
     }
 }
 
@@ -100,20 +107,35 @@ pub fn handle(
     let mut done = Done::default();
     for event in &mut judged.events {
         // the guests of a Lauf come and go with it (a new one too: whoever holds its access already has not been told of its Gebiet)
-        let flips = |lauf: &Lauf| world.laeufe.get(&lauf.id).is_some_and(lets_guests_in) != lets_guests_in(lauf);
+        // and with who may see it
+        let flips = |lauf: &Lauf| {
+            let old = world.laeufe.get(&lauf.id);
+            old.is_some_and(lets_guests_in) != lets_guests_in(lauf) || old.is_some_and(|old| old.join != lauf.join)
+        };
+        // whoever collects along reads the notes there for as long as they do
+        let along = |lauf: &Lauf| lauf.dabei().map(|m| m.wer.clone()).collect::<BTreeSet<_>>();
+        let comes_or_leaves = |lauf: &Lauf| world.laeufe.get(&lauf.id).map(along).unwrap_or_default() != along(lauf);
         match event {
             Event::LaufSet { lauf, moved } => {
                 *moved = flips(lauf);
-                judged.rights_moved |= *moved;
+                judged.rights_moved |= *moved || comes_or_leaves(lauf);
             }
-            Event::LaufEnded { lauf } => judged.rights_moved |= flips(lauf),
+            Event::LaufEnded { lauf } => judged.rights_moved |= flips(lauf) || comes_or_leaves(lauf),
             _ => {}
         }
         done.add(sheets, event, -1);
         apply_event(world, sheets, &caller.principal, event);
         done.add(sheets, event, 1);
     }
-    for event in done.events(world) {
+    for event in done.events(world, now) {
+        apply_event(world, sheets, &caller.principal, &event);
+        judged.events.push(event);
+    }
+    // Läufe everybody forgot are over. No clock of the server rings for that: the next command of anybody brings it to light.
+    let forgotten: Vec<Event> = world.laeufe.values().filter_map(|l| Some(judge::ended(l, l.forgotten(now)?))).collect();
+    for event in forgotten {
+        judged.rights_moved |=
+            matches!(&event, Event::LaufEnded { lauf } if world.laeufe.get(&lauf.id).is_some_and(|old| lets_guests_in(old) || old.dabei().next().is_some()));
         apply_event(world, sheets, &caller.principal, &event);
         judged.events.push(event);
     }

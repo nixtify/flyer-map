@@ -54,7 +54,7 @@ pub(crate) fn work(local: &mut Local, now: u64) {
         let Some(key) = next else { continue };
         other.counter += 1;
         let status = if other.counter.is_multiple_of(9) { Status::Later } else { Status::Completed };
-        let mark = MarkIn { key, status, op: stamp(&other.who.principal, now, other.counter), lauf: other.lauf.clone() };
+        let mark = MarkIn { key, status, op: stamp(&other.who.principal, now, other.counter), lauf: other.lauf.clone(), nachtrag: false };
         let (conn, principal) = (other.conn, other.who.principal.clone());
         let cid = local.next_cid(&principal);
         let frame = ClientFrame::new(ClientMsg::Commands { commands: vec![Command { cid, body: Body::Marks { blatt, marks: vec![mark] } }] });

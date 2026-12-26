@@ -1,77 +1,22 @@
-//! The top of the screen: the search bar, which is also where commands are given and, on a phone or tablet, the way to every place (the
-//! start panel under it, FEATURES.md N1), with who is out now.
+//! The top of the screen: the search bar, which is also where commands are given. At rest it says on a phone how far it is (`stand.rs`), on a desktop
+//! who is signed in, with who is out now under it.
 use crate::{
     app::{
         actions,
         state::{Camera, Form, Place, StudioTab, Ui},
     },
     core::Core,
-    model::{
-        overview,
-        search::{self, Cmd, Entry, Kind, Target},
-    },
+    model::search::{Cmd, Kind, Target},
     screens::{
-        live::{self, LiveDot, LiveStrip},
-        startfeld::Startfeld,
+        finding::Finder,
+        live::{self, LiveStrip},
+        stand::Stand,
     },
     text::t,
     ui::*,
 };
 use fm_protocol::PeopleAsk;
 use leptos::prelude::*;
-
-fn entries(core: Core) -> Vec<Entry> {
-    let now = crate::core::now();
-    let mut out = Vec::new();
-    let world_and_more = core.read(|i| {
-        let world = i.device.world().clone();
-        let draw = crate::app::rights::may_draw(&i.device, now);
-        let manage = crate::app::rights::may_manage_people(&i.device, now);
-        (world, draw, manage)
-    });
-    let Some((world, draw, manage)) = world_and_more else { return out };
-    let t = t();
-    let cmd = |title: String, also: String, c: Cmd| Entry::new(Kind::Command, title, "", Target::Cmd(c)).also(&also);
-    if draw {
-        out.push(cmd(t.suche_neues_gebiet(), t.suche_neues_gebiet_auch(), Cmd::NewGebiet));
-    }
-    out.push(cmd(t.navigation_gebiete(), t.suche_gebiete_auch(), Cmd::Studio));
-    if manage {
-        out.push(cmd(t.allgemein_einladen(), t.suche_einladen_auch(), Cmd::People));
-    }
-    out.push(cmd(t.navigation_einstellungen(), t.suche_einstellungen_auch(), Cmd::Settings));
-    out.push(cmd(t.navigation_hilfe(), t.suche_hilfe_auch(), Cmd::Help));
-    out.push(cmd(t.suche_dunkel(), t.suche_dunkel_auch(), Cmd::Dark));
-    out.push(cmd(t.suche_hell(), t.suche_hell_auch(), Cmd::Light));
-    out.push(cmd(t.karte_alle_gebiete(), t.suche_alle_gebiete_auch(), Cmd::ShowAll));
-    out.push(cmd(t.suche_verlassen(), t.suche_verlassen_auch(), Cmd::Leave));
-    for h in world.gebiete.values().filter(|h| !h.deleted) {
-        let g = &h.value;
-        let houses = core.ground(&g.id).map_or(0, |gr| gr.field.houses.len() as u32);
-        out.push(Entry::new(Kind::Gebiet, g.name.clone(), overview::gebiet_line(&world, g, houses), Target::Gebiet(g.id.clone())));
-        if let Some(ground) = core.ground(&g.id) {
-            for house in &ground.field.houses {
-                out.push(Entry::new(Kind::Street, ground.field.address(house), g.name.clone(), Target::House(g.id.clone(), house.key.clone())));
-            }
-        }
-    }
-    for l in overview::running(&world) {
-        if let Some(g) = world.gebiet(&l.blatt.gebiet) {
-            out.push(Entry::new(
-                Kind::Lauf,
-                t.navigation_lauf_in(&g.name),
-                format!("{} · {}", t.allgemein_haeuser(l.houses), t.allgemein_personen(l.persons)),
-                Target::Lauf(l.blatt.gebiet.clone()),
-            ));
-        }
-    }
-    if let Ok(list) = core.people(PeopleAsk::List) {
-        for p in list.people {
-            out.push(Entry::new(Kind::Person, p.name, t.suche_person(), Target::Person(p.principal)));
-        }
-    }
-    out
-}
 
 fn kind_icon(kind: Kind) -> IconName {
     match kind {
@@ -96,8 +41,9 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
             open_studio(ui, StudioTab::Personen);
             crate::screens::access::open(ui);
         }
-        Cmd::Settings => ui.show(Place::Settings),
-        Cmd::Help => ui.show(Place::Help),
+        Cmd::Progress => ui.enter(Place::Fortschritt),
+        Cmd::Settings => ui.enter(Place::Settings),
+        Cmd::Help => ui.enter(Place::Help),
         Cmd::Dark => ui.theme.set(Theme::Dark),
         Cmd::Light => ui.theme.set(Theme::Light),
         Cmd::ShowAll => {
@@ -108,11 +54,7 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
                 ui.camera.set(Some(Camera::Fit([b.min[0], b.min[1], b.max[0], b.max[1]])));
             }
         }
-        Cmd::Leave => {
-            ui.close();
-            actions::stop_working(core, ui);
-            core.stop();
-        }
+        Cmd::Leave => actions::leave(core, ui),
     }
 }
 
@@ -128,7 +70,7 @@ fn pick(core: Core, ui: Ui, target: Target) {
     match target {
         Target::Gebiet(g) | Target::Lauf(g) => {
             actions::show_gebiet(core, ui, &g);
-            ui.show(Place::Gebiet(g));
+            ui.enter(Place::Gebiet(g));
         }
         Target::House(g, key) => {
             if ui.working.get_untracked().as_ref() != Some(&g) {
@@ -138,8 +80,7 @@ fn pick(core: Core, ui: Ui, target: Target) {
                 let d = 0.0006;
                 ui.camera.set(Some(Camera::Fit([at[0] - d, at[1] - d, at[0] + d, at[1] + d])));
             }
-            ui.selected.set(Some(key.clone()));
-            ui.show(Place::House(g, key));
+            ui.enter(Place::House(g, key));
         }
         Target::Person(_) => open_studio(ui, StudioTab::Personen),
         Target::Cmd(cmd) => run_cmd(core, ui, cmd),
@@ -149,19 +90,8 @@ fn pick(core: Core, ui: Ui, target: Target) {
 #[component]
 pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
-    let all = Memo::new(move |_| if ui.searching.get() { entries(core) } else { Vec::new() });
-    let found = Memo::new(move |_| {
-        let q = ui.search.get();
-        all.with(|all| {
-            if q.trim().is_empty() {
-                all.iter().filter(|e| e.kind == Kind::Command).take(6).cloned().collect::<Vec<_>>()
-            } else {
-                search::find(all, &q, 8).into_iter().cloned().collect()
-            }
-        })
-    });
-    // a phone or tablet shows the start panel under the empty bar (FEATURES.md N1); typing makes it the search
-    let start = Signal::derive(move || phone.get() && ui.search.with(|q| q.trim().is_empty()));
+    let finder = Finder::new(core, ui);
+    let found = finder.found;
     let runs = live::runs(core);
     let me = Memo::new(move |_| core.read(|i| i.device.me().principal.clone()).unwrap_or_default());
     let my_name = Memo::new(move |_| {
@@ -173,12 +103,12 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
         ui.search.set(String::new());
     };
     view! {
-        <div class="top" class:unfolded=move || ui.searching.get() && start.get()>
+        <div class="top">
             <div class="searchbar" class:open=move || ui.searching.get()>
                 <Icon name=IconName::Search />
                 <input
                     type="search"
-                    placeholder=t().suche_feld()
+                    placeholder=move || if phone.get() { t().suche_feld_kurz() } else { t().suche_feld() }
                     aria-label=t().suche_feld()
                     prop:value=move || ui.search.get()
                     on:focus=move |_| ui.searching.set(true)
@@ -201,12 +131,11 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
                     when=move || ui.searching.get()
                     fallback=move || {
                         view! {
-                            <Show when=move || phone.get()>
-                                <LiveDot ui=ui runs=runs />
+                            <Show when=move || !phone.get() fallback=move || view! { <Stand core=core ui=ui /> }>
+                                <button type="button" class="avatar-btn state" aria-label=t().navigation_konto() title=t().navigation_konto() on:click=move |_| ui.enter(Place::Settings)>
+                                    <Avatar name=my_name />
+                                </button>
                             </Show>
-                            <button type="button" class="avatar-btn state" aria-label=t().navigation_konto() title=t().navigation_konto() on:click=move |_| ui.show(Place::Settings)>
-                                <Avatar name=my_name />
-                            </button>
                         }
                     }
                 >
@@ -217,30 +146,23 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
                 <crate::screens::making::MapStatus core=core ui=ui />
             </Show>
             <Show when=move || ui.searching.get()>
-                <Show
-                    when=move || start.get()
-                    fallback=move || {
-                        view! {
-                            <div class="search-results">
-                                <Show when=move || found.with(Vec::is_empty) && !ui.search.with(String::is_empty)>
-                                    <p class="body muted search-none">{t().allgemein_nichts_gefunden()}</p>
-                                </Show>
-                                <ul class="list">
-                                    <For each=move || found.get() key=|e| format!("{:?}{}", e.target, e.title) let:entry>
-                                        {
-                                            let target = entry.target.clone();
-                                            view! {
-                                                <Row headline=entry.title.clone() support=entry.sub.clone() lead=Lead::Icon(kind_icon(entry.kind)) on_click=move |()| pick(core, ui, target.clone()) />
-                                            }
-                                        }
-                                    </For>
-                                </ul>
-                            </div>
-                        }
-                    }
-                >
-                    <Startfeld core=core ui=ui runs=runs />
-                </Show>
+                <div class="search-results">
+                    <Show when=move || found.with(Vec::is_empty) && !ui.search.with(String::is_empty)>
+                        <p class="body muted search-none">
+                            {move || if finder.missing.get() { t().suche_adressen_fehlen() } else { t().allgemein_nichts_gefunden() }}
+                        </p>
+                    </Show>
+                    <ul class="list">
+                        <For each=move || found.get() key=|e| format!("{:?}{}", e.target, e.title) let:entry>
+                            {
+                                let target = entry.target.clone();
+                                view! {
+                                    <Row headline=entry.title.clone() support=entry.sub.clone() lead=Lead::Icon(kind_icon(entry.kind)) on_click=move |()| pick(core, ui, target.clone()) />
+                                }
+                            }
+                        </For>
+                    </ul>
+                </div>
             </Show>
             <LiveStrip core=core ui=ui runs=runs />
         </div>

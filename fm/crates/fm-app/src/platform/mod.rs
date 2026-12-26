@@ -1,5 +1,9 @@
-//! What the browser offers besides the page: a short vibration, a sound, the width of the screen.
+//! What the browser offers besides the page: the camera, a short vibration, a sound, the width of the screen.
+pub mod back;
+pub mod camera;
 pub mod day;
+pub mod focus;
+pub mod install;
 pub mod vibration;
 pub mod worker;
 
@@ -17,8 +21,6 @@ const SOUND_KEY: &str = "fm-sound";
 extern "C" {
     #[wasm_bindgen(js_name = shareLink)]
     fn share_link(url: &str, title: &str) -> js_sys::Promise;
-    #[wasm_bindgen(js_name = codeFromLink)]
-    fn code_from_link() -> String;
     #[wasm_bindgen(js_name = copyText)]
     fn copy_text(text: &str) -> js_sys::Promise;
     #[wasm_bindgen(js_name = pickFile)]
@@ -51,9 +53,25 @@ pub fn share(url: String, title: String, done: impl FnOnce(String) + 'static) {
     });
 }
 
-/// The invitation code a link brought along (`…#code=…`), once.
+/// `f` runs whenever the page is hidden or left: on a phone the last moment that is sure to come. For the life of the page.
+pub fn on_put_away(f: impl Fn() + 'static) {
+    let f = std::rc::Rc::new(f);
+    let g = f.clone();
+    let _ = window_event_listener(leptos::ev::pagehide, move |_| f());
+    let _ = window_event_listener(leptos::ev::visibilitychange, move |_| {
+        if document().hidden() {
+            g();
+        }
+    });
+}
+
+/// The invitation code a link brought along (`…#code=…`), once: it is taken out of the address, so that it is not kept in the history.
 pub fn linked_code() -> Option<String> {
-    Some(code_from_link()).filter(|c| !c.is_empty())
+    let (at, history) = (window().location(), window().history().ok()?);
+    let code = fm_protocol::code_in(&at.hash().ok()?)?;
+    let without = format!("{}{}", at.pathname().ok()?, at.search().ok()?);
+    let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&without));
+    Some(code)
 }
 
 /// The address of the app with an invitation code: opening it fills in the code (after `#`, so it never reaches a server's log).
@@ -153,6 +171,11 @@ pub fn dark_signal() -> Signal<bool> {
         cb.forget();
     }
     now.into()
+}
+
+/// Is the main way to point at things a mouse (or a trackpad), not a finger?
+pub fn mouse() -> bool {
+    window().match_media("(pointer: fine)").ok().flatten().is_some_and(|m| m.matches())
 }
 
 /// Does the browser say it has a network? Follows it as it comes and goes, as long as the owner that asked lives.

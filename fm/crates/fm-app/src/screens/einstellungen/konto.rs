@@ -1,6 +1,6 @@
-//! Who the person is here and what they may do about it. The way to the Aktion stands here until the menu of tiles has one.
+//! Who the person is here and what they may do about it. On a desktop, which has no menu of tiles, the way to the Aktion stands here.
 use crate::{
-    app::state::{Place, Ui},
+    app::state::{Form, Place, Ui},
     core::{directory, passkey, Core},
     model::{overview, words},
     text::t,
@@ -44,7 +44,7 @@ pub fn Konto(core: Core, ui: Ui) -> impl IntoView {
                         <span class="list-support">{move || format!("{} · {place}", role.get().map(words::role).map_or_else(|| t.einstellungen_gast(), String::from))}</span>
                     </span>
                 </li>
-                <Show when=move || runs.get()>
+                <Show when=move || runs.get() && ui.form.get() == Form::Desktop>
                     <Row headline=t.navigation_aktion() lead=Lead::Icon(IconName::Flag) on_click=move |()| ui.show(Place::Aktion)>
                         <Icon name=IconName::Chevron />
                     </Row>

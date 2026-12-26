@@ -1,0 +1,17 @@
+[package]
+name = "fm-city"
+version.workspace = true
+edition.workspace = true
+description = "The tool that prepares the map of a whole city (ARCHITEKTUR.md §5): from an extract of OpenStreetMap to the pieces of its cells and the list of them, as plain files. Runs by hand; neither the app nor the server is built from it."
+publish.workspace = true
+
+[dependencies]
+fm-domain = { path = "../fm-domain" }
+fm-maps = { path = "../fm-maps" }
+fm-pack = { path = "../fm-pack" }
+# reads the extracts (.osm.pbf), the form every source of OpenStreetMap data hands them out in
+osmpbf = "0.3"
+serde_json.workspace = true
+
+[lints]
+workspace = true

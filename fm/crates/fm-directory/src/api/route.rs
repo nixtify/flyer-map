@@ -27,6 +27,7 @@ impl Part {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
+    Setup,
     Organisations,
     SignInPassword,
     SignInPasskeyOptions,
@@ -67,6 +68,7 @@ pub fn route(path: &str) -> Option<Route> {
     let parts: Vec<&str> = rest.split('/').collect();
     let id = |s: &str| is_id(s).then(|| s.to_string());
     Some(match parts.as_slice() {
+        ["setup"] => Route::Setup,
         ["organisations"] => Route::Organisations,
         ["session", "password"] => Route::SignInPassword,
         ["session", "passkey-options"] => Route::SignInPasskeyOptions,
@@ -108,6 +110,7 @@ impl Route {
     /// The path with ids replaced, for log lines and metrics (no ids in the log).
     pub fn template(&self) -> &'static str {
         match self {
+            Route::Setup => "/v6/setup",
             Route::Organisations => "/v6/organisations",
             Route::SignInPassword => "/v6/session/password",
             Route::SignInPasskeyOptions => "/v6/session/passkey-options",
