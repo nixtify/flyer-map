@@ -16,7 +16,7 @@ use crate::{
     text::t,
     ui::*,
 };
-use fm_domain::{Body, GebietId, GruppeId, GruppeIn, Lauf, LaufStatus};
+use fm_domain::{Body, GebietId, GruppeId, GruppeIn, Lauf, LaufId, LaufStatus};
 use leptos::prelude::*;
 
 /// The list of the chosen section under its title: beside the map on a desktop, a page of its own on a phone or tablet (where the team page
@@ -256,6 +256,46 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
     }
 }
 
+/// A Lauf as the list says it.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Listed {
+    active: bool,
+    id: LaufId,
+    name: String,
+    when: String,
+    houses: String,
+    /// The person can come along: in this Gebiet.
+    join: Option<GebietId>,
+}
+
+/// A Lauf opens its page (U12); one the person can come along in takes one tap for that (P6).
+fn lauf_row(core: Core, ui: Ui, l: Listed) -> impl IntoView {
+    let id = l.id.clone();
+    let open = move |()| ui.enter(Place::Lauf(id.clone()));
+    if !l.active {
+        return view! { <Row headline=l.name support=l.when lead=Lead::Icon(IconName::Check) on_click=open>{l.houses}</Row> }.into_any();
+    }
+    let label = t().laeufe_mitmachen_in(l.name.clone());
+    let trail = match l.join {
+        Some(gebiet) => {
+            let along = move |()| actions::go_out(core, ui, &gebiet, Some(l.id.clone()));
+            view! { <Button label=t().lauf_mitmachen() attr:aria-label=label tone=Tone::Tonal on_click=along /> }.into_any()
+        }
+        None => l.houses.into_any(),
+    };
+    view! {
+        <li class="list-item two">
+            <span class="live-dot" aria-hidden="true"></span>
+            <button type="button" class="list-text state" on:click=move |_| open(())>
+                <span class="list-headline">{l.name}</span>
+                <span class="list-support">{l.when}</span>
+            </button>
+            <span class="list-trail">{trail}</span>
+        </li>
+    }
+    .into_any()
+}
+
 #[component]
 fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
     let shown = RwSignal::new(ROWS);
@@ -266,34 +306,45 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
             let world = i.device.world();
             let today = moment(crate::core::now());
             let of = |l: &Lauf| world.gebiet(&l.blatt.gebiet).map(|g| g.name.clone());
+            let now = crate::core::now();
             let mut v: Vec<_> = world.laeufe.values().filter_map(|l| of(l).filter(|name| search::fits(name, &q)).map(|name| (l, name))).collect();
-            v.sort_by_key(|(l, _)| std::cmp::Reverse((l.status == LaufStatus::Active, l.started_at)));
+            // under way first, and of those the ones the person can come along in
+            v.sort_by_cached_key(|(l, _)| {
+                let active = l.status == LaufStatus::Active;
+                std::cmp::Reverse((active, active && i.device.may_join(&l.id, now), l.started_at))
+            });
             let said = |(l, name): (&Lauf, String)| {
                 let active = l.status == LaufStatus::Active;
                 let began = lauf_began(l.started_at, today, moment);
                 let when = if active { t().laeufe_seit(began) } else { began };
-                (active, l.id.clone(), name, format!("{when} · {}", t().allgemein_personen(l.persons)), t().allgemein_haeuser(l.houses))
+                let join = (active && i.device.lauf() != Some(&l.id) && i.device.may_join(&l.id, now)).then(|| l.blatt.gebiet.clone());
+                let when = format!("{when} · {}", t().allgemein_personen(l.persons));
+                Listed { active, id: l.id.clone(), name, when, houses: t().allgemein_haeuser(l.houses), join }
             };
             (v.len(), v.into_iter().take(shown.get()).map(said).collect::<Vec<_>>())
         })
         .unwrap_or_default()
     });
+    let part = move |active: bool, heading: String| {
+        let these = Memo::new(move |_| runs.with(|r| r.1.iter().filter(|l| l.active == active).cloned().collect::<Vec<_>>()));
+        let label = heading.clone();
+        view! {
+            <Show when=move || these.with(|v| !v.is_empty())>
+                <h3 class="list-heading">{heading.clone()}</h3>
+            </Show>
+            <ul class="list" class:laeufe-now=active aria-label=label>
+                <For each=move || these.get() key=|l| l.clone() let:lauf>{lauf_row(core, ui, lauf)}</For>
+            </ul>
+        }
+    };
     view! {
         <Show when=move || runs.with(|r| r.0 == 0)>
             <Show when=move || ui.filter.with(String::is_empty) fallback=NoneFits>
                 <Empty icon=IconName::Flag title=t().laeufe_keiner() text=t().laeufe_keiner_weg() />
             </Show>
         </Show>
-        <ul class="list">
-            <For each=move || runs.with(|r| r.1.clone()) key=|r| r.clone() let:run>
-                {
-                    // a Lauf opens its page (U12); the map is a button on it
-                    let id = run.1.clone();
-                    let lead = if run.0 { Lead::Primary(IconName::Flag) } else { Lead::Icon(IconName::Check) };
-                    view! { <Row headline=run.2.clone() support=run.3.clone() lead=lead on_click=move |()| ui.enter(Place::Lauf(id.clone()))>{run.4.clone()}</Row> }
-                }
-            </For>
-        </ul>
+        {part(true, t().laeufe_gerade())}
+        {part(false, t().laeufe_beendet())}
         <More total=Signal::derive(move || runs.with(|r| r.0)) shown=shown />
     }
 }

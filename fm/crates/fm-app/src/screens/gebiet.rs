@@ -95,7 +95,7 @@ pub(crate) fn act_ok(core: Core, ui: Ui, body: Body) -> bool {
     }
 }
 
-pub(crate) fn act(core: Core, ui: Ui, body: Body, done: &'static str) {
+pub(crate) fn act(core: Core, ui: Ui, body: Body, done: &str) {
     match core.check(&body) {
         Ok(()) => {
             core.act(body);

@@ -286,7 +286,7 @@ await mio.context.grantPermissions(['clipboard-read', 'clipboard-write']);
 await mio.page.evaluate(() => { delete Navigator.prototype.share; });
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
 await mio.page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
-await mio.page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
+await mio.page.locator('.acts button[aria-label="Link teilen"]:enabled').click();
 await mio.page.locator('.snackbar.open', { hasText: 'Link kopiert' }).waitFor({ timeout: 10000 }).catch(() => {});
 const link = { code: /#code=([A-Z0-9-]+)$/.exec(await mio.page.evaluate(() => navigator.clipboard.readText()))?.[1] };
 ok(link.code, 'a member hands on the link to the Lauf in the app');

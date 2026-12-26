@@ -8,6 +8,9 @@ laeufe-unterwegs = { $n } unterwegs
 laeufe-von-bis = { $von } bis { $bis }
 # $von (String) - Uhrzeit
 laeufe-seit = seit { $von }
+laeufe-beendet = Beendet
+# $gebiet (String) - wo der Lauf ist, für Vorlesehilfen
+laeufe-mitmachen-in = Mitmachen in { $gebiet }
 laeufe-keiner = Kein Lauf
 laeufe-keiner-weg = Einen Lauf startest du mit dem Knopf unten rechts.
 # Wann ein Lauf war, der nicht heute begann oder nicht am selben Tag endete

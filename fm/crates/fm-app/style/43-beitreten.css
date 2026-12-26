@@ -62,3 +62,6 @@ html:has(.scanner[open]) { overflow: hidden; }
   .invite-qr > * { grid-column: 2; }
   .invite-qr > .qr { grid-area: 1 / 1 / span 4; width: min(40vw, max(40dvh, 100dvh - 11.5rem)); }
 }
+
+/* The Läufe under way (src/screens/studio.rs): beside the button to come along there is little room, so the words take a second line */
+.laeufe-now .list-support { white-space: normal; }
