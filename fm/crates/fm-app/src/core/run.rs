@@ -1,10 +1,7 @@
 //! Doing what the device says. The try-out server answers at once (it is in the same process); the real one later, through the network
 //! host, whose answers come back through [`Core::feed`].
-use super::{net, remote, Core, Heard, Inner, Server};
+use super::{remote, Core, Heard, Inner, Server};
 use fm_client::{Do, Notice};
-use fm_domain::{map::CellId, GebietId, Reason};
-use futures_util::{lock::Mutex, stream, StreamExt, TryStreamExt};
-use std::rc::Rc;
 
 fn heard(notice: Notice) -> Heard {
     match notice {
@@ -99,82 +96,4 @@ fn note(notice: &fm_client::Notice) {
         _ => String::new(),
     };
     fm_diag::emit(level, "sync", Some(code), text, &[("why", why.into())]);
-}
-
-/// The piece of a cell made on this device from the map source; the bytes and their name.
-async fn from_source(cell: CellId, part: u32, report: &impl Fn(u32, crate::model::making::Step)) -> Result<(Vec<u8>, String), Reason> {
-    use crate::model::making::Step;
-    let query = fm_maps::overpass_query(cell);
-    let bytes = match super::source::fetch(&query, |host| report(part, Step::Asking(host.to_string()))).await {
-        Ok(bytes) => bytes,
-        Err(why) => {
-            report(part, Step::Failed(why));
-            return Err(Reason::Storage);
-        }
-    };
-    report(part, Step::Deriving);
-    // parsing, the street engine and the hash run on the background thread
-    super::derive::sealed(Some(&bytes), cell).await.map_err(|_| Reason::BadValue)
-}
-
-/// A piece of map with its name.
-type Named = (String, Rc<Vec<u8>>);
-
-/// So many parts are loaded and uploaded at a time.
-const AT_ONCE: usize = 4;
-
-/// Make the map of a Gebiet on the real server: the piece of each cell, prepared or else made here from the raw data of the map source, is
-/// uploaded by its name and pinned (ARCHITEKTUR.md §5; the device asks the map source, never the edge). `report` hears each step of each part.
-pub async fn prepare_remote(
-    core: Core,
-    gebiet: GebietId,
-    ring: Vec<[f64; 2]>,
-    rev: u64,
-    cells: Vec<CellId>,
-    report: &impl Fn(u32, crate::model::making::Step),
-) -> Result<u32, Reason> {
-    use crate::model::making::Step;
-    let lists = super::prepared::Lists::of(&cells).await;
-    // the map source is everybody's: it is asked for one part after the other, and only once the last one is up (if none may be uploaded, it
-    // is not asked for more)
-    let source = Mutex::new(());
-    let (lists, source) = (&lists, &source);
-    let parts = cells.into_iter().zip(1..).map(|(cell, part)| async move {
-        report(part, Step::Loading);
-        let (piece, _turn) = match lists.piece(cell).await {
-            Some(piece) => (piece, None),
-            None => {
-                let turn = source.lock().await;
-                (from_source(cell, part, report).await?, Some(turn))
-            }
-        };
-        upload(core, part, piece, report).await.map(|piece| (part, piece))
-    });
-    // as they come, so that the first failure ends it all; then in the order of the cells
-    let mut named: Vec<(u32, Named)> = stream::iter(parts).buffer_unordered(AT_ONCE).try_collect().await?;
-    named.sort_by_key(|(part, _)| *part);
-    let named: Vec<_> = named.into_iter().map(|(_, piece)| piece).collect();
-    core.pin(&gebiet, &ring, rev, &named).await
-}
-
-/// The piece goes up under its name, and is kept as loaded: opening the Gebiet next need not fetch it again.
-async fn upload(core: Core, part: u32, (bytes, name): (Vec<u8>, String), report: &impl Fn(u32, crate::model::making::Step)) -> Result<Named, Reason> {
-    use crate::model::making::Step;
-    report(part, Step::Uploading);
-    match net::call("PUT", &format!("/v7/pieces/{name}"), Some(bytes.clone()), false).await {
-        Ok((200 | 201, _)) => {
-            let bytes = Rc::new(bytes);
-            core.with_remote(|r| {
-                r.pieces.insert(name.clone(), bytes.clone());
-            });
-            report(part, Step::Pinning);
-            Ok((name, bytes))
-        }
-        Ok((429, _)) => {
-            report(part, Step::Failed(crate::model::words::MAPS_ENOUGH_TODAY.into()));
-            Err(Reason::Storage)
-        }
-        Ok((403, _)) => Err(Reason::Forbidden { why: fm_domain::Why::MissingCapability }),
-        _ => Err(Reason::Storage),
-    }
 }
