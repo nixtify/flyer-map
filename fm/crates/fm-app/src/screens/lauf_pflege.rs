@@ -19,10 +19,10 @@ fn held(core: Core, id: &LaufId) -> Option<Lauf> {
 }
 
 /// The Lauf as it is now, with the marks it speaks of on the device while the page is open: what taking it back changes is seen at once.
-fn followed(core: Core, ui: Ui, id: LaufId) -> Memo<Option<Lauf>> {
+fn followed(core: Core, id: LaufId) -> Memo<Option<Lauf>> {
     if let Some(l) = untrack(|| held(core, &id)) {
         let sheets: Vec<BlattId> = l.auch.into_iter().chain([l.blatt]).collect();
-        sheets.into_iter().for_each(|blatt| hold(core, ui, blatt));
+        sheets.into_iter().for_each(|blatt| hold(core, blatt));
     }
     Memo::new(move |_| held(core, &id))
 }
@@ -42,7 +42,7 @@ fn facts(l: &Lauf) -> impl IntoView {
 
 #[component]
 pub fn LaufEdit(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
-    let info = followed(core, ui, lauf.clone());
+    let info = followed(core, lauf.clone());
     let id = StoredValue::new(lauf);
     let name = RwSignal::new(info.with_untracked(|l| l.as_ref().and_then(|l| l.name.clone())).unwrap_or_default());
     let over = Memo::new(move |_| info.with(|l| l.as_ref().map(|l| l.status == LaufStatus::Ended)));
@@ -88,7 +88,7 @@ pub fn LaufEdit(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
 
 #[component]
 pub fn LaufRemove(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
-    let info = followed(core, ui, lauf);
+    let info = followed(core, lauf);
     let there = Memo::new(move |_| info.with(Option::is_some));
     // whoever took it back wants its marks gone
     let keep = RwSignal::new(info.with_untracked(|l| l.as_ref().is_some_and(|l| l.zurueck.is_none())));
