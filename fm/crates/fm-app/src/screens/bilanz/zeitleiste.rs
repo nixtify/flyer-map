@@ -7,7 +7,7 @@ use crate::{
     text::t,
     ui::*,
 };
-use fm_bilanz::{houses, verlauf, Groesse, Progress};
+use fm_bilanz::{houses, verlauf, Groesse};
 use fm_domain::{Action, BlattId, Sheet};
 use leptos::prelude::*;
 
@@ -50,12 +50,7 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
         } else {
             Shares::Offline
         };
-        let stand = i
-            .device
-            .known_tally(blatt)
-            .map(|tally| Progress::of(&tally, houses))
-            .map(|p| if v.meldung.is_some() { p.as_a_whole() } else { p })
-            .filter(|p| p.houses > 0);
+        let stand = crate::model::overview::counted(&i.device, blatt, houses).filter(|p| p.houses > 0);
         Some(Seen {
             // (of a Gebiet without a map only the word is known)
             percent: stand.map(|p| p.percent()).or(v.meldung.map(|_| 100)),

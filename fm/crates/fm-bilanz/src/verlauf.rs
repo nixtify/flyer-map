@@ -1,6 +1,6 @@
 //! How a Gebiet got as far as it is in one task: one entry per Lauf, with its share. Which Lauf a house counts for the mark on it says itself, so the
 //! shares are the progress taken apart, also after corrections: a house that was marked again counts for the later Lauf only.
-use crate::{counts_until, most_persons, stand::shares, vergessen, Progress};
+use crate::{counts_until, most_persons, stand, stand::shares, vergessen, Progress};
 use fm_domain::{BlattId, EntityKind, GruppeId, Lauf, LaufId, LaufStatus, LaufTime, Sheet, Status, World};
 use std::collections::BTreeMap;
 
@@ -66,11 +66,11 @@ pub fn verlauf(world: &World, blatt: &BlattId, sheet: &Sheet, houses: u32, now: 
         }
     }
     let fertig = world.fertig.get(blatt);
-    let mut stand = Progress::of(&sheet.tally(), houses);
+    let tally = sheet.tally();
+    let stand = stand(world, blatt, &tally, houses);
     if fertig.is_some() {
-        let marked = stand.settled();
-        stand = stand.as_a_whole();
-        anteile.push(Anteil { done: stand.settled() - marked, ..Anteil::default() });
+        // what that word settled: what the marks had not
+        anteile.push(Anteil { done: stand.settled() - Progress::of(&tally, houses).settled(), ..Anteil::default() });
     }
     let settled: Vec<u32> = anteile.iter().map(|a| a.done + a.nope).collect();
     for (anteil, percent) in anteile.iter_mut().zip(shares(&settled, houses)) {
