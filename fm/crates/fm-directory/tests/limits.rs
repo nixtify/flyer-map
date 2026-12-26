@@ -1,11 +1,14 @@
 //! What a stranger may cost others: guessing is braked without shutting anybody out, and nobody uses up the day of the whole account.
 mod support;
-use fm_directory::{directory::quota, pieces};
+use fm_directory::{
+    directory::{quota, throttle},
+    pieces,
+};
 use fm_host::{
     db::{stmt, Db},
     params,
 };
-use futures::executor::block_on;
+use futures::{executor::block_on, future::join_all};
 use serde_json::json;
 use support::*;
 
@@ -110,7 +113,7 @@ fn trying_many_names_from_one_place_ends_too_and_an_account_of_ones_own_does_not
         assert_eq!(sign_in(&w, &format!("name{n}"), WRONG, "198.51.100.7", None).code(), "invalid_credentials");
     }
     assert_eq!(sign_in(&w, "mallory", RIGHT, "198.51.100.7", None).status, 200);
-    sign_in(&w, "name40", WRONG, "198.51.100.7", None);
+    assert_eq!(sign_in(&w, "name40", WRONG, "198.51.100.7", None).code(), "invalid_credentials", "the right one before it took no attempt");
     assert_eq!(sign_in(&w, "name41", WRONG, "198.51.100.7", None).code(), "rate_limited");
 }
 
@@ -203,4 +206,36 @@ fn a_lock_that_is_over_leaves_nothing_behind() {
         assert_eq!(sign_in(&w, "anna", WRONG, "192.0.2.1", None).code(), "invalid_credentials");
     }
     assert_eq!(sign_in(&w, "anna", RIGHT, "192.0.2.1", None).status, 200);
+}
+
+/// Each attempt counts before the password is looked at, not after: the derivation takes a while, and others come in meanwhile.
+#[test]
+fn so_many_attempts_at_once_get_no_further_than_one_after_the_other() {
+    let w = World::new();
+    w.organisation("anna");
+    let at_once = |password: &str, times: usize| {
+        let body = json!({ "handle": "anna", "password": password });
+        let headers = [("cf-connecting-ip", "192.0.2.1")];
+        let all = (0..times).map(|_| w.ask("POST", "/v6/session/password", Some(body.clone()), None, &headers));
+        block_on(join_all(all))
+    };
+    assert!(at_once(RIGHT, 8).iter().all(|r| r.status == 200), "who knows the password is not held up");
+    let wrong = at_once(WRONG, 30);
+    assert_eq!(wrong.iter().filter(|r| r.code() == "invalid_credentials").count(), 8);
+    assert_eq!(wrong.iter().filter(|r| r.code() == "rate_limited").count(), 22);
+    assert_eq!(sign_in(&w, "anna", RIGHT, "192.0.2.1", None).code(), "rate_limited");
+}
+
+#[test]
+fn an_attempt_of_the_window_before_gives_nothing_back_in_this_one() {
+    let w = World::new();
+    let (db, start) = (&w.app.db, w.clock.get());
+    let take = |now: u64| block_on(throttle::take(db, &[("k", 2)], now)).unwrap();
+    assert!(take(start));
+    let later = start + throttle::WINDOW_MS + 1;
+    assert!(take(later) && take(later), "a new window");
+    block_on(db.batch(&[throttle::give_back_stmt("k", 2, start)])).unwrap();
+    assert!(!take(later), "both failures of now still count");
+    block_on(db.batch(&[throttle::give_back_stmt("k", 2, later)])).unwrap();
+    assert!(take(later));
 }

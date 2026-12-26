@@ -16,6 +16,7 @@ pub mod scan;
 pub mod setup;
 pub mod source;
 pub(crate) mod store;
+mod tabs;
 
 use fm_client::{Device, Do};
 use fm_domain::{BlattId, Body, CommandId, GebietId, Key, NoteId, Reason, Status};
@@ -174,11 +175,16 @@ impl Core {
         let out = INNER.with(|i| {
             let mut guard = i.borrow_mut();
             let inner = guard.as_mut()?;
+            if tabs::look(inner, self, at).is_none() {
+                return Some(None);
+            }
             let (value, dos) = f(inner, at);
-            let heard = run::run(inner, dos, at, self);
-            Some((value, heard))
-        });
-        let (value, heard) = out?;
+            Some(Some((value, run::run(inner, dos, at, self))))
+        })?;
+        let Some((value, heard)) = out else {
+            self.stop();
+            return None;
+        };
         self.tell(heard);
         Some(value)
     }
@@ -194,6 +200,7 @@ impl Core {
     /// is: the device takes that in without anything to do).
     pub fn pulse(self) {
         let moved = self.step(|inner, at| {
+            tabs::tick(inner, self, at);
             let mut dos = inner.device.tick(at);
             let mut told = false;
             // the try-out server keeps its own beat; the real one keeps it on Cloudflare
@@ -217,11 +224,12 @@ impl Core {
 
     pub fn mark(self, gebiet: &GebietId, keys: &[Key], status: Status) -> Result<(), Reason> {
         let blatt = BlattId::own(gebiet);
-        self.change(|inner, at| match inner.device.mark(&blatt, keys, status, at) {
+        let marked = self.change(|inner, at| match inner.device.mark(&blatt, keys, status, at) {
             Ok(dos) => (Ok(()), dos),
             Err(reason) => (Err(reason), Vec::new()),
-        })
-        .unwrap_or(Err(Reason::NotFound))
+        });
+        self.keep_lauf();
+        marked.unwrap_or(Err(Reason::NotFound))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -235,11 +243,12 @@ impl Core {
         pin: Option<&fm_domain::note::Pin>,
         deleted: bool,
     ) -> Result<NoteId, Reason> {
-        self.change(|inner, at| match inner.device.note(id, &BlattId::own(gebiet), key, flag, text, pin, deleted, at) {
+        let noted = self.change(|inner, at| match inner.device.note(id, &BlattId::own(gebiet), key, flag, text, pin, deleted, at) {
             Ok((id, dos)) => (Ok(id), dos),
             Err(reason) => (Err(reason), Vec::new()),
-        })
-        .unwrap_or(Err(Reason::NotFound))
+        });
+        self.keep_lauf();
+        noted.unwrap_or(Err(Reason::NotFound))
     }
 
     /// Would the rules take this now? (Judged on the device, at once; the server decides.)
@@ -270,6 +279,7 @@ impl Core {
     /// Out with this Lauf, or with none: the others see it (FEATURES.md N5).
     pub fn join_lauf(self, lauf: Option<fm_domain::LaufId>) {
         let _ = self.change(|inner, _| ((), inner.device.join(lauf)));
+        self.keep_lauf();
     }
 
     /// The houses and streets of a Gebiet: put together once from its pinned pieces on the background thread, then kept. `None` until
