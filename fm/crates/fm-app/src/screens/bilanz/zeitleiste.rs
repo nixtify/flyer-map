@@ -7,7 +7,7 @@ use crate::{
     text::t,
     ui::*,
 };
-use fm_bilanz::{houses, verlauf, Progress};
+use fm_bilanz::{houses, verlauf, Groesse, Progress};
 use fm_domain::{Action, BlattId, Sheet};
 use leptos::prelude::*;
 
@@ -15,6 +15,7 @@ use leptos::prelude::*;
 struct Seen {
     percent: Option<u32>,
     line: String,
+    groesse: String,
     /// The shares in percent, oldest first: the parts of the bar. In one piece while only the whole is known.
     teile: Vec<u32>,
     punkte: Vec<Punkt>,
@@ -34,7 +35,8 @@ enum Shares {
 fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
     core.read(|i| {
         let world = i.device.world();
-        let houses = houses(world.gebiet(&blatt.gebiet)?);
+        let gebiet = world.gebiet(&blatt.gebiet)?;
+        let houses = houses(gebiet);
         // the Läufe are known at once, their shares when the marks are there; how far it is the server says in the meantime
         let sheet = i.device.sheet(blatt);
         let held = sheet.is_some() && houses > 0;
@@ -62,6 +64,7 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
                 None if v.meldung.is_some() => t().bilanz_gemeldet(),
                 None => t().bilanz_stand_fehlt(),
             },
+            groesse: bilanz::groesse(&Groesse::of(gebiet)),
             teile: if held {
                 v.eintraege.iter().map(|e| e.anteil.percent).chain([v.uebrige.percent]).chain(v.meldung.map(|m| m.anteil.percent)).filter(|p| *p > 0).collect()
             } else {
@@ -75,7 +78,7 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
 }
 
 /// The page holds the marks of the Gebiet while it is open, unless something else holds them anyway or they are not for this person.
-fn hold(core: Core, ui: Ui, blatt: BlattId) {
+pub fn hold(core: Core, ui: Ui, blatt: BlattId) {
     if !core.peek(|i| !i.device.opened().contains(&blatt) && i.device.may_in(Action::Read, &blatt, crate::core::now())).unwrap_or(false) {
         return;
     }
@@ -104,6 +107,7 @@ pub fn Zeitleiste(core: Core, ui: Ui, blatt: BlattId) -> impl IntoView {
                 <Stand
                     percent=Signal::derive(move || info.with(|s| s.as_ref().and_then(|s| s.percent)))
                     line=Signal::derive(move || info.with(|s| s.as_ref().map(|s| s.line.clone()).unwrap_or_default()))
+                    groesse=Signal::derive(move || info.with(|s| s.as_ref().map(|s| s.groesse.clone()).unwrap_or_default()))
                 />
                 <div class="bilanz-leiste" aria-hidden="true">
                     // the whole as long as its number, and in it the parts by their share

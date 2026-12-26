@@ -45,11 +45,8 @@ fn let_in<D: Db>(c: &Ctx<'_, D>) -> bool {
 /// `POST /v6/organisations` `{name, aktion?, owner: {handle, password, display_name?}}`, with the setup key in `x-setup-key`.
 pub async fn create_organisation<D: Db>(c: &Ctx<'_, D>) -> Done {
     let keys = [brake::place(c.request, "signup", brake::SETUP)];
-    brake::check(c.db, c.env, &keys).await?;
-    if !let_in(c) {
-        brake::failed(c.db, c.env, &keys).await?;
-        return Err(fail(Code::SignupClosed, "organisations are created with the setup key"));
-    }
+    brake::guard(c.db, c.env, &keys, async { let_in(c).then_some(()).ok_or_else(|| fail(Code::SignupClosed, "organisations are created with the setup key")) })
+        .await?;
     let only_one = !c.env.config.open_signup;
     let set_up = || fail(Code::AlreadySetUp, "the setup key has been used");
     if only_one && einrichtung::done(c.db).await? {
@@ -98,7 +95,6 @@ pub async fn create_organisation<D: Db>(c: &Ctx<'_, D>) -> Done {
             e => e.into(),
         });
     }
-    brake::succeeded(c.db, c.env, &keys).await?;
     let signed_in = super::sign_in::open_session(c, person, "setup", "Gerät").await?;
     Ok(signed_in.respond(201, json!({ "organisation": { "id": org_id, "name": name }, "aktion": aktion })))
 }

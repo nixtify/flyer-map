@@ -1,4 +1,5 @@
 //! The HTTP handlers of `/v6`, one file per resource. A handler gets a [`Ctx`], returns `Done<Response>`, and uses `?` for every refusal.
+pub mod abhollink;
 pub mod accounts;
 pub mod akteur;
 pub mod aktionen;

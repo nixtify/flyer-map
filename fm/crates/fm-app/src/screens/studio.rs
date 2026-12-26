@@ -26,7 +26,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
     let title = Signal::derive(move || tab_name(ui.studio_tab.get()));
     let invite = Signal::derive(move || {
-        if crate::screens::access::offers(core).is_empty() {
+        if crate::app::inviting::targets(core).is_empty() {
             return Vec::new();
         }
         vec![Act::new(IconName::Link, t().allgemein_einladen(), move || crate::screens::access::open(ui))]

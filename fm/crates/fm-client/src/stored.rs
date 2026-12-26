@@ -30,7 +30,7 @@ pub struct StoredOutbox {
 
 /// What an app keeps of what the server says. Raised when the app begins to keep more: an app of before, still running after the server was
 /// updated, dropped what it did not know and wrote the rest, so a copy of a lower form is fetched anew.
-pub const FORM: u32 = 5;
+pub const FORM: u32 = 6;
 
 /// The confirmed copy.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -61,6 +61,11 @@ pub struct StoredBase {
 pub const HOLD_MAX: usize = 1000;
 
 impl StoredOutbox {
+    /// How many edits the server has not answered.
+    pub fn waiting(&self) -> usize {
+        self.marks.values().map(BTreeMap::len).sum::<usize>() + self.notes.len() + self.queue.len() + self.inflight.len()
+    }
+
     /// What to store of the outbox while the stored copy reaches only `stored_cursor`. The device drops an edit answered with yes once its
     /// copy in memory holds it; the host may write the copy later than the outbox (a large copy is gathered, a small outbox is written at
     /// once). An edit that `stored_before` (the outbox as last stored) still held stays in it until the stored copy has reached it, so that

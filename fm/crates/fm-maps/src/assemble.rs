@@ -48,7 +48,7 @@ pub fn ground(named: &[(&str, &[u8])], ring: &[[f64; 2]]) -> Result<(Field, Stri
     Ok((assemble(&pieces, ring), engine))
 }
 
-/// The pins of a Gebiet: its pieces in the order of its cells, and how many houses lie inside it. `None` when a piece is missing.
+/// The pins of a Gebiet: its pieces in the order of its cells, and what lies inside it. `None` when a piece is missing.
 pub fn pins(ring: &[[f64; 2]], named: &[(String, Piece)]) -> Option<MapPins> {
     let cells = cells_of(ring)?;
     let mut pins = Vec::with_capacity(cells.len());
@@ -59,7 +59,7 @@ pub fn pins(ring: &[[f64; 2]], named: &[(String, Piece)]) -> Option<MapPins> {
         used.push(piece.clone());
     }
     let engine = used.first().map(|p| p.engine.clone()).unwrap_or_else(|| crate::ENGINE.into());
-    Some(MapPins { pins, engine, houses: assemble(&used, ring).houses.len() as u32 })
+    Some(assemble(&used, ring).pinned(pins, engine))
 }
 
 #[cfg(test)]

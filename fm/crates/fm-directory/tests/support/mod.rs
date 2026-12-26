@@ -9,7 +9,7 @@ use fm_directory::{
     App, Env,
 };
 use fm_host::{
-    db::{sqlite::SqliteDb, stmt, Db},
+    db::{sqlite::SqliteDb, stmt, Db, DbError, Row, Stmt},
     http::request::Request,
     params,
     platform::{unlimited, vars_from},
@@ -32,11 +32,55 @@ pub struct Reply {
     pub cookie: Option<String>,
     /// Every cookie that was set, as a browser sends them back.
     pub cookies: String,
+    /// What the server says it asked of its database: `2 q, 1 b` are two trips that read and one that writes.
+    pub trips: String,
 }
 
 impl Reply {
     pub fn code(&self) -> &str {
         self.json.pointer("/error/code").and_then(Value::as_str).unwrap_or("")
+    }
+}
+
+/// Lets whatever runs beside this go first, once.
+async fn let_others_in() {
+    let mut waited = false;
+    std::future::poll_fn(|cx| {
+        if std::mem::replace(&mut waited, true) {
+            return std::task::Poll::Ready(());
+        }
+        cx.waker().wake_by_ref();
+        std::task::Poll::Pending
+    })
+    .await;
+}
+
+/// SQLite, which never waits by itself. Set `waits`, and another request may come in before every statement, as with D1.
+pub struct TestDb {
+    inner: SqliteDb,
+    pub waits: Cell<bool>,
+}
+
+impl Db for TestDb {
+    async fn all(&self, stmt: &Stmt) -> Result<Vec<Row>, DbError> {
+        if self.waits.get() {
+            let_others_in().await;
+        }
+        self.inner.all(stmt).await
+    }
+
+    async fn read<const N: usize>(&self, stmts: [Stmt; N]) -> Result<[Vec<Row>; N], DbError> {
+        if self.waits.get() {
+            let_others_in().await;
+        }
+        self.inner.read(stmts).await
+    }
+
+    async fn batch(&self, stmts: &[Stmt]) -> Result<Vec<u64>, DbError> {
+        if self.waits.get() {
+            let_others_in().await;
+        }
+        self.inner.batch(stmts).await
     }
 }
 
@@ -50,22 +94,14 @@ impl Kdf for TestKdf {
         }
         Box::pin(async move {
             // the platform derives beside us: another request may come in between, as it does on a Worker
-            let mut waited = false;
-            std::future::poll_fn(|cx| {
-                if std::mem::replace(&mut waited, true) {
-                    return std::task::Poll::Ready(());
-                }
-                cx.waker().wake_by_ref();
-                std::task::Poll::Pending
-            })
-            .await;
+            let_others_in().await;
             SoftKdf.derive(password, salt, iterations).await
         })
     }
 }
 
 pub struct World {
-    pub app: App<SqliteDb, FakeAkteure>,
+    pub app: App<TestDb, FakeAkteure>,
     pub clock: Rc<Cell<u64>>,
     pub logs: Rc<RefCell<Vec<String>>>,
     /// Set: the platform derives no password any more.
@@ -117,6 +153,7 @@ impl World {
             Box::new(TestKdf(kdf_refuses.clone())),
             &vars_from(vars),
         );
+        let db = TestDb { inner: db, waits: Cell::new(false) };
         World { app: App::new(db, env).with_akteure(FakeAkteure::default()), clock, logs, kdf_refuses }
     }
 
@@ -145,7 +182,8 @@ impl World {
         }
         let response = self.app.handle(&request).await.expect("a /v6 route");
         let set: Vec<_> = response.headers.iter().filter(|(n, _)| n == "set-cookie").filter_map(|(_, c)| c.split(';').next()).collect();
-        Reply { status: response.status, json: response.body_json(), cookie: set.first().map(|c| c.to_string()), cookies: set.join("; ") }
+        let trips = response.header("server-timing").and_then(|t| t.split('"').nth(1)).unwrap_or_default().to_string();
+        Reply { status: response.status, json: response.body_json(), cookie: set.first().map(|c| c.to_string()), cookies: set.join("; "), trips }
     }
 
     pub fn call(&self, method: &str, path: &str, body: Option<Value>, cookie: Option<&str>) -> Reply {
@@ -202,7 +240,7 @@ impl World {
         let request = Request::new("GET", &format!("{ORIGIN}/v6/aktionen/{aktion}/live")).with_header("cookie", cookie).with_header("origin", origin);
         match futures::executor::block_on(self.app.live_link(&request)).expect("a live route") {
             Ok(link) => Ok(self.app.akteure.connect(link)),
-            Err(f) => Err(Reply { status: f.code.status(), json: f.response().body_json(), cookie: None, cookies: String::new() }),
+            Err(f) => Err(Reply { status: f.code.status(), json: f.response().body_json(), cookie: None, cookies: String::new(), trips: String::new() }),
         }
     }
 

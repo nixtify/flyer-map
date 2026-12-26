@@ -6,6 +6,7 @@ pub mod directory;
 mod ground;
 mod heard;
 mod hosting;
+pub mod meldung;
 pub(crate) mod net;
 pub mod passkey;
 mod prepared;
@@ -15,6 +16,7 @@ pub mod scan;
 pub mod setup;
 pub mod source;
 pub(crate) mod store;
+mod tabs;
 
 use fm_client::{Device, Do};
 use fm_domain::{BlattId, Body, CommandId, GebietId, Key, NoteId, Reason, Status};
@@ -166,11 +168,16 @@ impl Core {
         let out = INNER.with(|i| {
             let mut guard = i.borrow_mut();
             let inner = guard.as_mut()?;
+            if tabs::look(inner, self, at).is_none() {
+                return Some(None);
+            }
             let (value, dos) = f(inner, at);
-            let heard = run::run(inner, dos, at, self);
-            Some((value, heard))
-        });
-        let (value, heard) = out?;
+            Some(Some((value, run::run(inner, dos, at, self))))
+        })?;
+        let Some((value, heard)) = out else {
+            self.stop();
+            return None;
+        };
         self.tell(heard);
         Some(value)
     }
@@ -186,6 +193,7 @@ impl Core {
     /// is: the device takes that in without anything to do).
     pub fn pulse(self) {
         let moved = self.step(|inner, at| {
+            tabs::tick(inner, self, at);
             let mut dos = inner.device.tick(at);
             let mut told = false;
             // the try-out server keeps its own beat; the real one keeps it on Cloudflare
@@ -209,11 +217,12 @@ impl Core {
 
     pub fn mark(self, gebiet: &GebietId, keys: &[Key], status: Status) -> Result<(), Reason> {
         let blatt = BlattId::own(gebiet);
-        self.change(|inner, at| match inner.device.mark(&blatt, keys, status, at) {
+        let marked = self.change(|inner, at| match inner.device.mark(&blatt, keys, status, at) {
             Ok(dos) => (Ok(()), dos),
             Err(reason) => (Err(reason), Vec::new()),
-        })
-        .unwrap_or(Err(Reason::NotFound))
+        });
+        self.keep_lauf();
+        marked.unwrap_or(Err(Reason::NotFound))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -227,11 +236,12 @@ impl Core {
         pin: Option<&fm_domain::note::Pin>,
         deleted: bool,
     ) -> Result<NoteId, Reason> {
-        self.change(|inner, at| match inner.device.note(id, &BlattId::own(gebiet), key, flag, text, pin, deleted, at) {
+        let noted = self.change(|inner, at| match inner.device.note(id, &BlattId::own(gebiet), key, flag, text, pin, deleted, at) {
             Ok((id, dos)) => (Ok(id), dos),
             Err(reason) => (Err(reason), Vec::new()),
-        })
-        .unwrap_or(Err(Reason::NotFound))
+        });
+        self.keep_lauf();
+        noted.unwrap_or(Err(Reason::NotFound))
     }
 
     /// Would the rules take this now? (Judged on the device, at once; the server decides.)
@@ -262,6 +272,7 @@ impl Core {
     /// Out with this Lauf, or with none: the others see it (FEATURES.md N5).
     pub fn join_lauf(self, lauf: Option<fm_domain::LaufId>) {
         let _ = self.change(|inner, _| ((), inner.device.join(lauf)));
+        self.keep_lauf();
     }
 
     /// The houses and streets of a Gebiet: put together once from its pinned pieces on the background thread, then kept. `None` until
@@ -429,11 +440,25 @@ impl Core {
         let (ground, engine) = derive::ground(named, ring).await.map_err(|_| Reason::BadValue)?;
         let houses = ground.field.houses.len() as u32;
         let pins = cells.into_iter().zip(named).map(|(cell, (name, _))| fm_domain::map::Pin { cell, name: name.clone() }).collect();
-        let body = Body::MapPin { gebiet: gebiet.clone(), base_rev: rev, map: fm_domain::map::MapPins { pins, engine, houses } };
+        let body = Body::MapPin { gebiet: gebiet.clone(), base_rev: rev, map: ground.field.pinned(pins, engine) };
         self.check(&body)?;
         self.act(body);
         self.keep_ground(gebiet, named.iter().map(|(n, _)| n.clone()).collect(), ground);
         Ok(houses)
+    }
+
+    /// Make an invitation; `done` hears it with its code, or why there is none.
+    pub fn invite(self, offer: fm_protocol::Offer, done: impl FnOnce(Result<fm_protocol::Invite, String>) + 'static) {
+        if self.is_remote() {
+            wasm_bindgen_futures::spawn_local(async move { done(directory::invite(self, offer).await) });
+            return;
+        }
+        let made = INNER.with(|i| match i.borrow_mut().as_mut().map(|inner| &mut inner.server) {
+            Some(Server::Local(local)) => local.invite(offer, now()),
+            _ => Err(Reason::NotFound),
+        });
+        self.rev.update(|r| *r += 1);
+        done(made.map_err(|r| crate::text::t().allgemein_geht_nicht(crate::model::words::reason(&r))));
     }
 
     /// Ask the directory about the people of the Aktion.
