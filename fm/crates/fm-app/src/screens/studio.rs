@@ -260,6 +260,7 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
 #[derive(Clone, PartialEq)]
 struct Listed {
     active: bool,
+    zurueck: bool,
     id: LaufId,
     name: String,
     when: String,
@@ -280,7 +281,8 @@ fn lauf_row(core: Core, ui: Ui, l: Listed, now: Memo<Vec<Listed>>) -> impl IntoV
         move |()| ui.enter(Place::Lauf(id.clone()))
     };
     if !l.with_untracked(|l| l.active) {
-        return view! { <Row headline=name support=when lead=Lead::Icon(IconName::Check) on_click=open>{move || houses.get()}</Row> }.into_any();
+        let icon = if l.with_untracked(|l| l.zurueck) { IconName::Undo } else { IconName::Check };
+        return view! { <Row headline=name support=when lead=Lead::Icon(icon) on_click=open>{move || houses.get()}</Row> }.into_any();
     }
     let join = Memo::new(move |_| l.with(|l| l.join.clone()));
     let trail = move || match join.get() {
@@ -340,7 +342,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                     None => (gebiet, when),
                 };
                 let houses = if l.zurueck.is_some() { t().laeufe_zurueck() } else { t().allgemein_haeuser(l.houses) };
-                Listed { active, id: l.id.clone(), name, when, houses, join }
+                Listed { active, zurueck: l.zurueck.is_some(), id: l.id.clone(), name, when, houses, join }
             };
             (v.len(), v.into_iter().take(shown.get()).map(said).collect::<Vec<_>>())
         })
@@ -354,7 +356,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                 <h3 class="list-heading laeufe-heading">{heading.clone()}</h3>
             </Show>
             <ul class="list" class:laeufe-now=active aria-label=label>
-                <For each=move || these.get() key=|l| l.id.clone() let:lauf>{lauf_row(core, ui, lauf, these)}</For>
+                <For each=move || these.get() key=|l| (l.id.clone(), l.zurueck) let:lauf>{lauf_row(core, ui, lauf, these)}</For>
             </ul>
         }
     };

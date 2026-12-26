@@ -207,6 +207,7 @@ for (const [width, height] of SIZES) {
       await close(page);
       await step(page, `${tag} gruppe ${part}`, () => open1(part));
       if (part === 'Personen') await step(page, `${tag} gruppe person`, () => page.locator('ul[aria-label="Personen"] .list-item').nth(1).click());
+      if (part === 'Personen') await step(page, `${tag} gruppe person remove`, () => press(page, 'Person entfernen'));
       if (part === 'Gruppenlink') {
         await step(page, `${tag} gruppe link made`, () => press(page, 'Link erstellen'));
         await step(page, `${tag} gruppe link renew`, () => press(page, 'Link erneuern'));

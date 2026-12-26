@@ -4,7 +4,7 @@ use crate::{
     app::state::Teil,
     model::{
         einladen::{HOLDS, MANY},
-        gruppe, words,
+        gruppe,
     },
     platform::join_link,
     screens::beitreten::teilen::{hand_on, ShortCode, Way},
@@ -81,7 +81,7 @@ pub fn Link(seite: Seite) -> impl IntoView {
 /// Another code for the link that went to the wrong people; and everybody back in by the new one, if that is wanted.
 #[component]
 pub fn Erneuern(seite: Seite) -> impl IntoView {
-    let rejoin = RwSignal::new(false);
+    let (rejoin, busy) = (RwSignal::new(false), RwSignal::new(false));
     let link = Memo::new(move |_| seite.link().map(|i| i.id));
     let me = seite.core.peek(|i| i.device.me().principal.clone()).unwrap_or_default();
     let members = move || {
@@ -91,13 +91,20 @@ pub fn Erneuern(seite: Seite) -> impl IntoView {
     let renew = move || {
         let Some(id) = link.get_untracked() else { return };
         seite.ui.inviting.forget(&id);
-        match seite.core.people(PeopleAsk::Renew { id, valid_days: None, rejoin: rejoin.get_untracked() }) {
-            Ok(_) => seite.ui.back(),
-            Err(r) => seite.ui.say(t().allgemein_geht_nicht(words::reason(&r))),
-        }
+        busy.set(true);
+        // (until the answer is there the code to be seen is the old one)
+        seite.core.change_people(vec![PeopleAsk::Renew { id, valid_days: None, rejoin: rejoin.get_untracked() }], move |done| {
+            if busy.try_set(false).is_some() {
+                return;
+            }
+            match done {
+                Ok(()) => seite.leave(|teil| *teil == Teil::LinkNeu),
+                Err(why) => seite.ui.say(why),
+            }
+        });
     };
     let acts = Signal::derive(move || {
-        let act = |_| Act::new(IconName::Repeat, t().gruppe_link_erneuern(), renew).words(t().gruppe_erneuern());
+        let act = |_| Act::new(IconName::Repeat, t().gruppe_link_erneuern(), renew).words(t().gruppe_erneuern()).disabled(busy);
         link.get().map(act).into_iter().collect::<Vec<_>>()
     });
     view! {

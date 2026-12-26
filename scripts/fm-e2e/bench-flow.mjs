@@ -1410,8 +1410,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('switch', { name: /Zählt mit/ }).click();
   ok(await page.getByRole('switch', { name: /Zählt nicht mit/ }).waitFor({ timeout: 3000 }).then(() => true, () => false), 'lauf edit: taken back');
   await page.getByRole('button', { name: 'Speichern' }).click();
-  const gone = await page.waitForFunction(() => document.querySelector('.lauf-sheet .stat-n')?.textContent === '0', null, { timeout: 8000 }).then(() => true, () => false);
-  ok(gone && houses > 0 && /Samstagsrunde/.test(await page2.locator('h2').textContent()) && /Südviertel.*zählt nicht mit/.test(await page.locator('.lauf-sheet .body').first().textContent()), `lauf edit: its page has the name and no house (of ${houses})`);
+  const gone = await page.locator('.lauf-sheet .list-item', { hasText: 'Zählt nicht mit' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  ok(gone && houses > 0 && /Samstagsrunde/.test(await page2.locator('h2').textContent()) && /Südviertel/.test(await page.locator('.lauf-sheet .body').first().textContent()) && await page.locator('.lauf-sheet .stat', { hasText: 'Häuser' }).count() === 0, `lauf edit: its page has the name and no house (of ${houses})`);
   await shot(page, 'lauf-zurueck');
   await page.getByRole('button', { name: 'Lauf bearbeiten' }).click();
   await page.getByRole('switch').click();
@@ -1421,8 +1421,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('button', { name: 'Lauf löschen' }).click();
   await page.getByRole('radio', { name: /Häuser zurücknehmen/ }).click();
   await page.getByRole('button', { name: 'Endgültig löschen' }).click();
-  await page.waitForTimeout(3000);
-  ok(await ended.isVisible() && await ended.locator('.list-item').count() === before - 1 && await ended.getByText('Samstagsrunde').count() === 0, 'lauf edit: deleted, and back in the list');
+  // (looked at all the while: it does not come back for a moment)
+  let back = 0;
+  for (let n = 0; n < 30; n++, await page.waitForTimeout(100)) back += await ended.getByText('Samstagsrunde').count();
+  ok(back === 0 && await ended.isVisible() && await ended.locator('.list-item').count() === before - 1 && await ended.getByText('Samstagsrunde').count() === 0, 'lauf edit: deleted, and back in the list');
   ok(await page.locator('.snackbar.open').count() === 0, 'lauf edit: nothing was refused');
   ok(errors.length === 0, `lauf edit: no errors: ${errors.join(' | ')}`);
   await context.close();
@@ -1488,7 +1490,9 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const people = Number((await says('Personen')).match(/(\d+) Person/)[1]);
   await part('Personen');
   await page.locator('ul[aria-label="Personen"] .list-item', { hasText: 'Mio Demir' }).click();
-  await page.getByRole('button', { name: 'Entfernen' }).click();
+  await page.getByRole('button', { name: 'Person entfernen' }).click();
+  ok(/endet sofort/.test(await page.locator('.shell ~ .page .stack, .page .stack').last().textContent()), 'gruppe: before somebody goes it says what that means');
+  await page.locator('.acts').last().getByRole('button', { name: 'Person entfernen' }).click();
   await page.waitForTimeout(500);
   ok(await page.locator('ul[aria-label="Personen"] .list-item', { hasText: 'Mio Demir' }).count() === 0, 'gruppe: somebody removed is not listed any more');
   await back();
@@ -1519,6 +1523,18 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForTimeout(600);
   ok(await page.locator('.page .heading-btn').count() > 0 && await page.locator('.page .heading-btn', { hasText: 'Gruppe Probe' }).count() === 0, 'gruppe: deleted, and back in the list');
   ok(errors.length === 0, `gruppe: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+{
+  // who leads the Gruppe and may not draw is offered no Gebiet to hand over: only those it has are listed
+  const { context, page, errors } = await open(390, 844, 'Gruppenleitung');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.start-place', { hasText: 'Gebiete' }).click();
+  await page.locator('.page .heading-btn', { hasText: 'Gruppe Nord' }).click();
+  await page.locator('.gruppe-sheet .list-item', { hasText: 'Gebiete' }).click();
+  await page.waitForTimeout(400);
+  ok(await page.locator('.gruppe-sheet .list-item').count() > 0 && await page.locator('.gruppe-sheet').getByRole('checkbox').count() === 0, 'gruppe: its lead sees its Gebiete, and nothing to tick');
+  ok(errors.length === 0, `gruppe lead: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

@@ -68,6 +68,14 @@ impl Seite {
         self.invites.with(|i| gruppe::link_of(i, &self.id.get_value(), crate::core::now()))
     }
 
+    /// Leave these parts, if the person is still there when the answer comes.
+    fn leave(self, gone: impl Fn(&Teil) -> bool) {
+        let gone = |place: &Place| matches!(place, Place::Gruppe(id, teil) if self.id.with_value(|own| own == id) && gone(teil));
+        if self.ui.place.with_untracked(|p| p.as_ref().is_some_and(gone)) {
+            self.ui.leave(gone);
+        }
+    }
+
     fn act(self, body: Body) -> bool {
         match self.core.check(&body) {
             Ok(()) => {
@@ -102,6 +110,7 @@ pub fn title(core: Core, id: &GruppeId, teil: &Teil) -> String {
             .ok()
             .and_then(|p| p.people.into_iter().find(|p| p.principal == *who).map(|p| p.name))
             .unwrap_or_else(|| t().gruppe_personen()),
+        Teil::Entfernen(_) => t().gruppe_person_entfernen(),
         Teil::Rechte => t().gruppe_rechte(),
         Teil::Link => t().gruppe_link(),
         Teil::LinkNeu => t().gruppe_link_erneuern(),
@@ -123,6 +132,7 @@ pub fn GruppeSheet(core: Core, ui: Ui, gruppe: GruppeId, teil: Teil) -> impl Int
         Teil::Start => view! { <Start seite=seite /> }.into_any(),
         Teil::Personen => view! { <personen::Personen seite=seite /> }.into_any(),
         Teil::Person(who) => view! { <personen::Eine seite=seite who=who /> }.into_any(),
+        Teil::Entfernen(who) => view! { <personen::Entfernen seite=seite who=who /> }.into_any(),
         Teil::Rechte => view! { <rechte::Rechte seite=seite /> }.into_any(),
         Teil::Link => view! { <link::Link seite=seite /> }.into_any(),
         Teil::LinkNeu => view! { <link::Erneuern seite=seite /> }.into_any(),

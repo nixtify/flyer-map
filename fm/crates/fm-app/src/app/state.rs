@@ -63,6 +63,8 @@ pub enum Teil {
     Personen,
     /// One of them, by the id of the person.
     Person(String),
+    /// Taking them out of it.
+    Entfernen(String),
     /// What its Members may do (W7).
     Rechte,
     Link,

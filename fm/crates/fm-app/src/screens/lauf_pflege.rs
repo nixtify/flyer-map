@@ -6,7 +6,7 @@ use crate::{
     model::bilanz,
     screens::{
         bilanz::{hold, moment},
-        gebiet::act,
+        gebiet::{act, act_ok},
     },
     text::t,
     ui::*,
@@ -32,10 +32,12 @@ fn Gone() -> impl IntoView {
     view! { <Empty icon=IconName::Flag title=t().lauf_weg() text=t().lauf_weg_warum() /> }
 }
 
-/// When it was, and how many were out.
+/// When it was, how many were out, and how many houses they did (none while it does not count).
 fn facts(l: &Lauf) -> impl IntoView {
     let when = bilanz::lauf_when(l.started_at, l.ended_at, moment(crate::core::now()), moment);
-    view! { <Row headline=when support=t().allgemein_personen(l.persons) lead=Lead::Icon(IconName::Flag) /> }
+    let houses = (l.houses > 0 && l.zurueck.is_none()).then(|| t().allgemein_haeuser(l.houses));
+    let what = [Some(t().allgemein_personen(l.persons)), houses].into_iter().flatten().collect::<Vec<_>>().join(", ");
+    view! { <Row headline=when support=what lead=Lead::Icon(IconName::Flag) /> }
 }
 
 #[component]
@@ -86,8 +88,7 @@ pub fn LaufEdit(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
 
 #[component]
 pub fn LaufRemove(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
-    let info = followed(core, ui, lauf.clone());
-    let id = StoredValue::new(lauf);
+    let info = followed(core, ui, lauf);
     let there = Memo::new(move |_| info.with(Option::is_some));
     // whoever took it back wants its marks gone
     let keep = RwSignal::new(info.with_untracked(|l| l.as_ref().is_some_and(|l| l.zurueck.is_none())));
@@ -106,9 +107,12 @@ pub fn LaufRemove(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     };
     let acts = move || {
         let go = move || {
-            let id = id.get_value();
-            act(core, ui, Body::RunRemove { id: id.clone(), gilt: keep.get_untracked() }, &t().lauf_pflege_geloescht());
-            ui.leave(|place| matches!(place, Place::Lauf(l) | Place::LaufEdit(l) if *l == id));
+            let Some(l) = info.get_untracked() else { return };
+            if !act_ok(core, ui, Body::RunRemove { id: l.id.clone(), gilt: keep.get_untracked(), ended_at: l.ended_at }) {
+                return;
+            }
+            ui.note(t().lauf_pflege_geloescht());
+            ui.leave(|place| matches!(place, Place::Lauf(id) | Place::LaufEdit(id) if *id == l.id));
         };
         there.get().then(|| Act::new(IconName::Trash, t().lauf_pflege_endgueltig(), go).words(t().lauf_pflege_endgueltig()).danger()).into_iter().collect()
     };

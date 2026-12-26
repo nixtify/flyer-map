@@ -31,6 +31,8 @@ struct Seen {
     online: usize,
     join: Join,
     who: Vec<(String, u32)>,
+    /// Taken back: it has no houses then.
+    zurueck: bool,
     /// The marks of the Gebiet are on the device (else who did how much is not known yet).
     held: bool,
     /// Who did how much is for those who may read the marks; an ended Lauf is known to more people than that. Of one taken back there is nothing to say.
@@ -64,7 +66,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         let ran = if fm_bilanz::vergessen(l) { t().bilanz_vergessen() } else { bilanz::how_long(&l.time(i.device.server_time(now))) };
         // (the title says its name, if it has one, and else its Gebiet)
         let wo = l.name.is_some().then(|| g.name.clone());
-        let when = [wo, Some(bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment)), Some(ran), l.zurueck.map(|_| t().laeufe_zurueck())];
+        let when = [wo, Some(bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment)), Some(ran)];
         let when = when.into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let me = i.device.me().principal.clone();
         let sheet = i.device.sheet(&l.blatt);
@@ -92,6 +94,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             may_read: l.zurueck.is_none() && i.device.may_in(Action::Read, &l.blatt, now),
             may_edit: i.device.may_in(Action::ManageGroup, &l.blatt, now),
             may_run: active && i.device.may_in(Action::StartRun, &l.blatt, now),
+            zurueck: l.zurueck.is_some(),
             may_count: active && l.is_counted_by(&me) && i.device.may_in(Action::CountPersons, &l.blatt, now),
             may_join: active && i.device.may_join(id, now),
             may_resume: !active
@@ -159,10 +162,11 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                     } />
                 </div>
                 <div class="stats" role="list">
-                    <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">{t().lauf_haeuser()}</span></div>
+                    {(!s.zurueck).then(|| view! { <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">{t().lauf_haeuser()}</span></div> })}
                     <div class="stat" role="listitem"><span class="stat-n">{persons}</span><span class="stat-l">{t().lauf_personen()}</span></div>
                     {s.active.then(|| view! { <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">{t().lauf_online()}</span></div> })}
                 </div>
+                {s.zurueck.then(|| view! { <ul class="list"><Row headline=t().lauf_pflege_zaehlt_nicht() support=t().lauf_pflege_wie_vorher() lead=Lead::Icon(IconName::Undo) /></ul> })}
                 {s.may_count.then(|| view! {
                     <div class="row">
                         <span class="label grow">{t().lauf_gezaehlt()}</span>

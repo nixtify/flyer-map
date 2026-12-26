@@ -43,7 +43,7 @@ pub fn Bearbeiten(seite: Seite) -> impl IntoView {
 
 #[component]
 pub fn Loeschen(seite: Seite) -> impl IntoView {
-    let in_it = Memo::new(move |_| gebiete::of(seite.core, &seite.id.get_value()));
+    let in_it = Memo::new(move |_| gebiete::left_in(seite.core, &seite.id.get_value()));
     let name = move || seite.held.with(|g| g.as_ref().map(|g| g.name.clone())).unwrap_or_default();
     let remove = move || {
         let Some(g) = seite.held.get_untracked() else { return };

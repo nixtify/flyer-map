@@ -67,37 +67,32 @@ pub fn Personen(seite: Seite) -> impl IntoView {
     }
 }
 
-/// One of them: their role, when they were last here, and removing them from this Gruppe.
+/// What of theirs in this Gruppe the person may take: all of it, or nothing.
+fn theirs(seite: Seite, who: &str) -> Vec<Grant> {
+    let id = seite.id.get_value();
+    let grants: Vec<Grant> =
+        seite.members().iter().filter(|p| p.principal == who).flat_map(|p| p.grants.iter().filter(|g| gruppe::is_in(g, &id)).cloned()).collect();
+    let may = seite.core.peek(|i| {
+        let me = i.device.me();
+        me.principal != who && grants.iter().all(|g| may_take(&me.access, crate::core::now(), g).is_allowed())
+    });
+    if may.unwrap_or(false) {
+        grants
+    } else {
+        Vec::new()
+    }
+}
+
+/// One of them: their role, and when they were last here.
 #[component]
 pub fn Eine(seite: Seite, who: String) -> impl IntoView {
-    let core = seite.core;
-    let here = online(core);
-    let is_me = core.peek(|i| i.device.me().principal == who).unwrap_or(false);
+    let here = online(seite.core);
     let who = StoredValue::new(who);
     let person = Memo::new(move |_| seite.members().into_iter().find(|p| who.with_value(|w| *w == p.principal)));
-    // what of theirs in this Gruppe the person may take
-    let theirs = Memo::new(move |_| {
-        let id = seite.id.get_value();
-        let grants: Vec<Grant> = person.with(|p| p.iter().flat_map(|p| p.grants.iter().filter(|g| gruppe::is_in(g, &id)).cloned()).collect());
-        let all = core.peek(|i| grants.iter().all(|g| may_take(&i.device.me().access, crate::core::now(), g).is_allowed())).unwrap_or(false);
-        if all && !is_me {
-            grants
-        } else {
-            Vec::new()
-        }
-    });
-    let remove = move || {
-        for grant in theirs.get_untracked() {
-            if let Err(r) = core.people(PeopleAsk::Revoke { principal: who.get_value(), grant }) {
-                return seite.ui.say(t().allgemein_geht_nicht(words::reason(&r)));
-            }
-        }
-        seite.ui.note(t().gruppe_entfernt());
-        seite.ui.back();
-    };
+    let may_remove = Memo::new(move |_| !who.with_value(|w| theirs(seite, w)).is_empty());
     let acts = Signal::derive(move || {
-        let act = || Act::new(IconName::Trash, t().gruppe_entfernen(), remove).words(t().gruppe_entfernen()).danger();
-        (!theirs.with(Vec::is_empty)).then(act).into_iter().collect::<Vec<_>>()
+        let act = || Act::new(IconName::Trash, t().gruppe_person_entfernen(), move || seite.show(Teil::Entfernen(who.get_value()))).danger();
+        may_remove.get().then(act).into_iter().collect::<Vec<_>>()
     });
     let facts = move || {
         let person = person.get()?;
@@ -117,5 +112,41 @@ pub fn Eine(seite: Seite, who: String) -> impl IntoView {
     view! {
         <div class="stack">{facts}</div>
         <Acts acts=acts />
+    }
+}
+
+/// Taking somebody out of the Gruppe, which cannot be taken back: they have to join again.
+#[component]
+pub fn Entfernen(seite: Seite, who: String) -> impl IntoView {
+    let who = StoredValue::new(who);
+    let busy = RwSignal::new(false);
+    let grants = Memo::new(move |_| who.with_value(|w| theirs(seite, w)));
+    let name = untrack(|| seite.members()).into_iter().find(|p| who.with_value(|w| *w == p.principal)).map(|p| p.name).unwrap_or_default();
+    let remove = move || {
+        busy.set(true);
+        let asks = grants.get_untracked().into_iter().map(|grant| PeopleAsk::Revoke { principal: who.get_value(), grant }).collect();
+        seite.core.change_people(asks, move |done| {
+            if busy.try_set(false).is_some() {
+                return;
+            }
+            match done {
+                Ok(()) => {
+                    seite.ui.note(t().gruppe_entfernt());
+                    seite.leave(|teil| matches!(teil, Teil::Person(w) | Teil::Entfernen(w) if who.with_value(|who| who == w)));
+                }
+                Err(why) => seite.ui.say(why),
+            }
+        });
+    };
+    let nothing = Signal::derive(move || busy.get() || grants.with(Vec::is_empty));
+    let act = Act::new(IconName::Trash, t().gruppe_person_entfernen(), remove).words(t().gruppe_entfernen()).danger().disabled(nothing);
+    view! {
+        <div class="stack">
+            <ul class="list">
+                <Row headline=name lead=Lead::Icon(IconName::Users) />
+                <Row headline=t().gruppe_zugang_endet() lead=Lead::Icon(IconName::Lock) />
+            </ul>
+        </div>
+        <Acts acts=Signal::stored(vec![act]) />
     }
 }
