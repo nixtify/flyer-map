@@ -222,6 +222,12 @@ pub async fn json(method: &str, path: &str, body: Option<serde_json::Value>) -> 
     Ok((status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)))
 }
 
+/// [`json`] with a body, given up after `wait_ms`.
+pub async fn json_within(method: &str, path: &str, body: serde_json::Value, wait_ms: u32) -> Result<(u16, serde_json::Value), String> {
+    let (status, bytes) = call_with(method, path, Some(body.to_string().into_bytes()), &[("content-type", "application/json")], Some(wait_ms)).await?;
+    Ok((status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)))
+}
+
 /// [`json`] with a body and one more header.
 pub async fn json_with(method: &str, path: &str, body: serde_json::Value, header: (&str, &str)) -> Result<(u16, serde_json::Value), String> {
     let headers = [("content-type", "application/json"), header];

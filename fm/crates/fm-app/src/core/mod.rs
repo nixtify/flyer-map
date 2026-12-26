@@ -9,6 +9,7 @@ mod ground;
 mod heard;
 mod holds;
 mod hosting;
+mod locks;
 pub mod meldung;
 pub(crate) mod net;
 pub mod passkey;

@@ -214,7 +214,8 @@ Gerät (Browser)                                       Cloudflare
   Jeder Tab hat bei jedem Start einen eigenen Namen in seinen Stempeln. Ohne Web Locks (alte Browser) führt jeder Tab für sich.
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
   Erreicht es den Server nicht, ist es nicht fertig (`fm-app/src/core/abmelden.rs`): Das Cookie kann nur er wegnehmen. Die App merkt sich, dass es
-  aussteht, holt es beim nächsten Start und mit dem Netz nach und lässt bis dahin niemanden herein. Lässt sich auf dem Gerät etwas nicht löschen, endet
+  aussteht, holt es beim nächsten Start und mit dem Netz nach und lässt bis dahin niemanden herein. Es fragt immer nur
+  ein Tab und nie länger als 10 s: Eine späte Antwort nähme sonst der nächsten Person das Cookie. Lässt sich auf dem Gerät etwas nicht löschen, endet
   die Sitzung trotzdem, und die App sagt es, bis es weg ist.
 
 ### 4.3 Der Weg zum Server

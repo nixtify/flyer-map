@@ -14,7 +14,7 @@ use crate::{
 use fm_local::Persona;
 use fm_rights::Role;
 use leptos::{prelude::*, task::spawn_local};
-use std::time::Duration;
+use std::{cell::Cell, time::Duration};
 
 fn about(p: Persona) -> (Role, &'static str, IconName) {
     match p {
@@ -45,11 +45,23 @@ enum Found {
     SignedIn(Me, Vec<AktionRow>),
 }
 
+thread_local! {
+    static ASKED: Cell<u32> = const { Cell::new(0) };
+}
+
+/// What is asked from now on counts, and what was asked before no longer does: an old answer may name who has signed out since.
+fn ask_anew() -> u32 {
+    ASKED.set(ASKED.get().wrapping_add(1));
+    ASKED.get()
+}
+
 /// Ask the directory who this is and what they may enter. The answer comes after a while; the start screen may be gone by then (the
 /// person went into the try-out), so nothing here may count on it: every write after an `await` is a `try_`.
 fn look(found: RwSignal<Found>) {
     spawn_local(async move {
-        if abmelden::go_on().await == Some(Left::Session) {
+        let left = abmelden::go_on().await;
+        let asked = ask_anew();
+        if left == Left::Session {
             found.try_set(Found::Leaving);
             return;
         }
@@ -61,11 +73,16 @@ fn look(found: RwSignal<Found>) {
                 None => Found::Unsure,
             },
             Ok(Some(me)) => {
-                abmelden::welcome(&me.id);
                 let list = directory::aktionen().await;
                 Found::SignedIn(me, list)
             }
         };
+        if asked != ASKED.get() {
+            return;
+        }
+        if let Found::SignedIn(me, _) = &now {
+            abmelden::welcome(&me.id);
+        }
         // set up, whoever did it and whether or not the answer reached this tab
         if matches!(now, Found::SignedOut | Found::SignedIn(..)) {
             setup::forget();
@@ -83,6 +100,13 @@ pub fn Start(core: Core, ui: Ui) -> impl IntoView {
     let found = RwSignal::new(Found::Looking);
     let joined = Callback::new(move |()| look(found));
     look(found);
+    // somebody signs out in another tab, or is done with it: this one shows who is signed in, too
+    let elsewhere = window_event_listener(leptos::ev::storage, move |e| {
+        if abmelden::concerns(e.key().as_deref()) {
+            look(found);
+        }
+    });
+    on_cleanup(move || elsewhere.remove());
     // a link with an invitation (`app/arrive.rs`): who is signed in is let in without another question. A code that was refused, and why:
     // it stands in its field then.
     let refused = RwSignal::new(None::<(String, String)>);
@@ -178,15 +202,11 @@ fn Aktionen(core: Core, me: Me, list: Vec<AktionRow>, found: RwSignal<Found>) ->
         meldungen.set(0);
     };
     let leave = move || {
-        spawn_local(async move {
-            let person = person.get_value();
-            match abmelden::sign_out(&person).await {
-                Left::Session => {
-                    found.try_set(Found::Leaving);
-                }
-                Left::Nothing | Left::Traces => look(found),
-            }
-        })
+        abmelden::begin(&person.get_value());
+        // at once: nothing of theirs can be opened any more, however long the server takes
+        ask_anew();
+        found.set(Found::Looking);
+        look(found);
     };
     view! {
         <section class="start-card">
@@ -285,6 +305,8 @@ fn Aktionen(core: Core, me: Me, list: Vec<AktionRow>, found: RwSignal<Found>) ->
 #[component]
 fn Leaving(found: RwSignal<Found>) -> impl IntoView {
     let t = crate::text::t();
+    // (the answer builds this card anew)
+    let busy = RwSignal::new(false);
     let again = window_event_listener(leptos::ev::online, move |_| look(found));
     let timer = set_interval_with_handle(move || look(found), LEAVING_AGAIN);
     on_cleanup(move || {
@@ -297,7 +319,10 @@ fn Leaving(found: RwSignal<Found>) -> impl IntoView {
         <section class="start-card">
             <h2 class="title-l">{t.abmelden_offen_titel()}</h2>
             <p class="body muted">{t.abmelden_offen()}</p>
-            <Button label=t.abmelden_nochmal() tone=Tone::Filled icon=IconName::Exit on_click=move |()| look(found) />
+            <Button label=t.abmelden_nochmal() tone=Tone::Filled icon=IconName::Exit busy=busy on_click=move |()| {
+                busy.set(true);
+                look(found);
+            } />
         </section>
     }
 }

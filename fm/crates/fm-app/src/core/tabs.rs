@@ -1,7 +1,7 @@
 //! The app open in several tabs of this browser (ARCHITEKTUR.md §4.2, `fm_client::Untold`): who leads is settled by a Web Lock, which the browser
 //! gives to the next tab the moment the one that holds it closes. What the tabs tell each other lies in `localStorage`, where a write is safe at
 //! once and the browser tells every other tab of it: the outbox of the tab that leads, the notes of the others, and what the server refused.
-use super::{now, remote::Remote, store, Core, Heard, Inner, Server, INNER};
+use super::{locks::locks, now, remote::Remote, store, Core, Heard, Inner, Server, INNER};
 use fm_client::{Do, Errand, Errands, StoredOutbox, Untold};
 use fm_domain::Reason;
 use leptos::prelude::{window_event_listener, WindowListenerHandle};
@@ -57,14 +57,6 @@ impl Drop for Seat {
             events.remove();
         }
     }
-}
-
-/// `navigator.locks` and its `request` (web-sys has them only behind its unstable switch).
-fn locks() -> Option<(JsValue, js_sys::Function)> {
-    let navigator = web_sys::window()?.navigator();
-    let locks = js_sys::Reflect::get(&navigator, &"locks".into()).ok().filter(|l| l.is_object())?;
-    let request = js_sys::Reflect::get(&locks, &"request".into()).ok()?.dyn_into().ok()?;
-    Some((locks, request))
 }
 
 /// Ask for the lock: in the queue, or at once from whoever holds it (`steal`). `None`: this browser has none.
