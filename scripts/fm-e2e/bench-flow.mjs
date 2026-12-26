@@ -2436,6 +2436,21 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const rows = await page.locator('.bilanz .list-item').allTextContents();
   ok(rows.length === 4 && rows.some((r) => /Südviertel.*2 Läufe, zuletzt/.test(r)) && rows.some((r) => /Nordstadt.*Läuft/.test(r)), `bilanz ${persona}: every Gebiet with its ended Läufe (${rows.join(' | ')})`);
   ok(await page.locator('.bilanz').getByRole('button', { name: 'Auswertung' }).count() === (lead ? 1 : 0), `bilanz ${persona}: the comparison is ${lead ? 'offered' : 'not offered'}`);
+  // by day, for whoever wants it: the ended Läufe one under the other, and the choice stays
+  const byDay = page.locator('.bilanz').getByRole('button', { name: 'Nach Tag' });
+  ok(await byDay.getAttribute('aria-pressed') === 'false', `bilanz ${persona}: the feed stands by Gebiet at first`);
+  await byDay.click();
+  await page.locator('.bilanz .list-headline', { hasText: 'Am Hang' }).waitFor();
+  const days = await page.locator('.bilanz section').evaluateAll((all) => all.map((s) => [s.querySelector('h3').textContent, s.querySelectorAll('.list-item').length]));
+  const dates = days.map(([day]) => { const [d, m] = day.split('.').map(Number); return new Date(new Date().getFullYear() - (m > new Date().getMonth() + 1 ? 1 : 0), m - 1, d).getTime(); });
+  ok(days.reduce((n, [, laeufe]) => n + laeufe, 0) === 6 && dates.every((d, i) => i === 0 || d < dates[i - 1]), `bilanz ${persona}: all six ended Läufe by day, the latest first (${days.join(' | ')})`);
+  ok(/Personen? · .*\d+ fertig/.test(await page.locator('.bilanz .list-item').first().textContent()), `bilanz ${persona}: each says how many were out, how long and how many houses (${await page.locator('.bilanz .list-item').first().textContent()})`);
+  await page.locator('.bilanz .list-item').first().click();
+  ok(await page.locator('.lauf-sheet').waitFor({ timeout: 4000 }).then(() => true, () => false), `bilanz ${persona}: a tap opens the Lauf`);
+  await page.locator('.shell ~ .page').getByRole('button', { name: 'Zurück' }).click();
+  await byDay.waitFor();
+  ok(await byDay.getAttribute('aria-pressed') === 'true', `bilanz ${persona}: the feed comes back by day`);
+  await byDay.click();
   await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).click();
   await page.locator('.zeit-plus').first().waitFor();
   // read at one moment: the others go on working
@@ -2506,6 +2521,114 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     ok(/^100 %$/.test(whole), `bilanz: the page of a Gebiet said to be done as a whole says 100 % (${whole})`);
   }
   ok(errors.length === 0, `bilanz ${persona}: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// the same on a desktop: the feed and beside it the timeline of one Gebiet, which a click changes; the map shows the Gebiet
+{
+  const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion');
+  const beside = page.locator('.bilanz-daneben');
+  // how far a Gebiet lies inside what is free of the map: from the rail, the sheet, the top and the bottom, in pixels
+  const room = (key) => page.evaluate((key) => {
+    const m = window.__fmMap;
+    const ring = m.getSource('fm-areas').serialize().data.features.find((f) => f.properties.key === key).geometry.coordinates[0].map((p) => m.project(p));
+    const [xs, ys] = [ring.map((p) => p.x), ring.map((p) => p.y)];
+    const edge = (sel) => document.querySelector(sel).getBoundingClientRect();
+    return [Math.min(...xs) - edge('.rail-nav').right, edge('.sheet.open').left - Math.max(...xs), Math.min(...ys), innerHeight - Math.max(...ys)].map(Math.round);
+  }, key);
+  // what the map was told of them: how far, and which one is chosen
+  const told = () => page.evaluate(() => Object.fromEntries(window.__fmMap.getSource('fm-areas').serialize().data.features.map((f) => [f.properties.key, window.__fmMap.getFeatureState({ source: 'fm-areas', id: f.properties.key })])));
+  const chosen = () => page.locator('.bilanz .list-item[aria-current="true"] .list-headline').allTextContents();
+  const row = (name) => page.locator('.bilanz .list-item', { hasText: name });
+  const feed = async () => {
+    const search = page.locator('.top .searchbar input');
+    await search.click();
+    await search.fill('Fortschritt');
+    await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click();
+    await beside.waitFor();
+  };
+  await feed();
+  const first = await beside.locator('h3').first().textContent();
+  ok((await chosen()).join() === first && first === 'Nordstadt', `bilanz desktop: the Gebiet somebody is out in stands beside the feed (${first})`);
+  ok(await page.locator('.panel').count() === 0, 'bilanz desktop: the list makes room');
+  await page.waitForTimeout(1200);
+  const [before, notYet, other] = [await room('nordstadt'), await room('suedviertel'), 'Südviertel'];
+  await row(other).click();
+  await beside.locator('h3', { hasText: other }).waitFor();
+  await beside.locator('.zeit').first().waitFor();
+  await page.waitForTimeout(1200);
+  const after = await room('suedviertel');
+  ok((await chosen()).join() === other && await page.locator('.bilanz .list-item').count() === 4, `bilanz desktop: a click changes the Gebiet beside the feed, which stays (${other})`);
+  ok(Math.min(...before) >= 0 && Math.min(...notYet) < 0 && Math.min(...after) >= 0, `bilanz desktop: the map shows the whole of each where it is free (${before}, then ${notYet} to ${after})`);
+  const chosenThere = Object.entries(await told()).filter(([, s]) => s.chosen).map(([key]) => key);
+  ok(chosenThere.join() === 'suedviertel', `bilanz desktop: and marks the chosen one (${chosenThere})`);
+  const free = await page.evaluate(() => { const [sheet, top] = ['.sheet.open', '.top'].map((s) => document.querySelector(s).getBoundingClientRect()); return sheet.left - top.right; });
+  ok(free >= 0, `bilanz desktop: the search stays free (${free} px)`);
+  // by day the Lauf that was tapped is marked, and only the timeline beside it says how many houses
+  const day = page.locator('.bilanz').getByRole('button', { name: 'Nach Tag' });
+  await day.click();
+  await row('Nordstadt').nth(1).click();
+  await beside.locator('h3', { hasText: 'Nordstadt' }).waitFor();
+  ok(await page.locator('.bilanz .list-item[aria-current="true"]').count() === 1 && await row('Nordstadt').nth(1).getAttribute('aria-current') === 'true', 'bilanz desktop: by day the one Lauf that was tapped is marked');
+  ok(!/fertig/.test(await page.locator('.bilanz-tage').textContent()), 'bilanz desktop: one Lauf has one number of houses');
+  await day.click();
+  await row(other).click();
+  await beside.locator('h3', { hasText: other }).waitFor();
+  // collecting: the map says how far each is in that task, as the feed does, and nothing of a Gebiet that has nothing to do with it
+  await page.locator('.bilanz').getByRole('radio', { name: 'Einsammeln' }).click();
+  await page.waitForTimeout(500);
+  const there = await told();
+  const nord = await row('Nordstadt').locator('.ring').textContent();
+  ok(String(there.nordstadt.p) === nord.trim(), `bilanz desktop: the map follows the task (${there.nordstadt.p} and ${nord})`);
+  await page.locator('.bilanz').getByRole('radio', { name: 'Verteilen' }).click();
+  await beside.locator('h3', { hasText: other }).waitFor();
+  await page.waitForTimeout(500);
+  const handedOut = await told();
+  ok(handedOut['ost-2'].p == null && handedOut.nordstadt.p > 0, `bilanz desktop: and says nothing of a Gebiet the task has nothing to do with (${handedOut['ost-2'].p}, ${handedOut.nordstadt.p})`);
+  await beside.locator('button.zeit').first().click();
+  await page.locator('.lauf-sheet').waitFor();
+  ok(Object.values(await told()).every((s) => !s.chosen), 'bilanz desktop: with the feed gone the map marks nothing any more');
+  ok(await page.locator('.panel').count() === 0, 'bilanz desktop: the list stays away while a Lauf from the feed is open');
+  await page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).click();
+  await beside.waitFor();
+  ok((await chosen()).join() === other, 'bilanz desktop: back from the Lauf the same Gebiet stands beside the feed');
+  for (const before of ['open', 'closed']) {
+    await page.locator('.rail-nav').getByRole('button', { name: 'Gebiete' }).click();
+    const there = await page.locator('.panel').waitFor({ timeout: 4000 }).then(() => true, () => false);
+    ok(there && await page.locator('.sheet.open').count() === 0, `bilanz desktop: the rail goes to the list, which was ${before}, and the feed closes`);
+    if (before === 'open') {
+      await page.locator('.panel').getByRole('button', { name: 'Liste schließen' }).click();
+      await feed();
+    }
+  }
+  await feed();
+  const search = page.locator('.top .searchbar input');
+  await search.click();
+  await search.fill('Gebiete');
+  await page.locator('.search-results .list-item', { hasText: 'Gebiete' }).first().click();
+  ok(await page.locator('.panel').waitFor({ timeout: 4000 }).then(() => true, () => false), 'bilanz desktop: the search goes to the list too');
+  // who works in a Gebiet sees that one first, and its shares stay when the work is done
+  await page.locator('.panel .list-item', { hasText: 'Nordstadt' }).click();
+  await page.locator('.sheet.open').getByRole('button', { name: 'Hier verteilen' }).click();
+  await page.locator('.bench').waitFor();
+  await feed();
+  await beside.locator('.zeit-plus').first().waitFor();
+  ok((await chosen()).join() === 'Nordstadt', 'bilanz desktop: the Gebiet one works in stands beside the feed');
+  await row('Südviertel').click();
+  await beside.locator('h3', { hasText: 'Südviertel' }).waitFor();
+  await beside.locator('button.zeit').first().click();
+  await page.locator('.lauf-sheet').waitFor();
+  await page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).click();
+  await beside.waitFor();
+  ok((await chosen()).join() === 'Südviertel', 'bilanz desktop: what was chosen while working comes back from its Lauf');
+  await row('Nordstadt').click();
+  await beside.locator('h3', { hasText: 'Nordstadt' }).waitFor();
+  await beside.locator('.zeit-plus').first().waitFor();
+  await page.locator('.bench').getByRole('button', { name: 'Fertig' }).click();
+  await page.locator('.bench').waitFor({ state: 'detached' });
+  await page.waitForTimeout(1000);
+  ok(await beside.locator('.zeit-plus').count() === 5, `bilanz desktop: the shares stay after the work there (${await beside.textContent()})`);
+  ok(errors.length === 0, `bilanz desktop: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

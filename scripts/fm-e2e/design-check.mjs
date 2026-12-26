@@ -120,7 +120,7 @@ async function check(page, where) {
 const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click();
 async function startfeld(page) { await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.locator('.startfeld').waitFor(); }
 async function place(page, label) { await startfeld(page); await page.locator('.start-place', { hasText: label }).click(); }
-async function fortschritt(page) { const search = page.locator('.top .searchbar input'); await search.click(); await search.fill('Fortschritt'); await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click(); await page.locator('.bilanz-stand').waitFor(); }
+async function fortschritt(page) { const search = page.locator('.top .searchbar input'); await search.click(); await search.fill('Fortschritt'); await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click(); await page.locator('.bilanz-stand').first().waitFor(); }
 async function close(page) { for (let i = 0; i < 8 && (i === 0 || await page.locator(':is(.sheet.open, .page, .search-page)').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } }
 
 /** The help (closed, a question open, searched, nothing found) and the way to install on each device; ends in the settings again. */
@@ -196,6 +196,8 @@ for (const [width, height] of SIZES) {
       await close(page);
     }
     await step(page, `${tag} fortschritt`, () => fortschritt(page));
+    await step(page, `${tag} fortschritt nach tag`, () => page.locator('.bilanz').getByRole('button', { name: 'Nach Tag' }).click());
+    await page.locator('.bilanz').getByRole('button', { name: 'Nach Tag' }).click();
     await step(page, `${tag} verlauf`, async () => {
       await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).first().click();
       await page.locator('.zeit-plus').first().waitFor();
