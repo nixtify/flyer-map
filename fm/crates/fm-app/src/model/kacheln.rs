@@ -113,7 +113,7 @@ pub fn restzeit(heute: i64, von: Option<i64>, bis: Option<i64>) -> Option<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::probe::{device, NOW};
+    use crate::model::probe::{device, guest, NOW};
     use fm_local::Persona;
 
     fn seen(persona: Persona) -> Vec<Gezeigt> {
@@ -131,6 +131,8 @@ mod tests {
         assert_eq!(names(Persona::Member), "Läufe Gebiete Team Fortschritt Hilfe Einstellungen", "a member invites nobody");
         assert_eq!(names(Persona::Helper), "Läufe Gebiete Fortschritt Hilfe Einstellungen", "a helper belongs to no Gruppe");
         assert_eq!(names(Persona::Viewer), "Läufe Gebiete Fortschritt Hilfe Einstellungen");
+        let guest = kacheln(&Blick { device: &guest(), team: 0, now: NOW });
+        assert_eq!(guest.iter().map(|k| k.name.as_str()).collect::<Vec<_>>().join(" "), "Läufe Gebiete Hilfe Einstellungen", "a guest of one Lauf");
     }
 
     #[test]
@@ -147,8 +149,8 @@ mod tests {
 
     #[test]
     fn what_is_left_is_counted_in_days_of_the_calendar() {
-        assert_eq!(restzeit(100, Some(90), Some(105)).as_deref(), Some("5 Tage"));
-        assert_eq!(restzeit(104, None, Some(105)).as_deref(), Some("1 Tag"));
+        assert_eq!(restzeit(100, Some(90), Some(105)).as_deref(), Some("Noch 5 Tage"));
+        assert_eq!(restzeit(104, None, Some(105)).as_deref(), Some("Noch 1 Tag"));
         assert_eq!(restzeit(105, None, Some(105)).as_deref(), Some("Letzter Tag"));
         assert_eq!(restzeit(106, None, Some(105)), None, "over");
         assert_eq!(restzeit(88, Some(90), Some(105)).as_deref(), Some("Beginnt in 2 Tagen"));

@@ -15,9 +15,10 @@ pub fn Stand(core: Core, ui: Ui) -> impl IntoView {
         core.read(|i| stand(&i.device, working.as_ref(), crate::core::now())).flatten()
     });
     let view = move |s: stand::Stand| {
-        let percent = t().gebiete_prozent(s.percent);
+        let percent = s.percent.map(|p| t().gebiete_prozent(p));
         let name = s.gebiet.as_ref().map(|g| g.1.clone());
-        let label = format!("{}, {percent}", name.clone().unwrap_or_else(|| t().navigation_gebiete()));
+        let place = name.clone().unwrap_or_else(|| t().navigation_gebiete());
+        let label = percent.as_ref().map_or(place.clone(), |percent| format!("{place}, {percent}"));
         let open = move |_| match &s.gebiet {
             Some((g, _)) => ui.show(Place::Gebiet(g.clone())),
             None => super::topbar::open_studio(ui, StudioTab::Gebiete),
@@ -25,9 +26,9 @@ pub fn Stand(core: Core, ui: Ui) -> impl IntoView {
         view! {
             <button type="button" class="stand state" aria-label=label.clone() title=label on:click=open>
                 {name.map(|n| view! { <span class="stand-name">{n}</span> })}
-                <span class="stand-percent">{percent}</span>
+                {percent.map(|p| view! { <span class="stand-percent">{p}</span> })}
             </button>
-            <span class="stand-line" aria-hidden="true" style=format!("--value:{}", s.percent.min(100))></span>
+            {s.percent.map(|p| view! { <span class="stand-line" aria-hidden="true" style=format!("--value:{}", p.min(100))></span> })}
         }
     };
     move || now.get().map(view)

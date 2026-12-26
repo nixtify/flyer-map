@@ -248,7 +248,15 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     let listed = Memo::new(move |_| phone.get() && ui.studio.get() && !ui.busy());
     // where the keyboard was before a place opened: there it goes on when the place is gone
     let came_from = StoredValue::new_local(None);
-    let remember = move |e: leptos::ev::FocusEvent| came_from.set_value(e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into(t).ok()).map(Spot::new));
+    // and where it was on the map: there it goes on when a list is gone too
+    let on_map = StoredValue::new_local(None);
+    let spot = |e: leptos::ev::FocusEvent| e.target().and_then(|t| wasm_bindgen::JsCast::dyn_into(t).ok()).map(Spot::new);
+    let remember = move |e: leptos::ev::FocusEvent| came_from.set_value(spot(e));
+    let remember_on_map = move |e: leptos::ev::FocusEvent| {
+        let spot = spot(e);
+        on_map.set_value(spot.clone());
+        came_from.set_value(spot);
+    };
     Effect::new(move |_| {
         if ui.place.with(Option::is_some) {
             arrive(ui.starts_at());
@@ -263,6 +271,15 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         }
         open
     });
+    Effect::new(move |was: Option<bool>| {
+        let listed = listed.get();
+        if was == Some(true) && !listed && !ui.covered() {
+            if let Some(spot) = on_map.get_value() {
+                focus_back(spot);
+            }
+        }
+        listed
+    });
     view! {
         <div
             // each class switched by itself: a `class=` that changes with the layout would wipe out the others
@@ -275,7 +292,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             class:left-hand=move || ui.left_hand.get()
             class:bare=move || ui.bare.get()
             inert=move || ui.covered() || listed.get() && !open.get()
-            on:focusin=remember
+            on:focusin=remember_on_map
             class:moving=move || ui.gesture.get() && ui.working.with(Option::is_none)
         >
             <MapView core=core ui=ui on_tap=on_tap on_stroke=on_stroke />

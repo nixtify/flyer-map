@@ -22,8 +22,8 @@ navigation-gruppe-name = Gruppe { $name }
 navigation-menue = Menü
 # $n (Number) - Tage, bis die Aktion endet
 navigation-tage = { $n ->
-    [one] { $n } Tag
-   *[other] { $n } Tage
+    [one] Noch { $n } Tag
+   *[other] Noch { $n } Tage
 }
 navigation-letzter-tag = Letzter Tag
 # $n (Number) - Tage, bis die Aktion beginnt

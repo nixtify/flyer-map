@@ -19,8 +19,8 @@ navigation-gruppe = Group
 navigation-gruppe-name = Group { $name }
 navigation-menue = Menu
 navigation-tage = { $n ->
-    [one] { $n } day
-   *[other] { $n } days
+    [one] { $n } day left
+   *[other] { $n } days left
 }
 navigation-letzter-tag = Last day
 navigation-beginnt = { $n ->

@@ -33,6 +33,8 @@
 .act[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); --ink: var(--on-secondary-container); }
 .act:disabled { opacity: 0.38; pointer-events: none; }
 :is(.page-back, .menu-btn, .act) .icon { width: 1.5rem; height: 1.5rem; }
+.left-hand ~ .page .page-back, .left-hand ~ .under .page-back { inset-inline: auto calc(1rem + var(--safe-right)); }
+.left-hand ~ .page .acts, .left-hand ~ .under .acts { inset-inline: calc(1rem + var(--safe-left)) auto; flex-direction: row-reverse; }
 :is(.sheet, .panel) .acts { background: var(--surface-high); }
 /* the list while a house lies on the map (screens/shell.rs) */
 .under.aside { visibility: hidden; }

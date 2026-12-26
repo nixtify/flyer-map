@@ -57,7 +57,7 @@ fn Where(choosing: Choosing, all: Memo<Vec<Spot>>) -> impl IntoView {
     });
     view! {
         <header class="marker-head">
-            <span class="title-s grow">{t().navigation_gebiet()}</span>
+            <span class="title-s grow">{if aim.get_untracked() == Aim::Start { t().marker_lauf_starten() } else { t().marker_markieren() }}</span>
         </header>
         <Show when=move || all.with(|a| a.len() > FIELD_FROM)>
             <div class="searchbar small marker-find">
@@ -74,16 +74,20 @@ fn Where(choosing: Choosing, all: Memo<Vec<Spot>>) -> impl IntoView {
         <ul class="list marker-list">
             <For each=move || shown.get() key=|s| s.clone() let:s>
                 {
-                    let support = match &s.run {
-                        Some(r) => t().marker_lauf_seit(&r.since, r.out as u32),
-                        None => t().marker_fertig(s.percent),
-                    };
-                    let lead = if s.run.is_some() { Lead::Primary(IconName::Flag) } else { Lead::Icon(IconName::MapPin) };
                     let s2 = s.clone();
-                    view! {
-                        <Row headline=s.name.clone() support=support lead=lead on_click=move |()| choosing.take(&s2)>
-                            <Ring value=s.percent meter=Meter::Done />
-                        </Row>
+                    let take = move |()| choosing.take(&s2);
+                    // how far it is says the ring; a second line only where a Lauf is under way
+                    match &s.run {
+                        Some(r) => view! {
+                            <Row headline=s.name.clone() support=t().marker_lauf_seit(&r.since, r.out as u32) lead=Lead::Primary(IconName::Flag) on_click=take>
+                                <Ring value=s.percent meter=Meter::Done />
+                            </Row>
+                        }.into_any(),
+                        None => view! {
+                            <Row headline=s.name.clone() lead=Lead::Icon(IconName::MapPin) on_click=take>
+                                <Ring value=s.percent meter=Meter::Done />
+                            </Row>
+                        }.into_any(),
                     }
                 }
             </For>

@@ -15,6 +15,7 @@ use crate::{
         state::{Form, Place, Ui},
     },
     core::Core,
+    model::uhr,
     text::t,
     ui::*,
 };
@@ -71,6 +72,12 @@ impl Choosing {
         if self.ui.choosing.get_untracked() && self.aim.get_untracked() == aim {
             self.ui.choosing.set(false);
             return;
+        }
+        // in a Lauf already: on with it, nothing is left to ask
+        let own = |i: &crate::core::Inner| uhr::own(&i.device).filter(|l| i.device.may(Action::Mark, &l.blatt.gebiet, crate::core::now())).map(|l| (l.blatt.gebiet.clone(), l.id.clone()));
+        if let Some((gebiet, lauf)) = (aim == Aim::Mark).then(|| self.core.peek(own).flatten()).flatten() {
+            self.ui.choosing.set(false);
+            return actions::go_out(self.core, self.ui, &gebiet, Some(lauf));
         }
         self.aim.set(aim);
         self.find.set(String::new());

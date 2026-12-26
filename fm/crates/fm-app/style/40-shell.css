@@ -79,7 +79,7 @@
 /* right under the search, always */
 .rail { position: absolute; z-index: 15; inset-inline-end: calc(var(--end) + var(--safe-right)); top: calc(var(--safe-top) + 5.25rem); transition: inset-inline-end var(--move), top var(--move); }
 .rail .toolbar { padding: 0.25rem; gap: 0; }
-.rail .btn { --h: 2.75rem; }
+.rail .btn { --h: 3rem; }
 
 /* ---- where the map comes from (src/screens/credit.rs): one quiet line under everything at the bottom, as high as the gap --foot that
    the bars and messages leave free. What does not fit (a narrow screen, a wide font) drops out from the end as a whole name. It stays when the map is on request (bare): the licence asks for it. ---- */
@@ -115,6 +115,7 @@
 }
 .marker.open .marker-card { opacity: 1; transform: none; pointer-events: auto; transition: transform var(--move), opacity var(--fade-fast); }
 .marker-head { display: flex; align-items: center; gap: 0.25rem; min-height: 3rem; padding: 0 0.5rem 0 0.75rem; }
+.marker-head .btn { --h: 3rem; }
 .marker-head .btn + .title-s { margin-inline-start: -0.25rem; }
 .marker-find { margin: 0 0.25rem 0.5rem; }
 .marker-list .list-item .ring { flex: none; }
@@ -170,6 +171,8 @@ body:has(.page) :is(.snackbar, .note) { --snack-lift: 4.5rem; }
 body:has(.phone .workbar.idle) :is(.snackbar, .note) { --snack-lift: 4.5rem; }
 body:has(.shell .marker-btn) :is(.snackbar, .note) { --snack-lift: 5rem; }
 body:has(.shell .bench) :is(.snackbar, .note) { --snack-lift: 4.25rem; }
+/* over an open choice at the bottom it would lie on what is chosen from: it goes to the top, under the search bar */
+body:has(:is(.marker, .menu-tiles).open) :is(.snackbar, .note) { bottom: auto; top: calc(var(--safe-top) + 5rem); }
 
 /* the ring where a finger was just taken by a drawing tool (as in v5) */
 .fm-arm { position: absolute; z-index: 4; width: 4.4rem; height: 4.4rem; margin: -2.2rem 0 0 -2.2rem; border: 0.3rem solid var(--primary); border-radius: 50%; pointer-events: none; opacity: 0; }

@@ -20,5 +20,6 @@
 .menu-tiles.open { opacity: 1; transform: none; visibility: visible; transition: transform var(--move), opacity var(--fade-fast), visibility 0s; }
 .menu-rest { padding: 0.25rem 0.5rem 0.5rem; text-align: center; font: var(--type-label-l); }
 /* for a left hand both corners change sides */
+.left-hand .workbar .acts { flex-direction: row-reverse; }
 .left-hand .menu-tiles { inset-inline: auto 0; transform-origin: calc(100% - 1.875rem) 100%; }
 @media (prefers-reduced-motion: reduce) { .menu-tiles { transition: none; } }

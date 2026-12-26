@@ -4,6 +4,7 @@ use crate::{
     app::state::{Place, Ui},
     core::Core,
     model::kacheln::{kacheln, restzeit, Blick, Gezeigt, Ziel},
+    platform::focus::held,
     text::t,
     ui::*,
 };
@@ -41,6 +42,17 @@ pub fn Kacheln(core: Core, ui: Ui) -> impl IntoView {
         window.and_then(|(von, bis)| restzeit(day(crate::core::now()), von.map(day), bis.map(day)))
     });
     let value = move |name: String| Signal::derive(move || tiles.with(|all| all.iter().find(|k| k.name == name).and_then(|k| k.wert.clone())));
+    // folded away while the keyboard is on a tile: it goes on at the button they came out of (and a page that opened comes back to it)
+    let button = NodeRef::<leptos::html::Button>::new();
+    Effect::new(move |was: Option<bool>| {
+        let open = ui.menu.get();
+        if was == Some(true) && !open && held().is_some_and(|el| el.closest(".menu-tiles").ok().flatten().is_some()) {
+            if let Some(button) = button.get_untracked() {
+                let _ = button.focus();
+            }
+        }
+        open
+    });
     let label = move || if ui.menu.get() { t().allgemein_schliessen() } else { t().navigation_menue() };
     view! {
         <nav class="menu-tiles" id="menu-tiles" class:open=move || ui.menu.get() aria-label=t().navigation_bereiche() inert=move || (!ui.menu.get()).then_some("")>
@@ -52,6 +64,7 @@ pub fn Kacheln(core: Core, ui: Ui) -> impl IntoView {
             </Tiles>
         </nav>
         <button
+            node_ref=button
             type="button"
             class="menu-btn state"
             aria-label=label

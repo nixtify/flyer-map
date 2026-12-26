@@ -1,10 +1,7 @@
 //! What the card of the marker offers: the Gebiete the person may mark in, and for each how (with which Lauf).
 use crate::{
     core::Core,
-    model::{
-        overview::{self, Progress},
-        search,
-    },
+    model::{overview, search},
 };
 use fm_domain::{Action, Art, BlattId, GebietId, LaufId};
 
@@ -70,7 +67,7 @@ pub(super) fn spots(core: Core) -> Vec<Spot> {
                     Spot {
                         id: g.id.clone(),
                         name: g.name.clone(),
-                        percent: Progress::of(&i.device.tally(&BlattId::own(&g.id)), overview::houses(g)).percent(),
+                        percent: overview::progress(&i.device, g).unwrap_or_default().percent(),
                         run,
                         may_start: g.art == Art::Austeilen && may_run,
                         resume,
