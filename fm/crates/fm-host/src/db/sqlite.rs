@@ -84,3 +84,24 @@ impl Db for SqliteDb {
         Ok(changes)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{db::stmt, params};
+    use futures::executor::block_on;
+
+    #[test]
+    fn a_batch_that_fails_half_way_leaves_nothing_behind() {
+        let db = SqliteDb::in_memory().unwrap();
+        db.exec("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT NOT NULL); INSERT INTO t VALUES (1, 'before')").unwrap();
+        let insert = |id: u32| stmt("INSERT INTO t VALUES (?, 'new')", params![id]);
+        let change = stmt("UPDATE t SET v = 'changed'", params![]);
+        assert!(block_on(db.batch(&[change.clone(), insert(2), insert(1), insert(3)])).is_err(), "the id 1 is taken");
+        let rows = || block_on(db.read([stmt("SELECT id, v FROM t ORDER BY id", params![])])).unwrap()[0].clone();
+        assert_eq!(serde_json::to_value(rows()).unwrap(), serde_json::json!([{ "id": 1, "v": "before" }]));
+        // and the next one is not hindered by it
+        assert_eq!(block_on(db.batch(&[change, insert(2)])).unwrap(), [1, 1]);
+        assert_eq!(rows().len(), 2);
+    }
+}

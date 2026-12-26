@@ -79,6 +79,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P8 Sondermarker auch an einem Punkt oder am ganzen Gebiet, mit Art (Vergessen, Noch nicht abgeholt, Besonderheit). Kern, Server, Gerät und Karte;
   anlegen lässt sich in der App bisher nur eine Besonderheit am Haus oder Straßenstück.
 - P9 Abholen: Sammelgebiet mit Teilgebieten, „Teilgebiet zeichnen“, übernehmen, „Gebiet erledigt“, zurückgeben.
+- P9b Allgemeiner Abhol-Link: einer je Aktion, ohne Gruppe, jederzeit wieder zu zeigen. Am Server gebaut, die Bedienung fehlt noch.
 - P9 Gemeinsam einsammeln: Übernehmen beginnt einen Lauf, die Nächsten machen darin mit, Verlassen gilt nur für einen selbst, und mit dem Letzten
   ist das Gebiet frei. Ein Gebiet je Person zur selben Zeit (die Leitung der Aktion darf mehr). „Gebiet fertig“ geht in beiden Aufgaben ohne ein
   markiertes Haus und lässt sich zurücknehmen. Kern, Server und Gerät; Mitmachen, „Gebiet fertig“ und Zurücknehmen bekommen ihre Knöpfe
@@ -158,7 +159,6 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   `map.moving.over32` geteilt durch `count` von `map.moving_ms` (p50 und p95 gelten nur für die letzten 200 Bilder, Kameraflüge der App zählen
   mit); `map.tap_ms` (Antippen bis Farbe); `map.fed` (Daten der Aktion neu an die Karte gegeben).
   Danach entscheiden, ob Kopie und Sync einen eigenen Kern-Worker brauchen (`docs/ARCHITEKTUR.md` §3).
-- Ein Schreiber je Gerät: Web Lock, damit zwei Tabs nicht dieselbe Geräte-Id benutzen; zweiter Tab zeigt „hier übernehmen“.
 - `fm-host` teilen: Traits (Ring 1) und D1-/Worker-Seite (Ring 2); heute sieht die native Ringprüfung die Plattformseite nicht.
 - Pfade `/v6/...` und `/v7/pieces` zu einem Schema vereinheitlichen; Protokollversion nicht mehr „v6“ nennen.
 - Die Migrationen des Verzeichnisses zu einem Anfangsschema zusammenfassen.
