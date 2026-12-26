@@ -22,8 +22,8 @@ pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoVi
     let notes = Memo::new(move |_| {
         core.read(|i| {
             i.device
-                .sheet(&BlattId::own(&g))
-                .map(|s| s.notes.values().filter(|n| n.key == k2 && !n.deleted && n.pin.is_none()).cloned().collect::<Vec<Notiz>>())
+                .notes(&BlattId::own(&g))
+                .map(|notes| notes.values().filter(|n| n.key == k2 && !n.deleted && n.pin.is_none()).cloned().collect::<Vec<Notiz>>())
                 .unwrap_or_default()
         })
         .unwrap_or_default()
