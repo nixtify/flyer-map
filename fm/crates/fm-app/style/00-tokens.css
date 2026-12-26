@@ -15,7 +15,7 @@
   /* what the map means: done, later, not deliverable. Fixed meanings, so they do not follow the seed colour. */
   --done: #2a7d3b; --on-done: #ffffff; --done-container: #c5f0cb; --on-done-container: #0b4a1b;
   /* the Läufe of a Gebiet, apart from each other also for the colour-blind (the same in src/map/layers.rs); 0: no Lauf, or one of long ago */
-  --lauf-0: #4a5551; --lauf-1: #1a4eda; --lauf-2: #b27402; --lauf-3: #259cb5; --lauf-4: #fb4580; --lauf-5: #9e78fc; --lauf-6: #9e0799;
+  --lauf-0: #4a5551; --lauf-1: #1244d0; --lauf-2: #b77114; --lauf-3: #2b8fb4; --lauf-4: #ed3b87; --lauf-5: #a361fb; --lauf-6: #881f92;
   --later: #8a6100; --on-later: #ffffff; --later-container: #ffe2a3; --on-later-container: #5c4000;
   --nope: #b3261e; --on-nope: #ffffff; --nope-container: #ffdad6; --on-nope-container: #8c1d18;
   --shadow-color: 30 50 45;
@@ -78,7 +78,7 @@
   --done: #8bd896; --on-done: #00390f; --done-container: #0b5220; --on-done-container: #c5f0cb;
   --later: #f1c04c; --on-later: #402d00; --later-container: #5c4200; --on-later-container: #ffe2a3;
   /* the Läufe of a Gebiet, apart from each other also for the colour-blind (the same in src/map/layers.rs); 0: no Lauf, or one of long ago */
-  --lauf-0: #c3cdc8; --lauf-1: #2055e1; --lauf-2: #95521f; --lauf-3: #0f9ca0; --lauf-4: #fc425d; --lauf-5: #c472f2; --lauf-6: #b01fab;
+  --lauf-0: #c3cdc8; --lauf-1: #285fec; --lauf-2: #a9531e; --lauf-3: #3babc5; --lauf-4: #f95e7c; --lauf-5: #af7afe; --lauf-6: #c02ca7;
   --nope: #ffb4ab; --on-nope: #690005; --nope-container: #8c1d18; --on-nope-container: #ffdad6;
   --shadow-color: 0 0 0;
   --elev-1: 0 1px 2px rgb(0 0 0 / 45%), 0 1px 3px 1px rgb(0 0 0 / 22%);

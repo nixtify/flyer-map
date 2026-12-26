@@ -4,6 +4,7 @@ pub mod arrive;
 pub mod inviting;
 pub mod locate;
 pub mod marking;
+pub mod place;
 pub mod reshape;
 pub mod rights;
 pub mod state;

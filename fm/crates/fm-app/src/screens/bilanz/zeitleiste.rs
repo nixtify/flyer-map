@@ -84,7 +84,8 @@ pub fn hold(core: Core, blatt: BlattId) {
         return;
     }
     core.open_blatt(&blatt);
-    on_cleanup(move || core.close_blatt(&blatt));
+    // (only when the next page is there: it may need the same marks, and without the network they would not come again)
+    on_cleanup(move || leptos::task::spawn_local(async move { core.close_blatt(&blatt) }));
 }
 
 #[component]

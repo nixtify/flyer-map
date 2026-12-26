@@ -181,7 +181,7 @@ pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
     let reach = tools::TAP_REACH_PX * m_per_px;
     if let Some(gebiet) = ui.working.get_untracked() {
         if let Some(ground) = core.ground(&gebiet) {
-            let tool = ui.tool.get_untracked();
+            let tool = untrack(|| ui.hand());
             // Strecke only cares for streets: a tap close to one takes the street, not a house beside it (as in v5)
             let street_first = (tool == Tool::Walk).then(|| ground.index.street_at(at, tools::STREET_FIRST_PX * m_per_px)).flatten().map(Hit::Street);
             let hit = street_first.unwrap_or_else(|| tools::hit(&ground.index, &ground.field, at, reach));
@@ -281,7 +281,7 @@ pub fn stroke_keys(core: Core, ui: Ui, line: &[LngLat], m_per_px: f64) -> Vec<Ke
 /// A stroke of a finger, ended: what it takes is set.
 pub fn stroke(core: Core, ui: Ui, line: Vec<LngLat>, m_per_px: f64) {
     let Some(gebiet) = ui.working.get_untracked() else { return };
-    if !matches!(ui.tool.get_untracked(), Tool::Brush | Tool::Lasso) {
+    if !matches!(untrack(|| ui.hand()), Tool::Brush | Tool::Lasso) {
         return;
     }
     let keys = stroke_keys(core, ui, &line, m_per_px);

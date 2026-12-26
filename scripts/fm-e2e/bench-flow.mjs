@@ -2589,6 +2589,10 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     await page.waitForTimeout(1200);
     const [there, seen] = await settles(same);
     ok(there && Object.keys(JSON.parse(seen.map)).length > 2, `bilanz ${persona}: on the map every Lauf has as many houses in its colour as it settled (${JSON.stringify(seen)})`);
+    let [more, seenMore] = [seen, seen];
+    for (let i = 0; i < 120 && more.points === seen.points; i++) { await page.waitForTimeout(150); more = await byColour(); }
+    const [goesOn] = await settles((s) => { seenMore = s; return same(s); });
+    ok(more.points !== seen.points && goesOn, `bilanz ${persona}: a house somebody marks now takes the colour of the Lauf under way (${seenMore.map}, ${seenMore.points})`);
     const inView = await page.evaluate(() => {
       const m = window.__fmMap;
       const ys = m.getSource('fm-areas').serialize().data.features.find((f) => f.properties.key === 'nordstadt').geometry.coordinates[0].map((p) => m.project(p).y);
@@ -2676,6 +2680,44 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   ok(errors.length === 0, `bilanz ${persona}: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
+// while marking, on a phone: the bench lies under the timeline, so the map above it is only looked at, whatever tool is in the hand
+{
+  const { context, page, errors } = await open(360, 780, 'Mitglied');
+  await work(page);
+  const onMap = async () => {
+    await page.locator('.bench').getByRole('button', { name: /^Nordstadt, / }).click();
+    await page.locator('.page .list-item', { hasText: 'Verlauf' }).click();
+    await page.getByRole('button', { name: 'Läufe auf der Karte' }).click();
+    await page.locator('.sheet.open .zeitleiste').waitFor();
+    await page.waitForTimeout(1300);
+  };
+  const house = () => page.evaluate(() => {
+    const m = window.__fmMap;
+    const all = ['dots', 'houses'].flatMap((s) => window.__field.all(s)).map(({ geometry: g }) => m.project(g.type === 'Point' ? g.coordinates : g.coordinates[0][0]));
+    return all.filter((p) => p.x > 60 && p.x < 280 && p.y > 160 && p.y < 340).map((p) => [p.x, p.y])[0];
+  });
+  await onMap();
+  await page.mouse.click(...await house());
+  ok(await page.locator('.sheet.open').getByText(/^Jetzt: /).waitFor({ timeout: 4000 }).then(() => true, () => false) && await page.locator('.flash').count() === 0, 'bilanz marking: a tap on a coloured house opens it and marks nothing');
+  await home(page);
+  await page.locator('.bench-tool').click();
+  await page.getByRole('radio', { name: 'Wischen' }).click();
+  await onMap();
+  const centre = () => page.evaluate(() => window.__fmMap.getCenter().toArray());
+  const [from, [x, y]] = [await centre(), await house()];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(x + i * 8, y + i * 4);
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  const to = await centre();
+  ok(Math.hypot(to[0] - from[0], to[1] - from[1]) > 1e-5 && await page.locator('.flash').count() === 0, `bilanz marking: with Wischen in the hand a stroke moves the map and marks nothing (${from} to ${to})`);
+  await home(page);
+  ok(await page.locator('.bench').getByRole('button', { name: 'Werkzeug: Wischen' }).count() === 1, 'bilanz marking: and back at the bench the tool is still in the hand');
+  ok(errors.length === 0, `bilanz marking: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
 
 // the same on a desktop: the feed and beside it the timeline of one Gebiet, which a click changes; the map shows the Gebiet
 {

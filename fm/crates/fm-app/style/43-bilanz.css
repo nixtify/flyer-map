@@ -24,7 +24,8 @@
 .zeit-punkt.laeuft { background: var(--surface-low); box-shadow: inset 0 0 0 0.25rem var(--done); }
 .zeit.klein .zeit-punkt { width: 0.5rem; height: 0.5rem; margin-inline: 0.25rem; background: var(--outline); }
 /* on a phone under the map, which keeps the upper half (src/map/view.rs) */
-.verlauf-karte { max-height: calc(50dvh - 6rem - var(--safe-bottom)); overflow-y: auto; overscroll-behavior: contain; margin-inline: -0.25rem; padding-inline: 1rem; }
+@media (max-width: 1199px) { .verlauf-karte { max-height: calc(50dvh - 6rem - var(--safe-bottom)); overflow-y: auto; overscroll-behavior: contain; } }
+.verlauf-karte { margin-inline: -0.25rem; padding-inline: 1rem; }
 .zeit[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); --ink: var(--on-secondary-container); }
 /* every Lauf in the colour its houses have on the map */
 .farbig .bilanz-leiste > div > span, .farbig .zeit-punkt, .farbig .zeit.klein .zeit-punkt { background: var(--farbe); }

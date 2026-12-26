@@ -21,7 +21,7 @@ const HOLD_SLOP_PX: f64 = 6.0;
 /// A finger draws after resting a moment, as in v5; a finger that moves at once moves the map.
 pub fn wire(map: &MlMap, ui: Ui, on_stroke: Callback<Vec<LngLat>>) {
     let (canvas, stroke) = (bridge::canvas(map), ui.stroke);
-    let active = move || ui.tool.get_untracked().strokes() && ui.drawing.with_untracked(Option::is_none);
+    let active = move || untrack(|| ui.hand()).strokes() && ui.drawing.with_untracked(Option::is_none);
     let at = move |x: f64, y: f64| -> Option<LngLat> {
         with(|h| {
             let rect = bridge::canvas(&h.map).get_bounding_client_rect();

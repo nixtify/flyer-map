@@ -1,8 +1,11 @@
 //! The state of the interface (not of the data, which is the core's): where the person is, which tool is in the hand, which sheet is open.
 //! All of it is signals in one `Copy` handle, so every closure can hold it.
+use super::place::{marked, step};
 use crate::ui::{Snack, Theme};
 use fm_domain::{Aufgabe, GebietId, Key, Status};
 use leptos::prelude::*;
+
+pub use super::place::Place;
 
 /// What a finger on the map does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,59 +56,6 @@ pub enum StudioTab {
     Gebiete,
     Laeufe,
     Personen,
-}
-
-/// The sheet that is open.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Place {
-    Gebiet(GebietId),
-    /// The notes of a Gebiet (P8).
-    Notes(GebietId),
-    /// The window of a Gruppe (P2).
-    Gruppe(fm_domain::GruppeId),
-    /// The page of a Lauf (FEATURES.md P6).
-    Lauf(fm_domain::LaufId),
-    House(GebietId, Key),
-    Settings,
-    Help,
-    /// How to put the app on the device, for each kind of device.
-    Install,
-    /// What the app knows about itself (FEATURES.md P1, as v5).
-    Diagnose,
-    /// Report a problem or an idea, and what goes along (FEATURES.md W10).
-    Melden,
-    MeldenBereich,
-    MeldenLog,
-    /// What was reported in this Aktion, only of one Bereich if wanted, one of it by its id, and its log.
-    Meldungen,
-    MeldungenBereich,
-    Meldung(String),
-    MeldungLog(String),
-    /// Invite people: whom, where to, how long the link holds, and the link (P5).
-    Invite,
-    /// Its QR code and short code, to be held out to somebody.
-    InviteQr,
-    /// Join with a code, typed or scanned.
-    Join,
-    /// Name and Gruppe of a Gebiet just drawn.
-    SaveDrawing,
-    /// Start a Lauf in a Gebiet, and go marking in it at once (FEATURES.md N5).
-    StartLauf(GebietId),
-    /// How far everybody is (FEATURES.md W11).
-    Fortschritt,
-    /// How one Gebiet got there, in one task.
-    Verlauf(fm_domain::BlattId),
-    /// The same on a phone with the map over it, where every Lauf has its colour.
-    VerlaufKarte(fm_domain::BlattId),
-    /// What the Läufe took, for the Leitung.
-    Auswertung,
-}
-
-impl Place {
-    /// It is looked at on the map: also on a phone it leaves that in view.
-    pub fn on_map(&self) -> bool {
-        matches!(self, Place::House(..) | Place::VerlaufKarte(_))
-    }
 }
 
 /// What the feed of a desktop shows, for the map beside it: every Gebiet as far as it is in this task, and the chosen one.
@@ -403,6 +353,15 @@ impl Ui {
         self.studio.get() && !(self.form.get() == Form::Desktop && feed())
     }
 
+    /// What a finger on the map does now: where the map only shows what a sheet says of it, and the bench lies under that sheet, it looks.
+    pub fn hand(self) -> Tool {
+        if self.place.with(|p| matches!(p, Some(Place::VerlaufKarte(_)))) {
+            Tool::Look
+        } else {
+            self.tool.get()
+        }
+    }
+
     /// Something else has the screen: a page, a list, the search, the card of the marker, or work on the map.
     pub fn elsewhere(self) -> bool {
         [self.searching, self.choosing, self.studio].iter().any(|s| s.get()) || self.place.with(Option::is_some) || self.busy()
@@ -427,61 +386,9 @@ impl Ui {
     }
 }
 
-/// The house on the map that is marked is always the one whose sheet is open.
-fn marked(place: &Place) -> Option<Key> {
-    match place {
-        Place::House(_, key) => Some(key.clone()),
-        _ => None,
-    }
-}
-
-/// The way back when `next` opens over `now`. A place that is on the way already is gone back to, so two places that lead to each other do not
-/// make it longer and longer; one house after the other is a look around on the map, not a way.
-fn step(trail: &mut Vec<Place>, now: Option<Place>, next: &Place) {
-    if let Some(at) = trail.iter().position(|p| p == next) {
-        trail.truncate(at);
-    } else if let Some(now) = now.filter(|now| now != next && !matches!((now, next), (Place::House(..), Place::House(..)))) {
-        trail.push(now);
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{marked, step, Form, Place};
-    use fm_domain::{GebietId, Key, LaufId};
-
-    #[test]
-    fn the_way_back_is_the_way_here() {
-        let (gebiet, lauf) = (Place::Gebiet(GebietId::new("g")), Place::Lauf(LaufId::new("l")));
-        let mut trail = Vec::new();
-        step(&mut trail, None, &gebiet);
-        assert!(trail.is_empty(), "from the map: back is the map");
-        step(&mut trail, Some(gebiet.clone()), &gebiet);
-        assert!(trail.is_empty(), "the same place again is no step");
-        step(&mut trail, Some(gebiet.clone()), &lauf);
-        assert_eq!(trail, vec![gebiet.clone()]);
-        step(&mut trail, Some(lauf.clone()), &gebiet);
-        assert!(trail.is_empty(), "to where one came from is a step back, not a longer way");
-        step(&mut trail, Some(Place::Fortschritt), &gebiet);
-        step(&mut trail, Some(gebiet.clone()), &lauf);
-        assert_eq!(trail, vec![Place::Fortschritt, gebiet.clone()]);
-        step(&mut trail, Some(lauf), &gebiet);
-        assert_eq!(trail, vec![Place::Fortschritt], "and only as far as that");
-    }
-
-    #[test]
-    fn houses_in_a_row_are_no_way() {
-        let house = |k: &str| Place::House(GebietId::new("g"), Key::new(k));
-        let mut trail = Vec::new();
-        step(&mut trail, Some(house("a")), &house("b"));
-        assert!(trail.is_empty());
-    }
-
-    #[test]
-    fn the_marked_house_is_the_open_one() {
-        assert_eq!(marked(&Place::House(GebietId::new("g"), Key::new("a"))), Some(Key::new("a")));
-        assert_eq!(marked(&Place::Gebiet(GebietId::new("g"))), None);
-    }
+    use super::Form;
 
     #[test]
     fn two_forms_by_width() {

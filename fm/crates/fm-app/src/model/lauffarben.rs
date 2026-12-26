@@ -1,5 +1,5 @@
 //! Which colour each Lauf of a Gebiet has, in the timeline and on the map: the points say what the colours of the houses mean. A Lauf keeps its colour
-//! when others are added. More than [`FARBEN`] nobody tells apart at a glance: then the latest have one, and what was before shares [`NEUTRAL`].
+//! when a later one is added. More than [`FARBEN`] nobody tells apart at a glance: then the latest have one, and what was before shares [`NEUTRAL`].
 use fm_bilanz::Reihe;
 use fm_domain::{BlattId, Key, LaufId, Sheet};
 

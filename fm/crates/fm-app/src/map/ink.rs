@@ -197,7 +197,7 @@ pub fn follow(ui: Ui, stroke: RwSignal<Vec<LngLat>>, epoch: RwSignal<u32>) {
     // layer is not given the same nothing again with every step
     Effect::new(move |before: Option<(u32, String)>| {
         let live = stroke.get();
-        let (tool, free) = (ui.tool.get(), ui.drawing.with(Option::is_none));
+        let (tool, free) = (ui.hand(), ui.drawing.with(Option::is_none));
         let (lasso, brush) = (free && tool == Tool::Lasso, free && tool == Tool::Brush);
         let layer = (
             epoch.get(),

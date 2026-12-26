@@ -268,7 +268,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         let sel: Vec<_> = ui.selected.get().into_iter().collect();
         // Wischen shows what the stroke takes while the finger is still on it (as in v5); else the Strecke being put together
         let line = stroke.get();
-        let hint = if ui.tool.get() == crate::app::state::Tool::Brush && !line.is_empty() {
+        let hint = if ui.hand() == crate::app::state::Tool::Brush && !line.is_empty() {
             crate::app::actions::stroke_keys(core, ui, &line, view_scale())
         } else {
             crate::app::walk::plan(core, ui).shown
@@ -315,7 +315,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
     // one finger draws with Wischen and Lasso; otherwise it moves the map
     Effect::new(move |_| {
         epoch.track();
-        let pan = !ui.tool.get().strokes() || ui.drawing.with(Option::is_some);
+        let pan = !ui.hand().strokes() || ui.drawing.with(Option::is_some);
         with(|h| bridge::drag_pan(&h.map, pan));
     });
 

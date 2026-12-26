@@ -5,8 +5,13 @@ use super::{
     paint::{tell, HOUSE_IN, STREET_IN},
     view::with,
 };
-use crate::{app::state::Ui, core::Core, model::lauffarben};
+use crate::{
+    app::state::Ui,
+    core::Core,
+    model::lauffarben::{self, Gefaerbt},
+};
 use fm_bilanz::Reihe;
+use fm_domain::BlattId;
 use leptos::prelude::*;
 use std::collections::BTreeMap;
 use wasm_bindgen::JsValue;
@@ -27,9 +32,22 @@ fn changes(before: &BTreeMap<u64, u8>, now: &BTreeMap<u64, u8>) -> BTreeMap<Opti
     all
 }
 
-fn codes(core: Core, ui: Ui) -> Codes {
-    let Some(wanted) = ui.laeufe.get() else { return Codes::default() };
+/// What the colours of a sheet hang on, apart from what is asked for: whether its marks are here and when they changed, its Läufe, whether it was said
+/// to be done as a whole, and the place of its houses.
+type State = (bool, u64, usize, bool, Option<u32>);
+
+fn state(core: Core, blatt: &BlattId) -> Option<State> {
     core.rev.track();
+    let place = core.ground(&blatt.gebiet).map(|g| g.place);
+    core.peek(|i| {
+        let world = i.device.world();
+        let laeufe = world.laeufe.values().filter(|l| l.blatt == *blatt).count();
+        (i.device.holds_sheet(blatt), i.device.turn(blatt), laeufe, world.fertig.contains_key(blatt), place)
+    })
+}
+
+fn codes(core: Core, wanted: Option<Gefaerbt>) -> Codes {
+    let Some(wanted) = wanted else { return Codes::default() };
     let Some(ground) = core.ground(&wanted.blatt.gebiet) else { return Codes::default() };
     let of = |i: &crate::core::Inner| {
         let sheet = i.device.sheet(&wanted.blatt)?;
@@ -46,7 +64,13 @@ fn codes(core: Core, ui: Ui) -> Codes {
 
 /// Keep the colours on the map as the timeline and the marks say.
 pub fn follow(core: Core, ui: Ui, epoch: RwSignal<u32>) {
-    let codes = Memo::new(move |_| codes(core, ui));
+    // (somebody marks somewhere all the time: the sheet is gone through only when something of it changed)
+    let state = Memo::new(move |_| ui.laeufe.get().and_then(|l| state(core, &l.blatt)));
+    let codes = Memo::new(move |_| {
+        // (read, not only tracked: a memo nobody reads never looks at what it hangs on)
+        let _ = state.get();
+        codes(core, ui.laeufe.get())
+    });
     Effect::new(move |told: Option<(u32, Codes)>| {
         let (style, now) = (epoch.get(), codes.get());
         // (a new style knows nothing of what was told before)
