@@ -176,3 +176,31 @@ fn a_day_has_only_so_many_pieces_for_a_person_and_for_an_organisation() {
     assert!(take("p1", "o1"), "a new day");
     assert!(block_on(quota::take(&w.app.db, "x", 1, 0)).unwrap() && !block_on(quota::take(&w.app.db, "x", 1, 1)).unwrap());
 }
+
+#[test]
+fn the_right_password_forgives_the_wrong_ones_before_it() {
+    let w = World::new();
+    w.organisation("anna");
+    for round in 0..3 {
+        for _ in 0..7 {
+            assert_eq!(sign_in(&w, "anna", WRONG, "192.0.2.1", None).code(), "invalid_credentials", "round {round}");
+        }
+        assert_eq!(sign_in(&w, "anna", RIGHT, "192.0.2.1", None).status, 200, "round {round}");
+    }
+}
+
+/// After a lock the counting starts over: one more mistake is one mistake.
+#[test]
+fn a_lock_that_is_over_leaves_nothing_behind() {
+    let w = World::new();
+    w.organisation("anna");
+    for _ in 0..8 {
+        sign_in(&w, "anna", WRONG, "192.0.2.1", None);
+    }
+    assert_eq!(sign_in(&w, "anna", RIGHT, "192.0.2.1", None).code(), "rate_limited");
+    w.advance(10 * 60_000 + 1);
+    for _ in 0..7 {
+        assert_eq!(sign_in(&w, "anna", WRONG, "192.0.2.1", None).code(), "invalid_credentials");
+    }
+    assert_eq!(sign_in(&w, "anna", RIGHT, "192.0.2.1", None).status, 200);
+}
