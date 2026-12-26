@@ -71,3 +71,4 @@ bilanz-vergessene = { $n ->
    *[other] { $n } runs left running, without time
 }
 bilanz-spalte-hinweis = Note
+bilanz-strassen = { $laenge } of streets

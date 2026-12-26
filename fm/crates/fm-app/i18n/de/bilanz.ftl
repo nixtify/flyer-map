@@ -96,3 +96,5 @@ bilanz-vergessene = { $n ->
    *[other] { $n } vergessene Läufe ohne Zeit
 }
 bilanz-spalte-hinweis = Hinweis
+# $laenge (String) - wie lang alle Straßen zusammen sind, mit Einheit: „12,4 km“
+bilanz-strassen = { $laenge } Straßen

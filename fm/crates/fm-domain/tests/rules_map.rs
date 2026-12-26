@@ -15,7 +15,7 @@ fn name(n: u8) -> String {
 fn pins_for(b: &Bench, g: &str) -> MapPins {
     let ring = b.world.gebiet(&gebiet(g)).unwrap().ring.clone();
     let pins = cells_of(&ring).unwrap().into_iter().enumerate().map(|(i, cell)| Pin { cell, name: name(i as u8) }).collect();
-    MapPins { pins, engine: "v5.6".into(), houses: 120 }
+    MapPins { pins, engine: "v5.6".into(), houses: 120, streets_m: None }
 }
 
 fn pin(b: &Bench, g: &str, map: MapPins) -> Body {
@@ -51,7 +51,8 @@ fn exactly_the_cells_the_outline_needs_with_real_names() {
     badname.pins[0].name = "nicht-hex".into();
     let mut noengine = good.clone();
     noengine.engine.clear();
-    for (what, map) in [("missing", missing), ("foreign", foreign), ("twice", twice), ("bad name", badname), ("no engine", noengine)] {
+    let toolong = MapPins { streets_m: Some(u32::MAX), ..good.clone() };
+    for (what, map) in [("too long", toolong), ("missing", missing), ("foreign", foreign), ("twice", twice), ("bad name", badname), ("no engine", noengine)] {
         assert_eq!(b.no(&admin(), pin(&b, "a1", map)), Reason::BadValue, "{what}");
     }
     let stale = Body::MapPin { gebiet: gebiet("a1"), base_rev: b.rev("a1") + 7, map: good.clone() };
@@ -78,4 +79,11 @@ fn a_new_outline_lets_go_of_the_map_and_a_new_name_keeps_it() {
     let smaller = inner(0, 0, 0);
     b.ok(&admin(), area("a1", Art::Austeilen, Some("nord"), None, smaller, b.rev("a1")));
     assert_eq!(b.world.gebiet(&gebiet("a1")).unwrap().map, None, "another outline holds other houses");
+}
+
+#[test]
+fn a_map_from_before_the_streets_were_counted_is_read() {
+    let old: MapPins = serde_json::from_str(r#"{"pins":[],"engine":"v5.6","houses":120}"#).unwrap();
+    assert_eq!((old.houses, old.streets_m), (120, None));
+    assert!(!serde_json::to_string(&old).unwrap().contains("streets"), "and stays as it was");
 }

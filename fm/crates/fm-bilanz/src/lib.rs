@@ -1,6 +1,7 @@
 //! How far an Aktion is and what it took (FEATURES.md W11). Everything is counted from the state a device holds; nothing here is stored or sent.
 //!
 //! - [`Progress`]: how far a Gebiet is, the one rule for it.
+//! - [`Groesse`]: how much ground and how many streets.
 //! - [`verlauf`]: how one Gebiet got there, Lauf by Lauf. The shares always add up to the progress shown.
 //! - [`feed`]: every Gebiet of a task with its ended Läufe, and all of them together.
 //! - [`auswertung`]: what the ended Läufe took, together, per Gruppe and per Gebiet. It knows Läufe and Gruppen, never single people.
@@ -8,12 +9,14 @@
 mod auswertung;
 mod csv;
 mod feed;
+mod groesse;
 mod stand;
 mod verlauf;
 
 pub use auswertung::{auswertung, Auswertung, Basis, Summe};
 pub use csv::{laeufe_csv, Koepfe, SPALTEN};
 pub use feed::{feed, Feed, Zeile};
+pub use groesse::Groesse;
 pub use stand::Progress;
 pub use verlauf::{verlauf, Anteil, Eintrag, Meldung, Verlauf};
 

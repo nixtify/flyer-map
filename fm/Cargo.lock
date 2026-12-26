@@ -716,6 +716,7 @@ version = "0.1.0"
 name = "fm-bilanz"
 version = "0.1.0"
 dependencies = [
+ "fm-area",
  "fm-domain",
  "fm-testkit",
 ]

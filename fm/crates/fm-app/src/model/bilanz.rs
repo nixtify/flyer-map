@@ -1,9 +1,9 @@
 //! What the pages of the Bilanz say (FEATURES.md W11): the numbers of `fm-bilanz` in words. Pure: the clock on the wall comes in as [`Moment`].
 use crate::{
-    model::{lauf::duration, search},
+    model::{lauf::duration, search, words},
     text::t,
 };
-use fm_bilanz::{Auswertung, Eintrag, Feed, Meldung, Progress, Summe, Verlauf, Zeile};
+use fm_bilanz::{Auswertung, Eintrag, Feed, Groesse, Meldung, Progress, Summe, Verlauf, Zeile};
 use fm_domain::{BlattId, Lauf, LaufId, LaufTime, World};
 
 const HOUR_MS: f64 = 3_600_000.0;
@@ -146,6 +146,14 @@ fn feed_row(zeile: &Zeile, haupt: Option<&str>, blatt: BlattId, moment: &impl Fn
     ];
     let line = parts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     FeedRow { blatt, name: zeile.gebiet.name.clone(), line, percent: zeile.stand.map(|p| p.percent()).or(zeile.gemeldet.map(|_| 100)) }
+}
+
+/// How large that is: "12,4 km Straßen · 1,82 km²". Only the ground where the streets were not counted.
+pub fn groesse(groesse: &Groesse) -> String {
+    // (a number stays with its unit where the line breaks)
+    let whole = |said: String| said.replace(' ', "\u{a0}");
+    let streets = groesse.streets_m.map(|m| t().bilanz_strassen(whole(words::metres(m as f64))));
+    [streets, Some(whole(words::ground(groesse.area_m2)))].into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 /// How far all are together. One Gebiet that is only known to be so far at least makes the sum so too.

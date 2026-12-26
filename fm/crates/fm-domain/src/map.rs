@@ -97,12 +97,15 @@ pub struct Pin {
     pub name: String,
 }
 
-/// The map of a Gebiet: the pieces it uses, which derivation made them, and how many houses lie inside its outline.
+/// The map of a Gebiet: the pieces it uses, which derivation made them, and what lies inside its outline.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MapPins {
     pub pins: Vec<Pin>,
     pub engine: String,
     pub houses: u32,
+    /// How long its streets are together, in metres. (Absent in maps that were pinned before it was counted.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streets_m: Option<u32>,
 }
 
 /// Is this the name of a piece: 64 lower-case hex digits?
