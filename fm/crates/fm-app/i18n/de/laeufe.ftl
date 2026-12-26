@@ -24,3 +24,5 @@ laeufe-laufen = { $n ->
 }
 laeufe-eigener = Mein Lauf
 laeufe-eigener-pause = Mein Lauf, Pause
+# statt der Häuser eines Laufs, den die Leitung zurückgenommen hat
+laeufe-zurueck = zählt nicht mit

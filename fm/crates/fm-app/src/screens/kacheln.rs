@@ -34,7 +34,8 @@ pub fn Kacheln(core: Core, ui: Ui) -> impl IntoView {
         }
         ui.second.track();
         let team = core.people(PeopleAsk::List).map_or(0, |p| p.people.len());
-        core.read(|i| kacheln(&Blick { device: &i.device, team, now: crate::core::now() })).unwrap_or_default()
+        let melden = super::meldung::can_report(core);
+        core.read(|i| kacheln(&Blick { device: &i.device, team, melden, now: crate::core::now() })).unwrap_or_default()
     });
     let rest = Memo::new(move |_| {
         ui.menu.track();

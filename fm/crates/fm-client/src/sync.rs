@@ -226,6 +226,7 @@ impl Device {
                 }
                 self.relay();
                 self.look_ahead(now);
+                out.extend(self.ask_for_settled(now));
                 out
             }
             ServerMsg::Resync { .. } => self.ask_snapshot(now),
@@ -358,10 +359,14 @@ impl Device {
         self.opening.insert(blatt, Opening { since: self.base.cursor, kept: Vec::new(), gap: None });
     }
 
+    /// What is open and was not asked for: it was drawn here.
+    fn unasked(&self) -> impl Iterator<Item = &BlattId> {
+        self.opening.keys().filter(|b| !self.asked.contains_key(&Some((*b).clone())))
+    }
+
     /// A Gebiet drawn here that is not waiting to be sent any more and did not begin before the device's eyes: the server knows what became of it.
     fn ask_for_settled(&mut self, now: u64) -> Vec<Do> {
-        let awaited = self.opening.keys().filter(|b| !self.asked.contains_key(&Some((*b).clone())));
-        let settled: Vec<_> = awaited.filter(|b| !self.is_new(&b.gebiet)).cloned().collect();
+        let settled: Vec<_> = self.unasked().filter(|b| !self.is_new(&b.gebiet)).cloned().collect();
         settled.into_iter().map(|b| self.fetch(b, now)).collect()
     }
 
@@ -419,14 +424,9 @@ impl Device {
         let cx = self.ctx(now);
         let readable = |b: &BlattId| self.base.world.gebiet(&b.gebiet).is_some_and(|gebiet| cx.may_in(Action::Read, gebiet, b));
         let again: Vec<_> = self.base.sheets.keys().chain(self.opening.keys()).filter(|b| readable(b)).cloned().collect();
-        let awaited: Vec<_> = overtaken
-            .then(|| self.base.sheets.keys())
-            .into_iter()
-            .flatten()
-            .chain(self.opening.keys())
-            .filter(|b| !self.base.world.gebiete.contains_key(&b.gebiet))
-            .cloned()
-            .collect();
+        // (one that was asked for and is not in the snapshot is not the person's to see any more)
+        let held = overtaken.then(|| self.base.sheets.keys().chain(self.opening.keys())).into_iter().flatten();
+        let awaited: Vec<_> = held.chain(self.unasked()).filter(|b| !self.base.world.gebiete.contains_key(&b.gebiet)).cloned().collect();
         self.base.sheets.clear();
         self.turns.all();
         self.base.with_notes.clear();

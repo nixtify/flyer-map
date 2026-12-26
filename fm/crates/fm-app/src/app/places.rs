@@ -3,16 +3,40 @@ use super::state::{Form, Ui};
 use fm_domain::{GebietId, Key};
 use leptos::prelude::*;
 
+/// A part of the page of a Gruppe, each a page of its own.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Teil {
+    /// The way to the others.
+    Start,
+    Personen,
+    /// One of them, by the id of the person.
+    Person(String),
+    /// Taking them out of it.
+    Entfernen(String),
+    /// What its Members may do (W7).
+    Rechte,
+    Link,
+    /// Another code for its link.
+    LinkNeu,
+    Gebiete,
+    /// Its name and colour.
+    Bearbeiten,
+    Loeschen,
+}
+
 /// The sheet that is open.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Place {
     Gebiet(GebietId),
     /// The notes of a Gebiet (P8).
     Notes(GebietId),
-    /// The window of a Gruppe (P2).
-    Gruppe(fm_domain::GruppeId),
+    /// The page of a Gruppe (P2), or one part of it.
+    Gruppe(fm_domain::GruppeId, Teil),
     /// The page of a Lauf (FEATURES.md P6).
     Lauf(fm_domain::LaufId),
+    /// Correct it: name, whether it counts; and delete it (W7b).
+    LaufEdit(fm_domain::LaufId),
+    LaufRemove(fm_domain::LaufId),
     House(GebietId, Key),
     Settings,
     /// The Aktion itself: name, tasks, time window, template (only for who runs it).
@@ -94,38 +118,18 @@ impl Ui {
         }
     }
 
+    /// Back from something that is not there any more, past the places that were about it (`gone`).
+    pub fn leave(self, gone: impl Fn(&Place) -> bool) {
+        self.trail.update(|t| t.retain(|place| !gone(place)));
+        self.back();
+    }
+
     pub fn close(self) {
         fm_diag::breadcrumb("close", None);
         self.trail.set(Vec::new());
         self.scrolled.set_value(Vec::new());
         self.place.set(None);
         self.selected.set(None);
-    }
-
-    /// A sheet leaves the map in view beside or above it: on a phone only the one of a house, everything else is a page over it.
-    pub fn sheet_open(self) -> bool {
-        self.place.with_untracked(|p| matches!((p, self.form.get_untracked()), (Some(Place::House(..)), _) | (Some(_), Form::Desktop)))
-    }
-
-    /// The feed stands wide beside the map of a desktop, with the timeline of one Gebiet next to it.
-    pub fn spread(self) -> bool {
-        self.form.get() == Form::Desktop && self.place.with(|p| p == &Some(Place::Fortschritt))
-    }
-
-    /// The list is there to see. On a desktop it steps aside for the feed, and for what was opened from it.
-    pub fn list_shown(self) -> bool {
-        let feed = || self.place.with(|p| p == &Some(Place::Fortschritt)) || self.trail.with(|t| t.contains(&Place::Fortschritt));
-        self.studio.get() && !(self.form.get() == Form::Desktop && feed())
-    }
-
-    /// The open place lies over the whole screen: nothing under it can be reached.
-    pub fn covered(self) -> bool {
-        self.form.get() == Form::Phone && self.place.with(|p| p.as_ref().is_some_and(|p| !matches!(p, Place::House(..))))
-    }
-
-    /// On a phone a list is a page over the map; not while marking or drawing.
-    pub fn listed(self) -> bool {
-        self.form.get() == Form::Phone && self.studio.get() && !self.busy()
     }
 
     pub fn close_list(self) {

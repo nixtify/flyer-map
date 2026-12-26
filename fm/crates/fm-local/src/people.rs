@@ -3,7 +3,7 @@
 use crate::{aktion, org, Local};
 use fm_domain::{Caller, GruppeId, Reason, Why};
 use fm_protocol::{Invite, Offer, People, PeopleAsk, Person};
-use fm_rights::{hand_out, may_grant, may_take, AccessSet, Action, Grant, Resource, Role, Scope};
+use fm_rights::{hand_out, may_grant, may_put_out, may_take, AccessSet, Action, Grant, Resource, Role, Scope};
 
 /// As whom the app is tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +46,7 @@ pub(crate) fn cast() -> Vec<Person> {
         principal: principal.into(),
         name: name.into(),
         grants: vec![Grant::new(role, scope)],
+        last_seen: None,
     };
     vec![
         person("p-kim", "Kim Albrecht", Role::Admin, in_aktion()),
@@ -76,6 +77,19 @@ impl Local {
         fm_rights::decide(&self.me().access, now, Action::ManagePeople, &Resource::of_scope(scope)).is_allowed()
     }
 
+    /// May who tries it invite somebody there in this role?
+    fn lets_in(&self, role: Role, scope: &Scope, now: u64) -> Result<(), Reason> {
+        if let Scope::Lauf { lauf, .. } = scope {
+            return fm_domain::judge::guest(self.server.world(), &self.server.ctx(self.me(), now), lauf).map(|_| ());
+        }
+        may_grant(&self.me().access, now, role, scope).is_allowed().then_some(()).ok_or(Reason::Forbidden { why: Why::MissingCapability })
+    }
+
+    fn new_code(&mut self) -> String {
+        let letters = fm_protocol::CODE_LETTERS.as_bytes();
+        (0..fm_protocol::CODE_LEN).map(|_| letters[self.roll(letters.len() as u64) as usize] as char).collect()
+    }
+
     fn list(&self, now: u64) -> People {
         let people =
             self.people.iter().map(|p| Person { grants: p.grants.iter().filter(|g| self.manages(&g.scope, now)).cloned().collect(), ..p.clone() }).collect();
@@ -88,13 +102,8 @@ impl Local {
     /// Make an invitation. (Nobody can join the try-out, so how many may is not kept.)
     pub fn invite(&mut self, offer: Offer, now: u64) -> Result<Invite, Reason> {
         let Offer { role, scope, label, valid_days, .. } = offer;
-        if let Scope::Lauf { lauf, .. } = &scope {
-            fm_domain::judge::guest(self.server.world(), &self.server.ctx(self.me(), now), lauf)?;
-        } else if !may_grant(&self.me().access, now, role, &scope).is_allowed() {
-            return Err(Reason::Forbidden { why: Why::MissingCapability });
-        }
-        let letters = fm_protocol::CODE_LETTERS.as_bytes();
-        let code: String = (0..fm_protocol::CODE_LEN).map(|_| letters[self.roll(letters.len() as u64) as usize] as char).collect();
+        self.lets_in(role, &scope, now)?;
+        let code = self.new_code();
         let by = self.me().principal.clone();
         let invite = Invite { id: code.clone(), code, role, scope, not_after: now + u64::from(valid_days) * DAY_MS, by, label: name_of(&label) };
         self.invites.push(invite.clone());
@@ -137,6 +146,33 @@ impl Local {
                     return Err(no());
                 }
                 self.invites.remove(at);
+            }
+            PeopleAsk::Renew { id, valid_days, rejoin } => {
+                let Some(at) = self.invites.iter().position(|i| i.id == id) else { return Err(Reason::NotFound) };
+                let (role, scope) = (self.invites[at].role, self.invites[at].scope.clone());
+                if self.invites[at].by != self.me().principal && !self.manages(&scope, now) {
+                    return Err(no());
+                }
+                self.lets_in(role, &scope, now)?;
+                if valid_days.is_none() && self.invites[at].not_after <= now {
+                    return Err(Reason::BadValue);
+                }
+                if rejoin && !may_put_out(&self.me().access, now, role, &scope).is_allowed() {
+                    return Err(no());
+                }
+                let (code, me) = (self.new_code(), self.me().principal.clone());
+                let invite = &mut self.invites[at];
+                (invite.code, invite.by) = (code, me.clone());
+                if let Some(days) = valid_days.filter(|d| (1..=365).contains(d)) {
+                    invite.not_after = now + u64::from(days) * DAY_MS;
+                }
+                if rejoin {
+                    let joined = |g: &Grant| g.role == role && g.scope == scope;
+                    let out: Vec<String> =
+                        self.people.iter().filter(|p| p.principal != me && p.grants.iter().any(joined)).map(|p| p.principal.clone()).collect();
+                    self.people.iter_mut().filter(|p| p.principal != me).for_each(|p| p.grants.retain(|g| !joined(g)));
+                    self.others.retain(|o| !out.contains(&o.who.principal));
+                }
             }
             PeopleAsk::Revoke { principal, grant } => {
                 // whoever could hand the right out may take it away; nobody takes their own
@@ -191,5 +227,21 @@ mod tests {
         let asked = lead.people(PeopleAsk::Change { id: "i1".into(), label: "mein".into(), valid_days: None }, now);
         assert!(matches!(asked, Err(Reason::Forbidden { .. })), "{asked:?}");
         assert_eq!(lead.invites[0].label, "Süd");
+    }
+
+    #[test]
+    fn a_renewed_link_has_another_code_and_puts_the_team_out_only_when_asked() {
+        let now = 1_800_000_000_000;
+        let mut lead = Local::new(Persona::Lead, now);
+        let offer = Offer { role: Role::Member, scope: in_gruppe("nord"), label: "Nord".into(), valid_days: 7, max_uses: 20 };
+        let Invite { id, code: old, .. } = lead.invite(offer, now).expect("made");
+        let made = lead.people(PeopleAsk::List, now).expect("listed");
+        let members = |p: &People| p.people.iter().filter(|p| p.grants.iter().any(|g| g.role == Role::Member)).count();
+        assert_eq!(members(&made), 2);
+        let renewed = lead.people(PeopleAsk::Renew { id: id.clone(), valid_days: None, rejoin: false }, now + 5).expect("renewed");
+        assert_eq!((members(&renewed), renewed.invites.len()), (2, 1));
+        assert!(renewed.invites[0].code != old && renewed.invites[0].id == id && renewed.invites[0].label == "Nord");
+        assert_eq!(members(&lead.people(PeopleAsk::Renew { id, valid_days: Some(3), rejoin: true }, now + 6).expect("renewed")), 0);
+        assert!(lead.people.iter().any(|p| p.principal == "p-ben" && !p.grants.is_empty()), "the other Gruppe stays");
     }
 }

@@ -1,5 +1,6 @@
 //! What the browser offers besides the page: the camera, a short vibration, a sound, the width of the screen.
 pub mod back;
+pub mod bild;
 pub mod camera;
 pub mod day;
 pub mod focus;

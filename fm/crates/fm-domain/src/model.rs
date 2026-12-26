@@ -7,9 +7,9 @@ use crate::{
     key::Key,
     note::{Flag, Pin},
 };
-use fm_rights::{Aufgabe, Capability, GebietId, GruppeId};
+use fm_rights::{Aufgabe, Capability, GebietId, GruppeId, Role};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A closed ring of `[longitude, latitude]` points, like GeoJSON: the first point is repeated at the end.
 pub type Ring = Vec<[f64; 2]>;
@@ -27,6 +27,18 @@ pub struct Gruppe {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schalter: BTreeMap<Capability, bool>,
     pub rev: u64,
+}
+
+/// Whether Members of a Gruppe with these switches may do something: as it is switched, else as the standard of the role has it.
+pub(crate) fn is_on(schalter: &BTreeMap<Capability, bool>, capability: Capability) -> bool {
+    schalter.get(&capability).copied().unwrap_or_else(|| Role::Member.capabilities().contains(&capability))
+}
+
+impl Gruppe {
+    /// Is this on for its Members (of [`Capability::OF_A_TEAM`])?
+    pub fn lets_members(&self, capability: Capability) -> bool {
+        is_on(&self.schalter, capability)
+    }
 }
 
 /// What a Gebiet was drawn for. It never changes after creation.
@@ -130,6 +142,9 @@ pub struct Lauf {
     pub id: LaufId,
     #[serde(rename = "gebiet")]
     pub blatt: BlattId,
+    /// What the lead calls it; without one it goes by its day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// The Gruppe that had the Gebiet for this task when it began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gruppe: Option<GruppeId>,
@@ -149,6 +164,12 @@ pub struct Lauf {
     /// Time added afterwards by somebody's guess (ms, "nachgetragen").
     #[serde(default, skip_serializing_if = "crate::is_zero")]
     pub geschaetzt: u64,
+    /// Since when it is taken back: what was marked in it does not count, until somebody takes that back too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zurueck: Option<u64>,
+    /// The sheets some of its houses were handed to: they are taken back there too.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub auch: BTreeSet<BlattId>,
     pub houses: u32,
     /// Collecting: who is at it, and who was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

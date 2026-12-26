@@ -4,6 +4,7 @@
 //   node scripts/fm-e2e/measure.mjs        prints the numbers and fails past the limits below
 import assert from 'node:assert/strict';
 import { launch, median, SLOW } from './probe.mjs';
+import { openHouses, tapToColour, toOpenHouses } from './touch.mjs';
 
 /** Limits at four times slower: a tap shows within six frames at 60 Hz; making a Gebiet never freezes the map for longer than 150 ms at a
  * time (measured 60 to 106 ms; it was 439 ms before reading and cutting the pieces moved to the background thread). */
@@ -24,46 +25,13 @@ const { open, close } = await launch();
   await page.waitForSelector('.bench');
   // close up where the open houses are (the try-out Aktion marks at random from the clock, so the middle of the Gebiet may be done)
   await page.waitForFunction(() => window.__field.all('houses').length + window.__field.all('dots').length > 0, null, { timeout: 15000 });
-  await page.evaluate(() => {
-    const m = window.__fmMap; const open = [];
-    for (const source of ['houses', 'dots']) for (const f of window.__field.all(source)) {
-      if (f.s) continue;
-      const g = f.geometry; open.push(g.type === 'Point' ? g.coordinates : [(g.coordinates[0][0][0] + g.coordinates[0][2][0]) / 2, (g.coordinates[0][0][1] + g.coordinates[0][2][1]) / 2]);
-    }
-    open.sort((a, b) => a[0] - b[0]); const lng = open[Math.floor(open.length / 2)]?.[0];
-    open.sort((a, b) => a[1] - b[1]); const lat = open[Math.floor(open.length / 2)]?.[1];
-    m.jumpTo({ zoom: 16.7, center: lng === undefined ? m.getCenter() : [lng, lat] });
-  });
+  await toOpenHouses(page);
   await page.waitForTimeout(1500);
-  const houses = await page.evaluate(() => {
-    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const out = [];
-    for (const f of window.__field.all('houses')) {
-      if (f.s) continue;
-      const r = f.geometry.coordinates[0]; const p = m.project([(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]);
-      // a house under the buttons of the map cannot be tapped
-      const free = document.elementFromPoint(c.x + p.x, c.y + p.y) === m.getCanvas();
-      if (free && p.x > 40 && p.x < c.width - 40 && p.y > 140 && p.y < c.height - 140 && !out.some((o) => o.key === f.key)) out.push({ key: f.key, x: c.x + p.x, y: c.y + p.y });
-    }
-    return out.slice(0, 12);
-  });
+  const houses = (await openHouses(page)).slice(0, 12);
   assert.ok(houses.length >= 8, `enough open houses on screen (${houses.length})`);
   const taps = [];
   for (const h of houses) {
-    await page.evaluate((key) => {
-      window.__tap = null;
-      const canvas = window.__fmMap.getCanvasContainer();
-      canvas.addEventListener('pointerdown', () => {
-        const t0 = performance.now();
-        const look = () => {
-          if (window.__field.state('houses', key).s) requestAnimationFrame(() => { window.__tap = performance.now() - t0; });
-          else requestAnimationFrame(look);
-        };
-        requestAnimationFrame(look);
-      }, { once: true, capture: true });
-    }, h.key);
-    await page.mouse.click(h.x, h.y);
-    await page.waitForFunction(() => window.__tap !== null, null, { timeout: 10000 });
-    taps.push(await page.evaluate(() => window.__tap));
+    taps.push(await tapToColour(page, h));
     await page.waitForTimeout(300);
   }
   const m = median(taps), worst = Math.max(...taps);

@@ -1,9 +1,9 @@
 //! One Meldung for who manages the Aktion: its text, the device, what the app itself noticed, the log, and ticking it off.
-use super::{bereich::sign, board::Board, log::LogView, offset, Blank, Failed};
+use super::{bereich::sign, bild::Bild, board::Board, log::LogView, offset, Blank, Failed};
 use crate::{
     app::state::{Place, Ui},
     core::{
-        meldung::{Not, Reported},
+        meldung::{Not, Whole},
         now, Core,
     },
     model::meldung::{bereich, history, read, version, when},
@@ -42,18 +42,18 @@ pub fn Meldung(core: Core, ui: Ui, id: String) -> impl IntoView {
 pub fn MeldungLog(core: Core, ui: Ui, id: String) -> impl IntoView {
     let board = Board::here(core, ui);
     board.ensure(id);
-    show(board, move |(_, log)| view! { <LogView text=log.unwrap_or_default() /> }.into_any(), Callback::new(move |()| ui.show(Place::Meldungen)))
+    show(board, move |whole| view! { <LogView text=whole.log.unwrap_or_default() /> }.into_any(), Callback::new(move |()| ui.show(Place::Meldungen)))
 }
 
 /// The text, the device, what the log noticed, and ticking it off.
 #[component]
 pub fn One(board: Board, ui: Ui, #[prop(into)] on_log: Callback<()>, #[prop(into)] on_list: Callback<()>) -> impl IntoView {
     let kept = StoredValue::new_local(board.clone());
-    show(board, move |(m, log)| page(kept, ui, m, log, on_log).into_any(), on_list)
+    show(board, move |whole| page(kept, ui, whole, on_log).into_any(), on_list)
 }
 
 /// The open one as soon as it is there, or why it is not.
-fn show(board: Board, there: impl Fn((Reported, Option<String>)) -> AnyView + Send + 'static, on_list: Callback<()>) -> impl IntoView {
+fn show(board: Board, there: impl Fn(Whole) -> AnyView + Send + 'static, on_list: Callback<()>) -> impl IntoView {
     let kept = StoredValue::new_local(board.clone());
     let open = RwSignal::from(board.open);
     let got = Memo::new(move |_| open.with(|o| o.as_ref().and_then(|o| o.got.clone())));
@@ -75,7 +75,8 @@ fn show(board: Board, there: impl Fn((Reported, Option<String>)) -> AnyView + Se
     }
 }
 
-fn page(board: StoredValue<Board, LocalStorage>, ui: Ui, m: Reported, log: Option<String>, on_log: Callback<()>) -> impl IntoView {
+fn page(board: StoredValue<Board, LocalStorage>, ui: Ui, whole: Whole, on_log: Callback<()>) -> impl IntoView {
+    let Whole { meldung: m, log, bild } = whole;
     let (now, offset) = (now(), offset());
     let sent = read(log.as_deref());
     let noticed: Vec<Finding> = sent.iter().flat_map(|s| s.report.findings.iter()).filter(|f| f.level >= Level::Warn).take(NOTICED).cloned().collect();
@@ -97,6 +98,7 @@ fn page(board: StoredValue<Board, LocalStorage>, ui: Ui, m: Reported, log: Optio
     view! {
         <div class="stack meldung-eine">
             {(!m.text.is_empty()).then(|| view! { <p class="meldung-text">{m.text.clone()}</p> })}
+            {bild.map(|jpeg| view! { <Bild jpeg=jpeg /> })}
             <ul class="list">
                 {m.bereich.map(|b| view! { <Row headline=bereich(b) lead=Lead::Icon(sign(b)) /> })}
                 <Row

@@ -108,10 +108,10 @@ pub async fn get<D: Db>(db: &D, id: &str) -> Result<Option<InviteRow>, DbError> 
     decode_one(db.first(&stmt(format!("SELECT {COLUMNS} FROM invites WHERE id = ?"), params![id])).await?)
 }
 
-/// Takes one place of the invitation. `false` when it was used up, revoked or expired in the meantime.
-pub async fn take_place<D: Db>(db: &D, id: &str, now: u64) -> Result<bool, DbError> {
-    let sql = "UPDATE invites SET uses = uses + 1 WHERE id = ? AND revoked_at IS NULL AND (max_uses IS NULL OR uses < max_uses) AND (not_after IS NULL OR not_after > ?)";
-    Ok(db.batch(&[stmt(sql, params![id, now])]).await?.first() == Some(&1))
+/// Takes one place of the invitation. `false` when it was used up, revoked, expired or given another code in the meantime.
+pub async fn take_place<D: Db>(db: &D, row: &InviteRow, now: u64) -> Result<bool, DbError> {
+    let sql = "UPDATE invites SET uses = uses + 1 WHERE id = ? AND code_hash = ? AND revoked_at IS NULL AND (max_uses IS NULL OR uses < max_uses) AND (not_after IS NULL OR not_after > ?)";
+    Ok(db.batch(&[stmt(sql, params![row.id.as_str(), row.code_hash.as_str(), now])]).await?.first() == Some(&1))
 }
 
 /// The invitations of an Aktion (live ones first).
@@ -120,10 +120,18 @@ pub async fn of_aktion<D: Db>(db: &D, org_id: &str, aktion_id: &str) -> Result<V
     decode(db.all(&stmt(sql, params![org_id, aktion_id])).await?)
 }
 
-/// Change what an open invitation says and how long and how often it holds. `false`: it was withdrawn meanwhile.
-pub async fn change<D: Db>(db: &D, id: &str, label: &str, not_after: Option<u64>, max_uses: Option<u32>) -> Result<bool, DbError> {
-    let sql = "UPDATE invites SET label = ?, not_after = ?, max_uses = ? WHERE id = ? AND revoked_at IS NULL";
-    Ok(db.batch(&[stmt(sql, params![label, not_after, max_uses, id])]).await?.first() == Some(&1))
+/// Change what an open invitation says and how long and how often it holds. `false`: it was withdrawn or renewed meanwhile.
+pub async fn change<D: Db>(db: &D, row: &InviteRow, label: &str, not_after: Option<u64>, max_uses: Option<u32>) -> Result<bool, DbError> {
+    let sql = "UPDATE invites SET label = ?, not_after = ?, max_uses = ? WHERE id = ? AND code_hash = ? AND revoked_at IS NULL";
+    Ok(db.batch(&[stmt(sql, params![label, not_after, max_uses, row.id.as_str(), row.code_hash.as_str()])]).await?.first() == Some(&1))
+}
+
+/// Gives an invitation another code, and with it a new maker and new places. Changes no row when it was withdrawn, or renewed by somebody else meanwhile.
+/// One that gave up its sealed code meanwhile does not get it back: another link of the Aktion may have taken its place.
+pub fn renew_stmt(old_hash: &str, to: &InviteRow) -> Stmt {
+    let sql = "UPDATE invites SET code_hash = ?, uses = 0, not_after = ?, created_by = ?, created_at = ?, code_sealed = CASE WHEN code_sealed IS NULL THEN NULL ELSE ? END WHERE id = ? AND code_hash = ? AND revoked_at IS NULL";
+    let p = params![to.code_hash.as_str(), to.not_after, to.created_by.as_str(), to.created_at, to.code_sealed.clone(), to.id.as_str(), old_hash];
+    stmt(sql, p)
 }
 
 pub async fn revoke<D: Db>(db: &D, id: &str, now: u64) -> Result<bool, DbError> {

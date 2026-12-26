@@ -3,7 +3,7 @@
 use crate::{
     app::{
         actions,
-        state::{Camera, Place, StudioTab, Ui},
+        state::{Camera, Place, StudioTab, Teil, Ui},
     },
     core::Core,
     map::layers::gruppe_color,
@@ -104,7 +104,7 @@ fn front(core: Core, entry: &Entry) -> AnyView {
 fn go(core: Core, ui: Ui, entry: Entry) {
     ui.searching.set(false);
     match entry.target {
-        Target::Gruppe(g) => ui.enter(Place::Gruppe(g)),
+        Target::Gruppe(g) => ui.enter(Place::Gruppe(g, Teil::Start)),
         Target::Gebiet(g) => {
             actions::show_gebiet(core, ui, &g);
             ui.enter(Place::Gebiet(g));

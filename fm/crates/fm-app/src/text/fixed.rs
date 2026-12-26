@@ -3,7 +3,7 @@
 use std::path::Path;
 
 /// Files whose words still stand in the code. A new file never joins this list.
-const NOT_YET: [&str; 37] = [
+const NOT_YET: [&str; 36] = [
     "app/actions.rs",
     "app/marking.rs",
     "app/reshape.rs",
@@ -35,7 +35,6 @@ const NOT_YET: [&str; 37] = [
     "screens/forms.rs",
     "screens/gebiet.rs",
     "screens/gebiet_edit.rs",
-    "screens/gruppe.rs",
     "screens/house.rs",
     "screens/notes.rs",
     "screens/people.rs",

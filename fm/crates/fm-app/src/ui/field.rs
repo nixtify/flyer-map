@@ -84,6 +84,17 @@ pub fn TextField(
     }
 }
 
+/// The search over a long list on the same page.
+#[component]
+pub fn SearchField(#[prop(into)] label: String, value: RwSignal<String>) -> impl IntoView {
+    view! {
+        <div class="searchbar small">
+            <Icon name=IconName::Search />
+            <input type="search" placeholder=label.clone() aria-label=label prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e)) />
+        </div>
+    }
+}
+
 /// On or off, with words in front of it. The whole line is the control. In a place with several, each has its symbol, as the rows have.
 #[component]
 pub fn Switch(

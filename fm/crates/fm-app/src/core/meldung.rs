@@ -69,6 +69,9 @@ pub struct Meldung {
     pub bereich: Option<Bereich>,
     #[serde(default)]
     pub schwer: bool,
+    /// A JPEG in base64.
+    #[serde(default)]
+    pub bild: Option<String>,
 }
 
 /// What became of a Meldung.
@@ -202,6 +205,15 @@ pub struct Reported {
     pub schwer: bool,
 }
 
+/// One with all that came with it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Whole {
+    pub meldung: Reported,
+    pub log: Option<String>,
+    /// A JPEG in base64.
+    pub bild: Option<String>,
+}
+
 /// Which Meldungen are asked for; `None` is all of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Filter {
@@ -243,11 +255,12 @@ pub async fn page(aktion: &str, filter: Filter, before: Option<&str>) -> Result<
     Ok((list, v["next"].as_str().map(Into::into)))
 }
 
-/// One Meldung with its log.
-pub async fn one(id: &str) -> Result<(Reported, Option<String>), Not> {
+/// One Meldung with its log and its picture.
+pub async fn one(id: &str) -> Result<Whole, Not> {
     let v = ask("GET", &format!("/v6/meldungen/{id}"), None).await?;
     let meldung = serde_json::from_value(v["meldung"].clone()).map_err(|_| Not::Reached)?;
-    Ok((meldung, v["log"].as_str().map(Into::into)))
+    let text = |key: &str| v[key].as_str().map(Into::into);
+    Ok(Whole { meldung, log: text("log"), bild: text("bild") })
 }
 
 /// Tick it off, or open it again.
@@ -296,6 +309,7 @@ mod tests {
             log: None,
             bereich: Some(Bereich::Abgleich),
             schwer: false,
+            bild: None,
         };
         let v = serde_json::to_value(&m).unwrap();
         assert_eq!(v["art"], "idee");

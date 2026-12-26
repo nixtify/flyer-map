@@ -16,6 +16,8 @@ pub struct Blick<'a> {
     pub device: &'a Device,
     /// How many people the directory names to this person.
     pub team: usize,
+    /// Can something be reported here? Not in the try-out.
+    pub melden: bool,
     /// The time of the device.
     pub now: u64,
 }
@@ -75,6 +77,7 @@ const KACHELN: &[Kachel] = &[
         ziel: |_| Ziel::Ort(Place::Aktion),
         wer: |b| rights::may_run_aktion(b.device, b.now),
     },
+    Kachel { icon: IconName::Message, name: || t().meldung_titel(), wert: |_| None, ziel: |_| Ziel::Ort(Place::MeldenBereich), wer: |b| b.melden },
     Kachel { icon: IconName::Help, name: || t().navigation_hilfe(), wert: |_| None, ziel: |_| Ziel::Ort(Place::Help), wer: |_| true },
     Kachel { icon: IconName::Settings, name: || t().navigation_einstellungen(), wert: |_| None, ziel: |_| Ziel::Ort(Place::Settings), wer: |_| true },
 ];
@@ -124,7 +127,7 @@ mod tests {
     use fm_local::Persona;
 
     fn seen(persona: Persona) -> Vec<Gezeigt> {
-        kacheln(&Blick { device: &device(persona), team: 8, now: NOW })
+        kacheln(&Blick { device: &device(persona), team: 8, melden: false, now: NOW })
     }
 
     fn names(persona: Persona) -> String {
@@ -138,8 +141,12 @@ mod tests {
         assert_eq!(names(Persona::Member), "Läufe Gebiete Team Fortschritt Hilfe Einstellungen", "a member invites nobody");
         assert_eq!(names(Persona::Helper), "Läufe Gebiete Fortschritt Hilfe Einstellungen", "a helper belongs to no Gruppe");
         assert_eq!(names(Persona::Viewer), "Läufe Gebiete Fortschritt Hilfe Einstellungen");
-        let guest = kacheln(&Blick { device: &guest(), team: 0, now: NOW });
-        assert_eq!(guest.iter().map(|k| k.name.as_str()).collect::<Vec<_>>().join(" "), "Läufe Gebiete Hilfe Einstellungen", "a guest of one Lauf");
+        let guest = kacheln(&Blick { device: &guest(), team: 0, melden: true, now: NOW });
+        assert_eq!(
+            guest.iter().map(|k| k.name.as_str()).collect::<Vec<_>>().join(" "),
+            "Läufe Gebiete Melden Hilfe Einstellungen",
+            "a guest of one Lauf, on a server"
+        );
     }
 
     #[test]
@@ -150,7 +157,7 @@ mod tests {
         assert_eq!(of(Persona::Admin, "Team").as_deref(), Some("8"));
         assert_eq!(of(Persona::Admin, "Gebiete"), stand::total(&device(Persona::Admin), NOW).map(|p| format!("{p} %")));
         assert_eq!(of(Persona::Admin, "Hilfe"), None);
-        let nobody = kacheln(&Blick { device: &device(Persona::Admin), team: 0, now: NOW });
+        let nobody = kacheln(&Blick { device: &device(Persona::Admin), team: 0, melden: false, now: NOW });
         assert!(nobody.iter().all(|k| k.name != "Team" || k.wert.is_none()), "not loaded yet: no number, not a zero");
     }
 

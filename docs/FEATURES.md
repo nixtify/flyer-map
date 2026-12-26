@@ -11,7 +11,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 ## A. Was die App kann
 
 **Navigation (Telefon und Tablet; der Desktop hat Seitenleiste, Liste und Details rechts, N8)**
-- N1 Kachelmenü: der Knopf unten links klappt die Orte auf (Läufe, Gebiete, Team, Fortschritt, Einladen, Aktion, Hilfe, Einstellungen; nur, was man darf), jeder mit der
+- N1 Kachelmenü: der Knopf unten links klappt die Orte auf (Läufe, Gebiete, Team, Fortschritt, Einladen, Aktion, Melden, Hilfe, Einstellungen; nur, was man darf), jeder mit der
   Zahl, die zählt, darüber die Restzeit der Aktion.
 - Suche: Gruppen, Gebiete, Läufe, Personen, Adressen und Befehle; der beste Treffer groß oben, der Rest nach Art, höchstens vier je Art.
   Umlaute (ü, ue, u) und Groß/Klein egal, ein Tippfehler verziehen. Adressen findet sie in allen Gebieten der Aktion und sagt, wenn Karten
@@ -36,8 +36,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - Werkbank: Fortschritt, Status, Werkzeug, Zurück, Fertig; klappt an Ort und Stelle auf, auch als Geste (drücken, ziehen, loslassen).
 - Vier Status: Erledigt, Später, Geht nicht, Offen (B7, Radierer). Rückgängig für jeden Schritt.
 - Werkzeuge: Tippen, Wischen (B4 breiter Markerstrich), Lasso (B2 gefüllt, nur Häuser des Gebiets, jedes einmal; U10 in der Akzentfarbe),
-  Strecke (Weg entlang der Straßen zwischen angetippten Stücken, mit Häusern). Finger auf dem Telefon: ruhen gehört dem Werkzeug, sofort
-  ziehen schiebt die Karte, zwei Finger schieben immer.
+  Strecke (Weg entlang der Straßen zwischen angetippten Stücken, mit Häusern). Finger und Maus: ruhen gehört dem Werkzeug (ein Ring
+  zeigt es), sofort ziehen schiebt die Karte, zwei Finger schieben immer.
 - P10 Optionen: Strichbreite Fein/Mittel/Breit, „+ Häuser“ (eine Straße nimmt ihre Häuser mit), „Nur mit Häusern“.
 - Ton und Vibration als Wahl; Bildschirm bleibt beim Markieren an.
 
@@ -53,7 +53,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   beim Zoomen mit. Was das Gerät nicht weiß, heißt „? %“.
 
 **Gruppen und Aktion**
-- P2 Gruppen: Fenster aus der Überschrift, umbenennen, Farbe (auch eigene), löschen wenn leer, Gebiete zuweisen. U7: Gruppenwahl als Liste
+- P2 Gruppen: Seite aus der Überschrift, darin je eine für Personen, Rechte der Mitglieder, Gruppenlink, Gebiete, Name und Farbe (auch eigene),
+  löschen wenn leer. U7: Gruppenwahl als Liste
   mit Suche. B8: Gruppen ohne Gebiet stehen in der Liste.
 - P3 Aktion umbenennen (Seite „Aktion“), neue Aktion anlegen.
 - P11 Vorlagen (Seite „Aktion“): Karte der Aktion als Datei speichern und laden (v5-Format), Plan als Liste vor dem Übernehmen.
@@ -78,7 +79,11 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - Einladung als QR-Code zeigen und in der App scannen (Startseite), auch für schon Angemeldete. Der Code wird erkannt, ob getippt, als ganzer
   Link eingefügt oder gescannt; ohne Kamera oder ohne Erlaubnis bleibt das Feld.
 - W7a Schalter je Team: die Teamleitung stellt ein, was Mitglieder dürfen (Markieren, Notizen, Läufe starten, Personenzahl, Gäste einladen, beendete
-  Läufe berichtigen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
+  Läufe berichtigen), auf der Seite der Gruppe.
+- W7b Läufe verwalten: die Teamleitung benennt einen Lauf, nimmt einen beendeten ganz zurück (jedes Haus ist dann wie ohne ihn), lässt ihn wieder zählen
+  oder löscht ihn und sagt dabei, ob die Häuser bleiben. Stift auf der Seite des Laufs.
+- W7c Link und Geräte: ein Team-Link bekommt einen neuen Code, auf Wunsch müssen alle neu beitreten. Die Personenliste weiß, wer wann zuletzt da war, einzelne
+  Personen lassen sich entfernen, auf der Seite der Gruppe.
 - Ein Einladungslink führt ohne Umweg in seine Aktion, ein Lauf-Link gleich in den Lauf, auch bei offener App. Wer schon mitmachen darf, bleibt
   Mitglied, alle anderen sind Gast bis zum Ende des Laufs. Wer angemeldet ist, wird nichts gefragt. Was angefangen
   ist (Zeichnung, Strecke, Text), geht dabei nicht verloren: der Link wartet, bis es fertig ist.
@@ -143,7 +148,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   auf denen er aufbaut, nicht alle offenen zusammen.
 - W10 Fehler oder Idee aus der App melden, technische Logs nur auf eigene Auswahl. Fertig: melden mit einem Satz, vorher alles ansehen,
   was gesendet wird (der Schalter für die Logs ist anfangs aus, nur für die Leitung an), ohne Netz warten lassen, Liste für die Leitung mit Suche und Abhaken.
-  „Wo hakt es?“ ist freiwillig, reicht aber auch ohne Text; über die Suche („Problem melden“) beginnt das Melden damit. Schwere Fehler (Abgleich,
+  Ein Screenshot kann mit, ausgewählt aus den Bildern des Geräts: den Bildschirm selbst aufnehmen können Browser auf Android nicht.
+  „Wo hakt es?“ ist freiwillig, reicht aber auch ohne Text; über die Kachel „Melden“ und die Suche („Problem melden“) beginnt das Melden damit. Schwere Fehler (Abgleich,
   Anmelden, oder das Log zeigt, dass Arbeit verloren gehen kann) stehen vor dem übrigen Offenen, gefiltert wird nach Art und Bereich. An jeder Fehlermeldung
   in einer Aktion steht „Melden“ und nimmt ihre Worte mit, nach einem Absturz auch. Vor dem Beitreten geht es nicht, dort gibt es noch keine Leitung.
 - W11 Statistik: Fortschritt aller Gebiete mit ihren beendeten Läufen, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung (Personenstunden, Häuser je

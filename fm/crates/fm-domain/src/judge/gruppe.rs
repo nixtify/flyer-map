@@ -5,18 +5,14 @@ use crate::{
     command::GruppeIn,
     event::Event,
     limits::{COLORS, MAX_PERSONS},
-    model::Gruppe,
+    model::{is_on, Gruppe},
     rights::Ctx,
     world::World,
 };
-use fm_rights::{Action, Aufgabe, Capability, GruppeId, Role};
+use fm_rights::{Action, Aufgabe, Capability, GruppeId};
 use std::collections::BTreeMap;
 
 type Schalter = BTreeMap<Capability, bool>;
-
-fn is_on(schalter: &Schalter, capability: Capability) -> bool {
-    schalter.get(&capability).copied().unwrap_or_else(|| Role::Member.capabilities().contains(&capability))
-}
 
 /// The switches as they are kept: only what the lead of a Gruppe switches, and only where it differs from the standard. Nobody switches on what
 /// they may not do themselves there.

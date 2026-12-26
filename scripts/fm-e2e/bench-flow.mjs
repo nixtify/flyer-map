@@ -240,6 +240,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const loop = Array.from({ length: 24 }, (_, i) => [cx + 70 * Math.cos((i / 23) * 2 * Math.PI), cy + 70 * Math.sin((i / 23) * 2 * Math.PI)]);
   await page.mouse.move(loop[0][0], loop[0][1]);
   await page.mouse.down();
+  await page.waitForTimeout(260);
   for (const [x, y] of loop.slice(1, 12)) await page.mouse.move(x, y);
   await page.waitForTimeout(250);
   ok(await page.locator('.bench.away').count() === 1, `${w}: the bench steps away while a finger draws`);
@@ -291,6 +292,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const ring = Array.from({ length: 24 }, (_, i) => [lx + 90 * Math.cos((i / 23) * 2 * Math.PI), ly + 90 * Math.sin((i / 23) * 2 * Math.PI)]);
   await page.mouse.move(ring[0][0], ring[0][1]);
   await page.mouse.down();
+  await page.waitForTimeout(260);
   for (const [x, y] of ring.slice(1)) await page.mouse.move(x, y);
   await page.mouse.up();
   const followed = await page.waitForFunction((w) => [...document.querySelectorAll('.panel .list-item')].some((r) => r.textContent.includes('Nordstadt') && r.textContent !== w), was, { timeout: 8000 }).then(() => true, () => false);
@@ -733,6 +735,12 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await touch('touchEnd', []);
   await page.waitForTimeout(400);
   ok(await page.evaluate(() => JSON.parse(window.__fmDiag()).counters['marking.brush']) === 1 && await centre() === was, 'finger: Wischen sets the houses along it, the map stays');
+  // and the next tap is one: the stroke before it took nothing of it along
+  await choose('Tippen');
+  await page.touchscreen.tap(cx, cy);
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(() => JSON.parse(window.__fmDiag()).counters['marking.tap']) === 2, 'finger: a tap right after a stroke marks');
+  await choose('Wischen');
   // a finger that moves at once moves the map, and sets nothing
   const flashes = await page.locator('.bench-flash').getAttribute('data-seq');
   await touch('touchStart', [[200, 380]]);
@@ -971,6 +979,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const line = Array.from({ length: 16 }, (_, i) => [560 + i * 14, y0]);
   await page.mouse.move(line[0][0], line[0][1]);
   await page.mouse.down();
+  await page.waitForTimeout(260);
   for (const [x, y] of line.slice(1)) await page.mouse.move(x, y);
   await page.waitForTimeout(200);
   const live = await page.evaluate(([x, y]) => {
@@ -1468,8 +1477,45 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 20. Gruppen (FEATURES.md P2, U7, as v5): a Gruppe's heading on the page of the Gebiete opens its window: name, colour (also one of one's
-//     own), its Gebiete (a tap hands one over or takes it back), delete once it holds none.
+// 19b. correcting an ended Lauf (FEATURES.md W7b): the Leitung gives it a name, takes it back (its houses are as before), lets it count again, and
+//      deletes it with what was marked in it.
+{
+  const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
+  const place = async (label) => { await tile(page, label); await page.waitForSelector('.page'); };
+  const ended = page.locator('ul[aria-label="Beendet"]');
+  const row = ended.locator('.list-item', { hasText: 'Südviertel' }).first();
+  const page2 = page.locator('.page').last();
+  await place('Läufe');
+  const houses = Number((await row.textContent()).match(/(\d+) (Haus|Häuser)$/)[1]);
+  const before = await ended.locator('.list-item').count();
+  await row.click();
+  await page.getByRole('button', { name: 'Lauf bearbeiten' }).click();
+  await page.getByLabel('Name').fill('Samstagsrunde');
+  await page.getByRole('switch', { name: /Zählt mit/ }).click();
+  ok(await page.getByRole('switch', { name: /Zählt nicht mit/ }).waitFor({ timeout: 3000 }).then(() => true, () => false), 'lauf edit: taken back');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  const gone = await page.locator('.lauf-sheet .list-item', { hasText: 'Zählt nicht mit' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  ok(gone && houses > 0 && /Samstagsrunde/.test(await page2.locator('h2').textContent()) && /Südviertel/.test(await page.locator('.lauf-sheet .body').first().textContent()) && await page.locator('.lauf-sheet .stat', { hasText: 'Häuser' }).count() === 0, `lauf edit: its page has the name and no house (of ${houses})`);
+  await shot(page, 'lauf-zurueck');
+  await page.getByRole('button', { name: 'Lauf bearbeiten' }).click();
+  await page.getByRole('switch').click();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  ok(await page.waitForFunction((n) => document.querySelector('.lauf-sheet .stat-n')?.textContent === String(n), houses, { timeout: 8000 }).then(() => true, () => false), 'lauf edit: it counts again, with every house');
+  await page.getByRole('button', { name: 'Lauf bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Lauf löschen' }).click();
+  await page.getByRole('radio', { name: /Häuser zurücknehmen/ }).click();
+  await page.getByRole('button', { name: 'Endgültig löschen' }).click();
+  // (looked at all the while: it does not come back for a moment)
+  let back = 0;
+  for (let n = 0; n < 30; n++, await page.waitForTimeout(100)) back += await ended.getByText('Samstagsrunde').count();
+  ok(back === 0 && await ended.isVisible() && await ended.locator('.list-item').count() === before - 1 && await ended.getByText('Samstagsrunde').count() === 0, 'lauf edit: deleted, and back in the list');
+  ok(await page.locator('.snackbar.open').count() === 0, 'lauf edit: nothing was refused');
+  ok(errors.length === 0, `lauf edit: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 20. Gruppen (FEATURES.md P2, U7, as v5): a Gruppe's heading on the page of the Gebiete opens its page, with a way to each part: name and colour (also one
+//     of one's own), its Gebiete (a tap hands one over or takes it back), what Members may do (W7), its link, its people; delete once it holds none.
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
   const gebiete = async () => {
@@ -1480,31 +1526,72 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.page .heading-btn', { hasText: 'Gruppe Nord' }).click();
   await page.locator('.gruppe-sheet').waitFor();
   ok(/Gruppe Nord/.test(await page.locator(':is(.sheet.open, .shell ~ .page) h2').first().textContent()), 'gruppe: its heading opens its window');
-  // the name
-  await page.locator('.gruppe-sheet').getByRole('button', { name: /^Name/ }).click();
-  await page.locator('.dialog.open input:not([type="color"])').fill('Nordost');
-  await page.locator('.dialog.open').getByRole('button', { name: 'Speichern' }).click();
+  const part = async (name) => { await page.locator('.gruppe-sheet .list-item', { hasText: name }).click(); await page.waitForTimeout(400); };
+  const back = async () => { await page.locator('.page-back').last().click(); await page.waitForTimeout(400); };
+  const says = (name) => page.locator('.gruppe-sheet .list-item', { hasText: name }).textContent();
+  // its name and its colour (also one of one's own) are kept together
+  const edit = async () => { await page.getByRole('button', { name: 'Gruppe bearbeiten' }).click(); await page.locator('.color-pick').first().waitFor(); };
+  await edit();
+  await page.locator('.gruppe-sheet').getByLabel('Name').fill('Nordost');
+  await page.locator('.color-pick').nth(4).click();
+  await page.getByRole('button', { name: 'Speichern' }).click();
   await page.waitForTimeout(500);
   ok(/Gruppe Nordost/.test(await page.locator(':is(.sheet.open, .shell ~ .page) h2').first().textContent()), 'gruppe: renamed');
-  // the colour, and one of one's own
-  await page.locator('.gruppe-sheet .color-pick').nth(4).click();
-  await page.waitForTimeout(400);
-  ok(await page.locator('.gruppe-sheet .color-pick').nth(4).getAttribute('aria-checked') === 'true', 'gruppe: a colour');
+  await edit();
+  ok(await page.locator('.color-pick').nth(4).getAttribute('aria-checked') === 'true', 'gruppe: a colour');
   await page.locator('.gruppe-sheet .own-color input').evaluate((el) => { el.value = '#00ff00'; el.dispatchEvent(new Event('change', { bubbles: true })); });
-  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await page.waitForTimeout(500);
+  await edit();
   ok(await page.locator('.gruppe-sheet .own-color.chosen').count() === 1 && await page.locator('.gruppe-sheet .color-pick[aria-checked="true"]').count() === 0, 'gruppe: a colour of one\'s own');
+  await page.getByRole('button', { name: 'Gruppe löschen' }).click();
+  ok(await page.getByRole('button', { name: 'Endgültig löschen' }).isDisabled() && /noch 2 Gebiete/.test(await says('Gebiete')), 'gruppe: not deleted while it holds Gebiete, and it says so');
+  await back();
+  await back();
   // its Gebiete: one of another Gruppe is handed over, and taken back
+  await part('Gebiete');
   const sued = page.locator('.gruppe-sheet .pick-row', { hasText: 'Südviertel' });
   ok(/Gruppe Süd/.test(await sued.textContent()) && await sued.getAttribute('aria-checked') === 'false', 'gruppe: every Gebiet is listed, with its Gruppe now');
   await sued.click();
   await page.waitForTimeout(500);
-  ok(await page.locator('.gruppe-sheet .pick-row', { hasText: 'Südviertel' }).getAttribute('aria-checked') === 'true', 'gruppe: a Gebiet handed to it');
-  await page.locator('.gruppe-sheet .pick-row', { hasText: 'Südviertel' }).click();
+  ok(await sued.getAttribute('aria-checked') === 'true', 'gruppe: a Gebiet handed to it');
+  await sued.click();
   await page.waitForTimeout(500);
-  ok(/keine Gruppe/.test(await page.locator('.gruppe-sheet .pick-row', { hasText: 'Südviertel' }).textContent()), 'gruppe: and taken back (then it has none)');
-  ok(await page.locator('.gruppe-sheet').getByRole('button', { name: 'Gruppe löschen' }).isDisabled(), 'gruppe: not deleted while it holds Gebiete');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
+  ok(/keine Gruppe/.test(await sued.textContent()), 'gruppe: and taken back (then it has none)');
+  await back();
+  // what its Members may do: a switch each
+  ok(/5 von 6 an/.test(await says('Mitglieder dürfen')), 'gruppe: what Members may do as it is at first');
+  await part('Mitglieder dürfen');
+  const mark = page.getByRole('switch', { name: 'Häuser markieren' });
+  await mark.click();
+  await page.waitForTimeout(400);
+  ok(await page.getByRole('switch').count() === 6 && await mark.getAttribute('aria-checked') === 'false', 'gruppe: one of them switched off');
+  await back();
+  ok(/4 von 6 an/.test(await says('Mitglieder dürfen')), 'gruppe: and the others are as they were');
+  // its people: one is removed
+  const people = Number((await says('Personen')).match(/(\d+) Person/)[1]);
+  await part('Personen');
+  await page.locator('ul[aria-label="Personen"] .list-item', { hasText: 'Mio Demir' }).click();
+  await page.getByRole('button', { name: 'Person entfernen' }).click();
+  ok(/Mio Demir.*endet sofort/.test(await page.locator('.shell ~ .page .stack, .page .stack').last().textContent()), 'gruppe: before somebody goes it says what that means');
+  await page.locator('.acts').last().getByRole('button', { name: 'Person entfernen' }).click();
+  await page.waitForTimeout(500);
+  ok(await page.locator('ul[aria-label="Personen"] .list-item', { hasText: 'Mio Demir' }).count() === 0, 'gruppe: somebody removed is not listed any more');
+  await back();
+  ok(new RegExp(`${people - 1} Person`).test(await says('Personen')), 'gruppe: and not counted');
+  // its link: made, renewed (another code), and with it everybody out
+  await part('Gruppenlink');
+  await page.getByRole('button', { name: 'Link erstellen' }).click();
+  const code = async () => (await page.locator('.invite-code').textContent()).trim();
+  const first = await code();
+  await page.getByRole('button', { name: 'Link erneuern' }).click();
+  await page.getByRole('switch', { name: /Alle treten neu bei/ }).click();
+  await page.locator('.acts').last().getByRole('button', { name: 'Link erneuern' }).click();
+  await page.waitForFunction((was) => { const now = document.querySelector('.invite-code')?.textContent.trim(); return now && now !== was; }, first, { timeout: 4000 }).catch(() => {});
+  ok(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(await code()) && await code() !== first, 'gruppe: a renewed link has another code');
+  await back();
+  ok(/^\D*1 Person\b/.test(await says('Personen')), 'gruppe: whoever does not lead has to join again');
+  await back();
   // a new one: made, then deleted
   await page.locator('.page').getByRole('button', { name: 'Neue Gruppe' }).click();
   await page.locator('.dialog.open input:not([type="color"])').fill('Probe');
@@ -1512,11 +1599,23 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.dialog.open').getByRole('button', { name: 'Anlegen' }).click();
   await page.waitForTimeout(500);
   await page.locator('.page .heading-btn', { hasText: 'Gruppe Probe' }).click();
-  await page.locator('.gruppe-sheet').getByRole('button', { name: 'Gruppe löschen' }).click();
-  await page.locator('.dialog.open').getByRole('button', { name: 'Löschen' }).click();
+  await page.getByRole('button', { name: 'Gruppe bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Gruppe löschen' }).click();
+  await page.getByRole('button', { name: 'Endgültig löschen' }).click();
   await page.waitForTimeout(600);
-  ok(await page.locator('.page .heading-btn', { hasText: 'Gruppe Probe' }).count() === 0, 'gruppe: deleted');
+  ok(await page.locator('.page .heading-btn').count() > 0 && await page.locator('.page .heading-btn', { hasText: 'Gruppe Probe' }).count() === 0, 'gruppe: deleted, and back in the list');
   ok(errors.length === 0, `gruppe: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+{
+  // who leads the Gruppe and may not draw is offered no Gebiet to hand over: only those it has are listed
+  const { context, page, errors } = await open(390, 844, 'Gruppenleitung');
+  await tile(page, 'Gebiete');
+  await page.locator('.page .heading-btn', { hasText: 'Gruppe Nord' }).click();
+  await page.locator('.gruppe-sheet .list-item', { hasText: 'Gebiete' }).click();
+  await page.waitForTimeout(400);
+  ok(await page.locator('.gruppe-sheet .list-item').count() > 0 && await page.locator('.gruppe-sheet').getByRole('checkbox').count() === 0, 'gruppe: its lead sees its Gebiete, and nothing to tick');
+  ok(errors.length === 0, `gruppe lead: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 
@@ -3372,6 +3471,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const loop = Array.from({ length: 24 }, (_, i) => [mx + 70 * Math.cos((i / 23) * 2 * Math.PI), my + 70 * Math.sin((i / 23) * 2 * Math.PI)]);
   await page.mouse.move(...loop[0]);
   await page.mouse.down();
+  await page.waitForTimeout(260);
   for (const p of loop.slice(1)) await page.mouse.move(...p);
   await page.mouse.up();
   await page.waitForFunction((p) => window.__fmMap.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p > p, was, { timeout: 8000 }).catch(() => {});
@@ -3533,8 +3633,9 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const first = await until((is) => many(is) >= 4);
   ok(many(first) >= 4 && await engine() < 20, `all houses: those of every Gebiet on the screen, and of no other (${many(first)} shown, ${await engine()} loaded)`);
   ok(await seen() >= many(first), `all houses: their green and signs make way for them (${await seen()})`);
-  // (the city rolls its marks anew at every start: how many are in view is luck, that they differ is not)
-  ok(Object.values(first).some((n) => n > 0) && new Set(Object.values(first)).size > 1, `all houses: each in the colours of its own marks (${Object.values(first)})`);
+  // (the city rolls its marks anew at every start: how many are in view is luck, that more than one Gebiet shows its own is not)
+  const marked = (is) => Object.values(is).filter((n) => n > 0).length;
+  ok(marked(first) >= 2 && new Set(Object.values(first)).size > 1, `all houses: each in the colours of its own marks (${Object.values(first)})`);
 
   // work in one of them: the others stay, and a mark counts in the one
   const [x, y] = await page.evaluate(() => { const c = window.__fmMap.getCanvas().getBoundingClientRect(); return [c.x + c.width / 2 - 40, c.y + c.height / 2 + 60]; });
@@ -3579,7 +3680,13 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
 
   // another colour scheme makes the map anew: everything comes back, each house with its mark
   await page.waitForFunction(() => window.__fmMap?.getSource('fm-field'));
-  await near(15.5);
+  // (over the Gebiet that is furthest: the marks are rolled anew at every start, and two beside each other can both have none)
+  const furthest = await page.waitForFunction(() => {
+    const m = window.__fmMap; if (!m.getSource('fm-areas') || !m.getSource('fm-signs')) return null;
+    const signs = m.getSource('fm-signs').serialize().data.features.map((f) => ({ at: f.geometry.coordinates, p: m.getFeatureState({ source: 'fm-areas', id: f.properties.key }).p }));
+    return signs.length === 100 && signs.every((s) => s.p !== undefined) ? signs.sort((a, b) => b.p - a.p)[0].at : null;
+  }).then((h) => h.jsonValue());
+  await page.evaluate((center) => window.__fmMap.jumpTo({ center, zoom: 15.5 }), furthest);
   // (they come a few at a time: all are there when every Gebiet that is shown has its houses, and a second later still the same)
   let light = {}; let last = '';
   for (let i = 0; i < 20 && (many(light) < 2 || many(light) !== await seen() || JSON.stringify(light) !== last); i++) {
@@ -3593,7 +3700,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   let night = day;
   for (let i = 0; i < 80 && (!night || night === day); i++) { await page.waitForTimeout(100); night = await colour(); }
   const dark = await until((is) => JSON.stringify(is) === JSON.stringify(light));
-  ok(many(light) >= 2 && Object.values(light).some((n) => n > 0) && night && night !== day && JSON.stringify(dark) === JSON.stringify(light), `all houses: in the dark the same houses with the same marks (${JSON.stringify(light)} -> ${JSON.stringify(dark)})`);
+  ok(many(light) >= 2 && marked(light) >= 1 && night && night !== day && JSON.stringify(dark) === JSON.stringify(light), `all houses: in the dark the same houses with the same marks (${JSON.stringify(light)} -> ${JSON.stringify(dark)})`);
   ok(errors.length === 0, `all houses: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
@@ -3798,6 +3905,91 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const alone = await words(first.named + 0.2);
   ok(asked > 0 && alone.said === near.said, `words: without the letters of the street map they are there all the same (asked ${asked} times, ${JSON.stringify(alone.said)})`);
   ok(errors.length === 0, `words: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 37. the mouse on a desktop does as the finger does (owner, 2026-12-26): with every tool it moves the map when it moves at once and marks nothing;
+//     with Wischen and Lasso it draws once it has rested a moment, shown by the ring, and then the map stays
+{
+  const { context, page, errors } = await open(1280, 800, 'Mitglied', false, { alone: true });
+  await work(page);
+  await page.waitForTimeout(600);
+  const centre = () => page.evaluate(() => window.__fmMap.getCenter().toArray().join());
+  const count = (name) => page.evaluate((name) => JSON.parse(window.__fmDiag()).counters[name] ?? 0, name);
+  const seq = () => page.evaluate(() => document.querySelector('.bench-flash')?.dataset.seq ?? null);
+  const states = () => page.evaluate(() => JSON.stringify(window.__field.all('houses').concat(window.__field.all('dots')).map((f) => [f.key, f.s ?? null]).sort()));
+  // the middle of the map beside the list
+  const list = await rect(page, '.panel');
+  const [mx, my] = [(list.x + list.w + 1280) / 2, 456];
+  const drag = async (dx, dy) => { await page.mouse.move(mx, my); await page.mouse.down(); await page.mouse.move(mx + dx, my + dy, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(500); };
+  for (const [key, name] of [['t', 'Tippen'], ['w', 'Wischen'], ['s', 'Strecke'], ['l', 'Lasso'], ['a', 'Ansehen']]) {
+    await page.keyboard.press(key);
+    ok((await tool(page)) === `Werkzeug: ${name}`, `mouse: ${name} in the hand`);
+    const [was, before] = [await centre(), await states()];
+    await drag(60, 40);
+    const there = await centre();
+    await drag(-60, -40);
+    ok(there !== was && await states() === before && await seq() === null, `mouse: ${name}: dragged at once, it moves the map and marks nothing`);
+  }
+  // (each with a status of its own: a house that has it already is not set again)
+  for (const [key, name, status] of [['w', 'Wischen', '2'], ['l', 'Lasso', '3']]) {
+    await page.keyboard.press(key);
+    await page.keyboard.press(status);
+    const [was, flash, taps] = [await centre(), await seq(), await count('marking.tap')];
+    const loop = Array.from({ length: 30 }, (_, i) => [mx + 110 * Math.cos((i / 29) * 2 * Math.PI), my + 110 * Math.sin((i / 29) * 2 * Math.PI)]);
+    await page.mouse.move(...loop[0]);
+    await page.mouse.down();
+    await page.waitForTimeout(260);
+    ok(await page.locator('.map .fm-arm.on').count() === 1, `mouse: ${name}: held still, the ring shows that the tool has it`);
+    for (const p of loop.slice(1)) await page.mouse.move(...p);
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    const [stays, sets, tapped] = [await centre() === was, await seq() !== flash, await count('marking.tap') - taps];
+    ok(stays && sets && tapped === 0, `mouse: ${name}: then it draws and sets, the map stays (stays ${stays}, sets ${sets}, taps ${tapped})`);
+    await drag(50, 30);
+    ok(await centre() !== was, `mouse: ${name}: after that it moves the map again`);
+  }
+  // a closed loop that begins and ends in the Gebiet next door is no tap on that one
+  await page.keyboard.press('l');
+  const door = await page.evaluate(() => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+    const ring = m.getSource('fm-areas').serialize().data.features.find((f) => f.properties.key === 'suedviertel').geometry.coordinates[0].map((p) => m.project(p));
+    return [c.x + 850, c.y + Math.min(...ring.map((p) => p.y)) + 25];
+  });
+  const round = Array.from({ length: 30 }, (_, i) => [door[0] + 60 * Math.sin((i / 29) * 2 * Math.PI), door[1] - 60 + 60 * Math.cos((i / 29) * 2 * Math.PI)]);
+  await page.mouse.move(...round[0]);
+  await page.mouse.down();
+  await page.waitForTimeout(260);
+  for (const p of round.slice(1)) await page.mouse.move(...p);
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  await shot(page, 'mouse-next-door');
+  ok(await page.locator('.sheet.open').count() === 0, 'mouse: a loop that ends where it began next door does not open that Gebiet');
+  await page.mouse.click(...door);
+  ok(await page.waitForSelector('.sheet.open', { timeout: 3000 }).then(() => true, () => false), 'mouse: a click there does');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  // let go outside the map: the stroke is over, and the mouse draws nothing on its way back
+  await page.keyboard.press('w');
+  await page.keyboard.press('1');
+  // (along the row of houses the lasso has just set to another status)
+  const row = await page.evaluate(([mx, my]) => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+    const at = window.__field.all('houses').concat(window.__field.all('dots')).filter((f) => f.s === 3).map((f) => m.project(f.geometry.type === 'Point' ? f.geometry.coordinates : f.geometry.coordinates[0][0])).map((p) => [p.x + c.x, p.y + c.y]);
+    return at.sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my))[0];
+  }, [mx, my]);
+  await page.mouse.move(...row);
+  await page.mouse.down();
+  await page.waitForTimeout(260);
+  await page.mouse.move(list.x + list.w / 2, row[1], { steps: 10 });
+  const flash = await seq();
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  const over = await seq();
+  await page.mouse.move(...row, { steps: 6 });
+  await page.waitForTimeout(300);
+  ok(over !== flash && await seq() === over && await page.locator('.bench.away').count() === 0, `mouse: let go beside the map, the stroke is over (${flash} -> ${over})`);
+  ok(errors.length === 0, `mouse: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

@@ -1,6 +1,6 @@
 //! The state of the interface (not of the data, which is the core's): where the person is, which tool is in the hand, which sheet is open.
 //! All of it is signals in one `Copy` handle, so every closure can hold it.
-pub use super::places::Place;
+pub use super::places::{Place, Teil};
 use crate::ui::{Snack, Theme};
 use fm_domain::{Aufgabe, GebietId, Key, Status};
 use leptos::prelude::*;
@@ -22,7 +22,7 @@ pub enum Tool {
 }
 
 impl Tool {
-    /// Tools that draw with one finger (the map moves with two).
+    /// Tools that draw with one finger or the mouse, once it has rested a moment.
     pub fn strokes(self) -> bool {
         matches!(self, Tool::Brush | Tool::Lasso)
     }
@@ -304,16 +304,6 @@ impl Ui {
         if self.picker.get_untracked() != p {
             self.picker.set(p);
         }
-    }
-
-    /// Something else has the screen: a page, a list, the search, the card of the marker, or work on the map.
-    pub fn elsewhere(self) -> bool {
-        [self.searching, self.choosing, self.studio].iter().any(|s| s.get()) || self.place.with(Option::is_some) || self.busy()
-    }
-
-    /// Marking or drawing: the bench has the bottom of the map.
-    pub fn busy(self) -> bool {
-        self.working.with(Option::is_some) || self.drawing.with(Option::is_some)
     }
 
     /// Open the card of the marker at its first question.

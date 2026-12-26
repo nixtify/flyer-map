@@ -261,3 +261,36 @@ fn a_tab_that_just_sat_down_waits_a_moment_for_the_lock() {
     assert_eq!(errands.tick(&second.device, true, true, second.now + 1_499), None);
     assert_eq!(errands.tick(&second.device, true, true, second.now + 1_500), Some(Errand::Relieve));
 }
+
+/// The leader took a note and the server said no to what is in it. The tab that left it leads next, or does something more, before it hears that the note
+/// was taken: it does not ask once more (the server may have forgotten its answer and judge by the rights of now).
+#[test]
+fn a_note_that_is_gone_is_not_told_again_though_nobody_said_so_yet() {
+    for leads_next in [true, false] {
+        let mut first = Rig::live(anna());
+        let mut second = follower(&first);
+        let mut errands = Errands::default();
+        // (nobody may give anna the Gebiet of the others)
+        let (_, dos) = second.device.act(area("a3", fm_domain::Art::Austeilen, Some("sued"), None, square(0, 1), 1), second.now);
+        second.run(dos);
+        let (n, note) = left(errands.hand_over(&second.device, second.now));
+        let dos = first.device.take(&note, first.now);
+        first.run(dos);
+        first.tick(PACE);
+        first.beat();
+        assert_eq!((first.told.len(), first.device.waiting()), (1, 0), "{:?}", first.told);
+
+        errands.catch_up(&mut second.device, |left| left != n);
+        if leads_next {
+            let dos = second.device.lead(first.disk.0.clone(), second.now);
+            second.run(dos);
+            assert_eq!(second.device.waiting(), 0);
+        } else {
+            second.mark("a1", 1, Status::Completed);
+            let (_, note) = left(errands.hand_over(&second.device, second.now));
+            assert_eq!((note.len(), note.edits().marks.len()), (1, 1), "only what is new");
+        }
+        // (one that still lies there is not taken)
+        errands.catch_up(&mut second.device, |_| true);
+    }
+}

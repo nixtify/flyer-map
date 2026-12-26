@@ -213,7 +213,7 @@ pub fn remember(core: Core, target: Target) {
 pub fn remember_places(core: Core, ui: Ui) {
     Effect::new(move |_| {
         let target = ui.place.with(|p| match p {
-            Some(Place::Gruppe(g)) => Some(Target::Gruppe(g.clone())),
+            Some(Place::Gruppe(g, _)) => Some(Target::Gruppe(g.clone())),
             Some(Place::Gebiet(g)) => Some(Target::Gebiet(g.clone())),
             Some(Place::Lauf(l)) => Some(Target::Lauf(l.clone())),
             Some(Place::House(g, key)) => Some(Target::House(g.clone(), key.clone())),

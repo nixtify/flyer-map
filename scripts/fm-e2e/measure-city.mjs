@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { launch, median } from './probe.mjs';
+import { openHouses } from './touch.mjs';
 
 /** While nobody touches the app the map is not fed again, and the main thread rests (percent of the time it is busy with scripts). */
 const IDLE_FEEDS = 0, IDLE_SCRIPT = 2;
@@ -67,17 +68,7 @@ await page.waitForFunction(() => window.__field.all('houses').length + window.__
 await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 16.6 }));
 const working = await idle('a Gebiet open');
 
-const houses = await page.evaluate(() => {
-  const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const out = [];
-  for (const f of window.__field.all('houses')) {
-    if (f.s) continue;
-    const r = f.geometry.coordinates[0]; const p = m.project([(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]);
-    // a house under the buttons of the map cannot be tapped
-    const free = document.elementFromPoint(c.x + p.x, c.y + p.y) === m.getCanvas();
-    if (free && p.x > 40 && p.x < c.width - 40 && p.y > 140 && p.y < c.height - 140 && !out.some((o) => o.key === f.key)) out.push({ key: f.key, x: c.x + p.x, y: c.y + p.y });
-  }
-  return out;
-});
+const houses = await openHouses(page);
 assert.ok(houses.length > MARKS, `enough open houses on screen (${houses.length})`);
 const costs = [];
 await feeds();
