@@ -10,11 +10,9 @@ use fm_host::{
     db::d1::D1Db,
     platform::{env_limiter, env_vars},
 };
-use worker::{event, Context, Date, Env as CfEnv, Method, Response, Result};
+use worker::{event, Context, Date, Env as CfEnv, Method, Response, Result, ScheduleContext, ScheduledEvent};
 
-#[event(fetch)]
-async fn fetch(mut req: worker::Request, cf: CfEnv, _ctx: Context) -> Result<Response> {
-    let mut request = convert::head_of(&req)?;
+fn app_of(cf: &CfEnv) -> Result<App<D1Db, Aktionen>> {
     let env = Env::new(
         Box::new(|| Date::now().as_millis()),
         Box::new(|| {
@@ -30,7 +28,22 @@ async fn fetch(mut req: worker::Request, cf: CfEnv, _ctx: Context) -> Result<Res
         Box::new(WebKdf),
         &env_vars(cf.clone()),
     );
-    let app = App::new(D1Db(cf.d1("DB")?), env).with_akteure(Aktionen { namespace: cf.durable_object("AKTION")? });
+    Ok(App::new(D1Db(cf.d1("DB")?), env).with_akteure(Aktionen { namespace: cf.durable_object("AKTION")? }))
+}
+
+/// Once a day (the time is in scripts/fm-edge-deploy.sh).
+#[event(scheduled)]
+async fn scheduled(_event: ScheduledEvent, cf: CfEnv, _ctx: ScheduleContext) {
+    match app_of(&cf) {
+        Ok(app) => app.daily().await,
+        Err(e) => worker::console_error!("daily: {e}"),
+    }
+}
+
+#[event(fetch)]
+async fn fetch(mut req: worker::Request, cf: CfEnv, _ctx: Context) -> Result<Response> {
+    let mut request = convert::head_of(&req)?;
+    let app = app_of(&cf)?;
     if let Some(name) = pieces::name_in(request.path()) {
         let store = cf.kv("PIECES")?;
         return match req.method() {
