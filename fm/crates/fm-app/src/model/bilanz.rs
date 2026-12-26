@@ -4,7 +4,7 @@ use crate::{
     text::t,
 };
 use fm_bilanz::{Auswertung, Eintrag, Feed, Groesse, Meldung, Progress, Summe, Verlauf, Zeile};
-use fm_domain::{BlattId, Lauf, LaufId, LaufTime, World};
+use fm_domain::{BlattId, GebietId, Lauf, LaufId, LaufTime, World};
 
 const HOUR_MS: f64 = 3_600_000.0;
 
@@ -126,6 +126,21 @@ pub struct FeedRows {
     pub done: Vec<FeedRow>,
 }
 
+impl FeedRows {
+    /// The rows whose Gebiet fits `query` (all, when it is empty).
+    pub fn fitting(mut self, query: &str) -> FeedRows {
+        self.open.retain(|row| search::fits(&row.name, query));
+        self.done.retain(|row| search::fits(&row.name, query));
+        self
+    }
+
+    /// The row whose timeline stands beside the feed: the wanted one, else the first.
+    pub fn chosen(&self, wanted: Option<&GebietId>) -> Option<&FeedRow> {
+        let mut all = self.open.iter().chain(&self.done);
+        all.clone().find(|row| Some(&row.blatt.gebiet) == wanted).or_else(|| all.next())
+    }
+}
+
 fn laeufe_line(laeufe: &[&Lauf], moment: &impl Fn(u64) -> Moment) -> String {
     let Some(end) = laeufe.first().and_then(|l| l.ended_at) else { return t().bilanz_noch_kein_lauf() };
     t().bilanz_zuletzt(t().bilanz_laeufe(laeufe.len() as u32), moment(end).tag())
@@ -166,11 +181,10 @@ pub fn feed_line(feed: &Feed) -> String {
     }
 }
 
-/// The rows whose Gebiet fits `query` (all, when it is empty).
-pub fn feed_rows(feed: &Feed, aufgabe: fm_domain::Aufgabe, query: &str, moment: impl Fn(u64) -> Moment) -> FeedRows {
+pub fn feed_rows(feed: &Feed, aufgabe: fm_domain::Aufgabe, moment: impl Fn(u64) -> Moment) -> FeedRows {
     let mut rows = FeedRows::default();
     let mut put = |zeile: &Zeile, haupt: Option<&str>| {
-        let Some(blatt) = zeile.gebiet.blatt(aufgabe).filter(|_| search::fits(&zeile.gebiet.name, query)) else { return };
+        let Some(blatt) = zeile.gebiet.blatt(aufgabe) else { return };
         let done = zeile.gemeldet.is_some() || zeile.stand.is_some_and(|p| p.percent() == 100);
         let row = feed_row(zeile, haupt, blatt, &moment);
         if done { &mut rows.done } else { &mut rows.open }.push(row);

@@ -9,9 +9,9 @@ pub use fortschritt::Fortschritt;
 pub use zeitleiste::{hold, Zeitleiste};
 
 use crate::{model::bilanz::Moment, text::t, ui::*};
-use fm_domain::{Aufgabe, World};
+use fm_domain::{Aufgabe, GebietId, World};
 use leptos::prelude::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 /// The clock on the wall at that time, summer time included.
 pub(crate) fn moment(ms: u64) -> Moment {
@@ -22,6 +22,8 @@ pub(crate) fn moment(ms: u64) -> Moment {
 thread_local! {
     /// The task looked at last: the pages of the Bilanz go on with it.
     static AUFGABE: Cell<Option<Aufgabe>> = const { Cell::new(None) };
+    /// The Gebiet whose timeline stood beside the feed: the feed comes back with it.
+    static GEBIET: RefCell<Option<GebietId>> = const { RefCell::new(None) };
 }
 
 /// The task to begin with: the one looked at last, else the one that is going on (Verteilen, when both are).

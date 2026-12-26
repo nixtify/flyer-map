@@ -37,7 +37,7 @@ fn NavItem(#[prop(into)] icon: IconName, label: String, #[prop(into)] on: Signal
 #[component]
 pub fn NavRail(ui: Ui) -> impl IntoView {
     let item = move |tab: StudioTab| {
-        let on = Signal::derive(move || ui.studio.get() && ui.studio_tab.get() == tab);
+        let on = Signal::derive(move || ui.list_shown() && ui.studio_tab.get() == tab);
         view! {
             <NavItem
                 icon=tab_icon(tab)
@@ -48,6 +48,10 @@ pub fn NavRail(ui: Ui) -> impl IntoView {
                         ui.studio.set(false);
                     } else {
                         crate::screens::topbar::open_studio(ui, tab);
+                        if !untrack(|| ui.list_shown()) {
+                            // the feed stands in its place
+                            ui.close();
+                        }
                     }
                 }
             />

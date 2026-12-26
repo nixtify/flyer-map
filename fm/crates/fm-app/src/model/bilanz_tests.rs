@@ -83,7 +83,7 @@ fn the_feed_puts_what_is_open_first_and_says_what_it_does_not_know() {
         ..Feed::default()
     };
     assert_eq!(feed_line(&feed), "mindestens 0 von 0 Häusern", "one Gebiet that may be further makes the sum a lower bound");
-    let rows = feed_rows(&feed, Aufgabe::Verteilen, "", at);
+    let rows = feed_rows(&feed, Aufgabe::Verteilen, at);
     let said = |rows: &[FeedRow]| rows.iter().map(|r| format!("{}: {} ({:?})", r.name, r.line, r.percent)).collect::<Vec<_>>();
     assert_eq!(
         said(&rows.open),
@@ -94,7 +94,12 @@ fn the_feed_puts_what_is_open_first_and_says_what_it_does_not_know() {
         ]
     );
     assert_eq!(said(&rows.done), ["West: Läuft · 3 Personen (Some(100))"]);
-    assert_eq!(said(&feed_rows(&feed, Aufgabe::Verteilen, "teil", at).open), ["Teil: in Ost · Stand nicht bekannt · Noch kein Lauf (None)"]);
+    assert_eq!(said(&rows.clone().fitting("teil").open), ["Teil: in Ost · Stand nicht bekannt · Noch kein Lauf (None)"]);
+    assert!(rows.clone().fitting("teil").done.is_empty());
+    let chosen = |id: Option<&str>| rows.chosen(id.map(GebietId::new).as_ref()).map(|row| row.name.as_str());
+    assert_eq!(chosen(Some("1")), Some("West"), "one that is done can stand beside the feed too");
+    assert_eq!((chosen(None), chosen(Some("gone"))), (Some("alt"), Some("alt")), "else the first");
+    assert_eq!(FeedRows::default().chosen(None), None);
 }
 
 #[test]

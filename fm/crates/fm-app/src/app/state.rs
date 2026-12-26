@@ -353,6 +353,17 @@ impl Ui {
         self.place.with_untracked(|p| matches!((p, self.form.get_untracked()), (Some(Place::House(..)), _) | (Some(_), Form::Desktop)))
     }
 
+    /// The feed stands wide beside the map of a desktop, with the timeline of one Gebiet next to it.
+    pub fn spread(self) -> bool {
+        self.form.get() == Form::Desktop && self.place.with(|p| p == &Some(Place::Fortschritt))
+    }
+
+    /// The list is there to see. On a desktop it steps aside for the feed, and for what was opened from it.
+    pub fn list_shown(self) -> bool {
+        let feed = || self.place.with(|p| p == &Some(Place::Fortschritt)) || self.trail.with(|t| t.contains(&Place::Fortschritt));
+        self.studio.get() && !(self.form.get() == Form::Desktop && feed())
+    }
+
     /// The open place lies over the whole screen: nothing under it can be reached.
     pub fn covered(self) -> bool {
         self.form.get() == Form::Phone && self.place.with(|p| p.as_ref().is_some_and(|p| !matches!(p, Place::House(..))))

@@ -2409,6 +2409,55 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await context.close();
 }
 
+// the same on a desktop: the feed and beside it the timeline of one Gebiet, which a click changes; the map shows the Gebiet
+{
+  const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion');
+  const beside = page.locator('.bilanz-daneben');
+  const middle = () => page.evaluate(() => { const { lng, lat } = window.__fmMap.getCenter(); return [lng, lat]; });
+  const chosen = () => page.locator('.bilanz .list-item[aria-current="true"] .list-headline').allTextContents();
+  const row = (name) => page.locator('.bilanz .list-item', { hasText: name });
+  const feed = async () => {
+    const search = page.locator('.top .searchbar input');
+    await search.click();
+    await search.fill('Fortschritt');
+    await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click();
+    await beside.waitFor();
+  };
+  await feed();
+  const first = await beside.locator('h3').first().textContent();
+  ok((await chosen()).join() === first && first === await page.locator('.bilanz .list-headline').first().textContent(), `bilanz desktop: the first Gebiet stands beside the feed (${first})`);
+  ok(await page.locator('.panel').count() === 0, 'bilanz desktop: the list makes room');
+  await page.waitForTimeout(1200);
+  const before = await middle();
+  const other = first === 'Südviertel' ? 'Nordstadt' : 'Südviertel';
+  await row(other).click();
+  await beside.locator('h3', { hasText: other }).waitFor();
+  await beside.locator('.zeit').first().waitFor();
+  await page.waitForTimeout(1200);
+  const after = await middle();
+  ok((await chosen()).join() === other && await page.locator('.bilanz .list-item').count() === 4, `bilanz desktop: a click changes the Gebiet beside the feed, which stays (${other})`);
+  ok(Math.hypot(after[0] - before[0], after[1] - before[1]) > 0.0005, `bilanz desktop: the map goes to it (${before} to ${after})`);
+  const free = await page.evaluate(() => { const [sheet, top] = ['.sheet.open', '.top'].map((s) => document.querySelector(s).getBoundingClientRect()); return sheet.left - top.right; });
+  ok(free >= 0, `bilanz desktop: the search stays free (${free} px)`);
+  await beside.locator('button.zeit').first().click();
+  await page.locator('.lauf-sheet').waitFor();
+  ok(await page.locator('.panel').count() === 0, 'bilanz desktop: the list stays away while a Lauf from the feed is open');
+  await page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).click();
+  await beside.waitFor();
+  ok((await chosen()).join() === other, 'bilanz desktop: back from the Lauf the same Gebiet stands beside the feed');
+  for (const before of ['open', 'closed']) {
+    await page.locator('.rail-nav').getByRole('button', { name: 'Gebiete' }).click();
+    const there = await page.locator('.panel').waitFor({ timeout: 4000 }).then(() => true, () => false);
+    ok(there && await page.locator('.sheet.open').count() === 0, `bilanz desktop: the rail goes to the list, which was ${before}, and the feed closes`);
+    if (before === 'open') {
+      await page.locator('.panel').getByRole('button', { name: 'Liste schließen' }).click();
+      await feed();
+    }
+  }
+  ok(errors.length === 0, `bilanz desktop: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
 // the frame of the places (docs/ARCHITEKTUR.md §5c): what lies under an open one, and where the keyboard goes
 {
   const { context, page, errors } = await open(390, 700, 'Leitung der Aktion', false, { alone: true });
