@@ -289,6 +289,24 @@ fn notes_held(rig: &Rig) -> Option<usize> {
     rig.device.sheet(&blatt("h1")).map(|s| s.notes.len())
 }
 
+/// A sheet fetched with the rights she had comes after the snapshot that was cut by the ones she has now, at the same position: no entry told of it.
+#[test]
+fn a_sheet_from_before_the_rights_changed_leaves_no_notes_behind() {
+    let mut rig = before_a_note();
+    rig.who = fm_domain::Caller::new("hugo", admin().access);
+    let late = rig.page(&blatt("h1")).expect("read with the old rights");
+    assert!(late.notes);
+    rig.who = helper("hugo");
+    let dos = rig.device.frame(fm_protocol::ServerMsg::Resync { head: 0, floor: 0 }, rig.now);
+    rig.run(dos);
+    let snapshot = rig.snapshot().expect("a snapshot");
+    let dos = rig.device.got_snapshot(snapshot, rig.now);
+    rig.run(dos);
+    let dos = rig.device.got_sheet(late, rig.now);
+    rig.run(dos);
+    assert_eq!(notes_held(&rig), Some(0));
+}
+
 /// The app is killed after he took the Gebiet over and before its notes came: they come when it runs again.
 #[test]
 fn the_notes_come_also_when_the_app_was_killed_before_they_did() {

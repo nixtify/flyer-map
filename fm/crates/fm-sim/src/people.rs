@@ -59,7 +59,19 @@ impl Sim {
                 .note(Some(note.id), &note.blatt, &note.key, note.flag, &note.text, note.pin.as_ref(), note.deleted, now)
                 .map(|(_, dos)| dos)
                 .unwrap_or_default(),
-            other => phone.device.act(other, now).1,
+            other => {
+                // (whoever draws a Gebiet works in it at once: it opens before the server knows it)
+                let drawn = match &other {
+                    Body::Gebiet { gebiet } if gebiet.base_rev == 0 => Some(BlattId::own(&gebiet.id)),
+                    _ => None,
+                };
+                let mut dos = phone.device.act(other, now).1;
+                if let Some(blatt) = drawn.filter(|b| phone.device.may_in(fm_domain::Action::Read, b, now)) {
+                    phone.open.insert(blatt.clone());
+                    dos.extend(phone.device.open(&blatt, now));
+                }
+                dos
+            }
         };
         self.count("acts");
         self.stands(p, &marked);
