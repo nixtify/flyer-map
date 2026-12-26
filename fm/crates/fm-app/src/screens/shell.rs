@@ -269,8 +269,9 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             class="shell"
             class:phone=phone
             class:desktop=move || !phone.get()
-            class:with-list=move || ui.studio.get() && !phone.get()
+            class:with-list=move || ui.list_shown() && !phone.get()
             class:with-sheet=move || open.get() && !phone.get()
+            class:spread=move || ui.spread()
             class:working=move || ui.working.with(Option::is_some)
             class:left-hand=move || ui.left_hand.get()
             class:bare=move || ui.bare.get()
@@ -281,7 +282,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             <MapView core=core ui=ui on_tap=on_tap on_stroke=on_stroke />
             <Show when=move || !phone.get()>
                 <NavRail ui=ui />
-                <Show when=move || ui.studio.get()>
+                <Show when=move || ui.list_shown()>
                     <aside class="panel" aria-label=t().navigation_liste()>
                         <Section core=core ui=ui />
                     </aside>
