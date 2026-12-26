@@ -21,6 +21,8 @@ pub struct Seat {
     signed: bool,
     /// It leads, and said that another one should.
     away: bool,
+    /// Somebody has led here since the person signed in: if the device no longer says who, they signed out.
+    known: bool,
     events: Option<WindowListenerHandle>,
 }
 
@@ -106,7 +108,7 @@ impl Remote {
     pub(super) fn sit_down(&mut self, core: Core, node: &str) -> bool {
         let Some(ask) = ask(core, self.key("writer"), false) else { return false };
         let events = window_event_listener(leptos::ev::storage, move |e| core.stored_elsewhere(e.key(), e.new_value()));
-        self.seat = Some(Seat { node: node.to_string(), errands: Errands::default(), ask, signed: false, away: false, events: Some(events) });
+        self.seat = Some(Seat { node: node.to_string(), errands: Errands::seated(now()), ask, signed: false, away: false, known: false, events: Some(events) });
         true
     }
 
@@ -121,7 +123,10 @@ impl Remote {
         let notes = self.key("note");
         let Some(seat) = self.seat.as_mut() else { return Ok(()) };
         match errand {
-            Some(Errand::Leave(n, note)) => store::keep_outbox(&format!("{notes}/{}-{n}", seat.node), &serde_json::to_string(&note).unwrap_or_default()),
+            Some(Errand::Leave(n, note)) => {
+                let left = store::keep_outbox(&format!("{notes}/{}-{n}", seat.node), &serde_json::to_string(&note).unwrap_or_default());
+                left.inspect_err(|()| seat.errands.not_left())
+            }
             Some(Errand::Relieve) => {
                 fm_diag::count("sync.tab.relieved", 1);
                 seat.ask.end();
@@ -132,6 +137,13 @@ impl Remote {
             }
             None => Ok(()),
         }
+    }
+
+    /// Another tab leads. What the device had no room for is in no stored outbox: it is handed over at once.
+    fn step_back(&mut self, core: Core, device: &mut fm_client::Device, at: u64) {
+        device.step_back(self.stored.clone(), self.stored_outbox().unwrap_or_default(), at);
+        // (no room still: tried again as time passes)
+        let _ = self.hand_over(core, device);
     }
 
     /// The notes on the device, by key.
@@ -162,13 +174,18 @@ impl Remote {
 
 /// Before anything happens to the device: a tab that no longer leads steps back. `None`: what the
 /// person kept here was taken off the device (they signed out in another tab).
-pub(super) fn look(inner: &mut Inner, at: u64) -> Option<()> {
+pub(super) fn look(inner: &mut Inner, core: Core, at: u64) -> Option<()> {
     let Inner { server: Server::Remote(r), device, .. } = inner else { return Some(()) };
-    if !device.leads() || r.may_write(device) {
-        return Some(());
+    let led = store::read_small(&r.key("who")).is_some();
+    if let Some(seat) = r.seat.as_mut() {
+        seat.known |= led;
+        if seat.known && !led {
+            return None;
+        }
     }
-    store::read_small(&r.key("who"))?;
-    device.step_back(r.stored.clone(), r.stored_outbox().unwrap_or_default(), at);
+    if device.leads() && !r.may_write(device) {
+        r.step_back(core, device, at);
+    }
     Some(())
 }
 
@@ -221,14 +238,14 @@ impl Core {
     fn wait_again(self) {
         let _ = self.change(|inner, at| {
             let Inner { server: Server::Remote(r), device, .. } = inner else { return ((), Vec::new()) };
-            let (name, stored) = (r.key("writer"), r.stored_outbox().unwrap_or_default());
+            let name = r.key("writer");
             let Some(seat) = r.seat.as_mut() else { return ((), Vec::new()) };
             seat.signed = false;
             if let Some(ask) = ask(self, name, false) {
                 seat.ask = ask;
             }
             if device.leads() {
-                device.step_back(r.stored.clone(), stored, at);
+                r.step_back(self, device, at);
             }
             ((), Vec::new())
         });

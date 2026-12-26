@@ -92,6 +92,18 @@ impl Core {
         }
     }
 
+    /// The person did something in this tab: a new start of the app goes on with the Lauf they are out with here.
+    pub(super) fn keep_lauf(self) {
+        INNER.with(|i| {
+            if let Some(Inner { server: Server::Remote(r), device, .. }) = i.borrow_mut().as_mut() {
+                // (never ahead of the outbox, which may hold the command that starts it)
+                if store::outbox_safe() {
+                    r.keep_lauf(&device.outbox().lauf, true);
+                }
+            }
+        });
+    }
+
     pub fn with_remote(self, f: impl FnOnce(&mut remote::Remote)) {
         INNER.with(|i| {
             if let Some(Inner { server: Server::Remote(r), .. }) = i.borrow_mut().as_mut() {

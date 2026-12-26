@@ -37,7 +37,7 @@ pub struct Remote {
     /// ([`StoredOutbox::keeping`]).
     pub stored_cursor: u64,
     pub stored: StoredOutbox,
-    /// The Lauf the person is out with in this tab, as last kept.
+    /// The Lauf the person is out with in this tab, as last seen by [`Remote::keep_lauf`].
     lauf: Option<fm_domain::LaufId>,
     /// This tab among the others of this browser; `None` where they cannot be told apart.
     pub(super) seat: Option<super::tabs::Seat>,
@@ -96,12 +96,15 @@ impl Remote {
         storage()?.get_item(&self.key("out")).ok().flatten().and_then(|t| serde_json::from_str(&t).ok())
     }
 
-    /// Each tab is out with a Lauf of its own; an app that starts goes on with the one of the tab where the person last did something. (A tab that is out
-    /// with none says so only once: it may be one that merely looks on.)
-    fn keep_lauf(&mut self, lauf: &Option<fm_domain::LaufId>) {
-        let text = serde_json::to_string(lauf).unwrap_or_default();
-        let news = self.lauf != *lauf || (lauf.is_some() && store::read_small(&self.key("lauf")).as_ref() != Some(&text));
-        if news && store::put_small(&self.key("lauf"), &text) {
+    /// Each tab is out with a Lauf of its own; an app that starts goes on with the one of the tab where the person last went out, marked or wrote a
+    /// note (`acted`). Without that a tab only changes what it kept itself: the person may be out with another one in the tab they use.
+    pub(super) fn keep_lauf(&mut self, lauf: &Option<fm_domain::LaufId>, acted: bool) {
+        let text = |lauf: &Option<fm_domain::LaufId>| serde_json::to_string(lauf).unwrap_or_default();
+        let key = self.key("lauf");
+        let (new, last) = (text(lauf), store::read_small(&key));
+        let own = last.as_ref().is_none_or(|last| *last == text(&self.lauf));
+        let due = (own || (acted && lauf.is_some())) && last.unwrap_or_else(|| text(&None)) != new;
+        if !due || store::put_small(&key, &new) {
             self.lauf = lauf.clone();
         }
     }
@@ -316,7 +319,7 @@ pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::
         // another tab leads: it stores the outbox and the copy
         Do::SaveOutbox if !device.leads() => {
             let left = remote.hand_over(core, device);
-            remote.keep_lauf(&device.outbox().lauf);
+            remote.keep_lauf(&device.outbox().lauf, false);
             return left.err().and_then(|()| no_room());
         }
         Do::SaveBase if !device.leads() => {}
@@ -326,7 +329,7 @@ pub fn carry_out(remote: &mut Remote, core: Core, what: Do, device: &fm_client::
             let json = serde_json::to_string(&out).unwrap_or_default();
             if store::keep_outbox(&remote.key("out"), &json).is_ok() {
                 remote.stored = out;
-                remote.keep_lauf(&device.outbox().lauf);
+                remote.keep_lauf(&device.outbox().lauf, false);
             } else {
                 return no_room();
             }

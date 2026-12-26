@@ -237,3 +237,27 @@ fn the_tab_the_person_sees_takes_over_from_one_in_the_background() {
     assert_eq!(errands.tick(&second.device, true, true, second.now), Some(Errand::Relieve));
     assert_eq!(errands.tick(&second.device, true, true, second.now + 250), None, "asked once, not at every turn");
 }
+
+/// The device had no room for what was done here: this tab alone holds it, and tries again also when the person no longer sees it.
+#[test]
+fn what_found_no_room_is_handed_over_again_even_by_a_tab_nobody_sees() {
+    let first = Rig::live(anna());
+    let mut second = follower(&first);
+    let mut errands = Errands::default();
+    second.mark("a1", 1, Status::Completed);
+    let (_, note) = left(errands.hand_over(&second.device, second.now));
+    let later = second.now + 1_500;
+    assert_eq!(errands.tick(&second.device, false, false, later), None, "a note that lies there is enough");
+    errands.not_left();
+    assert_eq!(errands.tick(&second.device, false, false, later - 1), None, "not at every beat");
+    assert_eq!(left(errands.tick(&second.device, false, false, later)).1, note);
+}
+
+/// The last leader closed while it was not seen. Whoever opens the app next gets the lock from the browser and need not take it.
+#[test]
+fn a_tab_that_just_sat_down_waits_a_moment_for_the_lock() {
+    let second = follower(&Rig::live(anna()));
+    let mut errands = Errands::seated(second.now);
+    assert_eq!(errands.tick(&second.device, true, true, second.now + 1_499), None);
+    assert_eq!(errands.tick(&second.device, true, true, second.now + 1_500), Some(Errand::Relieve));
+}

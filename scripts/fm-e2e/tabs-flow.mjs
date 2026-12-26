@@ -82,8 +82,8 @@ const setOnline = async (on, ...tabs) => {
   online = on;
   if (!on) for (const t of tabs) for (const ws of t.sockets) { await ws.close(); t.sockets.delete(ws); }
 };
-/** Mark a house nobody marked yet. */
-async function mark({ page }) {
+/** Tap a house nobody marked yet. Answers its number on the map. */
+async function tap({ page }) {
   const key = await page.evaluate((taken) => {
     const m = window.__fmMap;
     const f = window.__field.all('houses').find((x) => !taken.includes(x.key));
@@ -94,6 +94,14 @@ async function mark({ page }) {
   await sleep(500);
   const box = await page.locator('.maplibregl-canvas').boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  return key;
+}
+/** Mark a house nobody marked yet. */
+async function mark(t) {
+  return named(t, await tap(t));
+}
+/** The key of the house tapped last, as soon as its mark is on the device. */
+async function named({ page }, key) {
   // (what was just marked waits on the device for the next beat: in the outbox, or in a note)
   let house;
   await until('the mark on the device', async () => {
@@ -103,6 +111,14 @@ async function mark({ page }) {
   used.set(house, key);
   await shows({ page }, house);
   return house;
+}
+/** Out with a new Lauf from the list. */
+async function startLauf({ page }) {
+  await page.locator('.panel .list-item:has-text("Nordstadt")').click();
+  await page.getByRole('button', { name: 'Lauf starten' }).first().click();
+  await page.getByText('Wer darf mitmachen?').waitFor();
+  await page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
+  await page.waitForSelector('.workbar[role=region], .bench');
 }
 const shows = ({ page }, house) => page.waitForFunction((k) => window.__field.state('houses', k).s === 1, used.get(house), { timeout: 10000 });
 const times = (t, key) => t.sent.filter((m) => m.key === key).length;
@@ -180,13 +196,27 @@ const k = await mark(back);
 await until('the mark at the server', () => atServer(k), 30000);
 ok(times(front, k) === 1 && times(back, k) === 0, 'and keeps the lead while both are seen');
 
+// the device has no room, and the person goes on in another tab: what only the one put away holds reaches the server all the same
+await setOnline(false, front, back);
+await front.page.evaluate(() => {
+  window.full = true;
+  const set = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (name, v) { if (window.full && /^fm7.(out|note)/.test(name)) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, name, v); };
+});
+const tapped = await tap(front);
+const before = await leader();
+await hide(front, true);
+await until('the other tab to lead', async () => (await leader()) !== before);
+await setOnline(true);
+await front.page.evaluate(() => { window.full = false; });
+const n = await named(front, tapped);
+await until('the mark at the server', () => atServer(n), 60000);
+ok(times(back, n) === 1 && times(front, n) === 0, 'what a tab put away had no room for is handed over as soon as there is');
+await hide(front, false);
+
 // out with a Lauf in one tab; another is opened, which goes on in it, and is left without a word: the first is out all the same
-await first.page.getByRole('button', { name: 'Fertig' }).first().click();
-await first.page.locator('.panel .list-item:has-text("Nordstadt")').click();
-await first.page.getByRole('button', { name: 'Lauf starten' }).first().click();
-await first.page.getByText('Wer darf mitmachen?').waitFor();
-await first.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
-await first.page.waitForSelector('.workbar[role=region], .bench');
+await first.page.getByRole('button', { name: 'Fertig', exact: true }).first().click();
+await startLauf(first);
 const laufOf = (house) => [first, second].flatMap((t) => t.sent).find((m) => m.key === house)?.lauf;
 const h = await mark(first);
 await until('the mark at the server', () => atServer(h), 30000);
@@ -203,8 +233,29 @@ await third.page.close();
 const goesOn = await first.page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((name) => name.startsWith('fm7/lauf/'))));
 ok(JSON.parse(goesOn) === lauf, 'and a new start would go on in it');
 
+// a tab goes on in the Lauf and is put away; the Lauf ends and the person is out with the next one in the first: the tab put away changes nothing
+const out = async (page) => { await page.waitForSelector('.bench, .workbar[role=region]'); };
+const idle = await tab(out);
+await hide(idle, true);
+const ended = await call('POST', `/v6/aktionen/${aktion}/push`, { body: { commands: [{ cid: 'tabs-end', body: { t: 'run-end', id: lauf } }] } });
+ok(ended.json.answers[0].verdict.t === 'accepted', 'the Lauf is ended');
+await first.page.getByRole('button', { name: 'Fertig', exact: true }).first().click();
+await startLauf(first);
+const l = await mark(first);
+await until('the mark at the server', () => atServer(l), 30000);
+const next = laufOf(l);
+ok(next && next !== lauf, 'a mark carries the next Lauf');
+await sleep(3000);
+const fresh = await tab(out);
+const m = await mark(fresh);
+await until('the mark at the server', () => atServer(m), 30000);
+ok(laufOf(m) === next, 'and a new start goes on in that one');
+await fresh.page.close();
+await idle.page.close();
+
+
 // signed out in one tab: nothing of the person stays on the device, whatever the other tab still does
-await second.page.getByRole('button', { name: 'Fertig' }).first().click();
+await second.page.getByRole('button', { name: 'Fertig', exact: true }).first().click();
 await second.page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
 await second.page.getByText('Andere Aktion wählen').click();
 await second.page.getByRole('button', { name: 'Abmelden', exact: true }).click();

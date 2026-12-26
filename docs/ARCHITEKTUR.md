@@ -199,7 +199,7 @@ Gerät (Browser)                                       Cloudflare
   lassen einen verdeckten nur einmal je Minute laufen. Er übernimmt, sobald der führende sagt, dass er verdeckt ist oder nicht mehr senden kann, oder
   einen Zettel 1,5 s liegen lässt.
   Mit welchem Lauf die Person unterwegs ist, hält jeder Tab für sich. Ein neuer Start macht mit dem des Tabs weiter, in
-  dem die Person zuletzt etwas getan hat.
+  dem die Person zuletzt losgegangen ist, markiert oder eine Notiz geschrieben hat; ein Tab, in dem niemand etwas tut, ändert daran nichts.
   Jeder Tab hat bei jedem Start einen eigenen Namen in seinen Stempeln. Ohne Web Locks (alte Browser) führt jeder Tab für sich.
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
 

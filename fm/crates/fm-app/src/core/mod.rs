@@ -167,7 +167,7 @@ impl Core {
         let out = INNER.with(|i| {
             let mut guard = i.borrow_mut();
             let inner = guard.as_mut()?;
-            if tabs::look(inner, at).is_none() {
+            if tabs::look(inner, self, at).is_none() {
                 return Some(None);
             }
             let (value, dos) = f(inner, at);
@@ -216,11 +216,12 @@ impl Core {
 
     pub fn mark(self, gebiet: &GebietId, keys: &[Key], status: Status) -> Result<(), Reason> {
         let blatt = BlattId::own(gebiet);
-        self.change(|inner, at| match inner.device.mark(&blatt, keys, status, at) {
+        let marked = self.change(|inner, at| match inner.device.mark(&blatt, keys, status, at) {
             Ok(dos) => (Ok(()), dos),
             Err(reason) => (Err(reason), Vec::new()),
-        })
-        .unwrap_or(Err(Reason::NotFound))
+        });
+        self.keep_lauf();
+        marked.unwrap_or(Err(Reason::NotFound))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -234,11 +235,12 @@ impl Core {
         pin: Option<&fm_domain::note::Pin>,
         deleted: bool,
     ) -> Result<NoteId, Reason> {
-        self.change(|inner, at| match inner.device.note(id, &BlattId::own(gebiet), key, flag, text, pin, deleted, at) {
+        let noted = self.change(|inner, at| match inner.device.note(id, &BlattId::own(gebiet), key, flag, text, pin, deleted, at) {
             Ok((id, dos)) => (Ok(id), dos),
             Err(reason) => (Err(reason), Vec::new()),
-        })
-        .unwrap_or(Err(Reason::NotFound))
+        });
+        self.keep_lauf();
+        noted.unwrap_or(Err(Reason::NotFound))
     }
 
     /// Would the rules take this now? (Judged on the device, at once; the server decides.)
@@ -269,6 +271,7 @@ impl Core {
     /// Out with this Lauf, or with none: the others see it (FEATURES.md N5).
     pub fn join_lauf(self, lauf: Option<fm_domain::LaufId>) {
         let _ = self.change(|inner, _| ((), inner.device.join(lauf)));
+        self.keep_lauf();
     }
 
     /// The houses and streets of a Gebiet: put together once from its pinned pieces on the background thread, then kept. `None` until

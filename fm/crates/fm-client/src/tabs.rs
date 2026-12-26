@@ -218,6 +218,11 @@ pub struct Errands {
 }
 
 impl Errands {
+    /// A tab that just sat down: the lock may be its own in a moment, whatever the last leader said before it closed.
+    pub fn seated(now: u64) -> Errands {
+        Errands { relieved_at: now, ..Errands::default() }
+    }
+
     fn leave(&mut self, note: Untold, now: u64) -> Errand {
         self.n += 1;
         self.left = Some((self.n, note.clone()));
@@ -238,7 +243,9 @@ impl Errands {
         if device.leads() || !shown || device.is_shut() {
             // a tab that was put away starts counting when it is looked at again; one that is out has nothing to lead
             self.since = None;
-            return None;
+            // but what the device had no room for is held by this tab alone: it tries again, seen or not
+            let again = self.left.is_none() && !device.is_shut() && now.saturating_sub(self.asked_at) >= ANSWER_MS;
+            return if again { self.hand_over(device, now) } else { None };
         }
         // (the lock takes a moment to come)
         if away && now.saturating_sub(self.relieved_at) >= ANSWER_MS {
@@ -256,6 +263,11 @@ impl Errands {
                 due.then(|| self.leave(Untold::default(), now))
             }),
         }
+    }
+
+    /// The device had no room for the last note.
+    pub fn not_left(&mut self) {
+        self.left = None;
     }
 
     /// The leader took a note of this tab.
