@@ -226,6 +226,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const loop = Array.from({ length: 24 }, (_, i) => [cx + 70 * Math.cos((i / 23) * 2 * Math.PI), cy + 70 * Math.sin((i / 23) * 2 * Math.PI)]);
   await page.mouse.move(loop[0][0], loop[0][1]);
   await page.mouse.down();
+  await page.waitForTimeout(260);
   for (const [x, y] of loop.slice(1, 12)) await page.mouse.move(x, y);
   await page.waitForTimeout(250);
   ok(await page.locator('.bench.away').count() === 1, `${w}: the bench steps away while a finger draws`);
@@ -277,6 +278,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const ring = Array.from({ length: 24 }, (_, i) => [lx + 90 * Math.cos((i / 23) * 2 * Math.PI), ly + 90 * Math.sin((i / 23) * 2 * Math.PI)]);
   await page.mouse.move(ring[0][0], ring[0][1]);
   await page.mouse.down();
+  await page.waitForTimeout(260);
   for (const [x, y] of ring.slice(1)) await page.mouse.move(x, y);
   await page.mouse.up();
   const followed = await page.waitForFunction((w) => [...document.querySelectorAll('.panel .list-item')].some((r) => r.textContent.includes('Nordstadt') && r.textContent !== w), was, { timeout: 8000 }).then(() => true, () => false);
@@ -915,6 +917,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const line = Array.from({ length: 16 }, (_, i) => [560 + i * 14, y0]);
   await page.mouse.move(line[0][0], line[0][1]);
   await page.mouse.down();
+  await page.waitForTimeout(260);
   for (const [x, y] of line.slice(1)) await page.mouse.move(x, y);
   await page.waitForTimeout(200);
   const live = await page.evaluate(([x, y]) => {
@@ -2752,6 +2755,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const loop = Array.from({ length: 24 }, (_, i) => [mx + 70 * Math.cos((i / 23) * 2 * Math.PI), my + 70 * Math.sin((i / 23) * 2 * Math.PI)]);
   await page.mouse.move(...loop[0]);
   await page.mouse.down();
+  await page.waitForTimeout(260);
   for (const p of loop.slice(1)) await page.mouse.move(...p);
   await page.mouse.up();
   await page.waitForFunction((p) => window.__fmMap.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p > p, was, { timeout: 8000 }).catch(() => {});
@@ -3016,6 +3020,66 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const alone = await words(first.named + 0.2);
   ok(asked > 0 && alone.said === near.said, `words: without the letters of the street map they are there all the same (asked ${asked} times, ${JSON.stringify(alone.said)})`);
   ok(errors.length === 0, `words: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 37. the mouse on a desktop does as the finger does (owner, 2026-12-26): with every tool it moves the map when it moves at once and marks nothing;
+//     with Wischen and Lasso it draws once it has rested a moment, shown by the ring, and then the map stays
+{
+  const { context, page, errors } = await open(1280, 800, 'Mitglied', false, { alone: true });
+  await work(page);
+  await page.waitForTimeout(600);
+  const centre = () => page.evaluate(() => window.__fmMap.getCenter().toArray().join());
+  const count = (name) => page.evaluate((name) => JSON.parse(window.__fmDiag()).counters[name] ?? 0, name);
+  const seq = () => page.evaluate(() => document.querySelector('.bench-flash')?.dataset.seq ?? null);
+  const states = () => page.evaluate(() => JSON.stringify(window.__field.all('houses').concat(window.__field.all('dots')).map((f) => [f.key, f.s ?? null]).sort()));
+  // the middle of the map beside the list
+  const list = await rect(page, '.panel');
+  const [mx, my] = [(list.x + list.w + 1280) / 2, 456];
+  const drag = async (dx, dy) => { await page.mouse.move(mx, my); await page.mouse.down(); await page.mouse.move(mx + dx, my + dy, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(500); };
+  for (const [key, name] of [['t', 'Tippen'], ['w', 'Wischen'], ['s', 'Strecke'], ['l', 'Lasso'], ['a', 'Ansehen']]) {
+    await page.keyboard.press(key);
+    ok((await tool(page)) === `Werkzeug: ${name}`, `mouse: ${name} in the hand`);
+    const [was, before] = [await centre(), await states()];
+    await drag(60, 40);
+    const there = await centre();
+    await drag(-60, -40);
+    ok(there !== was && await states() === before && await seq() === null, `mouse: ${name}: dragged at once, it moves the map and marks nothing`);
+  }
+  // (each with a status of its own: a house that has it already is not set again)
+  for (const [key, name, status] of [['w', 'Wischen', '2'], ['l', 'Lasso', '3']]) {
+    await page.keyboard.press(key);
+    await page.keyboard.press(status);
+    const [was, flash, taps] = [await centre(), await seq(), await count('marking.tap')];
+    // a closed loop: it ends where it began, which is no tap on what is there
+    const loop = Array.from({ length: 30 }, (_, i) => [mx + 110 * Math.cos((i / 29) * 2 * Math.PI), my + 110 * Math.sin((i / 29) * 2 * Math.PI)]);
+    await page.mouse.move(...loop[0]);
+    await page.mouse.down();
+    await page.waitForTimeout(260);
+    ok(await page.locator('.map .fm-arm.on').count() === 1, `mouse: ${name}: held still, the ring shows that the tool has it`);
+    for (const p of loop.slice(1)) await page.mouse.move(...p);
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    const [stays, sets, tapped] = [await centre() === was, await seq() !== flash, await count('marking.tap') - taps];
+    ok(stays && sets && tapped === 0, `mouse: ${name}: then it draws and sets, the map stays (stays ${stays}, sets ${sets}, taps ${tapped})`);
+    await drag(50, 30);
+    ok(await centre() !== was, `mouse: ${name}: after that it moves the map again`);
+  }
+  // let go outside the map: the stroke is over, and the mouse draws nothing on its way back
+  await page.keyboard.press('w');
+  await page.keyboard.press('1');
+  await page.mouse.move(mx, my);
+  await page.mouse.down();
+  await page.waitForTimeout(260);
+  await page.mouse.move(list.x + list.w / 2, my, { steps: 10 });
+  const flash = await seq();
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  const over = await seq();
+  await page.mouse.move(mx, my, { steps: 6 });
+  await page.waitForTimeout(300);
+  ok(over !== flash && await seq() === over && await page.locator('.bench.away').count() === 0, `mouse: let go beside the map, the stroke is over (${flash} -> ${over})`);
+  ok(errors.length === 0, `mouse: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

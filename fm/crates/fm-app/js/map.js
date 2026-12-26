@@ -119,20 +119,14 @@ export function unproject(map, x, y) { const l = map.unproject([x, y]); return n
 export function project(map, lng, lat) { const p = map.project([lng, lat]); return new Float64Array([p.x, p.y]); }
 /** `[lng, lat, zoom, bearing]`. */
 export function view(map) { const c = map.getCenter(); return new Float64Array([c.lng, c.lat, map.getZoom(), map.getBearing()]); }
-/** Does the mouse move the map? Off while a stroke tool is in the hand (the mouse draws then). */
-export function dragPan(map, on) {
-  map.dragPan.enable();
-  if (on) map.dragPan._mousePan.enable(); else map.dragPan._mousePan.disable();
-}
-
 /**
- * Do fingers move the map? Off only while a finger draws (taken by a stroke tool after resting); a second finger ends the drawing and turns
- * it back on (`strokes.rs`), so two fingers always move the map. MapLibre's touch pan asks `_shouldBePrevented` (its rule for cooperative
- * gestures) on every move.
+ * Does one finger or the mouse move the map? Not while it draws (taken by a stroke tool after resting, `strokes.rs`). A second finger ends the
+ * drawing and turns it back on, so two fingers always move the map. MapLibre's touch pan asks `_shouldBePrevented` (its rule for cooperative
+ * gestures) on every move; its mouse pan lets go of a drag it has begun when it is switched off.
  */
-export function fingerPan(map, on) {
-  const touch = map.dragPan._touchPan;
-  if (on) delete touch._shouldBePrevented; else touch._shouldBePrevented = () => true;
+export function oneMoves(map, on) {
+  const { _touchPan: touch, _mousePan: mouse } = map.dragPan;
+  if (on) { delete touch._shouldBePrevented; mouse.enable(); } else { touch._shouldBePrevented = () => true; mouse.disable(); }
 }
 
 export function zoomBy(map, delta) { map.zoomTo(map.getZoom() + delta, { duration: 200 }); }

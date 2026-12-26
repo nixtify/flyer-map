@@ -21,7 +21,7 @@ pub enum Tool {
 }
 
 impl Tool {
-    /// Tools that draw with one finger (the map moves with two).
+    /// Tools that draw with one finger or the mouse, once it has rested a moment.
     pub fn strokes(self) -> bool {
         matches!(self, Tool::Brush | Tool::Lasso)
     }
