@@ -3,7 +3,7 @@
 use crate::{
     app::state::{Place, Ui},
     core::{
-        meldung::{self, Filter, Not, Reported},
+        meldung::{self, Filter, Not, Reported, Whole},
         Core,
     },
     text::t,
@@ -23,7 +23,7 @@ pub enum Load {
 pub struct Open {
     pub id: String,
     /// `None`: asked, no answer yet.
-    pub got: Option<Result<(Reported, Option<String>), Not>>,
+    pub got: Option<Result<Whole, Not>>,
     /// Beside the list: its log stands there instead.
     pub log: bool,
 }
@@ -120,7 +120,7 @@ impl Board {
         spawn_local(async move {
             let got = meldung::one(&id).await;
             match &got {
-                Ok((m, _)) => board.list.update(|l| l.iter_mut().filter(|x| x.id == id).for_each(|x| x.clone_from(m))),
+                Ok(Whole { meldung: m, .. }) => board.list.update(|l| l.iter_mut().filter(|x| x.id == id).for_each(|x| x.clone_from(m))),
                 Err(Not::There) => board.list.update(|l| l.retain(|x| x.id != id)),
                 Err(Not::Reached) => {}
             }
@@ -171,7 +171,7 @@ impl Board {
             self.open.update(|o| {
                 let Some(open) = o else { return };
                 match (answer, &mut open.got) {
-                    (Ok(m), Some(Ok((there, _)))) => there.clone_from(m),
+                    (Ok(m), Some(Ok(there))) => there.meldung.clone_from(m),
                     (Err(why), got) => *got = Some(Err(*why)),
                     _ => {}
                 }

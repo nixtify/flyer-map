@@ -28,3 +28,9 @@
 /* (the search keeps its height however long the list is) */
 .meldungen.wide > .meldungen-list > * { flex: none; }
 .meldungen-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+/* the picture that goes along: as wide as there is room, tapped in its own size */
+.meldung-bild { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--shape-md); overflow: hidden; background: var(--surface-high); cursor: zoom-in; }
+.meldung-bild img { display: block; max-width: 100%; max-height: 24rem; margin-inline: auto; }
+.meldung-bild.large { overflow: auto; cursor: zoom-out; }
+.meldung-bild.large img { max-width: none; max-height: none; }
+.meldung-gewaehlt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0.5rem; }

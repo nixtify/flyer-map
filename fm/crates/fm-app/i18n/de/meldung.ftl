@@ -107,3 +107,9 @@ meldung-zeitraum = Zeitraum
 # $von (String) - Tag und Uhrzeit
 # $bis (String) - Tag und Uhrzeit
 meldung-von-bis = { $von } bis { $bis }
+meldung-screenshot = Screenshot
+meldung-screenshot-pruefen = Stehen Namen darauf?
+meldung-screenshot-gross = Screenshot groß zeigen
+meldung-screenshot-entfernen = Screenshot entfernen
+meldung-screenshot-zu-gross = Dieses Bild ist zu groß.
+meldung-screenshot-geht-nicht = Dieses Bild lässt sich nicht öffnen.
