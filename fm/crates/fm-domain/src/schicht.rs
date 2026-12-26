@@ -29,7 +29,8 @@ pub struct Schicht {
 pub enum Geltung {
     /// Taken back, or counted again (`gilt`), by the Lauf of revision `rev`.
     Stand { rev: u64, gilt: bool },
-    /// Dropped for good with everything until `bis`, its end (ms): such marks are not even kept.
+    /// Dropped for good, with every mark the server had put in it. `bis`, its end (ms), is for what comes later: a mark from after it was made in no
+    /// Lauf and stays.
     Weg { bis: u64 },
 }
 
@@ -61,6 +62,10 @@ impl Mark {
         for layer in layers {
             // (what was said in no Lauf is never taken back, a removal least of all: nothing beneath it counts again)
             let cuts = layer.lauf.is_none();
+            // (the same edit once more, put in another Lauf by now: it stays where it was first)
+            if kept.iter().any(|k| k.op == layer.op) {
+                continue;
+            }
             if cuts || !kept.iter().any(|k| k.lauf == layer.lauf) {
                 kept.push(layer);
             }

@@ -14,6 +14,8 @@ pub const MAX_RING_POINTS: usize = 1_000;
 pub const COLORS: u8 = 32;
 /// People counted by hand in a Lauf.
 pub const MAX_PERSONS: u16 = 999;
+/// Devices that collect along in one Lauf. (Every mark in it writes the Lauf again, with all of them.)
+pub const MAX_MIT: usize = 50;
 /// How often the people or the pauses of one Lauf can change.
 pub const MAX_RUN_CHANGES: usize = 100;
 /// A device clock this far ahead of the server is refused (10 minutes): a broken clock must not win every race.

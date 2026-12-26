@@ -95,18 +95,18 @@ fn a_page_that_arrives_late_is_completed_by_what_came_meanwhile() {
 fn the_same_entries_again_change_nothing() {
     let mut rig = Rig::live(helper("hugo"));
     let head = rig.server.head();
-    rig.other(&helper("heidi"), Body::Collect { gebiet: gebiet("h1") });
+    rig.other(&helper("heidi"), collect("s1", "h1"));
     rig.beat();
-    rig.other(&helper("heidi"), Body::Release { gebiet: gebiet("h1") });
+    rig.other(&helper("heidi"), release("h1"));
     rig.beat();
-    assert_eq!(rig.device.world().gebiet(&gebiet("h1")).and_then(|g| g.collected.clone()), None);
+    assert_eq!(rig.device.world().sammelt("heidi"), None);
     let Ok(fm_protocol::Catchup::Entries { mut entries, .. }) = rig.server.catchup(&rig.who, head, 10, rig.now) else { panic!("entries") };
     // the frame with the taking arrives a second time
     entries.truncate(1);
-    assert_eq!(entries[0].event.kind(), "collected");
+    assert_eq!(entries[0].event.kind(), "lauf-set");
     let dos = rig.device.frame(ServerMsg::Entries { from: head, entries, head: head + 1 }, rig.now);
     rig.run(dos);
-    assert_eq!(rig.device.world().gebiet(&gebiet("h1")).and_then(|g| g.collected.clone()), None, "an entry it has is skipped: the Gebiet is not taken again");
+    assert_eq!(rig.device.world().sammelt("heidi"), None, "an entry it has is skipped: the Gebiet is not taken again");
     assert_eq!(rig.device.cursor(), rig.server.head());
 }
 
@@ -225,11 +225,11 @@ fn an_edit_answered_while_the_copy_is_not_yet_written_survives_a_kill_between_th
 }
 
 #[test]
-fn a_sonder_marker_shows_at_once_and_is_one_once_the_server_has_it() {
-    use fm_domain::note::{Pin, PinStatus};
+fn a_sondermarker_shows_at_once_and_is_one_once_the_server_has_it() {
+    use fm_domain::note::{Pin, PinArt, PinStatus, Punkt};
     let mut rig = Rig::live(anna());
     rig.open("a1");
-    let pin = Pin { title: "Altpapier".into(), status: PinStatus::Open };
+    let pin = Pin { art: PinArt::Vergessen, title: String::new(), punkt: None, status: PinStatus::Open };
     let (id, dos) = rig.device.note(None, &blatt("a1"), &house(1), None, "Hof", Some(&pin), false, rig.now).expect("taken");
     rig.run(dos);
     let shown = |rig: &Rig| rig.device.sheet(&blatt("a1")).and_then(|s| s.notes.get(&id).and_then(|n| n.pin.clone()));
@@ -238,8 +238,8 @@ fn a_sonder_marker_shows_at_once_and_is_one_once_the_server_has_it() {
     rig.beat();
     rig.beat();
     assert_eq!((rig.device.waiting(), shown(&rig)), (0, Some(pin.clone())), "and as the server has it");
-    let whole = fm_domain::Key::new("a:a1");
-    assert_eq!(rig.device.note(None, &blatt("a1"), &whole, None, "", Some(&pin), false, rig.now).err(), Some(Reason::BadKey), "not on a whole Gebiet");
+    let there = Pin { punkt: Some(Punkt::new([13.005, 51.005])), ..pin };
+    assert_eq!(rig.device.note(None, &blatt("a1"), &house(1), None, "", Some(&there), false, rig.now).err(), Some(Reason::BadKey), "a house is no point");
 }
 
 /// Deleting asks what is left behind, in both tasks. The device rarely holds both sheets; the Gebiet is gone from its view all the same.

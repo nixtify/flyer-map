@@ -6,10 +6,10 @@ pub type LngLat = [f64; 2];
 /// `[south, west, north, east]`
 pub type Bbox = [f64; 4];
 
-/// One request: roads (with node ids), buildings and address nodes inside the box.
+/// One request: roads (with node ids), buildings (as one way, or as a multipolygon of several) and address nodes inside the box.
 pub fn overpass_query(bbox: &Bbox) -> String {
     let b = bbox.iter().map(|n| to_fixed(*n, 6)).collect::<Vec<_>>().join(",");
-    format!("[out:json][timeout:60];(way[\"highway\"]({b});way[\"building\"]({b});node[\"addr:housenumber\"]({b}););out geom qt;")
+    format!("[out:json][timeout:60];(way[\"highway\"]({b});way[\"building\"]({b});node[\"addr:housenumber\"]({b});relation[\"type\"=\"multipolygon\"][\"building\"]({b}););out geom qt;")
 }
 
 fn radians(deg: f64) -> f64 {

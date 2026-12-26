@@ -12,9 +12,9 @@ pub struct Config {
     pub kdf_iterations: u32,
     /// How long a session lasts without being used again.
     pub session_days: u64,
-    /// Anyone may create an Organisation (otherwise only with the setup key).
+    /// Anyone may create an Organisation, any number of them (otherwise only the first, with the setup key).
     pub open_signup: bool,
-    /// SHA-256 (hex) of the owner's setup key.
+    /// SHA-256 (hex) of the owner's setup key: it makes the first Organisation, once.
     pub setup_key_sha256: Option<String>,
     /// 32 bytes (base64url) that seal TOTP secrets.
     pub seal_key: Option<String>,

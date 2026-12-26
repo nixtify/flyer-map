@@ -3,6 +3,8 @@
 //! uses is a warning, which `scripts/rs-check.sh` does not let pass.
 #[cfg(test)]
 mod fixed;
+#[cfg(test)]
+mod labels;
 
 // (made by a program; Clippy would write one `impl` of it shorter)
 #[allow(clippy::derivable_impls)]
@@ -44,6 +46,7 @@ fn speak(language: L10n) -> &'static L10nLanguage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::words;
 
     #[test]
     fn numbers_choose_their_words_in_each_language() {
@@ -53,6 +56,7 @@ mod tests {
         let en = speak(L10n::En);
         assert_eq!((en.allgemein_haeuser(1), en.allgemein_haeuser(12)), ("1 house".into(), "12 houses".into()));
         assert_eq!(t().navigation_lauf_in("Nordstadt"), "Run in Nordstadt", "the language stays once chosen");
+        assert_eq!((words::metres(12_440.0), words::ground(1_824_000.0)), ("12.4 km".into(), "1.82 km²".into()), "a comma would be thousands");
         // the thread may run another test after this one
         speak(L10n::De);
     }

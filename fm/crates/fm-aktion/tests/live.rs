@@ -100,14 +100,18 @@ fn each_device_is_told_what_it_may_know() {
     live.send(ADMIN, area("a3", Art::Austeilen, None, None, square(2, 0), 0));
     live.send(ADMIN, one("h1", 1));
     let out = live.commit();
-    assert_eq!(told(&out, ADMIN), "answers[ok ok], entries[mark-set mark-set gebiet-set mark-set], progress[a1 a2 h1]");
+    assert_eq!(told(&out, ADMIN), "answers[ok ok], entries[mark-set mark-set gebiet-set mark-set], progress[a1 a2 a3 a3!e h1]");
     assert_eq!(
         told(&out, ANNA),
-        "answers[ok], entries[mark-set gebiet-set], progress[a1]",
-        "her mark and the new outline; not ben's marks, nothing of Abholen"
+        "answers[ok], entries[mark-set gebiet-set], progress[a1 a2 a3 a3!e]",
+        "her mark, the new outline and how far all are; not ben's marks, nothing of Abholen"
     );
-    assert_eq!(told(&out, BEN), "answers[ok no], entries[mark-set gebiet-set], progress[a2]");
-    assert_eq!(told(&out, HUGO), "entries[gebiet-set mark-set], progress[h1]", "a Helper may collect in every Gebiet, and hears nothing of the distributing");
+    assert_eq!(told(&out, BEN), "answers[ok no], entries[mark-set gebiet-set], progress[a1 a2 a3 a3!e]");
+    assert_eq!(
+        told(&out, HUGO),
+        "entries[gebiet-set mark-set], progress[a1 a2 a3 a3!e h1]",
+        "a Helper may collect in every Gebiet, and hears of the distributing only how far it is"
+    );
     let quiet = live.commit();
     assert!(quiet.is_empty(), "nothing happened, nothing is said");
 }
@@ -119,11 +123,11 @@ fn whoever_sees_more_or_less_than_before_starts_over_and_nobody_else_does() {
     let out = live.commit();
     assert_eq!(told(&out, ANNA), "resync", "a1 was her Gruppe's: she may no longer read it");
     assert_eq!(told(&out, BEN), "resync", "ben gains it, and with it things he was never told (a Lauf in it, how far it is)");
-    assert_eq!(told(&out, ADMIN), "answers[ok], entries[gebiet-set]");
-    assert_eq!(told(&out, HUGO), "entries[gebiet-set]", "who distributes there is nothing to him: he keeps what he has");
+    assert_eq!(told(&out, ADMIN), "answers[ok], entries[gebiet-set], progress[a1 a1!e]");
+    assert_eq!(told(&out, HUGO), "entries[gebiet-set], progress[a1 a1!e]", "who distributes there is nothing to him: he keeps what he has");
     live.send(ADMIN, one("a1", 1));
     let out = live.commit();
-    assert_eq!((told(&out, ANNA), told(&out, BEN)), ("entries[]".into(), "entries[mark-set], progress[a1]".into()));
+    assert_eq!((told(&out, ANNA), told(&out, BEN)), ("entries[], progress[a1]".into(), "entries[mark-set], progress[a1]".into()));
 }
 
 #[test]
@@ -137,10 +141,65 @@ fn a_device_that_comes_back_gets_what_it_missed_or_is_told_to_start_over() {
     live.send(ADMIN, one("a1", 2));
     assert_eq!(told(&live.channel.connect(&live.aktion, ANNA, anna(), NOW), ANNA), "hello");
     let back = live.say(ANNA, ClientMsg::Subscribe { since: Some(head) });
-    assert_eq!(told(&back, ANNA), "entries[mark-set mark-set], progress[a1]", "the open beat was stored first; ben's mark is not hers to see");
-    assert_eq!(told(&back, ADMIN), "answers[ok], entries[mark-set], progress[a1], presence[admin ben hugo]", "anna had gone; she is back with the next beat");
-    assert_eq!(told(&live.commit(), ADMIN), "presence[admin anna ben hugo]");
+    assert_eq!(told(&back, ANNA), "entries[mark-set], progress[a1 a1!e a2 a2!e]", "what is stored; ben's mark is not hers to see");
+    assert_eq!(told(&back, ADMIN), "", "the open beat goes on: whoever comes back costs no row");
+    let out = live.commit();
+    assert_eq!(told(&out, ANNA), "entries[mark-set], progress[a1], presence[admin anna ben hugo]", "the rest comes with it, and nothing is missing");
+    assert_eq!(told(&out, ADMIN), "answers[ok], entries[mark-set], progress[a1], presence[admin anna ben hugo]");
     assert_eq!(told(&live.say(ANNA, ClientMsg::Subscribe { since: Some(head + 99) }), ANNA), "resync", "a position that never was");
+}
+
+#[test]
+fn an_open_beat_that_changes_rights_is_stored_before_anybody_catches_up() {
+    let mut live = Live::new();
+    let head = live.aktion.head();
+    live.send(ADMIN, area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 1));
+    let back = live.say(ANNA, ClientMsg::Subscribe { since: Some(head) });
+    assert!(!live.aktion.has_open(), "stored first");
+    assert!(told(&back, ANNA).starts_with("resync"), "a1 is not her Gruppe's any more: {}", told(&back, ANNA));
+}
+
+#[test]
+fn how_far_a_gebiet_is_is_told_as_it_is_stored() {
+    let mut live = Live::new();
+    let houses = |out: &[Out]| {
+        out.iter().rev().find_map(|o| match o {
+            Out::Send(ANNA, ServerMsg::Progress { tallies }) => tallies.get(&blatt("a1")).map(|t| t.houses),
+            _ => None,
+        })
+    };
+    let head = live.aktion.head();
+    live.send(ADMIN, one("a1", 1));
+    assert_eq!(houses(&live.say(ANNA, ClientMsg::Subscribe { since: Some(head) })), Some([0; 4]), "the mark may never be stored: nobody is told of it");
+    assert_eq!(houses(&live.commit()), Some([0, 1, 0, 0]));
+}
+
+#[test]
+fn what_a_lost_beat_did_does_not_decide_who_hears_how_far_it_is() {
+    let mut live = Live::new();
+    let (head, base_rev) = (live.aktion.head(), live.aktion.world().gebiete[&gebiet("a1")].value.rev);
+    live.send(ADMIN, Body::GebietRemove { id: gebiet("a1"), base_rev });
+    live.say(ANNA, ClientMsg::Subscribe { since: Some(head) });
+    live.aktion.journal_mut().fail_in = Some((1, fm_aktion::Fault::Failed("test".into())));
+    live.commit();
+    live.send(ADMIN, one("a1", 1));
+    assert!(told(&live.commit(), ANNA).contains("progress[a1]"), "it was never deleted");
+}
+
+/// The storage fails for longer: the beat is lost, and the state can only be read again with the next command.
+#[test]
+fn whoever_loses_sight_right_after_an_outage_is_told_to_start_over() {
+    let mut live = Live::new();
+    let (head, base_rev) = (live.aktion.head(), live.aktion.world().gebiete[&gebiet("a1")].value.rev);
+    // (and Anna comes back while the lost beat had deleted it: what she was seen to see then is no measure)
+    live.send(ADMIN, Body::GebietRemove { id: gebiet("a1"), base_rev });
+    live.say(ANNA, ClientMsg::Subscribe { since: Some(head) });
+    live.aktion.journal_mut().down = true;
+    live.commit();
+    live.aktion.journal_mut().down = false;
+    live.send(ADMIN, area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 1));
+    let out = live.commit();
+    assert!(told(&out, ANNA).contains("resync") && told(&out, BEN).contains("resync"), "a1 went from one Gruppe to the other: {}", told(&out, ANNA));
 }
 
 #[test]

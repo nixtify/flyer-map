@@ -10,9 +10,10 @@ use crate::{
         overview::{self, Progress},
         words,
     },
+    text::t,
     ui::*,
 };
-use fm_domain::{Action, Art, BlattId, Body, GebietId, Join, LaufId};
+use fm_domain::{Action, Art, BlattId, Body, GebietId, Join, LaufId, Sammelstand};
 use leptos::prelude::*;
 
 #[derive(Clone, PartialEq)]
@@ -26,12 +27,17 @@ struct Seen {
     /// The Lauf under way that the person may be in: marking from here is marking in it.
     joins: Option<LaufId>,
     out_there: usize,
-    collected_by_me: Option<bool>,
+    sammelt: bool,
+    stand: Option<Sammelstand>,
     may_read: bool,
     may_mark: bool,
     may_run: bool,
+    /// How many people are out is theirs to say.
+    may_count: bool,
     may_draw: bool,
     may_collect: bool,
+    /// How it got as far as it is, Lauf by Lauf (FEATURES.md W11).
+    may_look_back: bool,
     working: bool,
     /// Its map is pinned (else its houses are not known yet).
     mapped: bool,
@@ -58,12 +64,16 @@ fn seen(core: Core, ui: Ui, g: &GebietId) -> Option<Seen> {
             },
             run,
             out_there,
-            collected_by_me: gebiet.collected.as_ref().map(|c| c.by == i.device.me().principal),
+            sammelt: world.sammelt(&i.device.me().principal).is_some_and(|l| l.blatt == BlattId::own(g)),
+            stand: world.sammelstand(gebiet),
             may_read: i.device.may(Action::Read, g, now),
             may_mark: i.device.may(Action::Mark, g, now),
             may_run: i.device.may(Action::StartRun, g, now),
+            may_count: overview::running_in(world, g)
+                .is_some_and(|l| l.is_counted_by(&i.device.me().principal) && i.device.may_in(Action::CountPersons, &l.blatt, now)),
             may_draw: i.device.may(Action::DrawArea, g, now),
             may_collect: i.device.may(Action::Collect, g, now) && world.gebiete.values().all(|h| h.deleted || h.value.parent.as_ref() != Some(g)),
+            may_look_back: crate::app::rights::may_see_progress(&i.device, now),
             working,
             mapped: gebiet.map.is_some(),
         })
@@ -163,11 +173,11 @@ pub fn GebietSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                                 } />
                                 <Show when=move || s.may_run>
                                     <div class="row">
-                                        <IconButton icon=IconName::Minus label="Eine Person weniger" tone=Tone::Tonal disabled=persons <= 1 on_click={
+                                        <IconButton icon=IconName::Minus label="Eine Person weniger" tone=Tone::Tonal disabled={persons <= 1 || !s.may_count} on_click={
                                             let id = id.clone();
                                             move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None, paused: None, at: None }, "")
                                         } />
-                                        <IconButton icon=IconName::Plus label="Eine Person mehr" tone=Tone::Tonal on_click={
+                                        <IconButton icon=IconName::Plus label="Eine Person mehr" tone=Tone::Tonal disabled={!s.may_count} on_click={
                                             let id = id.clone();
                                             move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None, paused: None, at: None }, "")
                                         } />
@@ -200,15 +210,19 @@ pub fn GebietSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                             <Show when=move || s.may_run && s.run.is_none() && s.art == Art::Austeilen>
                                 <Button label="Lauf starten" tone=Tone::Tonal icon=IconName::Flag on_click={ let g = g2.clone(); move |()| ui.show(Place::StartLauf(g.clone())) } />
                             </Show>
-                            <Show when=move || s.may_collect && s.collected_by_me.is_none() && s.art == Art::Abholen>
-                                <Button label="Übernehmen" tone=Tone::Tonal icon=IconName::Hand on_click={ let g = g3.clone(); move |()| act(core, ui, Body::Collect { gebiet: g.clone() }, "Übernommen") } />
+                            <Show when=move || s.may_collect && s.stand == Some(Sammelstand::Frei) && s.art == Art::Abholen>
+                                <Button label="Übernehmen" tone=Tone::Tonal icon=IconName::Hand on_click={ let g = g3.clone(); move |()| act(core, ui, super::abholen::take(&g), "Übernommen") } />
                             </Show>
-                            <Show when=move || s.collected_by_me == Some(true)>
-                                <Button label="Zurückgeben" tone=Tone::Tonal icon=IconName::Undo on_click={ let g = g4.clone(); move |()| act(core, ui, Body::Release { gebiet: g.clone() }, "Zurückgegeben") } />
+                            <Show when=move || s.sammelt>
+                                <Button label="Zurückgeben" tone=Tone::Tonal icon=IconName::Undo on_click={ let g = g4.clone(); move |()| act(core, ui, Body::Release { gebiet: g.clone(), at: None }, "Zurückgegeben") } />
                             </Show>
                         </ButtonGroup>
                     </div>
                     <ul class="list" aria-label="Mehr">
+                        {s.may_look_back.then(|| {
+                            let blatt = BlattId::own(&g);
+                            view! { <Row headline=t().bilanz_verlauf() lead=Lead::Icon(IconName::Later) on_click=move |()| ui.show(Place::Verlauf(blatt.clone())) /> }
+                        })}
                         <Row headline="Hinweise" lead=Lead::Icon(IconName::Message) on_click={
                             let g = g.clone();
                             move |()| ui.show(Place::Notes(g.clone()))

@@ -48,16 +48,7 @@ impl Sim {
                     // half of the marks go to houses hardly anybody else touches: an edit that is lost there stays lost and is seen
                     let key = if wide.0 { house(100 + wide.1) } else { m.key };
                     wide = (!wide.0, wide.1 / 7 + 13);
-                    if let Ok(more) = phone.device.mark(&blatt, std::slice::from_ref(&key), m.status, now) {
-                        let (stamp, lauf) = {
-                            let made = &phone.device.outbox().marks[&blatt][&key];
-                            (made.op.clone(), made.lauf.clone())
-                        };
-                        assert!(phone.newest.as_ref().is_none_or(|before| *before < stamp), "{}: a stamp that is not later than the one before", phone.name);
-                        phone.newest = Some(stamp.clone());
-                        phone.made.insert((blatt.clone(), key), (stamp, m.status, lauf));
-                        dos.extend(more);
-                    }
+                    dos.extend(phone.mark(&blatt, std::slice::from_ref(&key), m.status, now));
                 }
                 dos
             }

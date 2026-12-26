@@ -2,7 +2,7 @@
 //! server: `fm_rights::may_grant`.
 use crate::{aktion, org, Local};
 use fm_domain::{Caller, GruppeId, Reason, Why};
-use fm_protocol::{Invite, People, PeopleAsk, Person};
+use fm_protocol::{Invite, Offer, People, PeopleAsk, Person};
 use fm_rights::{may_grant, may_put_out, may_take, AccessSet, Action, Grant, Resource, Role, Scope};
 
 /// As whom the app is tried.
@@ -70,8 +70,7 @@ fn name_of(label: &str) -> String {
     label.trim().chars().filter(|c| !c.is_control()).take(60).collect()
 }
 
-/// An invitation is good for a week.
-const INVITE_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 impl Local {
     fn manages(&self, scope: &Scope, now: u64) -> bool {
@@ -100,17 +99,22 @@ impl Local {
         }
     }
 
+    /// Make an invitation. (Nobody can join the try-out, so how many may is not kept.)
+    pub fn invite(&mut self, offer: Offer, now: u64) -> Result<Invite, Reason> {
+        let Offer { role, scope, label, valid_days, .. } = offer;
+        self.lets_in(role, &scope, now)?;
+        let code = self.new_code();
+        let by = self.me().principal.clone();
+        let invite = Invite { id: code.clone(), code, role, scope, not_after: now + u64::from(valid_days) * DAY_MS, by, label: name_of(&label) };
+        self.invites.push(invite.clone());
+        Ok(invite)
+    }
+
     /// What the device asks about the people of the Aktion. The answer is the list as it is afterwards, cut to what the caller may know.
     pub fn people(&mut self, ask: PeopleAsk, now: u64) -> Result<People, Reason> {
         let no = || Reason::Forbidden { why: Why::MissingCapability };
         match ask {
             PeopleAsk::List => {}
-            PeopleAsk::Invite { role, scope, label } => {
-                self.lets_in(role, &scope, now)?;
-                let code = self.new_code();
-                let by = self.me().principal.clone();
-                self.invites.push(Invite { id: code.clone(), code, role, scope, not_after: now + INVITE_MS, by, label: name_of(&label) });
-            }
             PeopleAsk::Change { id, label, valid_days } => {
                 let Some(at) = self.invites.iter().position(|i| i.id == id && i.not_after > now) else { return Err(Reason::NotFound) };
                 if !self.manages(&self.invites[at].scope, now) {
@@ -119,7 +123,7 @@ impl Local {
                 let invite = &mut self.invites[at];
                 invite.label = name_of(&label);
                 if let Some(days) = valid_days.filter(|d| (1..=365).contains(d)) {
-                    invite.not_after = now + u64::from(days) * 24 * 60 * 60 * 1000;
+                    invite.not_after = now + u64::from(days) * DAY_MS;
                 }
             }
             PeopleAsk::Withdraw { id } => {
@@ -146,7 +150,7 @@ impl Local {
                 let invite = &mut self.invites[at];
                 (invite.code, invite.by) = (code, me.clone());
                 if let Some(days) = valid_days.filter(|d| (1..=365).contains(d)) {
-                    invite.not_after = now + u64::from(days) * 24 * 60 * 60 * 1000;
+                    invite.not_after = now + u64::from(days) * DAY_MS;
                 }
                 if rejoin {
                     let joined = |g: &Grant| g.role == role && g.scope == scope;
@@ -203,8 +207,9 @@ mod tests {
     fn a_renewed_link_has_another_code_and_puts_the_team_out_only_when_asked() {
         let now = 1_800_000_000_000;
         let mut lead = Local::new(Persona::Lead, now);
-        let made = lead.people(PeopleAsk::Invite { role: Role::Member, scope: in_gruppe("nord"), label: "Nord".into() }, now).expect("made");
-        let (id, old) = (made.invites[0].id.clone(), made.invites[0].code.clone());
+        let offer = Offer { role: Role::Member, scope: in_gruppe("nord"), label: "Nord".into(), valid_days: 7, max_uses: 20 };
+        let Invite { id, code: old, .. } = lead.invite(offer, now).expect("made");
+        let made = lead.people(PeopleAsk::List, now).expect("listed");
         let members = |p: &People| p.people.iter().filter(|p| p.grants.iter().any(|g| g.role == Role::Member)).count();
         assert_eq!(members(&made), 2);
         let renewed = lead.people(PeopleAsk::Renew { id: id.clone(), valid_days: None, rejoin: false }, now + 5).expect("renewed");

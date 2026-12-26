@@ -1,12 +1,13 @@
-# Sourced by fm-edge-deploy.sh and fm-edge-back.sh: which of the two links is meant (LINK=stable, the default, or LINK=unstable), the
-# Cloudflare account, and the address. Each link is a Worker of its own with its own D1 (…-db) and KV namespace (…-pieces); no other name can
-# come out of here, so production (`flyer-map`), version 7 and the older instances are out of reach.
+# Sourced by fm-edge-deploy.sh, fm-edge-back.sh and fm-karten-deploy.sh: which of the two links is meant (LINK=stable, the default, or
+# LINK=unstable), the Cloudflare account, and the address. Each link is a Worker of its own with its own D1 (…-db), its KV namespace
+# (…-pieces) and, once shipped, its prepared map (…-karten, a Worker too); no other name can come out of here, so production (`flyer-map`),
+# version 7 and the older instances are out of reach.
 case "${LINK:=stable}" in
   stable) NAME=flyer-map-8 ;;
   unstable) NAME=flyer-map-8-unstable ;;
   *) echo "LINK is stable or unstable, not '$LINK'"; exit 1 ;;
 esac
-DB="$NAME-db" PIECES="$NAME-pieces"
+DB="$NAME-db" PIECES="$NAME-pieces" KARTEN="$NAME-karten"
 export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:-proxy-injected}"
 
 API=https://api.cloudflare.com/client/v4
@@ -23,6 +24,15 @@ if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
 fi
 export CLOUDFLARE_ACCOUNT_ID
 ACCOUNT="$CLOUDFLARE_ACCOUNT_ID"
+
+# is there prepared map for this link (scripts/fm-karten-deploy.sh)? yes or no; it stops when Cloudflare does not say
+karten_there() {
+  case "$(cf "/accounts/$ACCOUNT/workers/scripts" | field "j.success ? j.result.some(w=>w.id==='$KARTEN') : null")" in
+    true) echo yes ;;
+    false) echo no ;;
+    *) echo "stopped: the list of Workers cannot be read" >&2; return 1 ;;
+  esac
+}
 
 # the workers.dev host decides where passkeys belong and which origin may call with cookies
 SUB="$(cf "/accounts/$ACCOUNT/workers/subdomain" | field 'j.result && j.result.subdomain')"

@@ -1,4 +1,5 @@
 //! The app's words for the codes of the server and the names of things. German, in one place.
+use crate::text::t;
 use fm_domain::{note::Flag, Reason, RingFault, Status};
 use fm_rights::Role;
 
@@ -38,8 +39,10 @@ pub fn reason(reason: &Reason) -> &'static str {
         Reason::Overlaps { .. } => "es überdeckt ein anderes Gebiet",
         Reason::HasChildren => "es hängt noch etwas daran",
         Reason::InUse => "das Gebiet ist gerade in Arbeit",
-        Reason::NotFree => "das Gebiet hat schon jemand übernommen",
-        Reason::NotCollected => "das Gebiet hat niemand übernommen",
+        Reason::NotFree => "hier sammelt eine Gruppe",
+        Reason::NotCollected => "du sammelst hier gerade nicht",
+        Reason::Elsewhere => "du sammelst schon in einem anderen Gebiet",
+        Reason::GebietFertig => "das Gebiet ist schon fertig gemeldet",
         Reason::NotLeaf => "nur ein Gebiet ohne Teilgebiete kann übernommen werden",
         Reason::RunActive => "dort läuft schon ein Lauf",
         Reason::AufgabeRuht => "diese Aufgabe läuft gerade nicht",
@@ -72,19 +75,6 @@ pub fn role(role: Role) -> &'static str {
     }
 }
 
-/// What a role may do, in a few words (from `fm_rights::Role::capabilities` and `works_in`).
-pub fn role_does(role: Role) -> &'static str {
-    match role {
-        Role::Owner => "Alles, auch die Sicherheit der Organisation",
-        Role::Admin => "Alles in der Aktion",
-        Role::Lead => "Führt eine Gruppe, lädt Mitglieder ein",
-        Role::Member => "Verteilt und startet Läufe",
-        Role::Helper => "Übernimmt Abholgebiete",
-        Role::Viewer => "Sieht nur, wie weit es ist",
-        Role::Guest => "Macht mit, solange der Lauf läuft",
-    }
-}
-
 pub fn flag(flag: Flag) -> &'static str {
     flag.label()
 }
@@ -107,6 +97,21 @@ pub fn houses(n: u32) -> String {
     } else {
         format!("{n} Häuser")
     }
+}
+
+/// How long a way is: "840 m", "12,4 km".
+pub fn metres(m: f64) -> String {
+    if m >= 1000.0 {
+        format!("{:.1} km", m / 1000.0).replace('.', &t().allgemein_komma())
+    } else {
+        format!("{} m", (m / 10.0).round() as u32 * 10)
+    }
+}
+
+/// How much ground that is: "3,4 ha", "1,82 km²" (as v5 said it).
+pub fn ground(m2: f64) -> String {
+    let (n, unit) = if m2 >= 1_000_000.0 { (format!("{:.2}", m2 / 1_000_000.0), "km²") } else { (format!("{:.1}", m2 / 10_000.0), "ha") };
+    format!("{} {unit}", n.replace('.', &t().allgemein_komma()))
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 ### karte.ftl
 
 karte-knoepfe = Map
+karte-quellen = Map sources
 karte-naeher = Zoom in
 karte-weiter-weg = Zoom out
 karte-alle-gebiete = Show all areas
@@ -22,3 +23,5 @@ karte-daten-teil = Part { $n } of { $von }
 karte-daten-rechnen = Working out streets
 karte-daten-hochladen = Uploading
 karte-daten-zaehlen = Counting houses
+karte-fortschritt = { $prozent }%
+karte-fortschritt-unbekannt = ?%

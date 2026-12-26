@@ -6,6 +6,7 @@
 use crate::{
     blatt::BlattId,
     clock::OpId,
+    fertig::Fertig,
     ids::{LaufId, NoteId},
     key::Key,
     model::{Gebiet, Gruppe, Lauf, Notiz},
@@ -80,13 +81,11 @@ pub enum Event {
         id: GebietId,
         rev: u64,
     },
-    Collected {
-        gebiet: GebietId,
-        by: String,
-        at: u64,
-    },
-    Released {
-        gebiet: GebietId,
+    /// Somebody said that a Gebiet is done in one task, or (`None`) took that back.
+    FertigSet {
+        #[serde(rename = "gebiet")]
+        blatt: BlattId,
+        fertig: Option<Fertig>,
     },
     /// A Lauf was opened, changed or recounted.
     LaufSet {
@@ -118,6 +117,15 @@ pub enum Event {
         lauf: LaufId,
         bis: u64,
     },
+    /// What an older version wrote when somebody took a Gebiet over, or gave it back. Read when a server starts, for what is not saved yet.
+    Collected {
+        gebiet: GebietId,
+        by: String,
+        at: u64,
+    },
+    Released {
+        gebiet: GebietId,
+    },
 }
 
 /// A numbered event. `seq` has no gaps: it is the position in the log and the cursor of every device.
@@ -145,6 +153,7 @@ impl Event {
             Event::GruppeRemoved { .. } => "gruppe-removed",
             Event::GebietSet { .. } => "gebiet-set",
             Event::GebietRemoved { .. } => "gebiet-removed",
+            Event::FertigSet { .. } => "fertig-set",
             Event::Collected { .. } => "collected",
             Event::Released { .. } => "released",
             Event::LaufSet { .. } => "lauf-set",
@@ -158,10 +167,11 @@ impl Event {
     /// The Gebiet the event is about, when it is about one (rights are decided on it); `None` for Gruppen and the Aktion as such.
     pub fn gebiet(&self) -> Option<&GebietId> {
         match self {
-            Event::Collected { gebiet, .. } | Event::Released { gebiet } => Some(gebiet),
+            Event::FertigSet { blatt, .. } => Some(&blatt.gebiet),
             Event::GebietSet { gebiet, .. } => Some(&gebiet.id),
             Event::GebietRemoved { id, .. } => Some(id),
             Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } | Event::LaufRemoved { lauf } => Some(&lauf.blatt.gebiet),
+            Event::Collected { gebiet, .. } | Event::Released { gebiet } => Some(gebiet),
             Event::RahmenSet { .. } | Event::GruppeSet { .. } | Event::GruppeRemoved { .. } => None,
             _ => self.sheet().map(|blatt| &blatt.gebiet),
         }

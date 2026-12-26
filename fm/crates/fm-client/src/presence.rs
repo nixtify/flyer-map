@@ -19,6 +19,33 @@ impl Device {
         out
     }
 
+    /// Whoever took a Gebiet over without a network may have come second: then the server put them into the Lauf that was there, and the one their
+    /// device made up never began. They are out with the one they are in.
+    pub(crate) fn follow(&mut self) -> Vec<Do> {
+        let made_up = self.out.lauf.as_ref().is_some_and(|own| !self.seen.laeufe.contains_key(own));
+        match self.seen.sammelt(&self.me.principal).filter(|_| made_up).map(|lauf| lauf.id.clone()) {
+            Some(lauf) => self.join(Some(lauf)),
+            None => Vec::new(),
+        }
+    }
+
+    /// The person left the Gebiet: they are not out with the Lauf there any more.
+    pub(crate) fn out_no_more(&mut self, gebiet: &fm_domain::GebietId) -> Vec<Do> {
+        let there = self.out.lauf.as_ref().and_then(|l| self.seen.laeufe.get(l)).is_some_and(|l| l.blatt.gebiet == *gebiet);
+        if there {
+            self.join(None)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Is this the first the server says of the Lauf the person is out with, or of them being in it?
+    pub(crate) fn is_news_of_mine(&self, lauf: &fm_domain::Lauf) -> bool {
+        let me = &self.me.principal;
+        let known = || self.base.world.laeufe.get(&lauf.id).is_some_and(|old| old.is_dabei(me));
+        self.out.lauf.as_ref() == Some(&lauf.id) && (lauf.rev == 1 || (lauf.is_dabei(me) && !known()))
+    }
+
     /// From now on what is marked in the Gebiet of this ended Lauf is added to it; with `None`, no more. (The others are told nothing: nobody is out.)
     pub fn add_to(&mut self, lauf: Option<fm_domain::LaufId>, now: u64) -> Result<(), fm_domain::Reason> {
         if let Some(lauf) = &lauf {

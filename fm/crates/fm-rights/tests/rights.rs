@@ -146,7 +146,9 @@ fn a_grant_in_one_place_never_reaches_another() {
                 Scope::Gebiet { aktion, gebiet, .. } => res.aktion.as_ref() == Some(aktion) && res.gebiet.as_ref() == Some(gebiet),
                 Scope::Lauf { aktion, lauf, .. } => res.aktion.as_ref() == Some(aktion) && res.laeufe.contains(lauf),
             };
-            assert!(inside, "{g:?} allowed {action:?} on {res:?}");
+            let in_a_gruppe = matches!(&g.scope, Scope::Gruppe { aktion, .. } if res.aktion.as_ref() == Some(aktion));
+            let open = action == Action::Collect && in_a_gruppe && res.gruppe.is_none() && res.aufgabe == Some(Aufgabe::Einsammeln);
+            assert!(inside || open, "{g:?} allowed {action:?} on {res:?}");
         }
     }
 }
@@ -165,4 +167,13 @@ fn nobody_works_in_the_wrong_task() {
             }
         }
     }
+}
+
+/// Taking a Gebiet over shows no other: whoever collects in one sees the outlines their own grants show, and no more when it is over.
+#[test]
+fn collecting_in_one_gebiet_shows_no_outline_of_another() {
+    let own = Grant::new(Role::Member, at_gruppe("a1", "sued"));
+    let me = set(vec![own.clone(), own.taken_over(at_gebiet("a1", "h1"))]);
+    assert!(decide(&me, NOW, Action::Outline, &abhol("a1", "h1")).is_allowed());
+    assert!(!decide(&me, NOW, Action::Outline, &abhol("a1", "h2")).is_allowed());
 }

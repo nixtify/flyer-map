@@ -2,18 +2,15 @@
 //! run it changes how many are counted and who may join, hands on a link to join (an invitation as a guest), and ends it.
 //! Every offer is a hint from the rights; what happens is the server's to decide.
 use crate::{
-    app::{
-        actions,
-        rights::may_manage_people,
-        state::{Place, Ui},
-    },
+    app::{actions, state::Ui},
     core::Core,
-    model::{lauf, overview, words},
-    screens::gebiet::act,
+    model::{bilanz, einladen::MANY, lauf, overview, words},
+    screens::{beitreten::teilen::hand_on_lauf, bilanz::moment, gebiet::act},
+    text::t,
     ui::*,
 };
 use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
-use fm_protocol::PeopleAsk;
+use fm_protocol::{Offer, PeopleAsk};
 use fm_rights::{Role, Scope};
 use leptos::prelude::*;
 
@@ -30,7 +27,10 @@ struct Seen {
     who: Vec<(String, u32)>,
     /// The marks of the Gebiet are on the device (else who did how much is not known yet).
     held: bool,
+    /// Who did how much is for those who may read the marks; an ended Lauf is known to more people than that.
+    may_read: bool,
     may_run: bool,
+    /// How many people are out is theirs to say.
     may_count: bool,
     may_join: bool,
     may_link: bool,
@@ -51,14 +51,10 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         let l = world.laeufe.get(id)?;
         let g = world.gebiet(&l.blatt.gebiet)?;
         let now = crate::core::now();
-        let offset = -(js_sys::Date::new_0().get_timezone_offset() as i64);
         let active = l.status == LaufStatus::Active;
         // pauses do not count
-        let ran = lauf::duration(l.time(i.device.server_time(now)).ran);
-        let when = match l.ended_at {
-            Some(e) => format!("{} bis {} · {ran}", overview::clock(l.started_at, offset), overview::clock(e, offset)),
-            None => format!("seit {} · {ran}", overview::clock(l.started_at, offset)),
-        };
+        let ran = if fm_bilanz::vergessen(l) { crate::text::t().bilanz_vergessen() } else { bilanz::how_long(&l.time(i.device.server_time(now))) };
+        let when = format!("{} · {ran}", bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment));
         let me = i.device.me().principal.clone();
         let sheet = i.device.sheet(&l.blatt);
         let held = sheet.is_some();
@@ -86,15 +82,15 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             join: l.join,
             who,
             held,
-            may_count: active && i.device.may_in(Action::CountPersons, &l.blatt, now),
+            may_read: i.device.may_in(Action::Read, &l.blatt, now),
             may_run: active && i.device.may_in(Action::StartRun, &l.blatt, now),
+            may_count: active && l.is_counted_by(&me) && i.device.may_in(Action::CountPersons, &l.blatt, now),
             may_join: active && i.device.may_join(id, now),
             may_resume: !active
                 && i.device.may_in(Action::StartRun, &l.blatt, now)
                 && overview::running_in(world, &l.blatt.gebiet).is_none()
                 && overview::resumable(world, &l.blatt.gebiet, now).is_some_and(|r| &r.id == id),
-            // (the link is shown from the list of invitations, which is for who manages people)
-            may_link: may_manage_people(&i.device, now) && i.device.may_let_in(id, now),
+            may_link: active && i.device.may_let_in(id, now),
             link_ready: i.device.lets_in_already(id, now),
             out_with_it: working.as_ref() == Some(&l.blatt.gebiet) && i.device.lauf() == Some(id),
         })
@@ -103,29 +99,28 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
 }
 
 /// A link to join: an invitation as a guest of this Lauf, handed on by the share sheet (or copied). The guest is in as long as the Lauf is under way.
-fn share_link(core: Core, ui: Ui, lauf: &LaufId, name: String) {
+fn share_link(core: Core, ui: Ui, lauf: &LaufId, name: String, busy: RwSignal<bool>) {
+    if busy.get_untracked() {
+        return;
+    }
     let Some(scope) = core.peek(|i| {
         let frame = i.device.aktion();
         Scope::Lauf { org: frame.org.clone(), aktion: frame.aktion.clone(), lauf: lauf.clone() }
     }) else {
         return;
     };
-    let before: Vec<String> = core.people(PeopleAsk::List).map(|p| p.invites.into_iter().map(|i| i.id).collect()).unwrap_or_default();
-    match core.people(PeopleAsk::Invite { role: Role::Guest, scope, label: "Link zum Lauf".into() }) {
-        // the new invitation is the one that was not there before (the try-out answers at once; a real Aktion a moment later, see `follow`)
-        Ok(p) => match p.invites.into_iter().find(|i| !before.contains(&i.id) && !i.code.is_empty()) {
-            Some(inv) => {
-                let url = crate::platform::join_link(&fm_protocol::display_code(&inv.code));
-                crate::platform::share(url, format!("Mitmachen in {name}"), move |how| match how.as_str() {
-                    "copied" => ui.note("Link kopiert"),
-                    "shared" => {}
-                    _ => ui.say("Der Link ließ sich nicht teilen."),
-                });
-            }
-            None => ui.note("Link wird erstellt …"),
-        },
-        Err(r) => ui.say(format!("Geht nicht: {}", words::reason(&r))),
-    }
+    let offer = Offer { role: Role::Guest, scope, label: t().einladen_name_lauf(), valid_days: 1, max_uses: MANY };
+    busy.set(true);
+    core.invite(offer, move |made| {
+        // (the page may be closed by now)
+        if busy.try_set(false).is_some() {
+            return;
+        }
+        match made {
+            Ok(invite) => hand_on_lauf(ui, &invite, &name),
+            Err(why) => ui.say(why),
+        }
+    });
 }
 
 #[component]
@@ -135,8 +130,9 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
     let gebiet = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.gebiet.clone())).flatten();
     if let Some(g) = gebiet {
-        let held = core.peek(|i| i.device.opened().contains(&BlattId::own(&g))).unwrap_or(false);
-        if !held {
+        let own = BlattId::own(&g);
+        let wanted = core.peek(|i| !i.device.opened().contains(&own) && i.device.may_in(Action::Read, &own, crate::core::now())).unwrap_or(false);
+        if wanted {
             core.open(&g);
             on_cleanup(move || {
                 if ui.working.get_untracked().as_ref() != Some(&g) {
@@ -145,7 +141,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
             });
         }
     }
-    let ending = RwSignal::new(false);
+    let (ending, sharing) = (RwSignal::new(false), RwSignal::new(false));
     let lauf_id = StoredValue::new(lauf.clone());
     let id = lauf.clone();
     view! {
@@ -162,15 +158,17 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                 <div class="stack lauf-sheet">
                     <div class="row">
                         {s.active.then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
-                        <p class="body muted grow">{format!("{} · {}", s.name, s.when)}</p>
+                        <p class="body muted grow">{s.when.clone()}</p>
                     </div>
                     <div class="stats" role="list">
                         <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">"Häuser"</span></div>
                         <div class="stat" role="listitem"><span class="stat-n">{s.persons}</span><span class="stat-l">"Personen"</span></div>
                         <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">"gerade online"</span></div>
                     </div>
-                    <h3 class="list-heading">"Wer hat wie viel"</h3>
-                    {if !s.held {
+                    {s.may_read.then(|| view! { <h3 class="list-heading">"Wer hat wie viel"</h3> })}
+                    {if !s.may_read {
+                        ().into_any()
+                    } else if !s.held {
                         view! { <div class="row"><Loading size=LoadingSize::Small /><span class="body muted">"Wird geladen …"</span></div> }.into_any()
                     } else if s.who.is_empty() {
                         // a Lauf from before marks knew theirs has houses and nobody to name
@@ -230,14 +228,14 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                             <Button label="Auf der Karte" tone=Tone::Tonal icon=IconName::MapPin on_click={
                                 let g = g2.clone();
                                 move |()| {
+                                    ui.to_map();
                                     actions::show_gebiet(core, ui, &g);
-                                    ui.show(Place::Gebiet(g.clone()));
                                 }
                             } />
                             <Show when=move || s.may_link>
-                                <Button label="Link teilen" tone=Tone::Tonal icon=IconName::Link busy=!s.link_ready on_click={
+                                <Button label="Link teilen" tone=Tone::Tonal icon=IconName::Link busy=Signal::derive(move || !s.link_ready || sharing.get()) on_click={
                                     let (id, name) = (lauf_id.get_value(), name.clone());
-                                    move |()| share_link(core, ui, &id, name.clone())
+                                    move |()| share_link(core, ui, &id, name.clone(), sharing)
                                 } />
                             </Show>
                             <Show when=move || s.may_run>

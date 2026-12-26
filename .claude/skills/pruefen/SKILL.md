@@ -20,10 +20,10 @@ Je nach Änderung zusätzlich:
 | Geändert | Prüfung |
 | --- | --- |
 | Oberfläche, CSS, `fm-app` | `scripts/fm-web-build.sh --release`, dann `node scripts/fm-e2e/bench-flow.mjs` und `node scripts/fm-e2e/design-check.mjs` |
-| Gesten, Karte, Leistung | dazu `node scripts/fm-e2e/measure.mjs` |
+| Gesten, Karte, Leistung | dazu `node scripts/fm-e2e/measure.mjs` und `node scripts/fm-e2e/measure-city.mjs` (eine ganze Stadt: 0 Neuaufbauten im Stillstand) |
 | Server, Sync, Anmelden, `fm-edge`, `fm-directory`, `fm-aktion` | `scripts/fm-edge-local.sh` (Rand-Flow und App-Flow in workerd) |
 | Rechte, Anmeldung, neue Routen, Standort | dazu Skill `sicherheit-pruefen` |
-| Hooks | `node --test '.claude/hooks/*.test.mjs'` |
+| Hooks, Skripte zum Ausliefern | `node --test '.claude/hooks/*.test.mjs' 'scripts/*.test.mjs'` |
 | Nur Doku, Skills | genannte Pfade und Befehle gibt es (`ls`, `git grep`) |
 
 Bauten dauern Minuten: großzügige Zeitgrenzen setzen und nicht abbrechen, weil es still ist. Erst die billigen Prüfungen, dann die
@@ -53,6 +53,7 @@ Vor jedem Merge prüft zusätzlich der Agent `qualitaets-pruefer`, bei geändert
 
 ## 5. Eigenheiten der Umgebung
 
+- Chromium kann, was Safari nicht kann (etwa Vibrieren). Neue Browser-APIs immer auch ohne sie prüfen, wie Abschnitt 13 im Bench-Flow.
 - Kann rustup die feste Version aus `fm/rust-toolchain.toml` nicht laden, `rustc +stable --version` vergleichen. Ist es dieselbe, mit
   `RUSTUP_TOOLCHAIN=stable` arbeiten.
 - Getrennte Target-Verzeichnisse halten Bauten auseinander: `CARGO_TARGET_DIR`, `FM_WASM_TARGET_DIR`, `FM_NATIVE_TARGET_DIR`.

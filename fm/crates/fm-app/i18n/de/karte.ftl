@@ -1,6 +1,7 @@
 ### Die Knöpfe auf der Karte, der Standort und die Kartendaten der Gebiete.
 
 karte-knoepfe = Karte
+karte-quellen = Quellen der Karte
 karte-naeher = Näher
 karte-weiter-weg = Weiter weg
 karte-alle-gebiete = Alle Gebiete zeigen
@@ -26,3 +27,6 @@ karte-daten-teil = Teil { $n } von { $von }
 karte-daten-rechnen = Straßen berechnen
 karte-daten-hochladen = Hochladen
 karte-daten-zaehlen = Häuser zählen
+# $prozent (Number) - wie weit das Gebiet ist, 0 bis 100
+karte-fortschritt = { $prozent } %
+karte-fortschritt-unbekannt = ? %

@@ -40,7 +40,7 @@ function socket(aktion, cookie) {
     ws.on('unexpected-response', (_q, res) => reject(new Error(`handshake answered ${res.statusCode}`)));
     ws.on('error', reject);
   });
-  const send = (msg) => ws.send(JSON.stringify({ v: 11, msg }));
+  const send = (msg) => ws.send(JSON.stringify({ v: 14, msg }));
   return { ws, inbox, closed, opened, send };
 }
 async function until(what, test, ms = 12000) {
@@ -111,7 +111,9 @@ ok(!entries(mio.inbox).some((e) => e.event.gebiet === 'a1!e'), 'nor hears of it'
 
 // 4. pieces of map in Workers KV: named by their bytes, written by who may draw, read by anyone who can name them. The edge checks the name
 //    and the head of a piece, not the whole of it (10 ms of CPU); a device reads a piece whole when it loads it.
-const piece = Buffer.from(JSON.stringify({ v: 1, cell: { x: 433, y: 2560 }, engine: 'e2e', streets: [], houses: [] }));
+const jsonPiece = Buffer.from(JSON.stringify({ v: 1, cell: { x: 433, y: 2560 }, engine: 'e2e', streets: [], houses: [] }));
+// the same in the format of today: head, engine, cell (433, 2560 as varints of twice the number), no names, no streets, no houses
+const piece = Buffer.from([...Buffer.from('FMK'), 2, 3, ...Buffer.from('e2e'), 0xe2, 0x06, 0x80, 0x28, 0, 0, 0]);
 const name = createHash('sha256').update(piece).digest('hex');
 is((await call('PUT', `/v7/pieces/${name}`, { raw: piece, cookie: member })).status, 403, 'a member uploads no map');
 is((await call('PUT', `/v7/pieces/${name}`, { raw: piece })).status, 401, 'nor does nobody');
@@ -125,6 +127,10 @@ is((await call('PUT', `/v7/pieces/${name}`, { raw: piece, cookie: owner })).stat
 is((await call('PUT', `/v7/pieces/${name}`, { raw: piece, cookie: owner })).status, 200, 'the same again writes nothing');
 const got = await call('GET', `/v7/pieces/${name}`);
 is(got.headers.get('x-content-type-options'), 'nosniff', 'and is never taken for anything but data');
+is(got.headers.get('content-type'), 'application/octet-stream', 'bytes');
+const jsonName = createHash('sha256').update(jsonPiece).digest('hex');
+is((await call('PUT', `/v7/pieces/${jsonName}`, { raw: jsonPiece, cookie: owner })).status, 201, 'a device without the update still uploads the old format');
+is((await call('GET', `/v7/pieces/${jsonName}`)).headers.get('content-type'), 'application/json', 'which the network packs on its way');
 // too much is not read to the end, whether the request says how much it brings or not
 const much = Buffer.alloc(9 * 1024 * 1024, 32);
 // (one byte too many: wrangler's own proxy trips over an answer while it is still sending)
@@ -137,6 +143,19 @@ is(await send('POST', '/v6/session/password', flowing(2)), 413, 'a sign-in too l
 ok(got.status === 200 && got.bytes.equals(piece), 'read back without signing in, byte for byte');
 ok(got.headers.get('cache-control').includes('immutable'), 'and kept for good');
 is((await call('GET', '/v7/pieces/abc')).status, 404, 'what is not a name');
+// prepared map: only for who may draw, since it says where a group works; what is not there is a 404, and the device asks the map source
+const shelf = JSON.parse(process.env.SHELF);
+is((await call('GET', `/v7/karte/${shelf.list}`)).status, 401, 'a stranger does not learn what is prepared');
+is((await call('GET', `/v7/karte/${shelf.list}`, { cookie: member })).status, 403, 'nor does a member');
+const list = await call('GET', `/v7/karte/${shelf.list}`, { cookie: owner });
+is([list.status, list.headers.get('cache-control')], [200, 'private, no-store'], 'who draws reads the list, and nothing on the way keeps it');
+const prepared = list.json.cells[shelf.cell];
+const file = await call('GET', `/v7/karte/s/${prepared.name}`, { cookie: owner });
+ok(createHash('sha256').update(file.bytes).digest('hex') === prepared.name, 'and the piece it names, byte for byte');
+is(file.headers.get('x-content-type-options'), 'nosniff', 'as data');
+is((await call('GET', '/v7/karte/b/9999_9999.json', { cookie: owner })).status, 404, 'nothing prepared there');
+is((await call('GET', '/v7/karte/index.html', { cookie: owner })).status, 404, 'no other file has a path');
+is((await call('PUT', `/v7/karte/${shelf.list}`, { raw: piece, cookie: owner })).status, 405, 'and nobody writes there');
 
 // 5. the map pinned: the rules of the Aktion take exactly the cells of the outline
 const pinned = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'map-pin', gebiet: 'a1', base_rev: 1, map: { pins: [{ cell: { x: 433, y: 2560 }, name }], engine: 'e2e', houses: 0 } })] } });
@@ -253,7 +272,7 @@ for (const path of [`/v6/aktionen/${aktion}/gebiete/g1/map`, `/v6/maps/${'a'.rep
 const app = await fetch(`${base}/`);
 const page = await app.text();
 is([app.headers.get('x-frame-options'), app.headers.get('content-security-policy'), app.headers.get('x-content-type-options')], ['DENY', "frame-ancestors 'none'", 'nosniff'], 'the headers of the app');
-ok(app.headers.get('permissions-policy')?.includes('camera=()') && app.headers.get('strict-transport-security'), 'and what it may use of the device');
+ok(/camera=\(self\), microphone=\(\)/.test(app.headers.get('permissions-policy')) && app.headers.get('strict-transport-security'), 'and what it may use of the device: the camera (for QR codes) by the app alone, no microphone');
 const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(page)?.[1] ?? '';
 ok(/script-src 'self' 'wasm-unsafe-eval' 'sha256-/.test(policy) && !policy.includes('__') && !/script-src[^;]*unsafe-inline/.test(policy), `only our own scripts run (${policy.slice(0, 120)})`);
 

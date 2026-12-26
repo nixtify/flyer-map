@@ -56,7 +56,7 @@ impl InviteRow {
     }
 }
 
-pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
+pub fn insert_stmt(row: &InviteRow) -> Stmt {
     let sql = "INSERT INTO invites (id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, plus, minus, lauf_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)";
     let p = params![
         row.id.as_str(),
@@ -77,7 +77,7 @@ pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
         row.minus.as_str(),
         row.lauf_id.clone()
     ];
-    db.batch(&[stmt(sql, p)]).await.map(|_| ())
+    stmt(sql, p)
 }
 
 pub async fn by_code_hash<D: Db>(db: &D, hash: &str) -> Result<Option<InviteRow>, DbError> {

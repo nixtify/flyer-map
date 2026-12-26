@@ -19,8 +19,8 @@ const HOLD_SLOP_PX: f64 = 6.0;
 /// touch events go on, so a stroke made of pointer events stopped at its first point (FEATURES.md, found on the owner's phone 2026-11-29).
 /// Mouse and pen come as pointer events and draw at once (the mouse does not move the map while a stroke tool is in the hand, `view.rs`).
 /// A finger draws after resting a moment, as in v5; a finger that moves at once moves the map.
-pub fn wire(map: &MlMap, ui: Ui, stroke: RwSignal<Vec<LngLat>>, on_stroke: Callback<Vec<LngLat>>) {
-    let canvas = bridge::canvas(map);
+pub fn wire(map: &MlMap, ui: Ui, on_stroke: Callback<Vec<LngLat>>) {
+    let (canvas, stroke) = (bridge::canvas(map), ui.stroke);
     let active = move || ui.tool.get_untracked().strokes() && ui.drawing.with_untracked(Option::is_none);
     let at = move |x: f64, y: f64| -> Option<LngLat> {
         with(|h| {
@@ -53,7 +53,8 @@ pub fn wire(map: &MlMap, ui: Ui, stroke: RwSignal<Vec<LngLat>>, on_stroke: Callb
         let line = stroke.get_untracked();
         stroke.set(Vec::new());
         if line.len() >= 2 {
-            on_stroke.run(line);
+            // (not when the Aktion was left with the finger on the map)
+            on_stroke.try_run(line);
         }
     };
     let drop_stroke = move || {

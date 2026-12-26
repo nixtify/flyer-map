@@ -8,6 +8,7 @@
 pub mod breadcrumb;
 pub mod event;
 pub mod finding;
+pub mod kept;
 pub mod level;
 pub mod memory;
 pub mod metrics;
@@ -15,6 +16,7 @@ pub mod recorder;
 pub mod redact;
 pub mod report;
 pub mod ring;
+pub mod sent;
 pub mod span;
 
 pub use breadcrumb::Breadcrumb;

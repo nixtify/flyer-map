@@ -19,13 +19,17 @@ fn App() -> impl IntoView {
     diag::probes::register(core);
     let ui = app::state::Ui::new(ui::theme::stored());
     app::update::watch(core, ui);
+    app::arrive::watch(core, ui);
     let width = platform::width_signal();
     Effect::new(move |_| {
         let form = app::state::Form::of_width(width.get());
-        if ui.form.get_untracked() != form {
-            // a desktop starts with its list panel open; a tablet and a phone with the map
-            ui.studio.set(form == app::state::Form::Desktop);
+        // said only when it is another one: what is open is built for its form, and would be built anew (scrolled to its top, half filled
+        // in fields empty) each time the keyboard of a phone or its address bar changes the window
+        if ui.form.get_untracked() == form {
+            return;
         }
+        // a desktop starts with its list panel open; a tablet and a phone with the map
+        ui.studio.set(form == app::state::Form::Desktop);
         ui.form.set(form);
         ui.wide.set(form != app::state::Form::Phone);
     });
@@ -39,7 +43,7 @@ fn App() -> impl IntoView {
         }
     });
     view! {
-        <Show when=move || core.running.get() fallback=move || view! { <screens::start::Start core=core /> }>
+        <Show when=move || core.running.get() fallback=move || view! { <screens::start::Start core=core ui=ui /> }>
             <screens::shell::Shell core=core ui=ui />
         </Show>
     }

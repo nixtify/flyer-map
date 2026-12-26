@@ -84,6 +84,13 @@ fn touches(scope: &Scope, org: &OrgId, aktion: &AktionId) -> bool {
     scope.org() == org && scope.aktion().is_none_or(|a| a == aktion)
 }
 
+/// What no Gruppe collects in is anybody's to take over, whichever Gruppe they work in. (Whoever was let into a single Gebiet or Lauf stays there.)
+fn open_to(grant: &Grant, resource: &Resource) -> bool {
+    let free = resource.gebiet.is_some() && resource.gruppe.is_none() && resource.aufgabe == Some(Aufgabe::Einsammeln);
+    let in_a_gruppe = matches!(grant.scope, Scope::Gruppe { .. });
+    free && in_a_gruppe && resource.aktion.as_ref().is_some_and(|aktion| touches(&grant.scope, &resource.org, aktion))
+}
+
 /// The decision. Pure: grants, the time and the question are all it needs.
 pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource) -> Decision {
     if access.grants.is_empty() {
@@ -117,8 +124,9 @@ pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource)
         Action::Outline => {
             let Some(aktion) = resource.aktion.as_ref() else { return Decision::Deny(Denial::OutOfScope) };
             let mut seen = false;
-            // (a guest of a Lauf knows of no other Gebiet)
-            let knows = |g: &&&Grant| if matches!(g.scope, Scope::Lauf { .. }) { covers(&g.scope, resource) } else { touches(&g.scope, &resource.org, aktion) };
+            // (a guest of a Lauf knows of no other Gebiet by that, nor does whoever took one over: what else they see follows from their own grants)
+            let here = |g: &Grant| matches!((&g.scope, g.role), (Scope::Lauf { .. }, _) | (Scope::Gebiet { .. }, Role::Helper));
+            let knows = |g: &&&Grant| if here(g) { covers(&g.scope, resource) } else { touches(&g.scope, &resource.org, aktion) };
             for g in active.iter().filter(knows) {
                 seen = true;
                 if resource.aufgabe.is_none_or(|a| g.role.sees_outlines(a, &g.scope, resource.gruppe.is_some())) {
@@ -130,7 +138,7 @@ pub fn decide(access: &AccessSet, now: u64, action: Action, resource: &Resource)
         _ => {
             let Some(capability) = action.capability() else { return Decision::Deny(Denial::MissingCapability) };
             let mut reason = Denial::OutOfScope;
-            for g in active.iter().filter(|g| covers(&g.scope, resource)) {
+            for g in active.iter().filter(|g| covers(&g.scope, resource) || (action == Action::Collect && open_to(g, resource))) {
                 if resource.aufgabe.is_some_and(|a| !g.role.works_in(a, &g.scope)) {
                     if reason == Denial::OutOfScope {
                         reason = Denial::WrongAufgabe;
