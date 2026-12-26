@@ -46,18 +46,22 @@ const errors = [];
 let online = true;
 /** The houses marked so far: their number on the map, and their key at the server. */
 const used = new Map();
-/** A tab in the Gebiet, ready to mark. `sent`: the marks it sent. */
-async function tab(goIn = async (page) => {
+/** Out in the Gebiet, from the list: with a new Lauf, or with the one under way. */
+async function distribute(page) {
   await page.locator('.panel .list-item:has-text("Nordstadt")').click();
-  // (the first one starts the Lauf, the others go along)
+  // (the first one starts the Lauf, the others go along; whoever is out with it already is at work in a new tab, too)
   const start = page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' });
   const along = page.getByText('Hier verteilen');
-  await start.or(along).first().waitFor();
+  const inIt = page.locator('.sheet.open').getByRole('button', { name: 'Fertig hier' });
+  await start.or(along).or(inIt).first().waitFor();
+  if (await inIt.count()) return page.locator('.sheet.open').getByRole('button', { name: 'Schließen' }).click();
   if (await along.count()) return along.click();
   await start.click();
   await page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
   await start.click();
-}) {
+}
+/** A tab in the Gebiet, ready to mark. `sent`: the marks it sent. */
+async function tab(goIn = distribute) {
   const page = await context.newPage();
   const it = { page, sent: [], sockets: new Set() };
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -118,14 +122,6 @@ async function named({ page }, key) {
   used.set(house, key);
   await shows({ page }, house);
   return house;
-}
-/** Out with a new Lauf from the list. */
-async function startLauf({ page }) {
-  await page.locator('.panel .list-item:has-text("Nordstadt")').click();
-  await page.getByRole('button', { name: 'Lauf starten' }).first().click();
-  await page.getByText('Wer darf mitmachen?').waitFor();
-  await page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
-  await page.waitForSelector('.workbar[role=region], .bench');
 }
 const shows = ({ page }, house) => page.waitForFunction((k) => window.__field.state('houses', k).s === 1, used.get(house), { timeout: 10000 });
 const times = (t, key) => t.sent.filter((m) => m.key === key).length;
@@ -223,7 +219,8 @@ await hide(front, false);
 
 // out with a Lauf in one tab; another is opened, which goes on in it, and is left without a word: the first is out all the same
 await first.page.getByRole('button', { name: 'Fertig', exact: true }).first().click();
-await startLauf(first);
+await distribute(first.page);
+await first.page.waitForSelector('.workbar[role=region], .bench');
 const laufOf = (house) => [first, second].flatMap((t) => t.sent).find((m) => m.key === house)?.lauf;
 const h = await mark(first);
 await until('the mark at the server', () => atServer(h), 30000);
@@ -247,7 +244,8 @@ await hide(idle, true);
 const ended = await call('POST', `/v6/aktionen/${aktion}/push`, { body: { commands: [{ cid: 'tabs-end', body: { t: 'run-end', id: lauf } }] } });
 ok(ended.json.answers[0].verdict.t === 'accepted', 'the Lauf is ended');
 await first.page.getByRole('button', { name: 'Fertig', exact: true }).first().click();
-await startLauf(first);
+await distribute(first.page);
+await first.page.waitForSelector('.workbar[role=region], .bench');
 const l = await mark(first);
 await until('the mark at the server', () => atServer(l), 30000);
 const next = laufOf(l);
