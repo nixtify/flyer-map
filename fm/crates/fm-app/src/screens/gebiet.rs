@@ -44,6 +44,8 @@ struct Seen {
 }
 
 fn seen(core: Core, ui: Ui, g: &GebietId) -> Option<Seen> {
+    // its houses are fetched now: whoever goes on to mark finds them there
+    let _ = core.ground(g);
     let working = ui.working.get().as_ref() == Some(g);
     core.read(|i| {
         let world = i.device.world();
