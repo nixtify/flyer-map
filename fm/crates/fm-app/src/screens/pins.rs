@@ -47,8 +47,8 @@ pub fn Pins(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoView {
     let pins = Memo::new(move |_| {
         core.read(|i| {
             i.device
-                .sheet(&BlattId::own(&g.get_value()))
-                .map(|s| s.notes.values().filter(|n| n.key == k.get_value() && !n.deleted && n.pin.is_some()).cloned().collect::<Vec<Notiz>>())
+                .notes(&BlattId::own(&g.get_value()))
+                .map(|notes| notes.values().filter(|n| n.key == k.get_value() && !n.deleted && n.pin.is_some()).cloned().collect::<Vec<Notiz>>())
         })
         .flatten()
         .unwrap_or_default()

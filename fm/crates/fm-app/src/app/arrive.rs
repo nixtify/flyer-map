@@ -3,7 +3,11 @@
 //!
 //! The way there has steps ([`Step`]), with the network in between. Each one that would take the person elsewhere looks first whether something
 //! begun would be lost (`unsaved::any`): then it waits until that is done, or until the person says so.
-use super::{actions, state::Ui, unsaved};
+use super::{
+    actions,
+    state::{Place, Ui},
+    unsaved,
+};
 use crate::{
     core::{
         directory::{self, AktionRow, Me},
@@ -29,6 +33,8 @@ enum Step {
     First { code: String },
     /// Into this Aktion, and there into the Lauf.
     Aktion { aktion: AktionRow, me: Me, lauf: Option<LaufId> },
+    /// Out of the open Aktion to the list of all: joined, but for no single one.
+    Choose,
     /// Into this Lauf of the open Aktion, as soon as this device knows it.
     Lauf { lauf: LaufId, since: f64 },
 }
@@ -98,6 +104,21 @@ pub async fn redeem(core: Core, ui: Ui, code: &str, name: &str) -> Result<bool, 
     Ok(true)
 }
 
+/// Redeem a code typed or scanned inside the app (`Place::Join`), by who is signed in. Its page closes first, so that its own field does not count as
+/// something begun; the way goes on from there (`watch`).
+pub async fn redeem_inside(ui: Ui, code: &str) -> Result<(), String> {
+    let joined = directory::redeem(code, "").await?;
+    let step = match joined.aktion {
+        Some(aktion) => Step::Aktion { aktion, me: joined.me, lauf: joined.lauf },
+        None => Step::Choose,
+    };
+    if ui.place.with_untracked(|p| *p == Some(Place::Join)) {
+        ui.back();
+    }
+    ui.arriving.set(Some(Arriving { step, told: false }));
+    Ok(())
+}
+
 fn set_out(core: Core, ui: Ui, step: Step) {
     ui.arriving.set(Some(Arriving { step, told: false }));
     go(core, ui, false);
@@ -108,7 +129,7 @@ fn go(core: Core, ui: Ui, wanted: bool) {
     let Some(Arriving { step, told }) = ui.arriving.get_untracked() else { return };
     // (already in the Aktion: the server tells it about new rights by itself)
     let elsewhere = match &step {
-        Step::First { .. } => true,
+        Step::First { .. } | Step::Choose => true,
         Step::Aktion { aktion, .. } => core.peek_remote(|r| r.aktion != aktion.id).unwrap_or(true),
         Step::Lauf { lauf, since } => match way(core, lauf) {
             Some(Way::In(_)) => true,
@@ -125,11 +146,16 @@ fn go(core: Core, ui: Ui, wanted: bool) {
         return;
     }
     ui.arriving.set(None);
+    // it waits no longer: neither does its message, whose button would do nothing now
+    if told && ui.snack.with_untracked(|s| s.as_ref().is_some_and(|s| s.text == t().beitreten_wartet())) {
+        ui.snack.set(None);
+    }
     match step {
         Step::First { code } => {
             actions::leave(core, ui);
             ui.invited.set(Some(code));
         }
+        Step::Choose => actions::leave(core, ui),
         Step::Aktion { aktion, me, lauf } => {
             if elsewhere {
                 if core.running.get_untracked() {
@@ -140,6 +166,9 @@ fn go(core: Core, ui: Ui, wanted: bool) {
             if let Some(lauf) = lauf {
                 ui.arriving.set(Some(Arriving { step: Step::Lauf { lauf, since: crate::diag::now() }, told: false }));
                 go(core, ui, wanted);
+            } else if !elsewhere {
+                // (nothing else is to be seen of it)
+                ui.note(t().beitreten_dabei());
             }
         }
         Step::Lauf { lauf, .. } => {

@@ -101,6 +101,9 @@ fn Where(#[prop(into)] places: Signal<Vec<Target>>, #[prop(into)] place: Signal<
 #[component]
 fn Says(inviting: Inviting) -> impl IntoView {
     let sentence = move || {
+        if inviting.is_abhollink() {
+            return t().einladen_satz_abhollink();
+        }
         let (whom, long) = (who_words(inviting.who.get()).0, days_words(inviting.days.get()));
         match (inviting.target().and_then(|t| t.gruppe), inviting.for_one()) {
             (Some(gruppe), false) => t().einladen_satz(whom, gruppe, long),
@@ -180,8 +183,10 @@ pub fn Einladen(core: Core, ui: Ui) -> impl IntoView {
                 <h3 class="list-heading">{t().einladen_wohin()}</h3>
                 <Where places=there place=inviting.place on_pick=move |n| inviting.choose_place(n) />
             })}
-            <h3 class="list-heading">{t().einladen_gilt()}</h3>
-            <Tiles label=t().einladen_gilt() options=DAYS.map(|d| (d, days_words(d), None)).to_vec() value=inviting.days on_change=move |d| inviting.days.set(d) />
+            <Show when=move || !inviting.is_abhollink()>
+                <h3 class="list-heading">{t().einladen_gilt()}</h3>
+                <Tiles label=t().einladen_gilt() options=DAYS.map(|d| (d, days_words(d), None)).to_vec() value=inviting.days on_change=move |d| inviting.days.set(d) />
+            </Show>
             <After core=core ui=ui inviting=inviting live=live />
         </div>
         <Acts acts=Signal::stored(acts) />

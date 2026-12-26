@@ -50,3 +50,30 @@ fn a_tick_in_which_nothing_happens_moves_nothing_and_closing_does() {
     rig.run(dos);
     assert!(rig.device.turn(&blatt("a1")) != before && !rig.device.holds_sheet(&blatt("a1")));
 }
+
+#[test]
+fn the_written_copy_is_the_copy_without_what_is_only_looked_at() {
+    let mut rig = Rig::live(admin());
+    rig.open("a1");
+    rig.open("a2");
+    let dos = rig.device.note(None, &blatt("a1"), &house(1), None, "Tor", None, false, rig.now).expect("may write").1;
+    rig.run(dos);
+    // (waiting it is among the notes already, and stored as well)
+    let texts = |rig: &Rig| rig.device.notes(&blatt("a1")).map(|notes| notes.values().map(|n| n.text.clone()).collect::<Vec<_>>());
+    assert_eq!(texts(&rig), Some(vec!["Tor".to_string()]));
+    rig.tick(PACE);
+    rig.beat();
+    assert_eq!(texts(&rig), Some(vec!["Tor".to_string()]));
+    assert_eq!(rig.device.notes(&blatt("b1")), None);
+
+    let base = rig.device.base();
+    let read = |keeps: fn(&fm_domain::BlattId) -> bool| -> fm_client::StoredBase {
+        let text = serde_json::to_string(&base.keeping(keeps)).expect("written");
+        serde_json::from_str(&text).expect("read again")
+    };
+    assert_eq!(read(|_| true), *base);
+    let mut without = base.clone();
+    without.sheets.remove(&blatt("a2"));
+    without.with_notes.remove(&blatt("a2"));
+    assert_eq!(read(|b| *b == blatt("a1")), without);
+}

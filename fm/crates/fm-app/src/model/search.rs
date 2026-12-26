@@ -18,6 +18,7 @@ pub enum Cmd {
     Studio,
     Progress,
     People,
+    Join,
     Settings,
     Help,
     Dark,

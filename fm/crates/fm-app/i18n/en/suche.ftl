@@ -9,6 +9,7 @@ suche-neues-gebiet = Draw a new area
 suche-neues-gebiet-auch = create add outline
 suche-gebiete-auch = list overview manage
 suche-einladen-auch = people invitation code access
+suche-beitreten-auch = code qr scan link run join
 suche-einstellungen-auch = vibration design
 suche-hilfe-auch = guide manual how
 suche-dunkel = Dark design

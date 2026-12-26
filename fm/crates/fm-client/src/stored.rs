@@ -57,19 +57,34 @@ pub struct StoredBase {
     pub tallies: BTreeMap<BlattId, Tally>,
 }
 
+/// The copy as it is written, without its own copy of what is in it.
+#[derive(Serialize)]
+struct Written<'a> {
+    stale: bool,
+    sight: u32,
+    form: u32,
+    access: &'a AccessSet,
+    cursor: u64,
+    world: &'a World,
+    sheets: BTreeMap<&'a BlattId, &'a Sheet>,
+    with_notes: BTreeSet<&'a BlattId>,
+    tallies: &'a BTreeMap<BlattId, Tally>,
+}
+
 impl StoredBase {
-    /// The copy with only those of its sheets that `keeps` names: what is only looked at in passing is fetched again.
-    pub fn keeping(&self, keeps: impl Fn(&BlattId) -> bool) -> StoredBase {
-        StoredBase {
-            stale: self.stale,
-            sight: self.sight,
-            form: self.form,
-            access: self.access.clone(),
-            cursor: self.cursor,
-            world: self.world.clone(),
-            sheets: self.sheets.iter().filter(|(b, _)| keeps(b)).map(|(b, s)| (b.clone(), s.clone())).collect(),
-            with_notes: self.with_notes.iter().filter(|b| keeps(b)).cloned().collect(),
-            tallies: self.tallies.clone(),
+    /// To be written: the copy with only those of its sheets that `keeps` names. What is only looked at in passing is fetched again.
+    pub fn keeping(&self, keeps: impl Fn(&BlattId) -> bool) -> impl Serialize + '_ {
+        let StoredBase { stale, sight, form, access, cursor, world, sheets, with_notes, tallies } = self;
+        Written {
+            stale: *stale,
+            sight: *sight,
+            form: *form,
+            access,
+            cursor: *cursor,
+            world,
+            sheets: sheets.iter().filter(|(b, _)| keeps(b)).collect(),
+            with_notes: with_notes.iter().filter(|b| keeps(b)).collect(),
+            tallies,
         }
     }
 }
