@@ -4,6 +4,8 @@
 //!
 //! A server that sleeps forgets this. What it must know again on waking is one [`ConnState`] per connection, which the host keeps with the socket
 //! (not in the storage: nothing is written for a connection).
+pub mod standing;
+
 use crate::{
     aktion::{Aktion, Read},
     journal::Journal,
@@ -32,6 +34,9 @@ pub struct ConnState {
     pub subscribed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lauf: Option<LaufId>,
+    /// When the directory last said that this is so (absent: never).
+    #[serde(default)]
+    pub confirmed: u64,
 }
 
 struct Conn {
@@ -40,11 +45,18 @@ struct Conn {
     lauf: Option<LaufId>,
     /// The sheets of the Gebiete the device may know of and whether it may read them, as of the last time that was looked at.
     sight: BTreeMap<BlattId, bool>,
+    confirmed: u64,
 }
 
 impl Conn {
     fn state(&self) -> ConnState {
-        ConnState { principal: self.caller.principal.clone(), access: self.caller.access.clone(), subscribed: self.subscribed, lauf: self.lauf.clone() }
+        ConnState {
+            principal: self.caller.principal.clone(),
+            access: self.caller.access.clone(),
+            subscribed: self.subscribed,
+            lauf: self.lauf.clone(),
+            confirmed: self.confirmed,
+        }
     }
 }
 
@@ -54,11 +66,13 @@ pub struct Channel {
     pub pace_ms: u32,
     /// Somebody came, went or changed Lauf since presence was last told.
     presence_due: bool,
+    /// Not before this is the directory asked again.
+    ask_after: u64,
 }
 
 impl Channel {
     pub fn new(pace_ms: u32) -> Channel {
-        Channel { conns: BTreeMap::new(), pace_ms, presence_due: false }
+        Channel { conns: BTreeMap::new(), pace_ms, presence_due: false, ask_after: 0 }
     }
 
     /// After a sleep: the connections as the host kept them.
@@ -67,7 +81,7 @@ impl Channel {
         for (id, state) in kept {
             let caller = Caller::new(state.principal, state.access);
             let sight = aktion.sight(&caller, now);
-            channel.conns.insert(id, Conn { caller, subscribed: state.subscribed, lauf: state.lauf, sight });
+            channel.conns.insert(id, Conn { caller, subscribed: state.subscribed, lauf: state.lauf, sight, confirmed: state.confirmed });
         }
         channel
     }
@@ -97,7 +111,7 @@ impl Channel {
             you: You { principal: caller.principal.clone(), access: caller.access.clone() },
             sight: SIGHT,
         };
-        let conn = Conn { sight: aktion.sight(&caller, now), caller, subscribed: false, lauf: None };
+        let conn = Conn { sight: aktion.sight(&caller, now), caller, subscribed: false, lauf: None, confirmed: now };
         let out = vec![Out::Store(id, conn.state()), Out::Send(id, hello)];
         self.conns.insert(id, conn);
         self.presence_due = true;
