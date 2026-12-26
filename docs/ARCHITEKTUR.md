@@ -276,6 +276,9 @@ Gerät (Browser)                                       Cloudflare
   Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB
   (`fm-protocol/src/meldung.rs`, für App und Server). Wer meldet, kann dazu sagen, wo es hakt. Ob ein Fehler schwer wiegt, entscheidet die App beim Senden aus Bereich und Log (`model/meldung.rs`).
   Die Liste beginnt mit dem offenen Schweren, dann kommt das übrige Offene, auch wenn es alt ist. Sie lässt sich nach Art und Bereich filtern.
+  Ein Screenshot liegt als JPEG in Base64 (höchstens 300 kB) in einer eigenen Tabelle derselben Datenbank, nicht bei einem fremden Dienst. Das Gerät zeichnet ihn
+  neu und klein (`platform/bild.rs`), damit fallen Ort und Zeit eines Fotos weg. Sehen kann ihn nur, wer die Meldung lesen darf; er wird mit ihr gelöscht.
+  Behalten werden die neuesten 60 einer Aktion und 300 aller Aktionen.
   Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie
   einmal am Tag nach der Uhr (`App::daily`, Cron in `scripts/fm-edge-deploy.sh`; ein kostenloses Konto hat fünf davon), ein Teil schon, wenn sich jemand
   anmeldet oder etwas meldet. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
@@ -385,7 +388,7 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Rechenzeit je Anfrage oder Nachricht, Durable Objects | 30 s | kein Engpass |
 | Zeilen gelesen, D1 | 5 Mio. | der Akteur fragt einmal je Minute nach allen Verbundenen (§4.3), nur solange er wach ist; ohne Antwort enden Live-Verbindungen nach fünf Minuten, die Geräte arbeiten offline weiter |
 | Zeilen geschrieben, D1 | 100 000 | keine Schreibzugriffe im Normalbetrieb einer Sitzung |
-| Speicher, D1 | 500 MB je Datenbank | nur kleine Zeilen; allein Logs von Meldungen sind groß und zusammen auf 200 MB begrenzt (§4.4) |
+| Speicher, D1 | 500 MB je Datenbank | nur kleine Zeilen; groß sind allein Logs und Screenshots von Meldungen, zusammen auf 200 MB und 90 MB begrenzt (§4.4) |
 | Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |
 | Größe des Workers | 3 MB gepackt | wird beim Bau gemessen |
 

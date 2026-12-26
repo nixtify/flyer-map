@@ -244,7 +244,13 @@ await report(p);
 await form.locator('textarea').fill('Ohne Logs');
 is(await logs.getAttribute('aria-checked'), 'false', 'chosen once is not chosen for the next one');
 await form.getByRole('button', { name: 'Senden' }).click();
-// where it hurts, asked first and reached from the search; it is enough without a word, and one about syncing is serious
+// where it hurts, asked first and reached from the menu and from the search; it is enough without a word, and one about syncing is serious
+await away(p);
+await p.getByRole('button', { name: 'Menü', exact: true }).click();
+await p.waitForTimeout(400);
+await view(p, 'menue');
+await p.locator('.menu-tiles.open .tile', { hasText: 'Melden' }).click();
+await form.getByText('Idee statt Fehler').waitFor();
 await away(p);
 const find = p.getByRole('searchbox', { name: 'Suchen oder Befehl' });
 await find.fill('feedback');
@@ -257,6 +263,36 @@ await form.getByText('Etwas anderes').click();
 is(await form.locator('.list-item[aria-current]').count(), 1, 'the one chosen is marked');
 await form.getByText('Abgleich mit anderen').click();
 await form.locator('textarea').waitFor();
+// a picture goes along when it is picked, made small, looked at before, and without what a photo says about itself
+const pick = async (name, buffer, mimeType = 'image/jpeg') => {
+  const chooser = p.waitForEvent('filechooser');
+  await form.locator('.list-item', { hasText: 'Screenshot' }).click();
+  await (await chooser).setFiles({ name, mimeType, buffer });
+};
+await pick('kaputt.jpg', Buffer.from('kein Bild'));
+await said(p, 'Dieses Bild lässt sich nicht öffnen.');
+is(await form.locator('.meldung-bild').count(), 0, 'what cannot be opened is not taken');
+await p.locator('.snackbar.open').getByRole('button', { name: 'Schließen' }).click();
+// noise is the hardest to make small; and the comment stands where a photo keeps its place
+const photo = await p.evaluate(() => {
+  const c = Object.assign(document.createElement('canvas'), { width: 1440, height: 3120 }); const pen = c.getContext('2d'); const d = pen.createImageData(1440, 3120);
+  for (let i = 0; i < d.data.length; i += 4) { d.data[i] = i / 1440 % 256; d.data[i + 1] = Math.random() * 256; d.data[i + 2] = Math.random() * 256; d.data[i + 3] = 255; }
+  pen.putImageData(d, 0, 0); return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+});
+const bytes = Buffer.from(photo, 'base64'); const hidden = Buffer.from('Aufgenommen in 51.2005');
+const comment = Buffer.concat([Buffer.from([0xff, 0xfe, 0, hidden.length + 2]), hidden]);
+await pick('foto.jpg', Buffer.concat([bytes.subarray(0, 2), comment, bytes.subarray(2)]));
+await form.locator('.meldung-bild img').waitFor();
+await form.getByText('Stehen Namen darauf?').waitFor();
+await view(p, 'bild');
+await form.getByRole('button', { name: 'Screenshot entfernen' }).click();
+await form.locator('.meldung-bild').waitFor({ state: 'detached' });
+await pick('foto.jpg', Buffer.concat([bytes.subarray(0, 2), comment, bytes.subarray(2)]));
+await form.locator('.meldung-bild img').waitFor();
+await form.getByText('Was gesendet wird').click();
+await form.getByRole('heading', { name: 'Gerät' }).waitFor();
+const before = await form.locator('.meldung-bild img').getAttribute('src');
+await form.getByRole('button', { name: 'Zurück', exact: true }).click();
 ok(await form.getByRole('button', { name: 'Senden' }).isEnabled(), 'without a word it can be sent');
 await form.getByRole('radio', { name: 'Idee' }).click();
 ok(await form.getByRole('button', { name: 'Senden' }).isDisabled(), 'an idea needs one');
@@ -265,6 +301,9 @@ await view(p, 'mit-bereich');
 await form.getByRole('button', { name: 'Senden' }).click();
 const sync = await until('the one about syncing', async () => (await reports()).find((m) => m.bereich === 'abgleich'));
 is([sync.text, sync.schwer, (await reports())[0].id], ['', true, sync.id], 'and it is the first of the list');
+const { bild } = (await call('GET', `/v6/meldungen/${sync.id}`, { cookie: owner })).json;
+ok(before === `data:image/jpeg;base64,${bild}`, 'the picture that was shown is the one that came');
+ok(bild.length <= 300000 && !Buffer.from(bild, 'base64').includes(hidden), `made small (${bild.length} characters), and nothing goes along but what can be seen`);
 const bare = await until('the one without', async () => (await reports()).find((m) => m.text === 'Ohne Logs'));
 ok((await logOf(bare.id)) === null, 'not chosen, it does not go');
 
@@ -333,6 +372,19 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   await l.locator('.start-card .btn.filled').first().click();
   await l.locator('.start .list-item', { hasText: SECRET.aktion }).click();
   await ownPlace(l).waitFor();
+  if (!wide) {
+    // whoever leads has every tile, on a server one more than in the try-out: the smallest phone still shows all at once, each with its whole name
+    await away(l);
+    await l.setViewportSize({ width: 320, height: 568 });
+    await ownPlace(l).click();
+    await l.locator('.menu-tiles.open .tile', { hasText: 'Melden' }).waitFor();
+    await l.waitForTimeout(400);
+    if (SHOTS) await l.screenshot({ path: `${SHOTS}/meldung-menue-320.png` });
+    is(await l.locator('.menu-tiles .tile').count(), 8, 'all the tiles');
+    is(await l.evaluate(() => [...document.querySelectorAll('.menu-tiles, .menu-tiles .tile')].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText)), [], 'the menu fits on the smallest phone');
+    await l.keyboard.press('Escape');
+    await l.setViewportSize({ width, height });
+  }
   const s = sheet(l);
   const back = s.getByRole('button', { name: 'Zurück', exact: true });
   const open = async () => { await settings(l); await s.getByText('Meldungen', { exact: true }).click(); };
@@ -356,6 +408,17 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   await s.getByText('Abgleich mit anderen').click();
   await shown(1);
   await view(l, 'gefiltert');
+  // who reads it sees the picture, and in its own size when it is tapped
+  await rows().first().click();
+  const picture = s.locator('.meldung-bild img');
+  await picture.waitFor();
+  await until('it to be there', () => picture.evaluate((i) => i.complete && i.naturalWidth > 0));
+  await view(l, 'eine-bild');
+  const small = (await picture.boundingBox()).width;
+  await s.getByRole('button', { name: 'Screenshot groß zeigen' }).click();
+  ok((await picture.boundingBox()).width > small, 'a tap makes it large');
+  await s.getByRole('button', { name: 'Screenshot groß zeigen' }).click();
+  if (!wide) await back.click();
   await s.locator('.list-item', { hasText: 'Bereich' }).click();
   await s.getByText('Markieren', { exact: true }).click();
   await s.getByText('Nichts gefunden').waitFor();

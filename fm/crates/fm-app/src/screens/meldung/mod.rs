@@ -1,6 +1,7 @@
 //! Reporting a fault or an idea, and reading what was reported (FEATURES.md W10). Reporting takes one sentence; the log goes along only when the
 //! person chooses it, and they can read before all that goes. Who manages the Aktion has the list, reads and ticks off.
 mod bereich;
+mod bild;
 mod board;
 mod eine;
 mod entwurf;
@@ -11,7 +12,7 @@ mod melden;
 pub use bereich::MeldungenBereich;
 pub use eine::{Meldung, MeldungLog};
 pub use liste::Meldungen;
-pub use melden::{about, Melden, MeldenBereich, MeldenLog};
+pub use melden::{about, unsent, Melden, MeldenBereich, MeldenLog};
 
 use crate::{
     app::state::{Place, Ui},
@@ -28,11 +29,16 @@ pub fn can_report(core: Core) -> bool {
     core.is_remote()
 }
 
+/// One of the pages on which a Meldung is written.
+pub fn is_reporting(place: &Option<Place>) -> bool {
+    matches!(place, Some(Place::Melden | Place::MeldenBereich | Place::MeldenLog))
+}
+
 /// What can be done about an error message: reporting it, where that is possible and not being done already.
 pub fn on_failed(core: Core, ui: Ui) -> OnFailed {
     OnFailed {
         label: Callback::new(|()| t().meldung_titel()),
-        when: Signal::derive(move || can_report(core) && !ui.place.with(|p| matches!(p, Some(Place::Melden | Place::MeldenBereich | Place::MeldenLog)))),
+        when: Signal::derive(move || can_report(core) && !ui.place.with(is_reporting)),
         run: Callback::new(move |said: String| about(core, ui, &said)),
     }
 }

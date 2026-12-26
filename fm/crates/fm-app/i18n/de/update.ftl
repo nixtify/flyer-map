@@ -8,4 +8,5 @@ update-kein-netz = Keine Verbindung
 update-fertig = Aktualisiert
 update-da = Neue Version ist da
 update-wartet-text = Wartet: Ein Textfeld ist noch gefüllt
+update-wartet-meldung = Wartet: Eine Meldung ist noch nicht gesendet
 update-wartet-platz = Wartet: Der Speicher ist voll

@@ -15,6 +15,10 @@ pub struct Draft {
     pub text: String,
     /// Whether the log goes along, once the person has said so.
     pub log: Option<bool>,
+    /// The picture that goes along: a JPEG in base64.
+    pub bild: Option<String>,
+    /// One was picked and is being made small. It arrives here, whichever page is open by then.
+    pub picking: bool,
     /// The log as it was read here: what was read is what is sent. Not read, it is gathered when it is sent.
     pub read: Option<String>,
     /// It was sent before and came back: under the same id the server takes it only once, should it have it after all.
@@ -27,15 +31,25 @@ impl Draft {
     /// Begun from an error message: its words come first, the person adds theirs. What they have written already stays as it is.
     pub fn quote(&mut self, said: &str) {
         self.unquote();
-        if self.is_blank() {
-            let quoted = format!("{said}\n");
-            *self = Draft { text: quoted.clone(), quoted, ..Draft::default() };
+        if self.text.trim().is_empty() && self.id.is_none() {
+            if !self.is_worth_keeping() {
+                *self = Draft::default();
+            }
+            // (what stands there with a picture stays, above all a log that was left out)
+            self.idee = false;
+            self.quoted = format!("{said}\n");
+            self.text.clone_from(&self.quoted);
         }
     }
 
     /// Nothing was begun, and nothing came back.
-    fn is_blank(&self) -> bool {
-        self.text.trim().is_empty() && self.bereich.is_none() && self.id.is_none()
+    pub fn is_blank(&self) -> bool {
+        self.where_it_hurts().is_none() && !self.is_worth_keeping()
+    }
+
+    /// Does it stay when the page is left? Where it hurts is one tap, and alone it would only surprise the next time.
+    pub fn is_worth_keeping(&self) -> bool {
+        !self.text.trim().is_empty() || self.bild.is_some() || self.picking || self.id.is_some()
     }
 
     /// Nothing was added to the message: it is not something the person wrote.
@@ -60,6 +74,7 @@ impl Draft {
             self.change(|d| {
                 d.text = [back.text, std::mem::take(&mut d.text)].into_iter().filter(|t| !t.trim().is_empty()).collect::<Vec<_>>().join("\n\n");
                 d.bereich = d.bereich.or(back.bereich);
+                d.bild = d.bild.take().or(back.bild);
                 // whoever left the log out of one of them has left it out of both
                 d.log = if [d.log, back.log].contains(&Some(false)) { Some(false) } else { d.log.or(back.log) };
             });
@@ -82,7 +97,7 @@ impl Draft {
     /// Is there something to send?
     pub fn ready(&self) -> bool {
         let length = self.length();
-        length <= MAX_TEXT && (length > 0 || self.where_it_hurts().is_some())
+        !self.picking && length <= MAX_TEXT && (length > 0 || self.where_it_hurts().is_some() || (self.bild.is_some() && !self.idee))
     }
 
     /// Does the log go along? Only if the person chose it; for the `leitung`, who gets the reports, it is chosen from the start.
@@ -104,6 +119,7 @@ impl Draft {
             written_at,
             log,
             bereich,
+            bild: self.bild.clone(),
             schwer: !self.idee && serious(bereich, &noticed),
         }
     }
@@ -177,6 +193,33 @@ mod tests {
         let mut now = Draft { text: "Etwas Neues".into(), log: Some(false), ..Draft::default() };
         now.take_back(Draft { log: Some(true), ..written("Karte leer") });
         assert!(!now.with_log(true));
+        let mut now = Draft { text: "Etwas Neues".into(), log: Some(true), ..Draft::default() };
+        now.take_back(Draft { log: Some(false), ..written("Karte leer") });
+        assert!(!now.with_log(true), "chosen for the new one, it would go along with the old one");
+    }
+
+    #[test]
+    fn a_picture_is_enough_for_a_fault_and_is_not_lost() {
+        let picture = Draft { bild: Some("/9j/".into()), ..Draft::default() };
+        assert!(picture.ready() && !Draft { idee: true, ..picture.clone() }.ready());
+        let mut now = picture.clone();
+        now.take_back(written("Karte leer"));
+        assert_eq!((now.text.as_str(), now.bild), ("Karte leer", picture.bild.clone()));
+        let picture = Draft { bereich: Some(Bereich::Lauf), log: Some(false), ..picture };
+        let mut now = picture.clone();
+        now.quote("Geht nicht");
+        assert!(!now.with_log(true) && now.bereich == Some(Bereich::Lauf), "an error message changes nothing they chose");
+        assert_eq!((now.text.as_str(), &now.bild), ("Geht nicht\n", &picture.bild), "the words of an error message come to it");
+        now.unquote();
+        assert_eq!(now, picture);
+        assert!(now.is_worth_keeping() && !Draft { bereich: Some(Bereich::Lauf), ..Draft::default() }.is_worth_keeping());
+    }
+
+    #[test]
+    fn while_a_picture_is_made_small_nothing_is_sent_without_it() {
+        let now = Draft { text: "Karte leer".into(), picking: true, ..Draft::default() };
+        assert!(!now.ready() && Draft { picking: false, ..now }.ready());
+        assert!(!Draft { picking: true, ..Draft::default() }.is_blank(), "it would arrive in nothing");
     }
 
     #[test]

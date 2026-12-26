@@ -249,6 +249,7 @@ fn SearchUpdates() -> impl IntoView {
                 Found::Loading => t().update_laedt(),
                 Found::There => t().update_da(),
                 Found::Typing => t().update_wartet_text(),
+                Found::Reporting => t().update_wartet_meldung(),
                 Found::Full => t().update_wartet_platz(),
                 Found::Broken => t().update_abgebrochen(),
                 Found::NoAnswer => t().update_kein_netz(),

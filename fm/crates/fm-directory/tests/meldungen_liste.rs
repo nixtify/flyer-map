@@ -24,7 +24,7 @@ fn fill(w: &World, aktion: &str, n: u64, change: impl Fn(u64, &mut table::Meldun
     for i in 0..n {
         let mut row = row(format!("m{i:03}"), aktion, w.clock.get() - 1000 + i);
         change(i, &mut row);
-        block_on(table::insert(&w.app.db, &row, None)).unwrap();
+        block_on(table::insert(&w.app.db, &row, None, None)).unwrap();
     }
 }
 

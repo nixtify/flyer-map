@@ -7,13 +7,13 @@ pub const QUIET_MS: f64 = 10_000.0;
 /// What is going on at the moment the new version waits.
 #[derive(Clone, Copy, Debug)]
 pub struct Moment {
-    /// Something would be lost: words being typed, or edits the device could not store. Nothing changes the version then, not even a tap.
+    /// Something would be lost: words being typed, a Meldung not sent, or edits the device could not store. Nothing changes the version then, not even a tap.
     pub unsaved: bool,
     /// The person asked for it.
     pub wanted: bool,
     /// The person looked for it by hand: they want to know at once, and are asked once more, because it starts the app anew.
     pub asked: bool,
-    /// Marking, drawing, out in a Lauf, a map being made, or the try-out (it would start over): only the person can say when.
+    /// Marking, drawing, out in a Lauf, writing a Meldung, a map being made, or the try-out (it would start over): only the person can say when.
     pub at_work: bool,
     /// Something is open that a new start would close: a sheet, a list, the search, the own position.
     pub reading: bool,
