@@ -20,6 +20,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
 - N6 Kartenknöpfe: Näher, Weiter weg, Mein Standort, Alle Gebiete zeigen; Kompass nur bei gedrehter Karte. Mein Standort verlässt das Gerät nie.
 - N7 Karte auf Zuruf: Tipp auf leere Karte blendet alles Schwebende aus; beim Ziehen treten die Knöpfe zurück. Die Zeile mit den Quellen der Karte bleibt immer stehen.
+- N9 Alle Häuser: das Auge in den Kartenknöpfen zeigt die Häuser aller Gebiete, die man lesen darf, sobald die Karte nah genug ist (höchstens
+  40 Gebiete im Bild). Weiter weg bleibt es bei Grün und Prozent. Es bleibt an, bis man es ausschaltet, auch nach einem Neustart.
 - U3 die Suchleiste bleibt im Markiermodus. U9 leise Rückmeldungen: Meldungen nur für Fehler, Gelungenes als kleine helle Notiz.
 - U12 ein Eintrag öffnet seine Details, „Auf der Karte“ ist ein Knopf darin.
 
@@ -49,7 +51,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P11 Vorlagen: Karte der Aktion als Datei speichern und laden (v5-Format), Plan als Liste vor dem Übernehmen.
 
 **Läufe**
-- P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen (auch Mitglieder), beenden. B10: Mitglieder starten Läufe.
+- P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen und QR-Code zeigen (auch Mitglieder), wer
+  mitmachen darf, beenden. Die Liste der Läufe zeigt laufende zuerst, Mitmachen geht dort mit einem Tipp. B10: Mitglieder starten Läufe.
 - P6b Sichtbarkeit eines Laufs: nur mit Einladung, die Gruppe (Standard) oder alle Gruppen. Ein Link lädt in jeden davon Gäste ein.
 - D1 Fortsetzen: ein beendeter Lauf lässt sich einen Tag lang fortsetzen; die Zeit dazwischen gilt als Pause.
   Beim Verteilen ruht ein Lauf von selbst, wenn sich eine Stunde lang nichts ändert, und endet nach einem Tag. Im Kern gebaut, in der App noch ohne

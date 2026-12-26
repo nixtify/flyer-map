@@ -2,6 +2,7 @@
 use crate::{
     pending::{of_world, Looking, Overlay},
     stored::{StoredBase, StoredOutbox},
+    turns::Turns,
     Config,
 };
 use fm_domain::{
@@ -94,6 +95,7 @@ pub struct Device {
     pub(crate) base: StoredBase,
     pub(crate) out: StoredOutbox,
     pub(crate) overlay: Overlay,
+    pub(crate) turns: Turns,
     /// The world with the pending world commands judged ahead.
     pub(crate) seen: World,
     /// Sheets that are being fetched, and the entries about them that came meanwhile.
@@ -130,6 +132,7 @@ impl Device {
         let out = out.unwrap_or_default();
         let mut device = Device {
             overlay: Overlay::of(&out),
+            turns: Turns::default(),
             link: Link::Down { retry_at: now },
             wait: 0,
             frame,
@@ -191,7 +194,8 @@ impl Device {
     }
 
     pub(crate) fn relay(&mut self) {
-        self.overlay = Overlay::of(&self.out);
+        let before = std::mem::replace(&mut self.overlay, Overlay::of(&self.out));
+        self.turns.follow(&before.marks, &self.overlay.marks);
     }
 
     /// Set the status of houses and street pieces, all of them or none. Shows at once; goes to the server with the next beat. However many they
@@ -302,6 +306,7 @@ impl Device {
         self.asked.remove(&Some(blatt.clone()));
         self.base.with_notes.remove(blatt);
         if self.base.sheets.remove(blatt).is_some() {
+            self.turns.one(blatt);
             return vec![Do::SaveBase];
         }
         Vec::new()
