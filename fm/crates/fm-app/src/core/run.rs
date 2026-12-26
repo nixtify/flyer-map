@@ -1,8 +1,7 @@
 //! Doing what the device says. The try-out server answers at once (it is in the same process); the real one later, through the network
 //! host, whose answers come back through [`Core::feed`].
-use super::{net, remote, Core, Heard, Inner, Server};
+use super::{remote, Core, Heard, Inner, Server};
 use fm_client::{Do, Notice};
-use fm_domain::{map::CellId, GebietId, Reason};
 
 fn heard(notice: Notice) -> Heard {
     match notice {
@@ -97,63 +96,4 @@ fn note(notice: &fm_client::Notice) {
         _ => String::new(),
     };
     fm_diag::emit(level, "sync", Some(code), text, &[("why", why.into())]);
-}
-
-/// The piece of a cell made on this device from the map source; the bytes and their name.
-async fn from_source(cell: CellId, part: u32, report: &impl Fn(u32, crate::model::making::Step)) -> Result<(Vec<u8>, String), Reason> {
-    use crate::model::making::Step;
-    let query = fm_maps::overpass_query(cell);
-    let bytes = match super::source::fetch(&query, |host| report(part, Step::Asking(host.to_string()))).await {
-        Ok(bytes) => bytes,
-        Err(why) => {
-            report(part, Step::Failed(why));
-            return Err(Reason::Storage);
-        }
-    };
-    report(part, Step::Deriving);
-    // parsing, the street engine and the hash run on the background thread
-    super::derive::sealed(Some(&bytes), cell).await.map_err(|_| Reason::BadValue)
-}
-
-/// Make the map of a Gebiet on the real server: the piece of each cell, prepared or else made here from the raw data of the map source, is
-/// uploaded by its name and pinned (ARCHITEKTUR.md §5; the device asks the map source, never the edge). `report` hears each step of each part.
-pub async fn prepare_remote(
-    core: Core,
-    gebiet: GebietId,
-    ring: Vec<[f64; 2]>,
-    rev: u64,
-    cells: Vec<CellId>,
-    report: &impl Fn(u32, crate::model::making::Step),
-) -> Result<u32, Reason> {
-    use crate::model::making::Step;
-    let mut named = Vec::new();
-    let mut lists = super::prepared::Lists::default();
-    for (n, cell) in cells.into_iter().enumerate() {
-        let part = n as u32 + 1;
-        report(part, Step::Loading);
-        let (bytes, name) = match lists.piece(cell).await {
-            Some(piece) => piece,
-            None => from_source(cell, part, report).await?,
-        };
-        report(part, Step::Uploading);
-        let bytes = std::rc::Rc::new(bytes);
-        match net::call("PUT", &format!("/v7/pieces/{name}"), Some(bytes.to_vec()), false).await {
-            Ok((200 | 201, _)) => {
-                // kept as loaded: opening the Gebiet next need not fetch it again
-                let kept = bytes.clone();
-                core.with_remote(|r| {
-                    r.pieces.insert(name.clone(), kept);
-                });
-                named.push((name, bytes));
-            }
-            Ok((429, _)) => {
-                report(part, Step::Failed(crate::model::words::MAPS_ENOUGH_TODAY.into()));
-                return Err(Reason::Storage);
-            }
-            Ok((403, _)) => return Err(Reason::Forbidden { why: fm_domain::Why::MissingCapability }),
-            _ => return Err(Reason::Storage),
-        }
-    }
-    report(named.len() as u32, Step::Pinning);
-    core.pin(&gebiet, &ring, rev, &named).await
 }

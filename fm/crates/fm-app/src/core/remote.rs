@@ -310,7 +310,7 @@ thread_local! {
 /// The device has no room for an edit: said once.
 fn no_room() -> Option<Heard> {
     let text = "Auf dem Gerät ist kein Platz mehr: neue Änderungen sind erst sicher, wenn sie beim Server sind.";
-    (!TOLD_FULL.replace(true)).then(|| Heard::Said(text.into()))
+    (!TOLD_FULL.replace(true)).then(|| Heard::Told(text.into()))
 }
 
 /// Do one thing the device said, on the network. Answers what the person must hear about it.

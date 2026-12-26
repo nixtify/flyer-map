@@ -1,7 +1,7 @@
 //! The numbers the screens show about a Gebiet and the Läufe, worked out from the device's state.
 use crate::text::t;
 pub use fm_bilanz::{houses, Progress};
-use fm_domain::{Art, BlattId, Gebiet, GebietId, Lauf, LaufStatus, World};
+use fm_domain::{Art, Aufgabe, BlattId, Gebiet, GebietId, Lauf, LaufStatus, World};
 use fm_rights::Role;
 
 /// How far a Gebiet is, for the lists and the map alike. `None` when this device cannot know: no map counted its houses yet, or the server
@@ -9,6 +9,12 @@ use fm_rights::Role;
 pub fn progress(device: &fm_client::Device, g: &Gebiet) -> Option<Progress> {
     let houses = Some(houses(g)).filter(|n| *n > 0)?;
     counted(device, &BlattId::own(&g.id), houses)
+}
+
+/// How far a Gebiet is in one of the tasks. `None` also where the task has nothing to do with it.
+pub fn progress_in(device: &fm_client::Device, g: &Gebiet, aufgabe: Aufgabe) -> Option<Progress> {
+    let houses = Some(houses(g)).filter(|n| *n > 0)?;
+    counted(device, &g.blatt(aufgabe)?, houses)
 }
 
 /// How far one sheet with `houses` houses is ([`fm_bilanz::stand`]). `None`: the server did not say how its houses stand.

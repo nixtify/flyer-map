@@ -11,7 +11,6 @@ const NOT_YET: [&str; 41] = [
     "core/derive.rs",
     "core/directory.rs",
     "core/heard.rs",
-    "core/mod.rs",
     "core/net.rs",
     "core/passkey.rs",
     "core/remote.rs",

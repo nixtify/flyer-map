@@ -1,6 +1,7 @@
 //! A whole server in a test: SQLite, a clock you can move, deterministic "randomness", captured logs.
 #![allow(dead_code)]
 pub mod akteure;
+pub mod meldungen;
 
 use akteure::FakeAkteure;
 use fm_directory::{

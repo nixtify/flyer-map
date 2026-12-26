@@ -155,12 +155,21 @@ await report(p);
 const form = sheet(p);
 ok(await form.getByRole('button', { name: 'Senden' }).isDisabled(), 'nothing is sent without a word');
 await form.locator('textarea').fill(`${SECRET.text} öffnet sich nicht`);
-is(await form.getByRole('switch', { name: 'Technische Logs gehen mit' }).getAttribute('aria-checked'), 'true', 'the log goes along, and the page says so');
+const logs = form.getByRole('switch', { name: /^Technische Logs mitsenden/ });
+is(await logs.getAttribute('aria-checked'), 'false', 'a member chooses whether the log goes along');
+await form.getByText('Was gesendet wird').click();
+await sheet(p).getByText('Entwicklungsstand').first().waitFor();
+is(await sheet(p).locator('.diag-line').count(), 0, 'not chosen, there is none in what is sent');
+ok(/Chrome \d+, Linux/.test(await sheet(p).textContent()), 'but what else goes is said');
+await view(p, 'ohne-log');
+await sheet(p).getByRole('button', { name: 'Zurück', exact: true }).click();
+await logs.click();
 await view(p, 'melden');
-await form.getByText('Logs ansehen').click();
+await form.getByText('Was gesendet wird').click();
 await sheet(p).locator('.diag-line').first().waitFor();
+ok(await sheet(p).getByText('Zeitraum').isVisible(), 'and from when to when it tells');
 await view(p, 'log');
-const read = await sheet(p).textContent();
+const read = await sheet(p).locator('.meldung-log').textContent();
 // what is read and then sent stays as it was read, whatever happens after
 const fault = (page, kind) => page.evaluate((k) => { setTimeout(() => { throw new window[k]('one more'); }); return new Promise((r) => setTimeout(r, 50)); }, kind);
 await fault(p, 'RangeError');
@@ -229,10 +238,31 @@ const idea = (await reports()).find((m) => m.art === 'idee');
 ok((await logOf(idea.id)) === null, 'an idea comes without a log');
 await report(p);
 await form.locator('textarea').fill('Ohne Logs');
-await form.getByRole('switch', { name: 'Technische Logs gehen mit' }).click();
+is(await logs.getAttribute('aria-checked'), 'false', 'chosen once is not chosen for the next one');
 await form.getByRole('button', { name: 'Senden' }).click();
+// where it hurts, asked first and reached from the search; it is enough without a word, and one about syncing is serious
+await away(p);
+const find = p.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+await find.fill('feedback');
+await p.locator('.search-results').getByText('Problem melden').click();
+await form.getByText('Idee statt Fehler').waitFor();
+await view(p, 'wo');
+await form.getByText('Etwas anderes').click();
+await form.locator('textarea').waitFor();
+await form.getByText('Etwas anderes').click();
+is(await form.locator('.list-item[aria-current]').count(), 1, 'the one chosen is marked');
+await form.getByText('Abgleich mit anderen').click();
+await form.locator('textarea').waitFor();
+ok(await form.getByRole('button', { name: 'Senden' }).isEnabled(), 'without a word it can be sent');
+await form.getByRole('radio', { name: 'Idee' }).click();
+ok(await form.getByRole('button', { name: 'Senden' }).isDisabled(), 'an idea needs one');
+await form.getByRole('radio', { name: 'Fehler' }).click();
+await view(p, 'mit-bereich');
+await form.getByRole('button', { name: 'Senden' }).click();
+const sync = await until('the one about syncing', async () => (await reports()).find((m) => m.bereich === 'abgleich'));
+is([sync.text, sync.schwer, (await reports())[0].id], ['', true, sync.id], 'and it is the first of the list');
 const bare = await until('the one without', async () => (await reports()).find((m) => m.text === 'Ohne Logs'));
-ok((await logOf(bare.id)) === null, 'left out is left out');
+ok((await logOf(bare.id)) === null, 'not chosen, it does not go');
 
 // 6. without the network it waits on the device, also over a restart, and arrives once
 const waiting = () => p.evaluate(() => new Promise((res) => {
@@ -244,15 +274,17 @@ const waiting = () => p.evaluate(() => new Promise((res) => {
 await p.evaluate(() => navigator.serviceWorker.ready);
 await phone.context.setOffline(true);
 await report(p);
-await form.getByText('Logs ansehen').click();
+await logs.click();
+await form.getByText('Was gesendet wird').click();
 await sheet(p).locator('.diag-line').first().waitFor();
 await away(p);
 await fault(p, 'SyntaxError');
 await report(p);
 await form.locator('textarea').fill('Im Funkloch');
+await logs.click();
 await form.getByRole('button', { name: 'Senden' }).click();
 await said(p, 'Wird gesendet, sobald du Netz hast');
-is([await waiting(), (await reports()).length], [1, 3], 'without the network it waits on the device');
+is([await waiting(), (await reports()).length], [1, 4], 'without the network it waits on the device');
 await p.reload();
 await p.getByRole('button', { name: /Weiter in/ }).click({ timeout: 20000 });
 await p.getByRole('searchbox', { name: 'Suchen oder Befehl' }).waitFor();
@@ -269,7 +301,6 @@ ok(JSON.parse(second).events.some((e) => e.message.startsWith('SyntaxError')), '
 // 7. five a day: the next one waits, and signing out asks before it is lost
 // (the page closes at once, the log is gathered after that: each has to be where it belongs before the next one)
 for (const [text, there] of [
-  ['Nummer fünf', () => until('the fifth', async () => (await reports()).some((m) => m.text === 'Nummer fünf'))],
   ['Nummer sechs', () => said(p, 'Für heute sind es genug')],
 ]) {
   await report(p);
@@ -289,7 +320,7 @@ is(await waiting(), 0, 'signed out: nothing of it is left on the device');
 // 8. who manages reads: a list, one of it, its log, and ticks it off
 // more than fits on the screen, so many that there is a second page: from other people and other days, so straight into what the server answers
 const now = Date.now();
-const many = (n) => ({ id: `x${n}`, aktion_id: aktion, at: now - 9e6 - n * 6e6, written_at: now - 9e6 - n * 6e6, art: 'idee', text: { 7: 'Quittengelee', 8: 'Stachelbeere' }[n] ?? `Wunsch Nummer ${n}`, version: first.version, geraet: first.geraet, done_at: n < 100 ? null : now });
+const many = (n) => ({ id: `x${n}`, aktion_id: aktion, at: now - 9e6 - n * 6e6, written_at: now - 9e6 - n * 6e6, art: 'idee', text: { 7: 'Quittengelee', 8: 'Stachelbeere' }[n] ?? `Wunsch Nummer ${n}`, version: first.version, geraet: first.geraet, done_at: n < 100 ? null : now, bereich: null, schwer: false });
 for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   const lead = await device(width, height);
   const l = lead.page;
@@ -301,10 +332,34 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   const s = sheet(l);
   const back = s.getByRole('button', { name: 'Zurück', exact: true });
   const open = async () => { await settings(l); await s.getByText('Meldungen', { exact: true }).click(); };
+  const rows = () => s.locator('.list-heading + .list .list-item');
   const choose = async (text) => { await s.locator('.list-item', { hasText: text }).click(); await s.locator('.meldung-text', { hasText: text }).waitFor(); };
   await open();
-  await s.locator('.list-item').nth(4).waitFor();
+  await rows().nth(4).waitFor();
   await view(l, 'liste');
+  // (on the wide screen the first one is ticked off already)
+  is(await s.locator('.list-heading').allTextContents(), ['Schwere Fehler', 'Offen', ...(wide ? ['Erledigt'] : [])], 'the serious ones first');
+  // only some of them: by kind, and by where it hurts
+  const shown = async (n) => { await until(`${n} rows`, async () => (await rows().count()) === n); checks++; };
+  await s.getByRole('radio', { name: 'Ideen' }).click();
+  await shown(1);
+  is(await s.getByText('Alle Bereiche').count(), 0, 'an idea hurts nowhere');
+  await s.getByRole('radio', { name: 'Fehler' }).click();
+  await shown(4);
+  await s.getByText('Alle Bereiche').click();
+  await s.getByText('Einladen und Beitreten').waitFor();
+  await view(l, 'bereiche');
+  await s.getByText('Abgleich mit anderen').click();
+  await shown(1);
+  await view(l, 'gefiltert');
+  await s.locator('.list-item', { hasText: 'Bereich' }).click();
+  await s.getByText('Markieren', { exact: true }).click();
+  await s.getByText('Nichts gefunden').waitFor();
+  await s.locator('.list-item', { hasText: 'Bereich' }).click();
+  await s.getByText('Alle Bereiche').click();
+  await shown(4);
+  await s.getByRole('radio', { name: 'Alle' }).click();
+  await shown(5);
   const box = await s.boundingBox();
   await choose(SECRET.text);
   is(await s.locator('.meldungen-list').count(), wide ? 1 : 0, wide ? 'wide: the list stays beside it' : 'a phone: a page of its own');
@@ -352,15 +407,15 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
     return n === 7 ? route.fulfill({ status: 404, json: {} }) : n === 8 ? route.abort() : route.fulfill({ json: { meldung: { ...many(n), text: `Wunsch Nummer ${n}\n${'Mehr dazu. '.repeat(80)}` }, log: null } });
   });
   await open();
-  await s.locator('.list-item').nth(39).waitFor();
+  await rows().nth(39).waitFor();
   await view(l, 'lange-liste');
   await s.getByRole('button', { name: 'Ältere laden' }).click();
-  await s.locator('.list-item').nth(79).waitFor();
+  await rows().nth(79).waitFor();
   const top = () => l.evaluate((q) => Math.round(document.querySelector(q).scrollTop), wide ? '.meldungen-list' : '.page-scroll');
   await s.locator('.list-item', { hasText: 'Wunsch Nummer 130' }).scrollIntoViewIfNeeded();
   const before = await top();
-  const rows = await s.locator('.meldungen-list .list-item').allTextContents();
-  is(rows.length, 80, `both pages (${rows.length})`);
+  const were = await rows().allTextContents();
+  is(were.length, 80, `both pages (${were.length})`);
   ok(before > 1000, `far down (${before} px)`);
   await choose('Wunsch Nummer 130');
   const text = await s.locator('.meldung-text').boundingBox();
@@ -372,21 +427,30 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
     return [[left - 12, top + height / 2], [left + 20, bottom + 6]].map(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.meldung-text')));
   });
   is(below, [false, false], 'no text beside or below the actions');
-  if (!wide) { await back.click(); await s.locator('.list-item').nth(79).waitFor(); await l.waitForTimeout(100); }
-  const after = await s.locator('.meldungen-list .list-item').allTextContents();
-  is([await top(), after.filter((r) => !rows.includes(r)), rows.filter((r) => !after.includes(r))], [before, [], []], 'back: the list is as it was left');
+  if (!wide) { await back.click(); await rows().nth(79).waitFor(); await l.waitForTimeout(100); }
+  const after = await rows().allTextContents();
+  is([await top(), after.filter((r) => !were.includes(r)), were.filter((r) => !after.includes(r))], [before, [], []], 'back: the list is as it was left');
   await s.getByRole('searchbox').fill('Quittengelee');
-  await s.locator('.meldungen-list .list-item').nth(1).waitFor({ state: 'detached' });
-  await s.locator('.list-item').first().click();
+  await rows().nth(1).waitFor({ state: 'detached' });
+  await rows().first().click();
   await s.getByText('Diese Meldung wurde gelöscht').waitFor();
   await view(l, 'weg');
   await s.getByRole('button', { name: 'Zur Liste' }).click();
   is(await s.getByRole('searchbox').inputValue(), 'Quittengelee', 'what was searched is still there');
   await s.getByText('Nichts gefunden.').waitFor();
   await s.getByRole('searchbox').fill('Stachelbeere');
-  await s.locator('.list-item').first().click();
+  await rows().first().click();
   await s.getByText('Der Server ist nicht erreichbar').waitFor();
   await view(l, 'unerreichbar');
+  // with a filter fewer are left: what is searched is still seen, and can be cleared
+  await l.unroute('**/v6/meldungen?*');
+  await l.route('**/v6/meldungen?*', (r) => r.fulfill({ json: { meldungen: [many(1)], next: null } }));
+  if (!wide) await back.click();
+  await s.getByRole('radio', { name: 'Ideen' }).click();
+  await s.getByText('Nichts gefunden.').waitFor();
+  await s.getByRole('searchbox').fill('');
+  await rows().first().waitFor();
+  is(await rows().count(), 1, 'and then it is there');
   // nothing there, and nothing to be had
   for (const [name, says, respond] of [['leer', 'Noch keine Meldungen', (r) => r.fulfill({ json: { meldungen: [], next: null } })], ['ohne-netz', 'Der Server ist nicht erreichbar', (r) => r.abort()]]) {
     await l.unroute('**/v6/meldungen?*');
@@ -403,7 +467,8 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
 async function leftWithTheLogOpen(l, s) {
   await settings(l);
   await s.getByText('Problem melden').click();
-  await s.getByText('Logs ansehen').click();
+  is(await s.getByRole('switch', { name: /^Technische Logs mitsenden/ }).getAttribute('aria-checked'), 'true', 'for who gets the reports it is on');
+  await s.getByText('Was gesendet wird').click();
   await s.locator('.diag-line').first().waitFor();
   await l.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
   await l.getByRole('button', { name: /^Aktion verlassen/ }).first().click();
@@ -412,7 +477,7 @@ async function leftWithTheLogOpen(l, s) {
   await fault(l, 'RangeError');
   await settings(l);
   await s.getByText('Problem melden').click();
-  await s.getByText('Logs ansehen').click();
+  await s.getByText('Was gesendet wird').click();
   await s.locator('.diag-line', { hasText: 'RangeError' }).first().waitFor();
   checks++;
 }
@@ -466,7 +531,7 @@ async function fromAnError(l, s) {
   await l.locator('.start .list-item', { hasText: SECRET.aktion }).click();
   await field.waitFor();
   is([...new URL(l.url()).searchParams.keys()], ['debug', 'diag'], 'the address is as it was: the next start opens nothing');
-  await s.getByText('Logs ansehen').click();
+  await s.getByText('Was gesendet wird').click();
   await s.locator('.diag-line.error').first().waitFor();
   checks++;
 }
@@ -477,7 +542,7 @@ await en.page.getByLabel('Name').first().fill(SECRET.handle);
 await en.page.getByLabel('Passwort').fill(SECRET.password);
 await en.page.locator('.start-card .btn.filled').first().click();
 await en.page.locator('.start .list-item', { hasText: SECRET.aktion }).click();
-for (const [entry, there] of [['Report a problem', 'Technical logs are included'], ['Reports', 'Open']]) {
+for (const [entry, there] of [['Report a problem', 'Send technical logs'], ['Reports', 'Open']]) {
   for (let back = sheet(en.page).getByRole('button', { name: 'Back', exact: true }); await back.count();) await back.click();
   await en.page.locator('.searchbar .btn, .searchbar button').last().click();
   await sheet(en.page).getByText(entry, { exact: true }).click();

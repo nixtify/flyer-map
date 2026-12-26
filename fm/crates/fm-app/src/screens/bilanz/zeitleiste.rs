@@ -63,7 +63,7 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
             teile: if held {
                 v.eintraege.iter().map(|e| e.anteil.percent).chain([v.uebrige.percent]).chain(v.meldung.map(|m| m.anteil.percent)).filter(|p| *p > 0).collect()
             } else {
-                stand.map(|p| p.percent()).into_iter().collect()
+                stand.map(|p| p.percent()).into_iter().filter(|p| *p > 0).collect()
             },
             punkte: bilanz::punkte(&v, held, moment(crate::core::now()), moment),
             shares,

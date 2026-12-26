@@ -3,15 +3,19 @@
 use super::net;
 use fm_domain::map::CellId;
 use fm_maps::prepared::{piece_path, Block, ROUTE};
-use std::collections::HashMap;
+use futures_util::future::join_all;
+use std::{
+    cell::Cell,
+    collections::{BTreeSet, HashMap},
+};
 
 /// What was heard while the map of one Gebiet is made.
 #[derive(Default)]
 pub struct Lists {
-    /// The lists read so far; a Gebiet lies in one or two. `None`: there is no such list.
-    read: HashMap<String, Option<Block>>,
+    /// The lists its cells stand in, by their path: a Gebiet lies in one or two.
+    read: HashMap<String, Block>,
     /// Our server did not answer: it is not asked again for this Gebiet, or every cell would wait as long.
-    silent: bool,
+    silent: Cell<bool>,
 }
 
 /// So long is waited for a file (ms); the largest piece of a city has 333 kB.
@@ -24,23 +28,33 @@ fn good(bytes: &[u8], name: &str) -> bool {
 }
 
 impl Lists {
-    async fn file(&mut self, path: &str) -> Option<Vec<u8>> {
-        if self.silent {
+    /// The lists for these cells, asked for at once.
+    pub async fn of(cells: &[CellId]) -> Lists {
+        let mut lists = Lists::default();
+        let paths: BTreeSet<String> = cells.iter().map(|cell| Block::path(*cell)).collect();
+        let heard = join_all(paths.iter().map(|path| lists.file(path))).await;
+        // one list that stays away while the other comes does not make the server silent
+        if heard.iter().any(Option::is_some) {
+            lists.silent.set(false);
+        }
+        lists.read = paths.into_iter().zip(heard).filter_map(|(path, bytes)| Some((path, Block::read(&bytes?)?))).collect();
+        lists
+    }
+
+    async fn file(&self, path: &str) -> Option<Vec<u8>> {
+        if self.silent.get() {
             return None;
         }
         let answer = net::get_within(&format!("{ROUTE}{path}"), WAIT_MS).await;
-        self.silent = answer.is_err();
+        if answer.is_err() {
+            self.silent.set(true);
+        }
         answer.ok().filter(|(status, _)| *status == 200).map(|(_, bytes)| bytes)
     }
 
     /// The bytes of the piece of `cell` and their name.
-    pub async fn piece(&mut self, cell: CellId) -> Option<(Vec<u8>, String)> {
-        let path = Block::path(cell);
-        if !self.read.contains_key(&path) {
-            let list = self.file(&path).await.and_then(|bytes| Block::read(&bytes));
-            self.read.insert(path.clone(), list);
-        }
-        let name = self.read.get(&path)?.as_ref()?.get(cell)?.name.clone();
+    pub async fn piece(&self, cell: CellId) -> Option<(Vec<u8>, String)> {
+        let name = self.read.get(&Block::path(cell))?.get(cell)?.name.clone();
         let bytes = self.file(&piece_path(&name)).await?;
         let good = good(&bytes, &name);
         fm_diag::count(if good { "map.prepared" } else { "map.prepared.unusable" }, 1);

@@ -21,6 +21,7 @@ pub enum Cmd {
     Join,
     Settings,
     Help,
+    Report,
     Dark,
     Light,
     ShowAll,

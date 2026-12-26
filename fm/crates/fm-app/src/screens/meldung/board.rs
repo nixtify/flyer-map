@@ -3,7 +3,7 @@
 use crate::{
     app::state::{Place, Ui},
     core::{
-        meldung::{self, Not, Reported},
+        meldung::{self, Filter, Not, Reported},
         Core,
     },
     text::t,
@@ -33,6 +33,11 @@ pub struct Board {
     /// The person and the Aktion.
     whose: (String, String),
     pub list: ArcRwSignal<Vec<Reported>>,
+    pub filter: ArcRwSignal<Filter>,
+    /// Counts the filters: an answer that was asked for under an earlier one is not wanted any more.
+    turn: ArcRwSignal<u32>,
+    /// There is something to filter: some Meldung was there.
+    pub any: ArcRwSignal<bool>,
     pub next: ArcRwSignal<Option<String>>,
     pub load: ArcRwSignal<Load>,
     pub query: ArcRwSignal<String>,
@@ -49,7 +54,7 @@ impl Board {
     /// The board of the open Aktion, for a page that shows some of it. It goes when the last of these pages is left.
     pub fn here(core: Core, ui: Ui) -> Board {
         on_cleanup(move || {
-            if !matches!(ui.place.get_untracked(), Some(Place::Meldungen | Place::Meldung(_) | Place::MeldungLog(_))) {
+            if !matches!(ui.place.get_untracked(), Some(Place::Meldungen | Place::MeldungenBereich | Place::Meldung(_) | Place::MeldungLog(_))) {
                 BOARD.take();
             }
         });
@@ -60,6 +65,9 @@ impl Board {
         let board = Board {
             whose,
             list: ArcRwSignal::new(Vec::new()),
+            filter: ArcRwSignal::default(),
+            turn: ArcRwSignal::default(),
+            any: ArcRwSignal::new(false),
             next: ArcRwSignal::new(None),
             load: ArcRwSignal::new(Load::Looking),
             query: ArcRwSignal::new(String::new()),
@@ -71,14 +79,32 @@ impl Board {
         board
     }
 
+    /// Show only what `filter` lets through, from the start.
+    pub fn only(&self, filter: Filter) {
+        if self.filter.get_untracked() != filter {
+            self.filter.set(filter);
+            self.turn.update(|n| *n += 1);
+            self.list.set(Vec::new());
+            self.next.set(None);
+            self.look();
+        }
+    }
+
     /// The next page of the list: the first one, or what is older than all that is here.
     pub fn look(&self) {
         let board = self.clone();
         board.load.set(Load::Looking);
         spawn_local(async move {
-            let before = board.next.get_untracked();
-            match meldung::page(&board.whose.1, before.as_deref()).await {
+            let (turn, filter, before) = (board.turn.get_untracked(), board.filter.get_untracked(), board.next.get_untracked());
+            let answer = meldung::page(&board.whose.1, filter, before.as_deref()).await;
+            if board.turn.get_untracked() != turn {
+                return; // something else is wanted by now
+            }
+            match answer {
                 Ok((more, next)) => {
+                    if !more.is_empty() {
+                        board.any.set(true);
+                    }
                     board.list.update(|l| more.into_iter().for_each(|m| put(l, m)));
                     board.next.set(next);
                     board.load.set(Load::Here);
@@ -167,7 +193,18 @@ mod tests {
     use crate::core::meldung::Art;
 
     fn reported(id: &str, at: u64, done_at: Option<u64>) -> Reported {
-        Reported { id: id.into(), at, written_at: at, art: Art::Fehler, text: String::new(), version: String::new(), geraet: String::new(), done_at }
+        Reported {
+            id: id.into(),
+            at,
+            written_at: at,
+            art: Art::Fehler,
+            text: String::new(),
+            version: String::new(),
+            geraet: String::new(),
+            done_at,
+            bereich: None,
+            schwer: false,
+        }
     }
 
     #[test]

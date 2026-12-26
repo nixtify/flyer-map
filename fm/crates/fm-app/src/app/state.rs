@@ -1,7 +1,7 @@
 //! The state of the interface (not of the data, which is the core's): where the person is, which tool is in the hand, which sheet is open.
 //! All of it is signals in one `Copy` handle, so every closure can hold it.
 use crate::ui::{Snack, Theme};
-use fm_domain::{GebietId, Key, Status};
+use fm_domain::{Aufgabe, GebietId, Key, Status};
 use leptos::prelude::*;
 
 /// What a finger on the map does.
@@ -98,9 +98,11 @@ pub enum Place {
     Diagnose,
     /// Report a problem or an idea, and what goes along (FEATURES.md W10).
     Melden,
+    MeldenBereich,
     MeldenLog,
-    /// What was reported in this Aktion, one of it by its id, and its log.
+    /// What was reported in this Aktion, only of one Bereich if wanted, one of it by its id, and its log.
     Meldungen,
+    MeldungenBereich,
     Meldung(String),
     MeldungLog(String),
     /// Invite people: whom, where to, how long the link holds, and the link (P5).
@@ -119,6 +121,13 @@ pub enum Place {
     Verlauf(fm_domain::BlattId),
     /// What the Läufe took, for the Leitung.
     Auswertung,
+}
+
+/// What the feed of a desktop shows, for the map beside it: every Gebiet as far as it is in this task, and the chosen one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Feeding {
+    pub aufgabe: Aufgabe,
+    pub gebiet: Option<GebietId>,
 }
 
 /// What the map is asked to do.
@@ -180,6 +189,7 @@ pub struct Ui {
     /// How the tools take streets and houses (P10).
     pub marking: RwSignal<super::marking::Marking>,
     pub place: RwSignal<Option<Place>>,
+    pub feeding: RwSignal<Option<Feeding>>,
     /// The places that led to the open one, the nearest last: the way back goes through them one by one.
     pub trail: RwSignal<Vec<Place>>,
     /// How far down the places of the way were scrolled, and how far the open one starts.
@@ -253,6 +263,7 @@ impl Ui {
             paint: RwSignal::new(Status::Completed),
             marking: RwSignal::new(super::marking::Marking::kept()),
             place: RwSignal::new(None),
+            feeding: RwSignal::new(None),
             trail: RwSignal::new(Vec::new()),
             scrolled: StoredValue::new(Vec::new()),
             drawing: RwSignal::new(None),
@@ -391,6 +402,17 @@ impl Ui {
     /// A sheet leaves the map in view beside or above it: on a phone only the one of a house, everything else is a page over it.
     pub fn sheet_open(self) -> bool {
         self.place.with_untracked(|p| matches!((p, self.form.get_untracked()), (Some(Place::House(..)), _) | (Some(_), Form::Desktop)))
+    }
+
+    /// The feed stands wide beside the map of a desktop, with the timeline of one Gebiet next to it.
+    pub fn spread(self) -> bool {
+        self.form.get() == Form::Desktop && self.place.with(|p| p == &Some(Place::Fortschritt))
+    }
+
+    /// The list is there to see. On a desktop it steps aside for the feed, and for what was opened from it.
+    pub fn list_shown(self) -> bool {
+        let feed = || self.place.with(|p| p == &Some(Place::Fortschritt)) || self.trail.with(|t| t.contains(&Place::Fortschritt));
+        self.studio.get() && !(self.form.get() == Form::Desktop && feed())
     }
 
     /// The open place lies over the whole screen: nothing under it can be reached.

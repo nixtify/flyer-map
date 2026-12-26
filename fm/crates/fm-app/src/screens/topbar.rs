@@ -44,6 +44,7 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
         Cmd::Join => ui.enter(Place::Join),
         Cmd::Progress => ui.enter(Place::Fortschritt),
         Cmd::Settings => ui.enter(Place::Settings),
+        Cmd::Report => ui.enter(Place::MeldenBereich),
         Cmd::Help => ui.enter(Place::Help),
         Cmd::Dark => ui.theme.set(Theme::Dark),
         Cmd::Light => ui.theme.set(Theme::Light),
@@ -63,6 +64,10 @@ pub fn open_studio(ui: Ui, tab: StudioTab) {
     ui.filter.set(String::new());
     ui.studio_tab.set(tab);
     ui.studio.set(true);
+    if !untrack(|| ui.list_shown()) {
+        // the feed stands in its place
+        ui.close();
+    }
 }
 
 fn pick(core: Core, ui: Ui, target: Target) {
