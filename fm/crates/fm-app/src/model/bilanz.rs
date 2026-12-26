@@ -86,7 +86,7 @@ fn rough(value: f64) -> String {
     if tenths.is_multiple_of(10) {
         return (tenths / 10).to_string();
     }
-    format!("{}{}{}", tenths / 10, t().bilanz_komma(), tenths % 10)
+    format!("{}{}{}", tenths / 10, t().allgemein_komma(), tenths % 10)
 }
 
 /// "21", the hours of all people together.

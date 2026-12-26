@@ -7,9 +7,8 @@ bilanz-auswertung = Evaluation
 bilanz-aufgabe = Task
 bilanz-verteilen = Distribute
 bilanz-einsammeln = Collect
-# between thousands and before decimals
+# between thousands
 bilanz-tausender = ,
-bilanz-komma = .
 bilanz-prozent = { $prozent }%
 bilanz-von-haeusern = { $erledigt } of { $alle } houses
 bilanz-mindestens = at least { $stand }

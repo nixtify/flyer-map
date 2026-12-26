@@ -130,7 +130,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   Läuft ein Einsammel-Lauf 12 Stunden ohne Pause, gilt er als vergessen: seine Häuser zählen, seine Zeit nicht. Ein als fertig gemeldetes Gebiet steht bei
   100 % mit dem Hinweis, dass es als Ganzes gemeldet ist. Seine geschätzte Dauer steht nur in der Zeitleiste, weil niemand sagt, wie viele unterwegs waren.
   Fortschritt und Zeitleiste sagen auch, wie lang die Straßen und wie groß die Fläche sind. Gezählt werden die Straßen beim Anheften der Karte
-  (`MapPins.streets_m`): Gebiete von vorher sagen nur ihre Fläche, bis ihre Karte neu gemacht wird.
+  (`MapPins.streets_m`): Gebiete von vorher sagen nur ihre Fläche, bis ihre Karte neu gemacht wird,
+  also bis ihr Umriss sich ändert. Eine Straße auf der Grenze zählt in beiden Gebieten, wenn in beiden Häuser daran stehen.
   Es fehlen Sonderänderungen, die Karte mit einer Farbe je Lauf, am PC Liste und Verlauf nebeneinander und der genaue Stand
   eines Sammelgebiets: Häuser, die in ihm und in einem Teilgebiet erledigt sind, lassen sich nicht unterscheiden. Gezählt wird der höhere Stand, der Fortschritt
   sagt dann „mindestens“, und die Zeitleiste kennt nur die Häuser des Gebiets selbst.

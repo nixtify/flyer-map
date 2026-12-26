@@ -116,7 +116,8 @@ impl Field {
         out
     }
 
-    /// How long the streets are together, in metres; footways and tracks are none.
+    /// How long the streets are together, in metres; footways and tracks are none. A piece outside the outline is in
+    /// the field of a Gebiet when one of its houses stands on it, so a street on the border may count for both sides.
     pub fn streets_m(&self) -> u32 {
         let length = |line: &[LngLat]| {
             let Some(frame) = line.first().map(|at| geo::Frame::at(*at)) else { return 0.0 };

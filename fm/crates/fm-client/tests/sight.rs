@@ -69,6 +69,30 @@ fn a_copy_written_by_an_app_of_before_is_made_anew() {
     assert_eq!(rig.device.world(), &whole);
 }
 
+/// The same for the length of the streets in a Gebiet, which came with form 6: without it no sum could be said on that device.
+#[test]
+fn a_map_kept_without_its_streets_is_fetched_anew() {
+    let mut rig = Rig::live(anna());
+    let held = rig.server.world().gebiet(&gebiet("a1")).expect("a Gebiet").clone();
+    let pins = fm_domain::map::cells_of(&held.ring).expect("cells").into_iter().map(|cell| fm_domain::map::Pin { cell, name: "ab".repeat(32) }).collect();
+    let map = fm_domain::map::MapPins { pins, engine: "t".into(), houses: 3, streets_m: Some(1_234) };
+    rig.other(&admin(), fm_domain::Body::MapPin { gebiet: held.id, base_rev: held.rev, map });
+    rig.beat();
+    rig.drop_connection();
+    let streets = |rig: &Rig| rig.device.world().gebiet(&gebiet("a1")).and_then(|g| g.map.as_ref()).expect("a map").streets_m;
+    assert_eq!(streets(&rig), Some(1_234));
+    // the app of before left it out
+    let mut old = serde_json::to_value(rig.disk.1.as_ref().expect("a stored copy")).expect("JSON");
+    old["form"] = 5.into();
+    old["world"]["gebiete"]["a1"]["value"]["map"].as_object_mut().expect("a map").remove("streets_m");
+    rig.disk.1 = Some(serde_json::from_value(old).expect("readable"));
+    rig.restart();
+    assert_eq!(streets(&rig), None);
+    rig.tick(60_000);
+    rig.bring();
+    assert_eq!(streets(&rig), Some(1_234));
+}
+
 /// A page read while the Gebiet was hers for a moment, and overtaken by the news that it is not, is not kept.
 #[test]
 fn a_page_overtaken_by_the_loss_of_the_gebiet_is_dropped() {

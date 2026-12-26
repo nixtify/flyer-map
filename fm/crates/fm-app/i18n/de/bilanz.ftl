@@ -8,9 +8,8 @@ bilanz-auswertung = Auswertung
 bilanz-aufgabe = Aufgabe
 bilanz-verteilen = Verteilen
 bilanz-einsammeln = Einsammeln
-# zwischen Tausendern und vor Nachkommastellen
+# zwischen Tausendern
 bilanz-tausender = .
-bilanz-komma = ,
 # $prozent (Number) - ganze Prozent
 bilanz-prozent = { $prozent } %
 # $erledigt (String) - Häuser, als Zahl geschrieben
