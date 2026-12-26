@@ -9,7 +9,7 @@ use fm_directory::{
     App, Env,
 };
 use fm_host::{
-    db::{sqlite::SqliteDb, stmt, Db},
+    db::{sqlite::SqliteDb, stmt, Db, DbError, Row, Stmt},
     http::request::Request,
     params,
     platform::{unlimited, vars_from},
@@ -42,6 +42,48 @@ impl Reply {
     }
 }
 
+/// Lets whatever runs beside this go first, once.
+async fn let_others_in() {
+    let mut waited = false;
+    std::future::poll_fn(|cx| {
+        if std::mem::replace(&mut waited, true) {
+            return std::task::Poll::Ready(());
+        }
+        cx.waker().wake_by_ref();
+        std::task::Poll::Pending
+    })
+    .await;
+}
+
+/// SQLite, which never waits by itself. Set `waits`, and another request may come in before every statement, as with D1.
+pub struct TestDb {
+    inner: SqliteDb,
+    pub waits: Cell<bool>,
+}
+
+impl Db for TestDb {
+    async fn all(&self, stmt: &Stmt) -> Result<Vec<Row>, DbError> {
+        if self.waits.get() {
+            let_others_in().await;
+        }
+        self.inner.all(stmt).await
+    }
+
+    async fn read<const N: usize>(&self, stmts: [Stmt; N]) -> Result<[Vec<Row>; N], DbError> {
+        if self.waits.get() {
+            let_others_in().await;
+        }
+        self.inner.read(stmts).await
+    }
+
+    async fn batch(&self, stmts: &[Stmt]) -> Result<Vec<u64>, DbError> {
+        if self.waits.get() {
+            let_others_in().await;
+        }
+        self.inner.batch(stmts).await
+    }
+}
+
 /// The real derivation, until a test lets the platform refuse it.
 struct TestKdf(Rc<Cell<bool>>);
 
@@ -52,22 +94,14 @@ impl Kdf for TestKdf {
         }
         Box::pin(async move {
             // the platform derives beside us: another request may come in between, as it does on a Worker
-            let mut waited = false;
-            std::future::poll_fn(|cx| {
-                if std::mem::replace(&mut waited, true) {
-                    return std::task::Poll::Ready(());
-                }
-                cx.waker().wake_by_ref();
-                std::task::Poll::Pending
-            })
-            .await;
+            let_others_in().await;
             SoftKdf.derive(password, salt, iterations).await
         })
     }
 }
 
 pub struct World {
-    pub app: App<SqliteDb, FakeAkteure>,
+    pub app: App<TestDb, FakeAkteure>,
     pub clock: Rc<Cell<u64>>,
     pub logs: Rc<RefCell<Vec<String>>>,
     /// Set: the platform derives no password any more.
@@ -119,6 +153,7 @@ impl World {
             Box::new(TestKdf(kdf_refuses.clone())),
             &vars_from(vars),
         );
+        let db = TestDb { inner: db, waits: Cell::new(false) };
         World { app: App::new(db, env).with_akteure(FakeAkteure::default()), clock, logs, kdf_refuses }
     }
 
