@@ -28,9 +28,13 @@ fn entries() -> Vec<Entry> {
     ]
 }
 
+fn find_in(entries: &[Entry], query: &str, more: Vec<(Fitness, Entry)>) -> Found {
+    find(&entries.iter().cloned().map(Known::from).collect::<Vec<_>>(), query, more)
+}
+
 /// Everything found, the best first and then as it stands on the screen.
 fn titles_of(entries: Vec<Entry>, query: &str) -> Vec<String> {
-    let found = find(&entries, query, Vec::new());
+    let found = find_in(&entries, query, Vec::new());
     found.best.into_iter().chain(found.others.into_iter().flat_map(|(_, e)| e)).map(|e| e.title).collect()
 }
 
@@ -72,25 +76,25 @@ fn a_five_comes_before_a_fifty() {
 
 #[test]
 fn the_best_stands_apart_and_the_others_by_kind() {
-    let found = find(&entries(), "nord", Vec::new());
+    let found = find_in(&entries(), "nord", Vec::new());
     assert_eq!(found.best.map(|e| e.title).as_deref(), Some("Nord"), "the whole name");
     let kinds: Vec<Kind> = found.others.iter().map(|(k, _)| *k).collect();
     assert_eq!(kinds, [Kind::Gebiet, Kind::Lauf, Kind::House]);
     let many: Vec<Entry> = (1..=30).map(|n| house(&format!("Weg {n}"), "Nordstadt")).collect();
-    let found = find(&many, "weg", Vec::new());
+    let found = find_in(&many, "weg", Vec::new());
     assert_eq!(found.best.map(|e| e.title).as_deref(), Some("Weg 1"));
     let others: Vec<_> = found.others[0].1.iter().map(|e| e.title.as_str()).collect();
     assert_eq!(others, ["Weg 2", "Weg 3", "Weg 4", "Weg 5"], "four of a kind, in the order of their numbers");
     // also when the best one is of another kind
-    let found = find(&[many, vec![gebiet("Weg", "")]].concat(), "weg", Vec::new());
+    let found = find_in(&[many, vec![gebiet("Weg", "")]].concat(), "weg", Vec::new());
     assert_eq!(found.others.iter().map(|(k, e)| (*k, e.len())).collect::<Vec<_>>(), [(Kind::House, 4)]);
 }
 
 #[test]
 fn the_line_under_the_name_narrows_and_finds_nothing_itself() {
     let all = vec![house("Gartenweg 5", "Nordstadt"), house("Gartenweg 5", "Südviertel")];
-    assert_eq!(find(&all, "gartenweg 5 süd", Vec::new()).best.map(|e| e.sub).as_deref(), Some("Südviertel"));
-    assert!(find(&all, "nordstadt", Vec::new()).best.is_none(), "not every house of a Gebiet");
+    assert_eq!(find_in(&all, "gartenweg 5 süd", Vec::new()).best.map(|e| e.sub).as_deref(), Some("Südviertel"));
+    assert!(find_in(&all, "nordstadt", Vec::new()).best.is_none(), "not every house of a Gebiet");
     assert!(titles("mitglied").is_empty());
 }
 
@@ -112,7 +116,7 @@ fn what_was_found_elsewhere_takes_its_place() {
     let (houses, rest): (Vec<Entry>, Vec<Entry>) = entries().into_iter().partition(|e| e.kind == Kind::House);
     for query in ["nord", "mühlenweg 14", "muhlen", "hang", "anna"] {
         let typed = Typed::new(query).expect("words");
-        let more = houses.iter().filter_map(|e| Some((typed.fitness(e)?, e.clone()))).collect();
-        assert_eq!(find(&rest, query, more), find(&entries(), query, Vec::new()), "{query}");
+        let more = houses.iter().filter_map(|e| Some((typed.fitness(&e.clone().into())?, e.clone()))).collect();
+        assert_eq!(find_in(&rest, query, more), find_in(&entries(), query, Vec::new()), "{query}");
     }
 }

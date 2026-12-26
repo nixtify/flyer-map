@@ -123,6 +123,11 @@ fn name_step(url: Option<&str>) {
     }
 }
 
+/// The address says something that was done with now: from here on it is this one.
+pub fn rename(url: &str) {
+    name_step(Some(url));
+}
+
 /// Take what stands behind the `#` out of the address, so that the history does not keep it, and answer it.
 pub fn take_hash() -> Option<String> {
     let at = window().location();

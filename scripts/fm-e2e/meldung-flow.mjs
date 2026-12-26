@@ -470,6 +470,15 @@ async function fromAnError(l, s) {
   await l.locator('.start .list-item', { hasText: SECRET.aktion }).click();
   await field.waitFor();
   is([...new URL(l.url()).searchParams.keys()], ['debug', 'diag'], 'the address is as it was: the next start opens nothing');
+  // (`diag=1` opened the diagnosis before it: that is the step between it and the map)
+  for (const [step, open] of [[1, 1], [0, 0]]) {
+    await l.goBack({ waitUntil: 'commit' }).catch(() => {});
+    await l.waitForFunction((n) => history.state === n, step, { timeout: 3000 });
+    await field.waitFor({ state: 'detached', timeout: 2000 });
+    await l.waitForTimeout(400);
+    is([await l.locator('.shell').count(), await l.locator(':is(.sheet.open, .page)').count()], [1, open], `the way back from it is one step at a time, the app is still there (${step})`);
+  }
+  await report(l);
   await s.getByText('Logs ansehen').click();
   await s.locator('.diag-line.error').first().waitFor();
   checks++;

@@ -5,7 +5,7 @@ mod rank;
 pub mod recent;
 mod words;
 
-pub use rank::{find, Fitness, Found, Line, Typed, PER_KIND};
+pub use rank::{find, Fitness, Found, Known, Line, Typed, PER_KIND};
 pub use words::{fits, fold, natural, strength, words, Fit, Word};
 
 use fm_domain::{GebietId, GruppeId, Key, LaufId};

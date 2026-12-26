@@ -37,7 +37,7 @@ const ok = (c, what) => {
 };
 const browser = await chromium.launch();
 
-async function open(width, height, persona, dark = false, { noVibrate = false, slowGround = 0, alone = false, city = false } = {}) {
+async function open(width, height, persona, dark = false, { noVibrate = false, slowGround = 0, alone = false, city = false, ask = '' } = {}) {
   const touch = width < 600;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' });
   // a browser without vibration (Safari on an iPhone)
@@ -61,7 +61,7 @@ async function open(width, height, persona, dark = false, { noVibrate = false, s
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) errors.push(m.text()); });
-  await page.goto(`${base}?debug${alone ? '&allein' : ''}${city ? '&stadt' : ''}`);
+  await page.goto(`${base}?debug${alone ? '&allein' : ''}${city ? '&stadt' : ''}${ask && `&${ask}`}`);
   await page.waitForSelector('#splash', { state: 'detached' });
   await page.getByText(persona, { exact: true }).first().click();
   await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
@@ -846,6 +846,17 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(500);
   ok(JSON.stringify(await states(keys)) === JSON.stringify(before), 'strecke: one step back takes all of it back');
+  // the way back of the device takes one tap after the other, and marks on
+  await page.mouse.click(a[0], a[1]);
+  await page.mouse.click(b[0], b[1]);
+  await page.waitForTimeout(400);
+  const gone = async (text) => {
+    await page.goBack({ waitUntil: 'commit' }).catch(() => {});
+    return page.waitForFunction((t) => document.querySelector('.walk-pill .walk-count')?.textContent.includes(t), text, { timeout: 2000 }).then(() => true, () => false);
+  };
+  ok(await gone('Endpunkt antippen'), 'strecke: the way back takes the last tap');
+  ok(await gone('Straße oder Häuser antippen') && (await tool(page)) === 'Werkzeug: Strecke', 'strecke: then the first, the tool stays');
+  await page.waitForTimeout(300);
   // Escape lets a Strecke go
   await page.mouse.click(a[0], a[1]);
   await page.mouse.click(b[0], b[1]);
@@ -1557,6 +1568,15 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForSelector('.bench .bench-count');
   const corners = Number((await page.locator('.bench-count').textContent()).replace(/\D/g, ''));
   ok(corners === before - 1 && corners >= 4, `gebiet: its corners come into the drawing (${corners} of a ring of ${before})`);
+  // the corners it came with are no steps back; one set to them is, then the old outline is kept
+  const depth = async (n) => page.waitForFunction((n) => history.state === n, n, { timeout: 2000 }).then(() => true, () => false);
+  const count = async () => Number((await page.locator('.bench-count').textContent()).replace(/\D/g, ''));
+  const [came, from] = [await count(), await page.evaluate(() => history.state)];
+  const spot = await page.evaluate(() => { const c = window.__fmMap.getCanvas().getBoundingClientRect(); return [c.x + c.width / 2, c.y + c.height / 2]; });
+  await page.mouse.click(...spot);
+  ok(await depth(from + 1) && await count() === came + 1, `gebiet: a corner more is a step back (${from}, ${came})`);
+  await page.goBack({ waitUntil: 'commit' }).catch(() => {});
+  ok(await depth(from) && await count() === came, 'gebiet: the way back takes it, the outline is as it came');
   // drawn anew: a smaller square inside the old outline
   await page.getByRole('button', { name: 'Neu zeichnen' }).click();
   const box = await page.evaluate(() => {
@@ -1568,6 +1588,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   });
   for (const [x, y] of box) { await page.mouse.click(x, y); await page.waitForTimeout(150); }
   ok(Number((await page.locator('.bench-count').textContent()).replace(/\D/g, '')) === 4, 'gebiet: drawn anew');
+  ok(await depth(from + 4), 'gebiet: and every corner of it is a step back');
   await page.getByRole('button', { name: 'Fertig' }).click();
   const saved = await page.waitForFunction(() => /Umriss gespeichert/.test(document.querySelector('.note.open, .bench-flash')?.textContent ?? ''), null, { timeout: 15000 }).then(() => true, () => false);
   await page.waitForTimeout(500);
@@ -2241,6 +2262,9 @@ const hitTitles = (page) => page.locator('.hits .list-headline').allTextContents
   await page.getByRole('button', { name: 'Markieren' }).click();
   await page.locator('.marker-card').getByRole('button', { name: /^Am Hang/ }).click();
   await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).waitFor();
+  await steps(2);
+  await back('the second question of the marker', '.marker-card .marker-head button');
+  ok(await page.locator('.marker.open').count() === 1 && await page.locator('.marker-card .list-item').count() > 1, 'back: the card stands at its first question');
   await steps(1);
   await back('the card of the marker', '.marker.open');
   // closed at its second question, it begins at the first one again
@@ -2249,6 +2273,32 @@ const hitTitles = (page) => page.locator('.hits .list-headline').allTextContents
   await page.locator('.marker.open').waitFor();
   ok((await page.locator('.marker-card .title-s').textContent()) === 'Lauf starten' && await page.locator('.marker-card .list-item').count() > 1, 'back: the card asks for the Gebiet again');
   await page.keyboard.press('Escape');
+  await steps(0);
+  // marking: the unfolded bar, then done as with "Fertig"; what was marked is marked
+  await page.getByRole('button', { name: 'Markieren' }).click();
+  await page.locator('.marker-card').getByRole('button', { name: /^Am Hang/ }).click();
+  await page.locator('.marker-card').getByRole('button', { name: /^Ohne Lauf/ }).click();
+  await page.locator('.bench-paint').waitFor();
+  await steps(1);
+  await page.locator('.bench-tool').click();
+  await steps(2);
+  await back('the unfolded bar', '.bench.unfolded');
+  ok(await page.locator('.bench-tool').count() === 1, 'back: the bar folds, the marking goes on');
+  await back('the marking', '.bench-paint');
+  await steps(0);
+  // drawing: a corner at a time, then the drawing
+  await drawNew(page);
+  await steps(1);
+  for (const [x, y] of [[120, 250], [220, 260], [200, 380]]) { await page.mouse.click(x, y); await page.waitForTimeout(350); }
+  await steps(4);
+  const drawn = () => page.locator('.bench .bench-go').isEnabled();
+  ok(await drawn(), 'back: three corners are an outline');
+  await page.goBack({ waitUntil: 'commit' }).catch(() => {});
+  await steps(3);
+  ok(await page.locator('.bench-go').count() === 1 && !await drawn(), 'back: takes the last corner, the drawing goes on');
+  for (const n of [2, 1]) { await page.goBack({ waitUntil: 'commit' }).catch(() => {}); await steps(n); }
+  ok(await page.locator('.bench-go').count() === 1, 'back: without a corner it still draws');
+  await back('the drawing', '.bench-go');
   await steps(0);
   // the tiles are left for a page: their step becomes the one of the page
   await tile(page, 'Gebiete');
@@ -2281,6 +2331,16 @@ const hitTitles = (page) => page.locator('.hits .list-headline').allTextContents
   ok(errors.length === 0, `back: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
+// the app was opened by the address that asks for the report: that is taken out of the address, and the way back still is one step
+{
+  const { context, page, errors } = await open(360, 780, 'Leitung der Aktion', false, { ask: 'melden=1' });
+  ok(!page.url().includes('melden'), `back report: the address is as it was (${page.url()})`);
+  await menu(page);
+  await page.goBack({ waitUntil: 'commit' }).catch(() => {});
+  ok(await page.waitForFunction(() => !document.querySelector('.menu-tiles.open'), null, { timeout: 2000 }).then(() => true, () => false) && await page.evaluate(() => history.state) === 0 && await page.locator('.shell').count() === 1, 'back report: closes the tiles, the app is still there');
+  ok(errors.length === 0, `back report: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
 // a desktop: the column of details and the ways in it, and the keyboard goes on where it was before the search
 {
   const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion');
@@ -2289,7 +2349,7 @@ const hitTitles = (page) => page.locator('.hits .list-headline').allTextContents
   await page.keyboard.press('Control+k');
   await page.waitForFunction(() => document.activeElement === document.querySelector('.top input'));
   await page.goBack({ waitUntil: 'commit' }).catch(() => {});
-  ok(await page.waitForFunction(() => !document.querySelector('.search-results') && document.activeElement?.closest('.rail-nav')?.contains(document.activeElement) && document.activeElement.textContent.includes('Einstellungen'), null, { timeout: 2000 }).then(() => true, () => false), 'back desktop: out of the search the keyboard is where it was');
+  ok(await page.waitForFunction(() => !document.querySelector('.hits') && document.activeElement?.closest('.rail-nav')?.contains(document.activeElement) && document.activeElement.textContent.includes('Einstellungen'), null, { timeout: 2000 }).then(() => true, () => false), 'back desktop: out of the search the keyboard is where it was');
   await settings.click();
   await page.locator('.sheet.open').waitFor();
   await page.goBack({ waitUntil: 'commit' }).catch(() => {});

@@ -114,7 +114,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     // a new outline of a Gebiet ends with the drawing (P4)
     crate::app::reshape::watch(ui);
     crate::app::inviting::watch(ui);
-    crate::app::way_back::watch(ui);
+    crate::app::way_back::watch(core, ui);
     // the screen stays on while marking, as long as that is wanted (P1, as v5)
     Effect::new(move |_| crate::platform::keep_awake(ui.awake.get() && ui.working.with(Option::is_some)));
     // diagnose mode (`?diag=1` or kept on): the readout on the map
@@ -152,11 +152,10 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             }
             if ui.searching.get_untracked() {
                 ui.searching.set(false);
-                ui.search.set(String::new());
             } else if ui.menu.get_untracked() {
                 ui.menu.set(false);
             } else if ui.choosing.get_untracked() {
-                ui.choosing.set(false);
+                ui.back_in_card();
             } else if ui.picker.with_untracked(Option::is_some) {
                 ui.pick(None);
             } else if ui.walk.with_untracked(|w| !w.is_empty()) && ui.place.with_untracked(Option::is_none) {

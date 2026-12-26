@@ -18,7 +18,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   dafür noch fehlen. Vor dem Tippen das zuletzt Geöffnete (nur Kennungen, nur auf dem Gerät) und die häufigen Befehle, die man geben darf. Am
   Handy eine Seite hinter der Leiste, die sich nicht bewegt; am Desktop ein Kasten darunter, Strg K, Pfeile, Enter.
 - Zurück des Geräts (Android-Geste, Browser-Pfeil) geht wie der Pfeil unten links Schritt für Schritt: Dialog, Kamera, Suche, Kacheln, Karte des
-  Markers, Seite, Liste. Erst auf der freien Karte verlässt es die App.
+  Markers (erst „Womit?“, dann „Wo?“), Seite, Liste. Beim Zeichnen nimmt es die letzte Ecke weg, ohne eigene Ecken endet das Zeichnen; beim
+  Markieren erst die aufgeklappte Leiste und die Punkte der Strecke, dann endet es wie mit „Fertig“. Erst auf der freien Karte verlässt es die App.
 - N2 Seiten: jeder Bereich ist am Handy Vollbild, unten links Zurück (Schritt für Schritt), unten rechts höchstens drei Aktionen; Listen mit Filter. U11: Suche in allen langen Listen.
 - N3 Stand: die Suchleiste nennt das Gebiet, um das es geht, und wie weit es ist (sonst alle zusammen), mit einer dünnen Linie am unteren Rand; ein Tipp
   öffnet es. N4: Wie viele Läufe laufen, steht auf der Kachel.

@@ -10,7 +10,7 @@ use crate::{
     model::{
         addresses::{Addresses, Hit},
         overview,
-        search::{self, recent, Cmd, Entry, Fitness, Found, Kind, Target, PER_KIND},
+        search::{self, recent, Cmd, Entry, Fitness, Found, Kind, Known, Target, PER_KIND},
         words,
     },
     screens::beitreten::can_join,
@@ -152,7 +152,7 @@ pub struct Finder {
     core: Core,
     ui: Ui,
     index: Index,
-    all: Memo<Vec<Entry>>,
+    all: Memo<Vec<Known>>,
     /// The map of a Gebiet is not here, so there may be an address that is not found.
     pub missing: Memo<bool>,
 }
@@ -160,7 +160,9 @@ pub struct Finder {
 impl Finder {
     pub fn new(core: Core, ui: Ui) -> Finder {
         let index = Index::new(core, ui);
-        let all = Memo::new(move |_| if ui.searching.get() { entries(core) } else { Vec::new() });
+        // two steps: the words are taken apart when an entry is another one, not with every mark somebody sets
+        let entries = Memo::new(move |_| if ui.searching.get() { entries(core) } else { Vec::new() });
+        let all = Memo::new(move |_| entries.get().into_iter().map(Known::from).collect::<Vec<_>>());
         Finder { core, ui, index, all, missing: index.missing }
     }
 
@@ -171,7 +173,7 @@ impl Finder {
 
     /// The commands offered before anything is typed.
     pub fn often(self) -> Vec<Entry> {
-        self.all.with(|all| Cmd::OFTEN.iter().filter_map(|c| all.iter().find(|e| e.target == Target::Cmd(*c)).cloned()).collect())
+        self.all.with(|all| Cmd::OFTEN.iter().filter_map(|c| all.iter().map(|k| &k.entry).find(|e| e.target == Target::Cmd(*c)).cloned()).collect())
     }
 
     /// What was opened last on this device and is still there for the person to see.
@@ -182,7 +184,7 @@ impl Finder {
 
     fn entry(self, target: Target) -> Option<Entry> {
         let Target::House(gebiet, key) = &target else {
-            return self.all.with(|all| all.iter().find(|e| e.target == target).cloned());
+            return self.all.with(|all| all.iter().map(|k| &k.entry).find(|e| e.target == target).cloned());
         };
         let name = self.core.read(|i| i.device.world().gebiet(gebiet).map(|g| g.name.clone())).flatten()?;
         let ground = self.core.ground(gebiet)?;

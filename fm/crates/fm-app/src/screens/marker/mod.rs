@@ -12,7 +12,7 @@ mod spots;
 use crate::{
     app::{
         actions,
-        state::{Aim, Form, Place, Ui},
+        state::{Aim, Form, Picked, Place, Ui},
     },
     core::Core,
     model::uhr,
@@ -29,8 +29,6 @@ use spots::{spots, Spot};
 struct Choosing {
     core: Core,
     ui: Ui,
-    picked: RwSignal<Option<GebietId>>,
-    find: RwSignal<String>,
     /// There is something to mark. (All the card shows is only worked out while it is open.)
     any: Memo<bool>,
     may_draw: Memo<bool>,
@@ -43,19 +41,9 @@ impl Choosing {
         let any = move |_: Option<&bool>| {
             core.read(|i| i.device.world().gebiete.values().any(|h| !h.deleted && i.device.may(Action::Mark, &h.value.id, crate::core::now()))).unwrap_or(false)
         };
-        let (picked, find) = (RwSignal::new(None), RwSignal::new(String::new()));
-        // closed, whoever closed it: the next time it begins at the first question
-        Effect::new(move |_| {
-            if !ui.choosing.get() {
-                picked.set(None);
-                find.set(String::new());
-            }
-        });
         Choosing {
             core,
             ui,
-            picked,
-            find,
             any: Memo::new(any),
             may_draw: Memo::new(move |_| core.read(|i| crate::app::rights::may_draw(&i.device, crate::core::now())).unwrap_or(false)),
             may_start: Memo::new(move |_| !startable(core).is_empty()),
@@ -81,26 +69,22 @@ impl Choosing {
             self.ui.choosing.set(false);
             return actions::go_out(self.core, self.ui, &gebiet, Some(lauf));
         }
-        self.picked.set(None);
         if aim == Aim::Start {
             return ask_start(self.core, self.ui);
         }
-        self.ui.aim.set(aim);
+        self.ui.ask(aim);
         match untrack(|| spots(self.core)).as_slice() {
             // who may draw a new Gebiet has that to choose as well
-            [one] if !self.may_draw.get_untracked() => {
-                self.take(one);
-                self.ui.choosing.set(self.picked.with_untracked(Option::is_some));
-            }
-            _ => self.ui.choosing.set(true),
+            [one] if !self.may_draw.get_untracked() => self.take(one, false),
+            _ => {}
         }
     }
 
-    /// This Gebiet: there, or on to how.
-    fn take(self, spot: &Spot) {
+    /// This Gebiet: there, or on to how. `chosen` from several?
+    fn take(self, spot: &Spot, chosen: bool) {
         match self.ui.aim.get_untracked() {
             Aim::Start => start(self.ui, &spot.id),
-            Aim::Mark if spot.has_choice() => self.picked.set(Some(spot.id.clone())),
+            Aim::Mark if spot.has_choice() => self.ui.picked.set(Some(Picked { gebiet: spot.id.clone(), chosen })),
             Aim::Mark => actions::go_out(self.core, self.ui, &spot.id, None),
         }
     }
@@ -110,10 +94,7 @@ impl Choosing {
 pub fn ask_start(core: Core, ui: Ui) {
     match untrack(|| startable(core)).as_slice() {
         [one] => start(ui, one),
-        _ => {
-            ui.aim.set(Aim::Start);
-            ui.choosing.set(true);
-        }
+        _ => ui.ask(Aim::Start),
     }
 }
 

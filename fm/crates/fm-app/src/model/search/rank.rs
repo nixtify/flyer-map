@@ -83,9 +83,23 @@ impl Typed {
     }
 
     /// How well an entry fits.
-    pub fn fitness(&self, entry: &Entry) -> Option<Fitness> {
-        let (name, also, narrow) = (words(&entry.title), words(&entry.also), words(&entry.sub));
-        self.rank(Line { name: &name, also: &also, narrow: &narrow }, |n, w| self.words[n].fit(w))
+    pub fn fitness(&self, known: &Known) -> Option<Fitness> {
+        self.rank(Line { name: &known.name, also: &known.also, narrow: &known.narrow }, |n, w| self.words[n].fit(w))
+    }
+}
+
+/// An entry with its words, taken apart once and not with every key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Known {
+    pub entry: Entry,
+    name: Vec<Word>,
+    also: Vec<Word>,
+    narrow: Vec<Word>,
+}
+
+impl From<Entry> for Known {
+    fn from(entry: Entry) -> Known {
+        Known { name: words(&entry.title), also: words(&entry.also), narrow: words(&entry.sub), entry }
     }
 }
 
@@ -98,10 +112,10 @@ pub struct Found {
 }
 
 /// The entries that fit the query. `more` fit it already, as well as they say (`super::super::addresses`).
-pub fn find(entries: &[Entry], query: &str, more: Vec<(Fitness, Entry)>) -> Found {
+pub fn find(entries: &[Known], query: &str, more: Vec<(Fitness, Entry)>) -> Found {
     let Some(typed) = Typed::new(query) else { return Found::default() };
     let mut kinds: Vec<(Kind, Vec<Hit>)> = Vec::new();
-    let small = entries.iter().filter_map(|e| Some((typed.fitness(e)?, e)));
+    let small = entries.iter().filter_map(|e| Some((typed.fitness(e)?, &e.entry)));
     for hit in small.chain(more.iter().map(|(fitness, e)| (*fitness, e))) {
         match kinds.iter_mut().find(|(kind, _)| *kind == hit.1.kind) {
             Some((_, top)) => keep(top, hit),

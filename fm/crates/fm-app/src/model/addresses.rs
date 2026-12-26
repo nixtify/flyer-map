@@ -147,7 +147,7 @@ impl<K: Clone + PartialEq> Addresses<K> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::search::{Entry, Kind, Target};
+    use super::super::search::{Entry, Kind, Known, Target};
     use super::*;
     use fm_domain::{GebietId, Key};
     use fm_field::{Address, House};
@@ -174,17 +174,17 @@ mod tests {
         Field { streets: Vec::new(), houses: (0..120).map(house).collect() }
     }
 
-    fn entries(gebiete: &[(u32, &str, Field)]) -> Vec<Entry> {
+    fn entries(gebiete: &[(u32, &str, Field)]) -> Vec<Known> {
         let of = |(key, name, field): &(u32, &str, Field)| {
             let entry = |(i, h): (usize, &House)| {
                 let more: Vec<String> = h.more.iter().map(|a| format!("{} {}", a.street.as_deref().unwrap_or_default(), a.number)).collect();
                 let target = Target::House(GebietId::new(key.to_string()), Key::house(&i.to_string()));
-                Entry::new(Kind::House, field.address(h), *name, target).also(more.join(" "))
+                Entry::new(Kind::House, field.address(h), *name, target).also(more.join(" ")).into()
             };
             // of the houses without a number one for each address
             let mut plain = HashSet::new();
             let shown = |(_, h): &(usize, &House)| !h.number.is_empty() || plain.insert(field.address(h));
-            field.houses.iter().enumerate().filter(shown).map(entry).collect::<Vec<_>>()
+            field.houses.iter().enumerate().filter(shown).map(entry).collect::<Vec<Known>>()
         };
         gebiete.iter().flat_map(of).collect()
     }
@@ -218,7 +218,7 @@ mod tests {
             for limit in [1, 8, 50] {
                 let typed = Typed::new(query);
                 let mut slow: Vec<(Fitness, String, String)> =
-                    entries.iter().filter_map(|e| Some((typed.as_ref()?.fitness(e)?, e.title.clone(), e.sub.clone()))).collect();
+                    entries.iter().filter_map(|e| Some((typed.as_ref()?.fitness(e)?, e.entry.title.clone(), e.entry.sub.clone()))).collect();
                 slow.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| natural(&a.1, &b.1)));
                 slow.truncate(limit);
                 let mut fast: Vec<(Fitness, String, String)> = addresses
