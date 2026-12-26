@@ -120,10 +120,10 @@ pub async fn of_aktion<D: Db>(db: &D, org_id: &str, aktion_id: &str) -> Result<V
     decode(db.all(&stmt(sql, params![org_id, aktion_id])).await?)
 }
 
-/// Change what an open invitation says and how long and how often it holds. `false`: it was withdrawn meanwhile.
-pub async fn change<D: Db>(db: &D, id: &str, label: &str, not_after: Option<u64>, max_uses: Option<u32>) -> Result<bool, DbError> {
-    let sql = "UPDATE invites SET label = ?, not_after = ?, max_uses = ? WHERE id = ? AND revoked_at IS NULL";
-    Ok(db.batch(&[stmt(sql, params![label, not_after, max_uses, id])]).await?.first() == Some(&1))
+/// Change what an open invitation says and how long and how often it holds. `false`: it was withdrawn or renewed meanwhile.
+pub async fn change<D: Db>(db: &D, row: &InviteRow, label: &str, not_after: Option<u64>, max_uses: Option<u32>) -> Result<bool, DbError> {
+    let sql = "UPDATE invites SET label = ?, not_after = ?, max_uses = ? WHERE id = ? AND code_hash = ? AND revoked_at IS NULL";
+    Ok(db.batch(&[stmt(sql, params![label, not_after, max_uses, row.id.as_str(), row.code_hash.as_str()])]).await?.first() == Some(&1))
 }
 
 /// Gives an invitation another code, and with it a new maker and new places. Changes no row when it was withdrawn, or renewed by somebody else meanwhile.

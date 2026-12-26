@@ -1,5 +1,6 @@
 //! The link everybody collects with: always the same one, for those who may let people collect.
 mod support;
+use fm_directory::directory::invites;
 use fm_host::db::{stmt, Db, Row};
 use futures::executor::block_on;
 use serde_json::{json, Value};
@@ -246,6 +247,30 @@ fn a_renewed_link_is_the_one_that_is_shown() {
     assert_eq!(s.ensure(&s.owner).json["abhollink"], now, "nobody needs a second one");
     assert_ne!(s.redeem(&code(&old), None).status, 200);
     assert_eq!(s.redeem(&code(&now), None).status, 200);
+}
+
+/// Else the link on paper would be dead, and the new one with the right of whoever renewed it.
+#[test]
+fn a_right_that_ends_does_not_renew_it() {
+    let s = Setup::new();
+    let link = s.ensure(&s.owner).json["abhollink"].clone();
+    let renew = |by: &str| s.w.post(&format!("/v6/invites/{}/renew", link["invite"]["id"].as_str().unwrap()), json!({}), Some(by)).status;
+    assert_eq!(renew(&s.admin("bernd", Some(5))), 403);
+    assert_eq!(s.shown(&s.owner), link);
+    assert_eq!(renew(&s.admin("carla", None)), 200);
+}
+
+/// It gave up its code to another link at this very moment: there are not two.
+#[test]
+fn a_renewal_that_comes_too_late_brings_no_code_back() {
+    let s = Setup::new();
+    let link = s.ensure(&s.owner).json["abhollink"].clone();
+    let id = link["invite"]["id"].as_str().unwrap();
+    let before = block_on(invites::get(&s.w.app.db, id)).unwrap().unwrap();
+    s.w.sql("UPDATE invites SET code_sealed = NULL WHERE id = ?", id);
+    let to = invites::InviteRow { code_hash: "new".into(), ..before.clone() };
+    assert_eq!(block_on(s.w.app.db.batch(&[invites::renew_stmt(&before.code_hash, &to)])).unwrap(), [1]);
+    assert_eq!(s.count("invites WHERE code_hash = 'new' AND code_sealed IS NULL"), 1);
 }
 
 #[test]

@@ -182,4 +182,57 @@ fn the_list_says_when_somebody_was_last_here() {
     assert_eq!(seen(&who).as_u64(), Some(hour(s.w.clock.get())));
     assert_eq!(s.w.post("/v6/session/logout", json!({}), Some(&ben)).status, 200);
     assert_eq!(seen(&who), Value::Null, "signed out: there is no device any more");
+    let again = s.joined(&s.link(&s.lead, "member", s.gruppe("nord")));
+    let who = s.w.who(&again);
+    assert!(seen(&who).is_u64());
+    s.w.sql("UPDATE sessions SET expires_at = 1 WHERE person_id = ?", &who);
+    assert_eq!(seen(&who), Value::Null, "nor with a session that ran out");
+}
+
+/// Two renew at once: who comes second has read the code of before. Nothing of theirs happens.
+#[test]
+fn who_renews_second_changes_nothing() {
+    let s = setup();
+    let link = s.link(&s.owner, "member", s.gruppe("nord"));
+    let ben = s.joined(&link);
+    let id = link.json["invite"]["id"].as_str().unwrap();
+    let row = || block_on(invites::get(&s.w.app.db, id)).unwrap().unwrap();
+    let before = row();
+    assert_eq!(s.renew(&s.lead, &link, json!({})).status, 200);
+    let (first, now) = (row(), s.w.clock.get());
+    let second = |old: &str, code: &str| {
+        let to = invites::InviteRow { code_hash: code.into(), ..before.clone() };
+        let scope = to.invite().unwrap().scope;
+        let joined = grants::Joined { scope: &scope, role: Role::Member, keep: "nobody", now };
+        block_on(s.w.app.db.batch(&[invites::renew_stmt(old, &to), grants::revoke_joined_stmt(&joined, &to)])).unwrap()
+    };
+    assert_eq!(second(&before.code_hash, "late"), [0, 0]);
+    assert!(!block_on(invites::change(&s.w.app.db, &before, "late", None, None)).unwrap(), "nor does another name or end from before the renewal");
+    assert!(row() == first && s.is_in(&ben));
+    s.w.sql("UPDATE invites SET revoked_at = 1 WHERE id = ?", id);
+    assert_eq!(second(&first.code_hash, "late"), [0, 0], "nor of one that was withdrawn");
+    s.w.sql("UPDATE invites SET revoked_at = NULL WHERE id = ?", id);
+    assert_eq!(second(&first.code_hash, "in time"), [1, 1]);
+}
+
+/// The same as the caller sees it.
+#[test]
+fn a_renewal_or_a_place_that_came_too_late_is_refused() {
+    let s = setup();
+    let link = s.link(&s.owner, "member", s.gruppe("nord"));
+    let ben = s.joined(&link);
+    let live = s.w.connect(&ben, &s.aktion).expect("connected");
+    // (the database stands in for the other request)
+    let run = |sql: &str| drop(block_on(s.w.app.db.batch(&[fm_host::db::stmt(sql, Vec::new())])).expect("the statement"));
+    run("CREATE TRIGGER lost BEFORE UPDATE OF code_hash ON invites BEGIN SELECT RAISE(IGNORE); END");
+    assert_eq!(s.renew(&s.lead, &link, json!({ "rejoin": true })).code(), "not_found");
+    assert!(s.is_in(&ben) && s.w.app.akteure.is_open(&live));
+    run("DROP TRIGGER lost");
+    let audit = || s.w.get(&format!("/v6/audit?org={}", s.org), &s.owner).json.to_string();
+    assert!(!audit().contains("invite.renew"));
+    run("CREATE TRIGGER renewed AFTER UPDATE OF uses ON invites BEGIN UPDATE invites SET code_hash = 'other' WHERE id = NEW.id; END");
+    let redeemed = audit().matches("invite.redeem").count();
+    let late = s.join(&link);
+    assert!(late.code() == "invite_invalid" && late.cookie.is_none(), "{:?}", late.json);
+    assert_eq!(audit().matches("invite.redeem").count(), redeemed);
 }

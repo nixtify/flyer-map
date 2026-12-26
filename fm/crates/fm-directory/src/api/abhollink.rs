@@ -1,7 +1,7 @@
 //! The Abhol-Link of an Aktion: one link for everybody who helps to collect, in every Gebiet and in no Gruppe. Whoever may let people collect without an end
 //! gets the same one, today and next week, on whatever device they are; so its code is kept, sealed.
 use super::{
-    invites::{handed_out, made, new_row, public},
+    invites::{handed_out_for_good, made, new_row, public},
     opt_int, Ctx,
 };
 use crate::{
@@ -32,10 +32,7 @@ async fn allowed<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, aktion_id: &str
     let me = c.me()?;
     let aktion = aktionen::get(c.db, aktion_id).await?.ok_or_else(|| fail(Code::NotFound, "not found"))?;
     let grant = to_collect(&aktion.org_id, &aktion.id);
-    // the link outlives the day: a right that ends does not hand it out
-    if handed_out(c, akteure, (&me.person.id, &me.access), grant.clone()).await?.not_after.is_some() {
-        return Err(fail(Code::Forbidden, "not allowed"));
-    }
+    handed_out_for_good(c, akteure, (&me.person.id, &me.access), grant.clone()).await?;
     Ok(grant)
 }
 
@@ -57,7 +54,7 @@ async fn kept<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, grant: &Grant) -> 
         if let Some(code) = code.filter(|_| row.invite().is_some_and(|i| i.check(c.now()).is_ok())) {
             // a link is worth what its maker may still hand out: that of somebody who left opens nothing
             let maker = access_of(c.db, &row.created_by, c.now()).await?;
-            if handed_out(c, akteure, (&row.created_by, &maker), grant.clone()).await.is_ok_and(|given| given.not_after.is_none()) {
+            if handed_out_for_good(c, akteure, (&row.created_by, &maker), grant.clone()).await.is_ok() {
                 found.open = Some((row, code));
                 return Ok(found);
             }

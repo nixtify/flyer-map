@@ -1,7 +1,7 @@
 //! A new link in the place of one that went to the wrong people: the same invitation with another code.
 use super::{
     akteur,
-    invites::{handed_out, managed, public, refusal},
+    invites::{handed_out, handed_out_for_good, managed, public, refusal},
     opt_int, Ctx,
 };
 use crate::{
@@ -44,7 +44,11 @@ pub async fn renew<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, id: &str) -> 
     }
     // (how much it is worth is asked again of everybody who comes with it)
     let wanted = Grant { plus: kept.plus.clone(), minus: kept.minus.clone(), ..Grant::new(kept.role, kept.scope.clone()) };
-    handed_out(c, akteure, (&me.person.id, &me.access), wanted).await?;
+    let by = (me.person.id.as_str(), &me.access);
+    match row.code_sealed {
+        Some(_) => handed_out_for_good(c, akteure, by, wanted).await?,
+        None => handed_out(c, akteure, by, wanted).await?,
+    };
 
     let code = invite::new_code(&c.env.bytes::<{ invite::CODE_LEN }>());
     // (a link that is shown again and again keeps its code: the new one now)
@@ -68,7 +72,7 @@ pub async fn renew<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, id: &str) -> 
         target: Some(id),
         detail: Some(&row.role),
     };
-    // one step: nobody is put out without a new link, and nothing after it can fail that would leave their connections open
+    // one step: nobody is put out without a new link. Whose connections to close was read before, so nothing after it can fail
     let mut steps = vec![
         invites::renew_stmt(&row.code_hash, &renewed),
         audit::record_if_stmt(now, &event, "EXISTS (SELECT 1 FROM invites WHERE code_hash = ?)", params![renewed.code_hash.as_str()]),

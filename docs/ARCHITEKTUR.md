@@ -177,9 +177,9 @@ Gerät (Browser)                                       Cloudflare
   eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
   Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
 - **Link erneuern** (`POST /v6/invites/:id/renew`): Dieselbe Einladung bekommt einen neuen Code, der alte gilt sofort nicht mehr. Ihr Ende bleibt, außer
-  ein neues wird genannt. Sie gehört dann dem, der sie erneuert hat, also muss er sie selbst vergeben dürfen. Wer schon da ist, bleibt. Mit `rejoin` sind alle
-  draußen, die an genau diesem Ort in dieser Rolle über irgendeinen Link kamen, außer dem Aufrufer (`may_put_out`). Andere offene Links dorthin gelten
-  weiter; wer sie kennt, kommt damit zurück.
+  ein neues wird genannt. Sie gehört dann dem, der sie erneuert hat, also muss er sie selbst vergeben dürfen, den Abhol-Link ohne Ende. Wer schon da ist,
+  bleibt. Mit `rejoin` sind alle draußen, die an genau diesem Ort in dieser Rolle über irgendeinen Link kamen, außer dem Aufrufer (`may_put_out`). Andere
+  offene Links dorthin gelten weiter; wer sie kennt, kommt damit zurück.
 - **Wer zuletzt da war**: Die Personenliste nennt je Person, wann zuletzt ein Gerät das Verzeichnis gefragt hat (App geöffnet, wieder Netz, etwas geladen),
   auf die Stunde genau. Was über die offene Live-Verbindung läuft, zählt nicht mit; wann jemand zuletzt markiert hat, weiß die Aktion. Die Zeit gilt für
   die Person, nicht für die Aktion. Wer ohne Konto beitritt, ist mit jedem Gerät eine eigene Person.

@@ -105,6 +105,15 @@ pub(super) fn new_row<D: Db>(c: &Ctx<'_, D>, me: &Caller, grant: &Grant, code: &
     }
 }
 
+/// [`handed_out`] for a link that outlives the day and is everybody's: a right that ends does not hand it out.
+pub(super) async fn handed_out_for_good<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, by: (&str, &AccessSet), wanted: Grant) -> Done<Grant> {
+    let given = handed_out(c, akteure, by, wanted).await?;
+    if given.not_after.is_some() {
+        return Err(fail(Code::Forbidden, "not allowed"));
+    }
+    Ok(given)
+}
+
 /// What the log says of a new invitation.
 pub(super) fn made<'a>(me: &'a Caller, row: &'a InviteRow) -> Event<'a> {
     Event {
@@ -186,7 +195,7 @@ pub async fn change<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
         Some(n) => Some(n as u32),
         None => row.max_uses,
     };
-    if !invites::change(c.db, id, &label, not_after, max_uses).await? {
+    if !invites::change(c.db, &row, &label, not_after, max_uses).await? {
         return Err(fail(Code::NotFound, "not found"));
     }
     audit::record(
