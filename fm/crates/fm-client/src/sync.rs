@@ -262,6 +262,11 @@ impl Device {
                 }
             }
             world_changed |= entry.event.sheet().is_none();
+            match &entry.event {
+                // (what is handed over leaves one sheet and comes to another)
+                Event::HandedOver { .. } => self.turns.all(),
+                event => event.sheet().into_iter().for_each(|blatt| self.turns.one(blatt)),
+            }
             apply(&mut self.base.world, &mut self.base.sheets, &entry);
         }
         self.base.cursor = self.base.cursor.max(head);
@@ -373,6 +378,7 @@ impl Device {
         let readable = |b: &BlattId| self.base.world.gebiet(&b.gebiet).is_some_and(|gebiet| cx.may_in(Action::Read, gebiet, b));
         let again: Vec<_> = self.base.sheets.keys().chain(self.opening.keys()).filter(|b| readable(b)).cloned().collect();
         self.base.sheets.clear();
+        self.turns.all();
         self.base.with_notes.clear();
         self.opening.clear();
         self.asked.clear();
@@ -411,6 +417,7 @@ impl Device {
             sheet.apply(&entry.by, &entry.event);
         }
         self.base.sheets.insert(blatt.clone(), sheet);
+        self.turns.one(&blatt);
         if notes && gap.is_none_or(|gap| head >= gap) {
             self.base.with_notes.insert(blatt);
         } else {

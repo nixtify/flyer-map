@@ -128,18 +128,14 @@ fn share_link(core: Core, ui: Ui, lauf: &LaufId, name: String) {
 pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     let id = lauf.clone();
     let info = Memo::new(move |_| seen(core, ui, &id));
-    // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
+    // who did how much is in the marks of the Gebiet: the page holds them while it is open
     let gebiet = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.gebiet.clone())).flatten();
     if let Some(g) = gebiet {
         let own = BlattId::own(&g);
-        let wanted = core.peek(|i| !i.device.opened().contains(&own) && i.device.may_in(Action::Read, &own, crate::core::now())).unwrap_or(false);
+        let wanted = core.peek(|i| i.device.may_in(Action::Read, &own, crate::core::now())).unwrap_or(false);
         if wanted {
             core.open(&g);
-            on_cleanup(move || {
-                if ui.working.get_untracked().as_ref() != Some(&g) {
-                    core.close(&g);
-                }
-            });
+            on_cleanup(move || core.close(&g));
         }
     }
     let ending = RwSignal::new(false);

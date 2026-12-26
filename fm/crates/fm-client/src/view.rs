@@ -139,10 +139,21 @@ impl Device {
         Some(sheet)
     }
 
+    /// Is the sheet here (opened, and brought by the server)?
+    pub fn holds_sheet(&self, blatt: &BlattId) -> bool {
+        self.base.sheets.contains_key(blatt)
+    }
+
+    /// Another number once a status in this sheet may have changed: who shows many sheets looks only at those that did.
+    pub fn turn(&self, blatt: &BlattId) -> u64 {
+        self.turns.of(blatt)
+    }
+
     /// How far a Gebiet is in one task: counted from its sheet when that is held (pending edits included), else as the server last said. `None`: the
     /// server said nothing of it, because it is not for the person to know.
     pub fn known_tally(&self, blatt: &BlattId) -> Option<Tally> {
-        self.sheet(blatt).map(|s| s.tally()).or_else(|| self.base.tallies.get(blatt).copied())
+        let Some(sheet) = self.base.sheets.get(blatt) else { return self.base.tallies.get(blatt).copied() };
+        Some(sheet.tally_with(self.overlay.marks.get(blatt).into_iter().flat_map(|m| m.values()).map(|m| (&m.key, &m.op, m.status))))
     }
 
     /// The same, with nothing done where nothing is known.

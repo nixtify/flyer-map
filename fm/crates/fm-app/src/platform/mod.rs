@@ -115,6 +115,17 @@ pub fn keep_awake(on: bool) {
     }
 }
 
+const ALL_HOUSES_KEY: &str = "fm-all-houses";
+
+/// The houses of every Gebiet on the screen: only once somebody asked for them.
+pub fn all_houses_wanted() -> bool {
+    kept(ALL_HOUSES_KEY).as_deref() == Some("on")
+}
+
+pub fn set_all_houses_wanted(on: bool) {
+    keep(ALL_HOUSES_KEY, if on { "on" } else { "off" });
+}
+
 const BASEMAP_KEY: &str = "fm-basemap";
 
 /// The street map under the Gebiete (a real Aktion's base map): on unless switched off.

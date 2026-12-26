@@ -42,6 +42,7 @@ impl Core {
                     grounds: HashMap::new(),
                     grounding: Default::default(),
                     unusable: HashMap::new(),
+                    holds: Default::default(),
                     next_beat: at,
                     minute: at / super::MINUTE_MS,
                 })

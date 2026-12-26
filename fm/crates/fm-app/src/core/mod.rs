@@ -5,6 +5,7 @@ mod derive;
 pub mod directory;
 mod ground;
 mod heard;
+mod holds;
 mod hosting;
 pub(crate) mod net;
 pub mod passkey;
@@ -44,6 +45,8 @@ pub struct Inner {
     /// Being put together on the background thread, and the pins that could not be (their pieces are not what their names say).
     grounding: std::collections::HashSet<GebietId>,
     unusable: HashMap<GebietId, Vec<String>>,
+    /// Who needs which sheet.
+    holds: holds::Holds,
     next_beat: u64,
     /// The minute (since the epoch) the views last saw.
     minute: u64,
@@ -122,6 +125,7 @@ impl Core {
                 grounds: HashMap::new(),
                 grounding: Default::default(),
                 unusable: HashMap::new(),
+                holds: Default::default(),
                 next_beat: at,
                 minute: at / MINUTE_MS,
             })
@@ -243,25 +247,19 @@ impl Core {
         self.change(|inner, at| inner.device.act(body, at))
     }
 
-    pub fn open(self, gebiet: &GebietId) {
-        self.open_blatt(&BlattId::own(gebiet));
-    }
-
-    pub fn close(self, gebiet: &GebietId) {
-        self.close_blatt(&BlattId::own(gebiet));
-    }
-
-    pub fn open_blatt(self, blatt: &BlattId) {
-        let _ = self.change(|inner, at| ((), inner.device.open(blatt, at)));
-    }
-
-    pub fn close_blatt(self, blatt: &BlattId) {
-        let _ = self.change(|inner, _| ((), inner.device.close(blatt)));
-    }
-
     /// Out with this Lauf, or with none: the others see it (FEATURES.md N5).
     pub fn join_lauf(self, lauf: Option<fm_domain::LaufId>) {
         let _ = self.change(|inner, _| ((), inner.device.join(lauf)));
+    }
+
+    /// Are the houses of the Gebiet here, or were they and it needs only a look whether its pieces are still those?
+    pub fn has_ground(self, gebiet: &GebietId) -> bool {
+        self.peek(|i| i.grounds.contains_key(gebiet)).unwrap_or(false)
+    }
+
+    /// How many Gebiete are being put together on the background thread.
+    pub fn grounding(self) -> usize {
+        self.peek(|i| i.grounding.len()).unwrap_or(0)
     }
 
     /// The houses and streets of a Gebiet: put together once from its pinned pieces on the background thread, then kept. `None` until
