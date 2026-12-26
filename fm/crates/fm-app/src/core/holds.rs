@@ -2,6 +2,7 @@
 //! it is through; the device lets a sheet go when nobody needs it any more. What is only looked at in passing does not go into the copy that
 //! outlives the app: an app that is killed says to nobody that it is through, and its sheets would stay for good.
 use super::Core;
+use fm_client::Do;
 use fm_domain::{BlattId, GebietId};
 use std::collections::HashMap;
 
@@ -33,8 +34,11 @@ enum Why {
 pub struct Holds(HashMap<BlattId, Needed>);
 
 impl Holds {
-    fn take(&mut self, blatt: &BlattId, why: Why) {
+    /// `true`: it was only looked at until now, and is to outlive the app from here on.
+    fn take(&mut self, blatt: &BlattId, why: Why) -> bool {
+        let before = self.lasting(blatt);
         *self.0.entry(blatt.clone()).or_default().of(why) += 1;
+        !before && self.lasting(blatt)
     }
 
     /// One is through with it. `true`: that was the last.
@@ -83,8 +87,12 @@ impl Core {
         let _ = self.change(|inner, at| {
             let mut dos = Vec::new();
             for blatt in open {
-                inner.holds.take(blatt, why);
+                let lasts = inner.holds.take(blatt, why);
                 dos.extend(inner.device.open(blatt, at));
+                // (one that is here already is not fetched, so nothing else would store it)
+                if lasts && inner.device.holds_sheet(blatt) {
+                    dos.push(Do::SaveBase);
+                }
             }
             for blatt in close {
                 if inner.holds.give(blatt, why) {
@@ -118,10 +126,11 @@ mod tests {
         let mut holds = Holds::default();
         // (left by the app before: the Gebiet that was worked in last)
         assert!(holds.lasting(&a));
-        holds.take(&a, Why::Look);
-        assert!(!holds.lasting(&a));
-        holds.take(&a, Why::Work);
-        assert!(holds.lasting(&a));
+        assert!(!holds.take(&a, Why::Look) && !holds.lasting(&a));
+        // worked in from now on: the copy is to be written with it, once
+        assert!(holds.take(&a, Why::Work) && holds.lasting(&a));
+        assert!(!holds.take(&a, Why::Work) && !holds.take(&a, Why::Look));
+        holds.give(&a, Why::Work);
         holds.give(&a, Why::Work);
         assert!(!holds.lasting(&a));
     }

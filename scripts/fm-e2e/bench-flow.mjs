@@ -2847,11 +2847,20 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   // another colour scheme makes the map anew: everything comes back, each house with its mark
   await page.waitForFunction(() => window.__fmMap?.getSource('fm-field'));
   await near(15.5);
-  const light = await until((is) => many(is) >= 2 && Object.values(is).some((n) => n > 20));
+  // (they come a few at a time: all are there when every Gebiet that is shown has its houses, and a second later still the same)
+  let light = {}; let last = '';
+  for (let i = 0; i < 20 && (many(light) < 2 || many(light) !== await seen() || JSON.stringify(light) !== last); i++) {
+    last = JSON.stringify(light);
+    await page.waitForTimeout(1000);
+    light = await shown();
+  }
+  const colour = () => page.evaluate(() => { const m = window.__fmMap; return m.getLayer('houses-fill') ? JSON.stringify(m.getPaintProperty('houses-fill', 'fill-color')) : ''; });
+  const day = await colour();
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.waitForTimeout(300);
+  let night = day;
+  for (let i = 0; i < 80 && (!night || night === day); i++) { await page.waitForTimeout(100); night = await colour(); }
   const dark = await until((is) => JSON.stringify(is) === JSON.stringify(light));
-  ok(many(light) >= 2 && JSON.stringify(dark) === JSON.stringify(light), `all houses: in the dark the same houses with the same marks (${JSON.stringify(light)} -> ${JSON.stringify(dark)})`);
+  ok(many(light) >= 2 && Object.values(light).some((n) => n > 20) && night && night !== day && JSON.stringify(dark) === JSON.stringify(light), `all houses: in the dark the same houses with the same marks (${JSON.stringify(light)} -> ${JSON.stringify(dark)})`);
   ok(errors.length === 0, `all houses: no errors: ${errors.join(' | ')}`);
   await context.close();
 }

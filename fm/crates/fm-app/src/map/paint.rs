@@ -40,15 +40,13 @@ impl Laid {
 
     /// Paint what has another status now. Returns how many that were.
     fn follow(&mut self, map: &bridge::MlMap, device: &Device) -> usize {
-        // its marks are being fetched anew: until they are here it stays as it is, unless something is set on this device meanwhile
-        if !device.holds_sheet(&self.blatt) && !device.pending_in(&self.blatt) {
-            return 0;
-        }
         let turn = device.turn(&self.blatt);
         if std::mem::replace(&mut self.turn, turn) == turn {
             return 0;
         }
         let (field, place) = (&self.ground.field, self.ground.place);
+        // while its marks are being fetched anew it stays as it is, but for what is set on this device meanwhile
+        let here = device.holds_sheet(&self.blatt);
         let mut changed = 0;
         let parts = [
             (HOUSE_IN, &mut self.houses, field.houses.iter().map(|h| &h.key).collect::<Vec<_>>()),
@@ -57,6 +55,9 @@ impl Laid {
         for (layers, now, keys) in parts {
             let mut groups: [Vec<f64>; 4] = Default::default();
             for (i, (now, key)) in now.iter_mut().zip(keys).enumerate() {
+                if !here && !device.is_pending(&self.blatt, key) {
+                    continue;
+                }
                 let code = layers::status_code(device.status(&self.blatt, key));
                 if *now != code {
                     *now = code;
