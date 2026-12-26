@@ -11,6 +11,7 @@ use crate::{
         words,
     },
     platform::worker::{self, Looked},
+    text::t,
     ui::Snack,
 };
 use leptos::prelude::*;
@@ -21,6 +22,8 @@ const LOOK: Duration = Duration::from_secs(600);
 const TRY: Duration = Duration::from_secs(5);
 /// The Aktion to open again after the change (`sessionStorage`: only this tab, only once).
 const RESUME: &str = "fm-resume";
+/// The app changed its version without asking (`sessionStorage`, until the person was told).
+const CHANGED: &str = "fm-changed";
 
 /// What came of looking for a newer version by hand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +83,7 @@ pub fn watch(core: Core, ui: Ui) {
         },
         move || w.dropped(),
     );
+    say_updated(ui);
     // from here on the app decides; before, `index.html` lets a waiting build take over at once
     let _ = js_sys::Reflect::set(&window(), &"fmUpdates".into(), &true.into());
     for event in ["pointerdown", "keydown"] {
@@ -89,6 +93,7 @@ pub fn watch(core: Core, ui: Ui) {
         if !document().hidden() {
             w.told.set_value(false);
             worker::look();
+            say_updated(ui);
         }
         w.settle();
     });
@@ -196,8 +201,13 @@ impl Updates {
     }
 
     fn switch(self) {
+        if !self.wanted.get_value() {
+            if let Some(store) = session() {
+                let _ = store.set_item(CHANGED, "1");
+            }
+        }
         if let Some(aktion) = self.core.peek(|i| if let Server::Remote(r) = &i.server { Some(r.aktion.clone()) } else { None }).flatten() {
-            if let Ok(Some(store)) = window().session_storage() {
+            if let Some(store) = session() {
                 let _ = store.set_item(RESUME, &aktion);
             }
         }
@@ -208,9 +218,25 @@ impl Updates {
     }
 }
 
+fn session() -> Option<web_sys::Storage> {
+    window().session_storage().ok().flatten()
+}
+
+/// Says once that the app changed its version by itself, as soon as somebody can see it.
+fn say_updated(ui: Ui) {
+    if document().hidden() {
+        return;
+    }
+    let Some(store) = session() else { return };
+    if store.get_item(CHANGED).ok().flatten().is_some() {
+        let _ = store.remove_item(CHANGED);
+        ui.snack.set(Some(Snack::say(t().update_fertig())));
+    }
+}
+
 /// The Aktion that was open when the app changed its version, once.
 pub fn resumed() -> Option<String> {
-    let store = window().session_storage().ok().flatten()?;
+    let store = session()?;
     let aktion = store.get_item(RESUME).ok().flatten()?;
     let _ = store.remove_item(RESUME);
     Some(aktion)
