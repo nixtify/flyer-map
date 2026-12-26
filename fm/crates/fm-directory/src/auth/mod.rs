@@ -4,5 +4,6 @@ pub mod caller;
 pub mod device;
 pub mod passkeys;
 pub mod session;
+pub mod standing;
 
 pub use caller::{resolve, Caller};
