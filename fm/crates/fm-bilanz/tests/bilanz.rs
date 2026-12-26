@@ -415,13 +415,14 @@ fn a_lauf_taken_back_is_in_no_number() {
         (
             auswertung(&b.world, Aufgabe::Verteilen).gesamt.laeufe,
             the_feed(b).gebiete.iter().map(|z| z.laeufe.len()).sum::<usize>(),
-            of(b, "a1", 20).eintraege.len(),
+            of(b, "a1", 20).eintraege.iter().map(|e| e.anteil.done).sum::<u32>(),
         )
     };
     let before = seen(&b);
-    assert_eq!(before, (1, 1, 1));
+    assert_eq!(before, (1, 1, 10));
     b.ok(&admin(), Body::RunWithdraw { id: LaufId::new("l1"), gilt: false });
     assert_eq!(seen(&b), (0, 0, 0));
+    assert!(of(&b, "a1", 20).eintraege[0].zurueck, "its timeline still tells of it: from there it is brought back");
     b.ok(&admin(), Body::RunWithdraw { id: LaufId::new("l1"), gilt: true });
     assert_eq!(seen(&b), before);
 }

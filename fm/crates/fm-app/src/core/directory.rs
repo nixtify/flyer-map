@@ -124,7 +124,21 @@ fn invite_of(row: &Value, code: impl FnOnce(&str) -> Option<String>) -> Option<I
     })
 }
 
-/// Make an invitation. The directory shows its code only now: it is kept on this device for the list.
+/// When an invitation got the code it has.
+fn made_at(row: &Value) -> Option<u64> {
+    row["created_at"].as_u64()
+}
+
+/// The directory shows a code once: it is kept on this device for the list.
+fn keep_code(core: Core, row: &Value, code: String) {
+    let Some(id) = row["id"].as_str().map(str::to_string) else { return };
+    let made = made_at(row);
+    core.with_remote(move |r| {
+        r.codes.insert(id, (code, made));
+    });
+}
+
+/// Make an invitation.
 pub async fn invite(core: Core, offer: Offer) -> Result<Invite, String> {
     let Offer { role, scope, label, valid_days, max_uses } = offer;
     let body = json!({ "role": role, "scope": scope, "label": label, "valid_hours": valid_days * 24, "max_uses": max_uses });
@@ -149,88 +163,118 @@ pub async fn abhollink(core: Core) -> Result<Invite, String> {
 fn made(core: Core, v: &Value) -> Result<Invite, String> {
     let code = v["code"].as_str().and_then(fm_protocol::normalize_code);
     let made = invite_of(&v["invite"], |_| code).filter(|i| !i.code.is_empty()).ok_or_else(|| words(&Value::Null))?;
-    let (id, code) = (made.id.clone(), made.code.clone());
-    core.with_remote(move |r| {
-        r.codes.insert(id, code);
-    });
+    keep_code(core, &v["invite"], made.code.clone());
     refresh(core);
     Ok(made)
 }
 
 /// Load the people of the Aktion and the open invitations, and keep them for the screens.
 pub fn refresh(core: Core) {
+    wasm_bindgen_futures::spawn_local(load(core));
+}
+
+async fn load(core: Core) {
     let Some(aktion) = core.peek_remote(|r| r.aktion.clone()) else { return };
     // the people of an Aktion are listed for who may manage them; nobody else asks
     if !core.peek(|i| crate::app::rights::may_manage_people(&i.device, super::now())).unwrap_or(false) {
         return;
     }
-    wasm_bindgen_futures::spawn_local(async move {
-        let people = net::json("GET", &format!("/v6/aktionen/{aktion}/people"), None).await;
-        let invites = net::json("GET", &format!("/v6/invites?aktion={aktion}"), None).await;
-        core.with_remote(move |r| {
-            let mut list: Vec<Person> = Vec::new();
-            r.grant_ids.clear();
-            if let Ok((200, v)) = people {
-                for row in v["people"].as_array().into_iter().flatten() {
-                    let person = row["person_id"].as_str().unwrap_or_default().to_string();
-                    let name = row["display_name"].as_str().unwrap_or_default().to_string();
-                    let grant: Option<Grant> = serde_json::from_value(row.clone()).ok();
-                    let at = match list.iter().position(|p| p.principal == person) {
-                        Some(at) => at,
-                        None => {
-                            list.push(Person { principal: person.clone(), name, grants: Vec::new() });
-                            list.len() - 1
-                        }
-                    };
-                    if let Some(g) = grant {
-                        list[at].grants.push(g.clone());
-                        let id = row["grant_id"].as_str().unwrap_or_default().to_string();
-                        r.grant_ids.push((person.clone(), g, id));
+    let people = net::json("GET", &format!("/v6/aktionen/{aktion}/people"), None).await;
+    let invites = net::json("GET", &format!("/v6/invites?aktion={aktion}"), None).await;
+    core.with_remote(move |r| {
+        let mut list: Vec<Person> = Vec::new();
+        r.grant_ids.clear();
+        if let Ok((200, v)) = people {
+            for row in v["people"].as_array().into_iter().flatten() {
+                let person = row["person_id"].as_str().unwrap_or_default().to_string();
+                let name = row["display_name"].as_str().unwrap_or_default().to_string();
+                let grant: Option<Grant> = serde_json::from_value(row.clone()).ok();
+                let at = match list.iter().position(|p| p.principal == person) {
+                    Some(at) => at,
+                    None => {
+                        list.push(Person { principal: person.clone(), name, grants: Vec::new(), last_seen: row["last_seen_at"].as_u64() });
+                        list.len() - 1
                     }
+                };
+                if let Some(g) = grant {
+                    list[at].grants.push(g.clone());
+                    let id = row["grant_id"].as_str().unwrap_or_default().to_string();
+                    r.grant_ids.push((person.clone(), g, id));
                 }
             }
-            let mut open: Vec<Invite> = Vec::new();
-            if let Ok((200, v)) = invites {
-                let rows = v["invites"].as_array().into_iter().flatten().filter(|i| i["revoked_at"].is_null());
-                open.extend(rows.filter_map(|row| invite_of(row, |id| r.codes.get(id).cloned())));
-            }
-            r.people = Some(People { people: list, invites: open });
-        });
+        }
+        let mut open: Vec<Invite> = Vec::new();
+        if let Ok((200, v)) = invites {
+            let rows = v["invites"].as_array().into_iter().flatten().filter(|i| i["revoked_at"].is_null());
+            // (renewed on another device since: the code of here is worth nothing any more)
+            let made_here = |row: &Value, id: &str| r.codes.get(id).filter(|(_, made)| *made == made_at(row)).map(|(code, _)| code.clone());
+            open.extend(rows.filter_map(|row| invite_of(row, |id| made_here(row, id))));
+        }
+        r.people = Some(People { people: list, invites: open });
     });
 }
 
 /// Ask the directory to change something; the list is loaded again afterwards.
 pub fn ask(core: Core, ask: PeopleAsk) {
-    let Some((aktion, grant_of)) = core.peek_remote(|r| {
-        let grant_of = match &ask {
-            PeopleAsk::Revoke { principal, grant } => r.grant_ids.iter().find(|(p, g, _)| p == principal && g == grant).map(|(_, _, id)| id.clone()),
-            _ => None,
-        };
-        (r.aktion.clone(), grant_of)
-    }) else {
-        return;
-    };
-    wasm_bindgen_futures::spawn_local(async move {
-        let answer = match ask {
-            PeopleAsk::List => Ok((200, Value::Null)),
-            PeopleAsk::Change { id, label, valid_days } => {
-                let hours = valid_days.map(|d| d * 24);
-                net::json("PATCH", &format!("/v6/invites/{id}"), Some(json!({ "label": label, "valid_hours": hours }))).await
-            }
-            PeopleAsk::Withdraw { id } => net::json("DELETE", &format!("/v6/invites/{id}"), None).await,
-            PeopleAsk::Revoke { .. } => match grant_of {
+    core.change_people(vec![ask], move |done| match done {
+        Ok(()) => core.say_done("Erledigt"),
+        Err(why) => core.say(&why),
+    });
+}
+
+/// Change one thing.
+async fn change(core: Core, ask: PeopleAsk) -> Result<(), String> {
+    let answer = match ask {
+        PeopleAsk::List => return Ok(()),
+        PeopleAsk::Change { id, label, valid_days } => {
+            let hours = valid_days.map(|d| d * 24);
+            net::json("PATCH", &format!("/v6/invites/{id}"), Some(json!({ "label": label, "valid_hours": hours }))).await
+        }
+        PeopleAsk::Withdraw { id } => net::json("DELETE", &format!("/v6/invites/{id}"), None).await,
+        PeopleAsk::Renew { id, valid_days, rejoin } => {
+            let hours = valid_days.map(|d| d * 24);
+            net::json("POST", &format!("/v6/invites/{id}/renew"), Some(json!({ "rejoin": rejoin, "valid_hours": hours }))).await
+        }
+        PeopleAsk::Revoke { principal, grant } => {
+            let id = core.peek_remote(|r| r.grant_ids.iter().find(|(p, g, _)| *p == principal && *g == grant).map(|(_, _, id)| id.clone())).flatten();
+            match id {
                 Some(id) => net::json("DELETE", &format!("/v6/grants/{id}"), None).await,
                 None => Ok((404, Value::Null)),
-            },
-        };
-        match answer {
-            Ok((200 | 201, _)) => core.say_done("Erledigt"),
-            Ok((_, v)) => core.say(&words(&v)),
-            Err(_) => core.say("Der Server antwortet gerade nicht."),
+            }
         }
-        let _ = aktion;
-        refresh(core);
-    });
+    };
+    match answer {
+        Ok((200 | 201, v)) => {
+            // (a new code)
+            if let Some(code) = v["code"].as_str().and_then(fm_protocol::normalize_code) {
+                keep_code(core, &v["invite"], code);
+            }
+            Ok(())
+        }
+        Ok((_, v)) => Err(words(&v)),
+        Err(_) => Err(words(&Value::Null)),
+    }
+}
+
+impl Core {
+    /// Change the people or invitations, one after the other until one is refused. `done` hears it once the list shows what became of it.
+    pub fn change_people(self, asks: Vec<PeopleAsk>, done: impl FnOnce(Result<(), String>) + 'static) {
+        if !self.is_remote() {
+            let refused = |r| crate::text::t().allgemein_geht_nicht(crate::model::words::reason(&r));
+            return done(asks.into_iter().try_for_each(|ask| self.people(ask).map(|_| ()).map_err(refused)));
+        }
+        wasm_bindgen_futures::spawn_local(async move {
+            let mut answer = Ok(());
+            for ask in asks {
+                answer = change(self, ask).await;
+                if answer.is_err() {
+                    break;
+                }
+            }
+            load(self).await;
+            done(answer);
+        });
+    }
 }
 
 const LAST: &str = "fm7/last";

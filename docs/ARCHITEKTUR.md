@@ -143,9 +143,10 @@ Gerät (Browser)                                       Cloudflare
   mehr. Eine Markierung, die gegen die eines anderen Laufs verliert, kommt deshalb trotzdem ins Protokoll.
 - **Einen Lauf zurücknehmen, wieder zählen lassen, löschen** (`judge/lauf_pflege.rs`, nur beendet, nur die Leitung): Ein einziges Ereignis (`LaufGilt`) sagt
   dem Blatt, ob der Lauf zählt, egal wie viele Häuser er hat. Auch das ist ein Register, das spätere Wort gilt, also bleibt verspätet Eintreffendes eines
-  zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Der Befehl zum Löschen sagt selbst, ob die Häuser
-  stehen bleiben oder mitgehen, egal was vorher umgeschaltet war. Gehen sie mit, sind sie endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Mit ihm gehen alle Häuser, die der Server ihm beim Eintreffen zugeordnet hat;
-  ein nachträglich früher gesetztes Ende ändert die Zuordnung nicht, auch ein zweites Eintreffen derselben Markierung nicht. Was erst nach dem Löschen
+  zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Der Befehl zum Löschen sagt selbst, ob die Häuser stehen
+  bleiben oder mitgehen, egal was vorher umgeschaltet war, und nennt das Ende, das die Leitung gesehen hat (ging der Lauf inzwischen weiter, wird er
+  abgelehnt). Gehen sie mit, sind sie endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Mit ihm gehen alle Häuser, die der Server
+  ihm beim Eintreffen zugeordnet hat; ein nachträglich früher gesetztes Ende ändert die Zuordnung nicht, auch ein zweites Eintreffen derselben Markierung nicht. Was erst nach dem Löschen
   eintrifft und nach seinem Ende markiert wurde, zählt ohne Lauf. Die Statistik lässt zurückgenommene Läufe aus. Zieht ein Haus in ein anderes Gebiet um,
   nimmt es seine Schichten mit. Der Lauf merkt sich das Blatt (`Lauf.auch`) und wird auch dort zurückgenommen. Aufräumen entfernt auch, was gerade nicht
   zählt. Die Grenze der Markierungen je Gebiet zählt jede Schicht. Grenzen: Markiert ein Gerät dasselbe Haus ohne Netz in zwei Läufen, kommt nur die letzte
@@ -177,6 +178,13 @@ Gerät (Browser)                                       Cloudflare
   dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende
   eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
   Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
+- **Link erneuern** (`POST /v6/invites/:id/renew`): Dieselbe Einladung bekommt einen neuen Code, der alte gilt sofort nicht mehr. Ihr Ende bleibt, außer
+  ein neues wird genannt. Sie gehört dann dem, der sie erneuert hat, also muss er sie selbst vergeben dürfen, den Abhol-Link ohne Ende. Wer schon da ist,
+  bleibt. Mit `rejoin` sind alle draußen, die an genau diesem Ort in dieser Rolle über irgendeinen Link kamen, außer dem Aufrufer (`may_put_out`). Andere
+  offene Links dorthin gelten weiter; wer sie kennt, kommt damit zurück.
+- **Wer zuletzt da war**: Die Personenliste nennt je Person, wann zuletzt ein Gerät das Verzeichnis gefragt hat (App geöffnet, wieder Netz, etwas geladen),
+  auf die Stunde genau. Was über die offene Live-Verbindung läuft, zählt nicht mit; wann jemand zuletzt markiert hat, weiß die Aktion. Die Zeit gilt für
+  die Person, nicht für die Aktion. Wer ohne Konto beitritt, ist mit jedem Gerät eine eigene Person.
 - **Abhol-Link** (`GET` und `POST /v6/aktionen/:id/abhollink`): ein Link je Aktion für alle, die einsammeln, ohne Gruppe (Rolle Helfer am Ort Aktion). Wer
   Helfer für die ganze Aktion ohne Ende vergeben darf (ein befristetes Recht reicht nicht), bekommt immer denselben, auf jedem Gerät. Darum liegt sein Code
   verschlüsselt im Verzeichnis (`code_sealed`, `seal.rs`), als einziger, und höchstens einer je Aktion (Index); zurückgezogen wird er gelöscht. Er gilt
@@ -311,6 +319,9 @@ Gerät (Browser)                                       Cloudflare
 - **Zurück**: GitHub Actions, „Zurück zu einer früheren Version“, Link wählen, Commit oder Tag angeben (leer: die Version davor). Es wird nichts
   gebaut, Cloudflare hält die letzten 100 Versionen vor. Der nächste Merge liefert wieder die neueste aus: den Fehler vorher in `main`
   zurücknehmen.
+- **Hinter das Zurücknehmen von Läufen führt kein Weg zurück.** Sobald in einer Aktion ein Lauf zurückgenommen, wieder gezählt oder gelöscht wurde,
+  stehen `lauf-gilt`, `lauf-verworfen` oder `lauf-removed` in ihrem Log. Ein Server vor Protokoll 14 kennt diese Ereignisse nicht und kann die Aktion
+  dann nicht mehr laden (`OpenError::Unreadable`). Also nicht auf eine Version davor zurückgehen, sondern nach vorn berichtigen.
 - **Daten gehen nicht mit zurück.** Migrationen ergänzen deshalb nur, damit ein älterer Worker weiterläuft. Über eine Änderung an den Secrets oder
   den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
 - **Ein neues Format der Kartenstücke geht auch nicht mit zurück.** Eine App von vor Format 2 (§5) öffnet kein Gebiet, das inzwischen damit

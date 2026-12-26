@@ -20,6 +20,7 @@ pub mod house;
 pub mod install;
 pub mod kacheln;
 pub mod lauf;
+pub mod lauf_pflege;
 pub mod live;
 pub mod making;
 pub mod marker;

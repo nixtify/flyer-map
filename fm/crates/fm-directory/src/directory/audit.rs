@@ -1,6 +1,6 @@
 //! The log of who did what. It names ids and actions, never secrets or the texts of users.
 use fm_host::{
-    db::{decode, stmt, Db, DbError, Stmt},
+    db::{decode, stmt, Db, DbError, Param, Stmt},
     params,
 };
 use serde::{Deserialize, Serialize};
@@ -28,13 +28,17 @@ pub struct Event<'a> {
     pub detail: Option<&'a str>,
 }
 
-/// The statement that records one event (so it can be part of the batch that makes the change).
+/// The statement that writes an entry, for a batch.
 pub fn record_stmt(at: u64, e: &Event<'_>) -> Stmt {
+    record_if_stmt(at, e, "1", Vec::new())
+}
+
+/// The same, if `condition` (SQL with its parameters) holds by then: what an earlier statement of the batch did not do is not logged as done.
+pub fn record_if_stmt(at: u64, e: &Event<'_>, condition: &str, with: Vec<Param>) -> Stmt {
     let o = |s: Option<&str>| s.map(str::to_string);
-    stmt(
-        "INSERT INTO audit (at, actor, org_id, aktion_id, action, target, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        params![at, o(e.actor), o(e.org), o(e.aktion), e.action, o(e.target), o(e.detail)],
-    )
+    let mut p = params![at, o(e.actor), o(e.org), o(e.aktion), e.action, o(e.target), o(e.detail)];
+    p.extend(with);
+    stmt(format!("INSERT INTO audit (at, actor, org_id, aktion_id, action, target, detail) SELECT ?, ?, ?, ?, ?, ?, ? WHERE {condition}"), p)
 }
 
 pub async fn record<D: Db>(db: &D, at: u64, e: &Event<'_>) -> Result<(), DbError> {

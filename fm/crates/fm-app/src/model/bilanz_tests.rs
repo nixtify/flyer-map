@@ -15,6 +15,8 @@ fn eintrag(lauf: &str, started_at: u64, houses: u32, percent: u32, geschaetzt: u
         under_way: false,
         time: LaufTime { ran: 95 * 60_000, persons: 0, geschaetzt },
         vergessen: false,
+        name: None,
+        zurueck: false,
         persons: 3,
         anteil: Anteil { done: houses, nope: 0, percent },
     }

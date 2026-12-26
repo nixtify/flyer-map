@@ -53,6 +53,7 @@ pub enum Route {
     Akteur(String, Part),
     Invites,
     Invite(String),
+    InviteRenew(String),
     InviteRedeem,
     Grant(String),
     Meldungen,
@@ -98,6 +99,7 @@ pub fn route(path: &str) -> Option<Route> {
         ["aktionen", a, "live"] => Route::Akteur(id(a)?, Part::Live),
         ["invites"] => Route::Invites,
         ["invites", "redeem"] => Route::InviteRedeem,
+        ["invites", i, "renew"] => Route::InviteRenew(id(i)?),
         ["invites", i] => Route::Invite(id(i)?),
         ["grants", g] => Route::Grant(id(g)?),
         ["meldungen"] => Route::Meldungen,
@@ -140,6 +142,7 @@ impl Route {
             Route::Akteur(_, Part::Live) => "/v6/aktionen/:id/live",
             Route::Invites => "/v6/invites",
             Route::Invite(_) => "/v6/invites/:id",
+            Route::InviteRenew(_) => "/v6/invites/:id/renew",
             Route::InviteRedeem => "/v6/invites/redeem",
             Route::Grant(_) => "/v6/grants/:id",
             Route::Meldungen => "/v6/meldungen",
@@ -158,6 +161,7 @@ mod tests {
         assert_eq!(route("/v6/me"), Some(Route::Me));
         assert_eq!(route("/v6/invites/redeem"), Some(Route::InviteRedeem));
         assert_eq!(route("/v6/invites/i_1"), Some(Route::Invite("i_1".into())));
+        assert_eq!(route("/v6/invites/i_1/renew"), Some(Route::InviteRenew("i_1".into())));
         assert_eq!(route("/v6/aktionen/a1/people"), Some(Route::People("a1".into())));
         assert_eq!(route("/v6/aktionen/a1/push"), Some(Route::Akteur("a1".into(), Part::Push)));
         assert_eq!(route("/v6/aktionen/a1/live"), Some(Route::Akteur("a1".into(), Part::Live)));

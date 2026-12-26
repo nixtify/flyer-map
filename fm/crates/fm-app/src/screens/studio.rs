@@ -3,7 +3,7 @@
 use crate::{
     app::{
         actions,
-        state::{Form, Place, StudioTab, Ui},
+        state::{Form, Place, StudioTab, Teil, Ui},
     },
     core::Core,
     map::layers::gruppe_color,
@@ -204,7 +204,7 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
                 {match group.3.clone() {
                     // a Gruppe opens its window (P2): name, colour, its Gebiete, delete
                     Some(gid) => view! {
-                        <button type="button" class="list-heading row heading-btn state" on:click=move |_| ui.enter(Place::Gruppe(gid.clone()))>
+                        <button type="button" class="list-heading row heading-btn state" on:click=move |_| ui.enter(Place::Gruppe(gid.clone(), Teil::Start))>
                             <span class="swatch" style=format!("background:{}", gruppe_color(group.1))></span>
                             <span class="grow">{group.0.clone()}</span>
                             <Icon name=IconName::Chevron />
@@ -264,6 +264,7 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
 #[derive(Clone, PartialEq)]
 struct Listed {
     active: bool,
+    zurueck: bool,
     id: LaufId,
     name: String,
     when: String,
@@ -284,7 +285,8 @@ fn lauf_row(core: Core, ui: Ui, l: Listed, now: Memo<Vec<Listed>>) -> impl IntoV
         move |()| ui.enter(Place::Lauf(id.clone()))
     };
     if !l.with_untracked(|l| l.active) {
-        return view! { <Row headline=name support=when lead=Lead::Icon(IconName::Check) on_click=open>{move || houses.get()}</Row> }.into_any();
+        let icon = if l.with_untracked(|l| l.zurueck) { IconName::Undo } else { IconName::Check };
+        return view! { <Row headline=name support=when lead=Lead::Icon(icon) on_click=open>{move || houses.get()}</Row> }.into_any();
     }
     let join = Memo::new(move |_| l.with(|l| l.join.clone()));
     let trail = move || match join.get() {
@@ -320,20 +322,31 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
             let today = moment(crate::core::now());
             let of = |l: &Lauf| world.gebiet(&l.blatt.gebiet).map(|g| g.name.clone());
             let now = crate::core::now();
-            let mut v: Vec<_> = world.laeufe.values().filter_map(|l| of(l).filter(|name| search::fits(name, &q)).map(|name| (l, name))).collect();
+            let mut v: Vec<_> = world
+                .laeufe
+                .values()
+                .filter_map(|l| {
+                    of(l).filter(|gebiet| search::fits(&format!("{gebiet} {}", l.name.as_deref().unwrap_or_default()), &q)).map(|gebiet| (l, gebiet))
+                })
+                .collect();
             // under way first, and of those the ones the person can come along in
             v.sort_by_cached_key(|(l, _)| {
                 let active = l.status == LaufStatus::Active;
                 std::cmp::Reverse((active, active && i.device.may_join(&l.id, now), l.started_at))
             });
-            let said = |(l, name): (&Lauf, String)| {
+            let said = |(l, gebiet): (&Lauf, String)| {
                 let active = l.status == LaufStatus::Active;
                 let began = lauf_began(l.started_at, today, moment);
                 let when = if active { t().laeufe_seit(began) } else { began };
                 let join = (active && i.device.lauf() != Some(&l.id) && i.device.may_join(&l.id, now)).then(|| l.blatt.gebiet.clone());
                 // (a number and its word stay on one line)
                 let when = format!("{when} · {}", t().allgemein_personen(l.persons).replace(' ', "\u{a0}"));
-                Listed { active, id: l.id.clone(), name, when, houses: t().allgemein_haeuser(l.houses), join }
+                let (name, when) = match &l.name {
+                    Some(name) => (name.clone(), format!("{gebiet} · {when}")),
+                    None => (gebiet, when),
+                };
+                let houses = if l.zurueck.is_some() { t().laeufe_zurueck() } else { t().allgemein_haeuser(l.houses) };
+                Listed { active, zurueck: l.zurueck.is_some(), id: l.id.clone(), name, when, houses, join }
             };
             (v.len(), v.into_iter().take(shown.get()).map(said).collect::<Vec<_>>())
         })
@@ -347,7 +360,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                 <h3 class="list-heading laeufe-heading">{heading.clone()}</h3>
             </Show>
             <ul class="list" class:laeufe-now=active aria-label=label>
-                <For each=move || these.get() key=|l| l.id.clone() let:lauf>{lauf_row(core, ui, lauf, these)}</For>
+                <For each=move || these.get() key=|l| (l.id.clone(), l.zurueck) let:lauf>{lauf_row(core, ui, lauf, these)}</For>
             </ul>
         }
     };

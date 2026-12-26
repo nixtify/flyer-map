@@ -22,7 +22,9 @@ fn a_request_goes_to_the_database_only_so_often() {
     trips("to the Aktion", w.get(&format!("/v6/aktionen/{aktion}/snapshot"), &owner), 200, "2 q, 0 b");
     trips("the Aktionen", w.get("/v6/aktionen", &owner), 200, "2 q, 0 b");
     trips("a new Aktion", w.post("/v6/aktionen", json!({ "org_id": org, "name": "Winter" }), Some(&owner)), 201, "2 q, 1 b");
-    let code = trips("an invitation", w.post("/v6/invites", invite, Some(&owner)), 201, "2 q, 1 b").json["code"].clone();
+    let made = trips("an invitation", w.post("/v6/invites", invite, Some(&owner)), 201, "2 q, 1 b").json;
+    let renew = format!("/v6/invites/{}/renew", made["invite"]["id"].as_str().expect("an id"));
+    let code = trips("another code for it", w.post(&renew, json!({}), Some(&owner)), 200, "2 q, 1 b").json["code"].clone();
     trips("accepting it", w.post("/v6/invites/redeem", json!({ "code": code }), None), 200, "4 q, 5 b");
     trips("signing in", w.post("/v6/session/password", sign_in, None), 200, "3 q, 4 b");
     let report = json!({ "id": "m1", "aktion_id": aktion, "art": "idee", "text": "x", "version": "v", "geraet": "g" });

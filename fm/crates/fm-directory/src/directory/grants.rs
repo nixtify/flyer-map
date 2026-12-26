@@ -1,6 +1,7 @@
 //! What people may do, and where (see `fm-identity`). A grant is revoked, never deleted: the audit log refers to it.
+use super::invites::InviteRow;
 use fm_host::{
-    db::{decode, stmt, Db, DbError, Stmt},
+    db::{decode, stmt, Db, DbError, Param, Stmt},
     params,
 };
 use fm_identity::{Capability, Grant, Role, Scope};
@@ -56,10 +57,13 @@ impl GrantRow {
     }
 }
 
-/// The statement that writes a grant (used alone, or inside a larger batch).
-pub fn insert_stmt(id: &str, person_id: &str, grant: &Grant, created_by: Option<&str>, invite_id: Option<&str>, now: u64) -> Stmt {
+/// The statement that writes a grant (used alone, or inside a larger batch). With the invitation it came by, only while that has the code it was read
+/// with: somebody may have renewed it since.
+pub fn insert_stmt(id: &str, person_id: &str, grant: &Grant, created_by: Option<&str>, invite: Option<&InviteRow>, now: u64) -> Stmt {
     let c = grant.scope.columns();
-    let sql = "INSERT INTO grants (id, person_id, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, not_after, created_by, created_at, invite_id, plus, minus, lauf_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    let sql = "INSERT INTO grants (id, person_id, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, not_after, created_by, created_at, invite_id, plus, minus, lauf_id)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM invites WHERE id = ? AND code_hash = ?)";
+    let (invite_id, code_hash) = (invite.map(|i| i.id.clone()), invite.map(|i| i.code_hash.clone()));
     stmt(
         sql,
         params![
@@ -74,10 +78,13 @@ pub fn insert_stmt(id: &str, person_id: &str, grant: &Grant, created_by: Option<
             grant.not_after,
             created_by.map(str::to_string),
             now,
-            invite_id.map(str::to_string),
+            invite_id.clone(),
             names(&grant.plus),
             names(&grant.minus),
-            c.lauf
+            c.lauf,
+            invite_id.clone(),
+            invite_id,
+            code_hash
         ],
     )
 }
@@ -113,15 +120,19 @@ pub struct Member {
     pub grant: GrantRow,
     pub display_name: String,
     pub kind: String,
+    /// When a device of theirs last called the directory: opened the app, came back online, loaded something. What goes through an open live connection
+    /// does not count. `None` when none is signed in any more.
+    pub last_seen_at: Option<u64>,
 }
 
 pub async fn members_of_aktion<D: Db>(db: &D, org_id: &str, aktion_id: &str, now: u64) -> Result<Vec<Member>, DbError> {
-    let sql = "SELECT g.id, g.person_id, g.role, g.scope_kind, g.org_id, g.aktion_id, g.gruppe_id, g.gebiet_id, g.not_after, g.created_by, g.created_at, g.revoked_at, g.invite_id, g.plus, g.minus, g.lauf_id, p.display_name, p.kind
+    let sql = "SELECT g.id, g.person_id, g.role, g.scope_kind, g.org_id, g.aktion_id, g.gruppe_id, g.gebiet_id, g.not_after, g.created_by, g.created_at, g.revoked_at, g.invite_id, g.plus, g.minus, g.lauf_id, p.display_name, p.kind,
+            (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.person_id = g.person_id AND s.revoked_at IS NULL AND s.expires_at > ?) AS last_seen_at
        FROM grants g JOIN persons p ON p.id = g.person_id
       WHERE g.org_id = ? AND g.revoked_at IS NULL AND (g.not_after IS NULL OR g.not_after > ?) AND p.disabled_at IS NULL
         AND (g.scope_kind = 'organisation' OR g.aktion_id = ?)
       ORDER BY g.created_at, g.id";
-    decode(db.all(&stmt(sql, params![org_id, now, aktion_id])).await?)
+    decode(db.all(&stmt(sql, params![now, org_id, now, aktion_id])).await?)
 }
 
 pub async fn get<D: Db>(db: &D, id: &str) -> Result<Option<GrantRow>, DbError> {
@@ -144,12 +155,38 @@ pub async fn change<D: Db>(db: &D, id: &str, to: &Grant) -> Result<bool, DbError
     Ok(db.batch(&[stmt(sql, params![names(&to.plus), names(&to.minus), to.not_after, id])]).await?.first() == Some(&1))
 }
 
-/// Ends all grants that came with a Lauf-invitation when the Lauf ends (the invitations of a Lauf are tagged with its invite ids).
-pub async fn revoke_by_invite<D: Db>(db: &D, invite_id: &str, now: u64) -> Result<u64, DbError> {
-    Ok(db
-        .batch(&[stmt("UPDATE grants SET revoked_at = ? WHERE invite_id = ? AND revoked_at IS NULL", params![now, invite_id])])
-        .await?
-        .first()
-        .copied()
-        .unwrap_or(0))
+/// Whoever came to exactly this place in this role by an invitation, and is still there, except `keep`.
+pub struct Joined<'a> {
+    pub scope: &'a Scope,
+    pub role: Role,
+    pub keep: &'a str,
+    pub now: u64,
+}
+
+impl Joined<'_> {
+    const WHERE: &'static str = "org_id = ? AND aktion_id IS ? AND scope_kind = ? AND gruppe_id IS ? AND gebiet_id IS ? AND lauf_id IS ? AND role = ? AND person_id <> ? AND invite_id IS NOT NULL AND revoked_at IS NULL AND (not_after IS NULL OR not_after > ?)";
+
+    fn params(&self) -> Vec<Param> {
+        let c = self.scope.columns();
+        params![c.org, c.aktion, c.kind, c.gruppe, c.gebiet, c.lauf, self.role.as_str(), self.keep, self.now]
+    }
+}
+
+pub async fn joined<D: Db>(db: &D, who: &Joined<'_>) -> Result<Vec<String>, DbError> {
+    #[derive(Deserialize)]
+    struct Whose {
+        person_id: String,
+    }
+    let sql = format!("SELECT DISTINCT person_id FROM grants WHERE {}", Joined::WHERE);
+    let whose: Vec<Whose> = decode(db.all(&stmt(sql, who.params())).await?)?;
+    Ok(whose.into_iter().map(|w| w.person_id).collect())
+}
+
+/// Ends their grants, if the invitation has got the code of `renewed`.
+pub fn revoke_joined_stmt(who: &Joined<'_>, renewed: &InviteRow) -> Stmt {
+    let sql = format!("UPDATE grants SET revoked_at = ? WHERE {} AND EXISTS (SELECT 1 FROM invites WHERE id = ? AND code_hash = ?)", Joined::WHERE);
+    let mut p = params![who.now];
+    p.extend(who.params());
+    p.extend(params![renewed.id.as_str(), renewed.code_hash.as_str()]);
+    stmt(sql, p)
 }

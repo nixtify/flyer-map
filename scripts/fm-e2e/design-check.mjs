@@ -197,6 +197,28 @@ for (const [width, height] of SIZES) {
       await step(page, `${tag} invite`, () => page.locator('.panel').getByRole('button', { name: 'Einladen' }).click());
       await close(page);
     }
+    // correcting an ended Lauf, and the parts of the page of a Gruppe
+    const list = async (label) => { if (phone) await place(page, label); else { const b = page.locator('.rail-nav').getByRole('button', { name: label }); if (await b.getAttribute('aria-current') !== 'page') await b.click(); await page.locator('.panel').waitFor(); } };
+    await step(page, `${tag} lauf edit`, async () => { await list('Läufe'); await page.locator('ul[aria-label="Beendet"] .list-item').first().click(); await press(page, 'Lauf bearbeiten'); });
+    await step(page, `${tag} lauf edit back`, () => page.locator('.stack').getByRole('switch').click());
+    await step(page, `${tag} lauf delete`, () => press(page, 'Lauf löschen'));
+    await close(page);
+    const open1 = async (part) => { await list('Gebiete'); await page.locator('.heading-btn').first().click(); if (part) await page.locator('.gruppe-sheet .list-item', { hasText: part }).click(); };
+    await step(page, `${tag} gruppe`, () => open1());
+    for (const part of ['Personen', 'Mitglieder dürfen', 'Gruppenlink', 'Gebiete']) {
+      await close(page);
+      await step(page, `${tag} gruppe ${part}`, () => open1(part));
+      if (part === 'Personen') await step(page, `${tag} gruppe person`, () => page.locator('ul[aria-label="Personen"] .list-item').nth(1).click());
+      if (part === 'Personen') await step(page, `${tag} gruppe person remove`, () => press(page, 'Person entfernen'));
+      if (part === 'Gruppenlink') {
+        await step(page, `${tag} gruppe link made`, () => press(page, 'Link erstellen'));
+        await step(page, `${tag} gruppe link renew`, () => press(page, 'Link erneuern'));
+      }
+    }
+    await close(page);
+    await step(page, `${tag} gruppe edit`, async () => { await open1(); await press(page, 'Gruppe bearbeiten'); });
+    await step(page, `${tag} gruppe delete`, () => press(page, 'Gruppe löschen'));
+    await close(page);
     await step(page, `${tag} fortschritt`, () => fortschritt(page));
     await step(page, `${tag} fortschritt nach tag`, () => page.locator('.bilanz').getByRole('button', { name: 'Nach Tag' }).click());
     await page.locator('.bilanz').getByRole('button', { name: 'Nach Tag' }).click();

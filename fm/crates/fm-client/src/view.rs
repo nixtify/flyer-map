@@ -88,6 +88,14 @@ impl Device {
     pub fn may(&self, action: Action, gebiet: &GebietId, now: u64) -> bool {
         self.seen.gebiet(gebiet).is_some_and(|g| self.ctx(now).may(action, g))
     }
+    /// May the person give that Gebiet to this Gruppe (or to none)? That takes the right to draw where it is and where it goes.
+    pub fn may_give(&self, gebiet: &GebietId, to: Option<&fm_domain::GruppeId>, now: u64) -> bool {
+        let cx = self.ctx(now);
+        self.seen.gebiet(gebiet).is_some_and(|g| {
+            let given = fm_domain::Gebiet { gruppe: to.cloned(), ring: Vec::new(), map: None, ..g.clone() };
+            cx.may(Action::DrawArea, g) && cx.may(Action::DrawArea, &given)
+        })
+    }
     /// The same about what is worked in it in one task.
     pub fn may_in(&self, action: Action, blatt: &BlattId, now: u64) -> bool {
         self.seen.gebiet(&blatt.gebiet).is_some_and(|g| self.ctx(now).may_in(action, g, blatt))

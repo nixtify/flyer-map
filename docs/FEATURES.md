@@ -48,7 +48,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   beim Zoomen mit. Was das Gerät nicht weiß, heißt „? %“.
 
 **Gruppen und Aktion**
-- P2 Gruppen: Fenster aus der Überschrift, umbenennen, Farbe (auch eigene), löschen wenn leer, Gebiete zuweisen. U7: Gruppenwahl als Liste
+- P2 Gruppen: Seite aus der Überschrift, darin je eine für Personen, Rechte der Mitglieder, Gruppenlink, Gebiete, Name und Farbe (auch eigene),
+  löschen wenn leer. U7: Gruppenwahl als Liste
   mit Suche. B8: Gruppen ohne Gebiet stehen in der Liste.
 - P3 Aktion umbenennen, neue Aktion anlegen.
 - P11 Vorlagen: Karte der Aktion als Datei speichern und laden (v5-Format), Plan als Liste vor dem Übernehmen.
@@ -73,9 +74,11 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - Einladung als QR-Code zeigen und in der App scannen (Startseite), auch für schon Angemeldete. Der Code wird erkannt, ob getippt, als ganzer
   Link eingefügt oder gescannt; ohne Kamera oder ohne Erlaubnis bleibt das Feld.
 - W7a Schalter je Team: die Teamleitung stellt ein, was Mitglieder dürfen (Markieren, Notizen, Läufe starten, Personenzahl, Gäste einladen, beendete
-  Läufe berichtigen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
+  Läufe berichtigen), auf der Seite der Gruppe.
 - W7b Läufe verwalten: die Teamleitung benennt einen Lauf, nimmt einen beendeten ganz zurück (jedes Haus ist dann wie ohne ihn), lässt ihn wieder zählen
-  oder löscht ihn. Im Kern und am Server gebaut, die Bedienung fehlt noch.
+  oder löscht ihn und sagt dabei, ob die Häuser bleiben. Stift auf der Seite des Laufs.
+- W7c Link und Geräte: ein Team-Link bekommt einen neuen Code, auf Wunsch müssen alle neu beitreten. Die Personenliste weiß, wer wann zuletzt da war, einzelne
+  Personen lassen sich entfernen, auf der Seite der Gruppe.
 - Ein Einladungslink führt ohne Umweg in seine Aktion, ein Lauf-Link gleich in den Lauf, auch bei offener App. Wer schon mitmachen darf, bleibt
   Mitglied, alle anderen sind Gast bis zum Ende des Laufs. Wer angemeldet ist, wird nichts gefragt. Was angefangen
   ist (Zeichnung, Strecke, Text), geht dabei nicht verloren: der Link wartet, bis es fertig ist.

@@ -17,6 +17,9 @@ pub struct Anteil {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Eintrag {
     pub lauf: LaufId,
+    pub name: Option<String>,
+    /// It was taken back: it is still told of, so that somebody finds it, and settled nothing.
+    pub zurueck: bool,
     pub gruppe: Option<GruppeId>,
     pub started_at: u64,
     /// Until when it counts ([`counts_until`]): nobody's forgotten Lauf lasted until the evening.
@@ -50,9 +53,9 @@ pub struct Verlauf {
     pub uebrige: Anteil,
 }
 
-/// The history of one sheet at `now`, without the Läufe that were taken back; `houses` is how many the Gebiet has.
+/// The history of one sheet at `now`; `houses` is how many the Gebiet has.
 pub fn verlauf(world: &World, blatt: &BlattId, sheet: &Sheet, houses: u32, now: u64) -> Verlauf {
-    let mut laeufe: Vec<&Lauf> = world.laeufe.values().filter(|l| l.blatt == *blatt && l.zurueck.is_none()).collect();
+    let mut laeufe: Vec<&Lauf> = world.laeufe.values().filter(|l| l.blatt == *blatt).collect();
     laeufe.sort_by_key(|l| (l.started_at, &l.id));
     let place: BTreeMap<&LaufId, usize> = laeufe.iter().enumerate().map(|(i, l)| (&l.id, i)).collect();
     // one more than there are Läufe: the rest
@@ -80,6 +83,8 @@ pub fn verlauf(world: &World, blatt: &BlattId, sheet: &Sheet, houses: u32, now: 
     let uebrige = anteile.pop().unwrap_or_default();
     let eintrag = |(lauf, anteil): (&Lauf, Anteil)| Eintrag {
         lauf: lauf.id.clone(),
+        name: lauf.name.clone(),
+        zurueck: lauf.zurueck.is_some(),
         gruppe: lauf.gruppe.clone(),
         started_at: lauf.started_at,
         until: counts_until(lauf, now),
