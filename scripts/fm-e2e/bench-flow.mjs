@@ -1155,6 +1155,16 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     ok(await open1.count() === rows - 1 && await code.count() === 0 && await says(page) === 'Mitglieder in Süd, 1 Woche gültig' && await page.locator('.invite [role="radiogroup"]').count() > 0, 'invite, wide: withdrawn, its code is gone and the choice is there');
     await sheet.getByRole('button', { name: 'QR-Code zeigen' }).click();
     ok(await code.textContent() !== first, 'invite, wide: the next link is a new one');
+    // the same for the link into a Lauf, on its page
+    await sheet.getByRole('button', { name: 'Schließen' }).click();
+    await page.locator('.rail-nav').getByRole('button', { name: 'Läufe' }).click();
+    await page.locator('ul[aria-label="Gerade unterwegs"] .list-text').first().click();
+    await page.locator('.rail-nav').getByRole('button', { name: 'Team' }).click();
+    await sheet.getByRole('button', { name: 'QR-Code zeigen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor();
+    await open1.filter({ hasText: 'Gast im Lauf' }).first().getByRole('button', { name: 'Einladung zurückziehen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    ok(await page.locator('.lauf-join .code-text').count() === 0, 'lauf, wide: withdrawn, its code is gone from the page of the Lauf');
     ok(errors.length === 0, `invite, wide: no errors: ${errors.join(' | ')}`);
     await context.close();
   }
@@ -1189,6 +1199,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok(await join.count() === 1, `laeufe: coming along is offered (${(await running.allTextContents()).join(' / ')})`);
   await page.waitForTimeout(400);
   await shot(page, 'laeufe');
+  // others mark in it all the time: the button under the finger stays the one it was
+  await join.evaluate((el) => { el.dataset.kept = 'yes'; });
+  await page.waitForTimeout(6000);
+  ok(await join.getAttribute('data-kept') === 'yes', 'laeufe: the button stays while others mark');
   await running.filter({ hasText: 'Nordstadt' }).locator('.list-text').click();
   const main = page.locator('.shell ~ .page .acts button').last();
   ok(await main.getAttribute('aria-label') === 'Mitmachen', 'laeufe: a tap on the row opens its page, coming along is the main action there');

@@ -11,24 +11,31 @@ pub fn join_options() -> Vec<(Join, String, Option<IconName>)> {
     vec![(Join::Team, t().lauf_die_gruppe(), None), (Join::Privat, t().lauf_nur_eingeladen(), None), (Join::Alle, t().lauf_alle_gruppen(), None)]
 }
 
+/// A link that ends sooner than this (ms) is not handed on any more: a new one is made.
+const SOON: u64 = 60 * 60 * 1000;
+
 /// The link into one Lauf: an invitation as a guest, who is in as long as the Lauf is under way. Made when it is first needed, then the same one
-/// as long as its page is open.
+/// (`ui.inviting.lauf`).
 #[derive(Clone, Copy)]
 pub struct LaufLink {
     core: Core,
     ui: Ui,
     lauf: StoredValue<LaufId>,
-    made: RwSignal<Option<Invite>>,
     pub busy: RwSignal<bool>,
 }
 
 impl LaufLink {
     pub fn new(core: Core, ui: Ui, lauf: LaufId) -> LaufLink {
-        LaufLink { core, ui, lauf: StoredValue::new(lauf), made: RwSignal::new(None), busy: RwSignal::new(false) }
+        LaufLink { core, ui, lauf: StoredValue::new(lauf), busy: RwSignal::new(false) }
+    }
+
+    fn made(self) -> Option<Invite> {
+        let good = |(lauf, invite): &(LaufId, Invite)| self.lauf.with_value(|l| l == lauf) && invite.not_after > crate::core::now() + SOON;
+        self.ui.inviting.lauf.with(|l| l.as_ref().filter(|l| good(l)).map(|(_, invite)| invite.clone()))
     }
 
     fn with(self, then: impl FnOnce(Invite) + 'static) {
-        if let Some(invite) = self.made.get_untracked() {
+        if let Some(invite) = untrack(|| self.made()) {
             return then(invite);
         }
         if self.busy.get_untracked() {
@@ -49,7 +56,7 @@ impl LaufLink {
             }
             match answer {
                 Ok(invite) => {
-                    self.made.set(Some(invite.clone()));
+                    self.ui.inviting.lauf.set(Some((self.lauf.get_value(), invite.clone())));
                     then(invite);
                 }
                 Err(why) => self.ui.say(why),
@@ -72,7 +79,7 @@ pub fn Beitreten(
     #[prop(into)] join: Signal<Join>,
 ) -> impl IntoView {
     let showing = RwSignal::new(false);
-    let code = move || link.made.get().filter(|_| showing.get()).map(|invite| display_code(&invite.code));
+    let code = move || link.made().filter(|_| showing.get()).map(|invite| display_code(&invite.code));
     let choose = move |join| {
         let id = link.lauf.get_value();
         act(link.core, link.ui, Body::RunUpdate { id, persons: None, join: Some(join), paused: None, at: None }, "");
@@ -106,6 +113,7 @@ pub fn Beitreten(
                     }}
                 </Show>
                 <Show when=move || may_run.get()>
+                    <h4 class="label">{t().lauf_wer_darf()}</h4>
                     <Choice label=t().lauf_wer_darf() tonal=true options=join_options() value=join on_change=choose />
                 </Show>
             </section>

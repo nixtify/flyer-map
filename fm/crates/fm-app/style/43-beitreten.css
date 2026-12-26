@@ -63,5 +63,16 @@ html:has(.scanner[open]) { overflow: hidden; }
   .invite-qr > .qr { grid-area: 1 / 1 / span 4; width: min(40vw, max(40dvh, 100dvh - 11.5rem)); }
 }
 
-/* The Läufe under way (src/screens/studio.rs): beside the button to come along there is little room, so the words take a second line */
+/* The Läufe under way (src/screens/studio.rs): beside the button to come along there is little room: the words take a second
+   line, and with large letters the button goes below them */
 .laeufe-now .list-support { white-space: normal; }
+.laeufe-now { container-type: inline-size; }
+.laeufe-now .list-text { min-height: 3rem; justify-content: center; }
+@container (max-width: 16rem) {
+  .laeufe-now .list-item { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .laeufe-now .list-trail { grid-column: 2; justify-self: start; }
+}
+
+/* The page of a Lauf (src/screens/lauf.rs) */
+.lauf-sheet .stat { padding-inline: 0; }
+.lauf-join .qr { width: min(100%, 17.5rem, 55dvh); }

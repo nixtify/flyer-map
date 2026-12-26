@@ -5,6 +5,7 @@ use crate::{
     core::Core,
     model::einladen::{places, start_at, Target, Who, HOLDS},
 };
+use fm_domain::LaufId;
 use fm_protocol::{Invite, Offer};
 use fm_rights::{may_grant, Role, Scope};
 use leptos::prelude::*;
@@ -45,6 +46,8 @@ pub struct Inviting {
     /// The links made so far: who goes back to a choice hands on the same one.
     made: RwSignal<Vec<(Offer, Invite)>>,
     pub busy: RwSignal<bool>,
+    /// The link into the Lauf it was last made for (`beitreten::lauf`). It outlives its page, and is the same one when that opens again.
+    pub lauf: RwSignal<Option<(LaufId, Invite)>>,
     /// Counts the times it was over: an answer for an earlier time does nothing any more.
     round: StoredValue<u32>,
 }
@@ -59,6 +62,7 @@ impl Default for Inviting {
             days: RwSignal::new(HOLDS),
             made: RwSignal::new(Vec::new()),
             busy: RwSignal::new(false),
+            lauf: RwSignal::new(None),
             round: StoredValue::new(0),
         }
     }
@@ -136,6 +140,9 @@ impl Inviting {
     /// The invitation was withdrawn or holds for another time now: its link is no longer the one for the choice.
     pub fn forget(self, id: &str) {
         self.made.update(|all| all.retain(|(_, invite)| invite.id != id));
+        if self.lauf.with_untracked(|l| l.as_ref().is_some_and(|(_, invite)| invite.id == id)) {
+            self.lauf.set(None);
+        }
     }
 
     pub fn choose_who(self, who: Who) {

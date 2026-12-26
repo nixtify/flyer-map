@@ -257,7 +257,7 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
 }
 
 /// A Lauf as the list says it.
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq)]
 struct Listed {
     active: bool,
     id: LaufId,
@@ -268,27 +268,36 @@ struct Listed {
     join: Option<GebietId>,
 }
 
-/// A Lauf opens its page (U12); one the person can come along in takes one tap for that (P6).
-fn lauf_row(core: Core, ui: Ui, l: Listed) -> impl IntoView {
-    let id = l.id.clone();
-    let open = move |()| ui.enter(Place::Lauf(id.clone()));
-    if !l.active {
-        return view! { <Row headline=l.name support=l.when lead=Lead::Icon(IconName::Check) on_click=open>{l.houses}</Row> }.into_any();
+/// A Lauf opens its page (U12); one the person can come along in takes one tap for that (P6). The row stays the one it is while others mark in it
+/// and its numbers change (a finger may be on its button).
+fn lauf_row(core: Core, ui: Ui, l: Listed, now: Memo<Vec<Listed>>) -> impl IntoView {
+    let (id, first) = (l.id.clone(), l.clone());
+    let l = Memo::new(move |was: Option<&Listed>| now.with(|v| v.iter().find(|l| l.id == first.id).or(was).unwrap_or(&first).clone()));
+    let say = move |what: fn(&Listed) -> &String| Signal::derive(move || l.with(|l| what(l).clone()));
+    let (name, when, houses) = (say(|l| &l.name), say(|l| &l.when), say(|l| &l.houses));
+    let open = {
+        let id = id.clone();
+        move |()| ui.enter(Place::Lauf(id.clone()))
+    };
+    if !l.with_untracked(|l| l.active) {
+        return view! { <Row headline=name support=when lead=Lead::Icon(IconName::Check) on_click=open>{move || houses.get()}</Row> }.into_any();
     }
-    let label = t().laeufe_mitmachen_in(l.name.clone());
-    let trail = match l.join {
+    let join = Memo::new(move |_| l.with(|l| l.join.clone()));
+    let trail = move || match join.get() {
         Some(gebiet) => {
-            let along = move |()| actions::go_out(core, ui, &gebiet, Some(l.id.clone()));
-            view! { <Button label=t().lauf_mitmachen() attr:aria-label=label tone=Tone::Tonal on_click=along /> }.into_any()
+            let id = id.clone();
+            let along = move |()| actions::go_out(core, ui, &gebiet, Some(id.clone()));
+            view! { <Button label=t().lauf_mitmachen() attr:aria-label=move || t().laeufe_mitmachen_in(name.get()) tone=Tone::Tonal on_click=along /> }
+                .into_any()
         }
-        None => l.houses.into_any(),
+        None => view! { {move || houses.get()} }.into_any(),
     };
     view! {
         <li class="list-item two">
             <span class="live-dot" aria-hidden="true"></span>
             <button type="button" class="list-text state" on:click=move |_| open(())>
-                <span class="list-headline">{l.name}</span>
-                <span class="list-support">{l.when}</span>
+                <span class="list-headline">{move || name.get()}</span>
+                <span class="list-support">{move || when.get()}</span>
             </button>
             <span class="list-trail">{trail}</span>
         </li>
@@ -318,7 +327,8 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                 let began = lauf_began(l.started_at, today, moment);
                 let when = if active { t().laeufe_seit(began) } else { began };
                 let join = (active && i.device.lauf() != Some(&l.id) && i.device.may_join(&l.id, now)).then(|| l.blatt.gebiet.clone());
-                let when = format!("{when} · {}", t().allgemein_personen(l.persons));
+                // (a number and its word stay on one line)
+                let when = format!("{when} · {}", t().allgemein_personen(l.persons).replace(' ', "\u{a0}"));
                 Listed { active, id: l.id.clone(), name, when, houses: t().allgemein_haeuser(l.houses), join }
             };
             (v.len(), v.into_iter().take(shown.get()).map(said).collect::<Vec<_>>())
@@ -333,7 +343,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
                 <h3 class="list-heading">{heading.clone()}</h3>
             </Show>
             <ul class="list" class:laeufe-now=active aria-label=label>
-                <For each=move || these.get() key=|l| l.clone() let:lauf>{lauf_row(core, ui, lauf)}</For>
+                <For each=move || these.get() key=|l| l.id.clone() let:lauf>{lauf_row(core, ui, lauf, these)}</For>
             </ul>
         }
     };
