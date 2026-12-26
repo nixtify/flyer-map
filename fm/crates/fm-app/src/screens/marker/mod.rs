@@ -74,7 +74,9 @@ impl Choosing {
             return;
         }
         // in a Lauf already: on with it, nothing is left to ask
-        let own = |i: &crate::core::Inner| uhr::own(&i.device).filter(|l| i.device.may(Action::Mark, &l.blatt.gebiet, crate::core::now())).map(|l| (l.blatt.gebiet.clone(), l.id.clone()));
+        let own = |i: &crate::core::Inner| {
+            uhr::own(&i.device).filter(|l| i.device.may(Action::Mark, &l.blatt.gebiet, crate::core::now())).map(|l| (l.blatt.gebiet.clone(), l.id.clone()))
+        };
         if let Some((gebiet, lauf)) = (aim == Aim::Mark).then(|| self.core.peek(own).flatten()).flatten() {
             self.ui.choosing.set(false);
             return actions::go_out(self.core, self.ui, &gebiet, Some(lauf));

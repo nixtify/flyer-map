@@ -119,6 +119,7 @@ async function drawNew(page) {
   await page.waitForSelector('.bench');
 }
 
+const meets = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** The menu of a phone: the tiles out of the button at the bottom left. */
 async function menu(page) {
   await page.getByRole('button', { name: 'Menü', exact: true }).click();
@@ -451,7 +452,6 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   // the map buttons: zoom on a phone too
   ok(await page.getByRole('button', { name: 'Näher' }).isVisible() && await page.getByRole('button', { name: 'Weiter weg' }).isVisible(), 'map buttons: zoom on a phone');
   // a message stands above the buttons at the bottom, not on them
-  const meets = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   await page.evaluate(() => { const s = document.querySelector('.snackbar'); s.classList.add('open'); s.querySelector('.grow').textContent = 'Eine Meldung'; });
   await page.waitForTimeout(500);
   const snack = await rect(page, '.snackbar');
@@ -589,6 +589,12 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok(shown.every((x) => /^\d+:\d\d$/.test(x)) && seconds.length >= 5 && seconds.every((s, i) => i === 0 || s === seconds[i - 1] + 1), `marker: the clock of the own Lauf counts every second (${shown.join(', ')})`);
   ok(await page.getByRole('button', { name: 'Lauf starten' }).count() === 0, 'marker: and no second one is offered beside it');
   await shot(page, 'marker-clock');
+  // in a Lauf there is nothing left to ask: one tap goes on marking in it
+  await page.getByRole('button', { name: 'Markieren' }).click();
+  await page.locator('.bench').waitFor();
+  ok(!(await page.locator('.marker.open').count()), 'marker: in the own Lauf one tap goes on marking');
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await clock.waitFor();
   await clock.click();
   const counted = await page.waitForFunction(() => document.querySelector('.lauf-sheet .stat-n')?.textContent === '1', null, { timeout: 8000 }).then(() => true, () => false);
   ok(counted, `marker: what the starter marks counts for the Lauf (${await page.locator('.lauf-sheet .stat-n').first().textContent()})`);
@@ -2454,6 +2460,32 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   });
   await page.waitForTimeout(300);
   ok(await page.locator('.page').count() === 0, 'frame: an Escape right after an answered question goes to the page');
+  // the menu: Escape and the way back from a page and from a list lead the keyboard to its button; nothing slides out behind a page
+  await page.keyboard.press('Escape');
+  const onMenu = () => page.evaluate(() => !!document.activeElement?.matches('.menu-btn'));
+  await menu(page);
+  await page.locator('.tile', { hasText: 'Hilfe' }).focus();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  ok(await onMenu(), `frame: Escape in the menu leaves the keyboard on its button (${await focused()})`);
+  for (const [name, where] of [['Hilfe', '.shell ~ .page'], ['Gebiete', '.under .page']]) {
+    await menu(page);
+    await page.locator('.tile', { hasText: name }).focus();
+    await page.keyboard.press('Enter');
+    await page.locator(where).waitFor();
+    await page.waitForTimeout(200);
+    await page.locator(where).locator('.page-back').click();
+    await page.waitForTimeout(100);
+    ok(await page.locator('.sheet').count() === 0, `frame: no empty sheet slides out behind ${name}`);
+    await page.waitForTimeout(300);
+    ok(await onMenu(), `frame: back from ${name} the keyboard is on the button of the menu (${await focused()})`);
+  }
+  // a word about something that went well does not lie on the tiles
+  await menu(page);
+  await page.evaluate(() => { const n = document.querySelector('.note'); n.classList.add('open'); n.textContent = 'Umbenannt'; });
+  await page.waitForTimeout(500);
+  ok(!meets(await rect(page, '.note'), await rect(page, '.menu-tiles')), 'frame: a note does not cover the tiles');
+  await page.evaluate(() => document.querySelector('.note').classList.remove('open'));
   // a place starts at its top, however far down the one before was; back is where one left it
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);

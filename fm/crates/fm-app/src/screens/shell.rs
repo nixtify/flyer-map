@@ -244,6 +244,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             ui.menu.set(false);
         }
     });
+    let sheet_was = StoredValue::new(false);
     // on a phone a list is a page over the map
     let listed = Memo::new(move |_| phone.get() && ui.studio.get() && !ui.busy());
     // where the keyboard was before a place opened: there it goes on when the place is gone
@@ -325,6 +326,11 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         </Show>
         {move || {
             let Some(place) = ui.place.get() else {
+                // only a sheet that was open folds away: one put in anew would slide out of the screen, empty
+                if !sheet_was.get_value() {
+                    return ().into_any();
+                }
+                sheet_was.set_value(false);
                 return view! { <Sheet open=false title="" on_close=move |()| ui.close() side=sheet_side.get() end=true>""</Sheet> }.into_any();
             };
             let heading = Signal::derive({
@@ -333,6 +339,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             });
             let side = sheet_side.get();
             // a house is looked at on the map: a sheet leaves it in view. Everything else has the whole screen of a phone
+            sheet_was.set_value(side || matches!(place, Place::House(..)));
             if !side && !matches!(place, Place::House(..)) {
                 return view! { <Page title=heading on_back=move |()| ui.back()>{body(core, ui, place)}</Page> }.into_any();
             }
