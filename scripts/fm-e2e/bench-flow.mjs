@@ -3215,7 +3215,8 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await eye(false).click();
   ok(many(await until((is) => many(is) === 0)) === 0 && await seen() === 0, 'all houses: switched off, the green is back');
   const open2 = await page.evaluate(() => JSON.parse(window.__fmDiag()).probes);
-  ok(JSON.stringify(open2).includes('"sheets_open":0'), `all houses: and no marks are held any more`);
+  // (those of the last three Gebiete worked in stay, for going on without the network)
+  ok(Number(/"sheets_open":(\d+)/.exec(JSON.stringify(open2))[1]) <= 3, `all houses: and the marks of all the others are let go`);
   await eye(true).click();
   ok(many(await until((is) => many(is) >= 2)) >= 2 && (await shown())[moved[0]] === after[moved[0]], 'all houses: on again, with the marks of now');
   await page.reload();

@@ -41,6 +41,7 @@ impl Core {
                 device.step_back(remote.stored.clone(), remote.stored.clone(), at);
                 remote.notes().iter().for_each(|(_, note)| device.heed(note));
             }
+            let holds = super::holds::Holds::left(device.base().sheets.keys());
             INNER.with(|i| {
                 *i.borrow_mut() = Some(Inner {
                     server: Server::Remote(Box::new(remote)),
@@ -48,7 +49,7 @@ impl Core {
                     grounds: HashMap::new(),
                     grounding: Default::default(),
                     unusable: HashMap::new(),
-                    holds: Default::default(),
+                    holds,
                     next_beat: at,
                     minute: at / super::MINUTE_MS,
                 })

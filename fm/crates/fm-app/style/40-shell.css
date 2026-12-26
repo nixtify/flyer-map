@@ -262,4 +262,4 @@ body:has(:is(.marker, .menu-tiles).open) :is(.snackbar, .note) { bottom: auto; t
 .map-job-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .map-job-name { font: var(--type-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-job-step { font: var(--type-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-job.failed .map-job-step { white-space: normal; }
+.map-job.failed .map-job-step, .map-job.missing :is(.map-job-name, .map-job-step) { white-space: normal; }

@@ -24,6 +24,7 @@ pub mod live;
 pub mod making;
 pub mod marker;
 pub mod meldung;
+pub mod missing;
 pub mod nav;
 pub mod notes;
 pub mod people;

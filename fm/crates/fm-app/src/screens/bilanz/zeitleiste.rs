@@ -77,8 +77,8 @@ pub fn hold(core: Core, blatt: BlattId) {
     if !core.peek(|i| i.device.may_in(Action::Read, &blatt, crate::core::now())).unwrap_or(false) {
         return;
     }
-    core.open_blatt(&blatt);
-    on_cleanup(move || core.close_blatt(&blatt));
+    core.open_page(&blatt);
+    on_cleanup(move || core.close_page(&blatt));
 }
 
 #[component]

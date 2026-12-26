@@ -64,15 +64,17 @@ pub struct Change {
 }
 
 /// Set `keys` to `paint`. With `toggle` (a tap) keys that all have `paint` already go back to open. Keys that would not change are left out;
-/// nothing to change is `None`.
-pub fn change(gebiet: &GebietId, keys: &[Key], paint: Status, toggle: bool, now: impl Fn(&Key) -> Status) -> Option<Change> {
-    let status = if toggle && !keys.is_empty() && keys.iter().all(|k| now(k) == paint) { Status::Open } else { paint };
+/// nothing to change is `None`. What a key was and nobody here knows (`now` says `None`) is set, but cannot be put back.
+pub fn change(gebiet: &GebietId, keys: &[Key], paint: Status, toggle: bool, now: impl Fn(&Key) -> Option<Status>) -> Option<Change> {
+    let status = if toggle && !keys.is_empty() && keys.iter().all(|k| now(k) == Some(paint)) { Status::Open } else { paint };
     let mut seen = std::collections::BTreeSet::new();
-    let before: Vec<(Key, Status)> = keys.iter().filter(|k| seen.insert((*k).clone())).map(|k| (k.clone(), now(k))).filter(|(_, s)| *s != status).collect();
-    if before.is_empty() {
+    let others: Vec<(Key, Option<Status>)> =
+        keys.iter().filter(|k| seen.insert((*k).clone())).map(|k| (k.clone(), now(k))).filter(|(_, s)| *s != Some(status)).collect();
+    if others.is_empty() {
         return None;
     }
-    Some(Change { status, keys: before.iter().map(|(k, _)| k.clone()).collect(), undo: Undo { gebiet: gebiet.clone(), before } })
+    let keys = others.iter().map(|(k, _)| k.clone()).collect();
+    Some(Change { status, keys, undo: Undo { gebiet: gebiet.clone(), before: others.into_iter().filter_map(|(k, s)| Some((k, s?))).collect() } })
 }
 
 /// Taking a step back: per status the keys to set.
@@ -101,8 +103,8 @@ mod tests {
     #[test]
     fn a_tap_toggles_and_a_stroke_does_not() {
         let k = Key::house("1");
-        let done = |_: &Key| Status::Completed;
-        let open = |_: &Key| Status::Open;
+        let done = |_: &Key| Some(Status::Completed);
+        let open = |_: &Key| Some(Status::Open);
         assert_eq!(change(&g(), std::slice::from_ref(&k), Status::Completed, true, done).unwrap().status, Status::Open, "a second tap takes it back");
         assert!(change(&g(), std::slice::from_ref(&k), Status::Completed, false, done).is_none(), "a stroke over done houses changes nothing");
         let c = change(&g(), &[k.clone(), k.clone()], Status::Later, true, open).unwrap();
@@ -115,8 +117,15 @@ mod tests {
     fn a_tap_on_a_partly_done_street_finishes_it() {
         let (a, b) = (Key::house("a"), Key::house("b"));
         let now: HashMap<Key, Status> = [(a.clone(), Status::Completed), (b.clone(), Status::Open)].into();
-        let c = change(&g(), &[a.clone(), b.clone()], Status::Completed, true, |k| now[k]).unwrap();
+        let c = change(&g(), &[a.clone(), b.clone()], Status::Completed, true, |k| Some(now[k])).unwrap();
         assert_eq!((c.status, c.keys.clone()), (Status::Completed, vec![b]));
+    }
+
+    #[test]
+    fn what_nobody_here_knows_is_set_but_never_put_back() {
+        let (a, b) = (Key::house("a"), Key::house("b"));
+        let c = change(&g(), &[a.clone(), b.clone()], Status::Open, false, |k| (*k == a).then_some(Status::Later)).unwrap();
+        assert_eq!((c.keys, c.undo.before), (vec![a.clone(), b], vec![(a, Status::Later)]), "also open is a word of its own there");
     }
 
     #[test]

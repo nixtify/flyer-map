@@ -111,6 +111,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 **Offline**
 - Start ohne Netz aus dem Service Worker, Weiterarbeiten in der zuletzt geöffneten Aktion; Änderungen im Ausgang, nachgeliefert beim
   Wiederverbinden. Abmelden räumt das Gerät.
+- Der Stand der drei zuletzt bearbeiteten Gebiete bleibt auf dem Gerät. Fehlen dem offenen Gebiet Häuser oder Stand, steht es unter der Suche.
 
 **Ausprobieren**
 - Probe-Aktion ganz im Gerät, mit erfundener Stadt und Personen je Rolle.

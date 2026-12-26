@@ -35,3 +35,10 @@ karte-fortschritt-unbekannt = ? %
 karte-haeuser-alle = Häuser aller Gebiete zeigen
 karte-haeuser-aus = Häuser aller Gebiete ausblenden
 karte-haeuser-naeher = Zum Anzeigen näher heran
+# $name (String) - das Gebiet, das gerade offen ist
+karte-fehlt = Häuser in { $name } fehlen
+karte-fehlt-ohne-netz = Sie laden, sobald die Verbindung steht.
+karte-fehlt-laedt = Sie laden noch.
+karte-stand-unbekannt = Stand nicht bekannt
+karte-stand-ohne-netz = Was hier schon erledigt ist, lädt, sobald die Verbindung steht.
+karte-stand-laedt = Was hier schon erledigt ist, lädt noch.

@@ -150,6 +150,7 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
             </div>
             <Show when=move || !ui.searching.get()>
                 <crate::screens::making::MapStatus core=core ui=ui />
+                <crate::screens::missing::Missing core=core ui=ui />
             </Show>
             <Show when=move || ui.searching.get()>
                 <div class="search-results">
