@@ -93,13 +93,14 @@ pub fn Erneuern(seite: Seite) -> impl IntoView {
         seite.ui.inviting.forget(&id);
         busy.set(true);
         // (until the answer is there the code to be seen is the old one)
+        let ui = seite.ui;
         seite.core.change_people(vec![PeopleAsk::Renew { id, valid_days: None, rejoin: rejoin.get_untracked() }], move |done| {
-            if busy.try_set(false).is_some() {
-                return;
-            }
+            // (the page may be closed by now; that it was refused is still said)
+            let closed = busy.try_set(false).is_some();
             match done {
+                Ok(()) if closed => {}
                 Ok(()) => seite.leave(|teil| *teil == Teil::LinkNeu),
-                Err(why) => seite.ui.say(why),
+                Err(why) => ui.say(why),
             }
         });
     };

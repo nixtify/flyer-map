@@ -125,16 +125,17 @@ pub fn Entfernen(seite: Seite, who: String) -> impl IntoView {
     let remove = move || {
         busy.set(true);
         let asks = grants.get_untracked().into_iter().map(|grant| PeopleAsk::Revoke { principal: who.get_value(), grant }).collect();
+        let ui = seite.ui;
         seite.core.change_people(asks, move |done| {
-            if busy.try_set(false).is_some() {
-                return;
-            }
+            // (the page may be closed by now; that it was refused is still said)
+            let closed = busy.try_set(false).is_some();
             match done {
+                Ok(()) if closed => {}
                 Ok(()) => {
                     seite.ui.note(t().gruppe_entfernt());
                     seite.leave(|teil| matches!(teil, Teil::Person(w) | Teil::Entfernen(w) if who.with_value(|who| who == w)));
                 }
-                Err(why) => seite.ui.say(why),
+                Err(why) => ui.say(why),
             }
         });
     };
