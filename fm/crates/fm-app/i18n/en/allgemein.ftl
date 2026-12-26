@@ -17,6 +17,7 @@ allgemein-personen = { $n ->
     [one] { $n } person
    *[other] { $n } people
 }
+allgemein-aktionen = Actions
 allgemein-weitere = { $anzahl } more
 allgemein-tag = { $tag } { $monat ->
     [1] Jan

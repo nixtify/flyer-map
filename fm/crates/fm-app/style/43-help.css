@@ -1,6 +1,4 @@
 /* The help (src/screens/help.rs) and the way to install the app (src/screens/install.rs). */
-/* a sheet that keeps its height: the field that is typed into and the choice that is tapped stay where they are while the content changes */
-.sheet:not(.side):has(.steady) { height: 100dvh; }
 .install { gap: 1rem; }
 .install > section + section { margin-top: 0.5rem; }
 /* steps in their order, each with the sign to look for */

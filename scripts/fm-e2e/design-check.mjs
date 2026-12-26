@@ -35,7 +35,7 @@ function audit() {
   const controls = 'button, summary, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
   // §1.3: nothing runs out of the screen sideways
   if (document.scrollingElement.scrollWidth > innerWidth + 1) out.push(`page wider than the screen (${document.scrollingElement.scrollWidth} > ${innerWidth})`);
-  for (const el of document.querySelectorAll('.sheet.open, .sheet.open .sheet-body, .page, .page .studio-body, .dialog.open, .panel')) {
+  for (const el of document.querySelectorAll(':is(.sheet.open, .shell ~ .page), .sheet.open .sheet-body, .page, .page-scroll, .dialog.open, .panel')) {
     if (seen(el) && el.scrollWidth > el.clientWidth + 1) out.push(`${name(el)} wider than itself (${el.scrollWidth} > ${el.clientWidth})`);
   }
   // §1.1, §1.2: a row of controls never wraps
@@ -83,6 +83,17 @@ function audit() {
     const r = (el.matches('input, select') ? el.closest('.searchbar, .field, .select-field, label') ?? el : el).getBoundingClientRect();
     if (Math.min(r.width, r.height) < 39.5) out.push(`${name(el)} is ${Math.round(r.width)}×${Math.round(r.height)} px (too small to tap)`);
   }
+  // a strip of tabs is not pressed together by what stands under it
+  for (const el of document.querySelectorAll('[role="tablist"]')) if (seen(el) && el.scrollHeight > el.clientHeight + 1) out.push(`${name(el)} is ${el.clientHeight} px high, its tabs need ${el.scrollHeight}`);
+  // §5c of docs/ARCHITEKTUR.md: what can be done stands in the corner, at most three, at most one filled, never a red one filled
+  for (const el of document.querySelectorAll('.acts')) {
+    if (!seen(el)) continue;
+    const acts = [...el.querySelectorAll('.act')];
+    if (acts.length > 3) out.push(`${acts.length} actions in the corner (at most three)`);
+    if (acts.filter((a) => a.classList.contains('main')).length > 1 || el.querySelector('.act.main.danger')) out.push('the filled action is not the one main one');
+    const frame = el.closest('.page, .sheet, .panel');
+    if (el.offsetParent !== frame) out.push(`the actions hang in ${name(el.offsetParent ?? document.body)}, not in the corner of their page`);
+  }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const small = new Set();
   const mono = new Set();
@@ -98,7 +109,7 @@ function audit() {
   for (const x of mono) out.push(`fixed-width font for UI text: ${x}`);
   // §4.2: no sentences right under a heading
   // (a question before what cannot be taken back is allowed: dialogs are left out)
-  for (const h of document.querySelectorAll('.sheet.open h3, .page h3, .sheet.open h2 + p, .page h2 + p')) {
+  for (const h of document.querySelectorAll(':is(.sheet.open, .shell ~ .page) h3, .page h3, .sheet.open h2 + p, .page h2 + p')) {
     const next = h.matches('p') ? h : h.nextElementSibling;
     if (next && next.matches('p') && seen(next) && /[a-zäöü]{3,}\. [A-ZÄÖÜ]|[a-zäöü]{3,}\.$/.test(next.textContent.trim())) out.push(`a sentence under a heading: "${next.textContent.trim().slice(0, 60)}"`);
   }
@@ -198,11 +209,11 @@ const press = (page, name) => page.getByRole('button', { name, exact: true }).fi
 async function startfeld(page) { await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.locator('.startfeld').waitFor(); }
 async function place(page, label) { await startfeld(page); await page.locator('.start-place', { hasText: label }).click(); }
 async function fortschritt(page) { const search = page.locator('.top .searchbar input'); await search.click(); await search.fill('Fortschritt'); await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click(); await page.locator('.bilanz-stand').waitFor(); }
-async function close(page) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); await page.keyboard.press('Escape'); await page.waitForTimeout(250); }
+async function close(page) { for (let i = 0; i < 8 && (i === 0 || await page.locator(':is(.sheet.open, .page, .search-page)').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } }
 
 /** The help (closed, a question open, searched, nothing found) and the way to install on each device; ends in the settings again. */
 async function helpViews(page, tag, words) {
-  const sheet = page.locator('.sheet.open');
+  const sheet = page.locator(':is(.sheet.open, .shell ~ .page)');
   await step(page, `${tag} help`, async () => { await sheet.locator('ul.list').last().getByRole('button').first().click(); await sheet.locator('.disclosures').first().waitFor(); });
   // every question, further down than the screen reaches too
   for (const s of await sheet.locator('summary').all()) {
@@ -232,12 +243,12 @@ for (const [width, height] of SIZES) {
       for (const label of ['Gebiete', 'Läufe', 'Team']) {
         await step(page, `${tag} page ${label}`, () => place(page, label));
         if (label === 'Team') {
-          await step(page, `${tag} invite`, () => page.locator('.page-head').getByRole('button', { name: 'Einladen' }).click());
+          await step(page, `${tag} invite`, () => page.locator('.page').getByRole('button', { name: 'Einladen' }).click());
           await step(page, `${tag} invite lead`, () => page.getByRole('radio', { name: /^Gruppenleitung/ }).click());
           await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'Code erstellen' }).click());
           await close(page);
         }
-        await page.getByRole('button', { name: 'Zur Karte' }).click({ timeout: 2000 }).catch(() => {});
+        await page.getByRole('button', { name: 'Zurück' }).click({ timeout: 2000 }).catch(() => {});
         await page.waitForTimeout(300);
       }
       await step(page, `${tag} lauf`, async () => {
@@ -246,8 +257,13 @@ for (const [width, height] of SIZES) {
       });
       await close(page);
     } else {
-      for (const label of ['Gebiete', 'Läufe', 'Team']) await step(page, `${tag} panel ${label}`, () => page.locator('.rail-nav').getByRole('button', { name: label }).click());
-      await step(page, `${tag} invite`, () => page.locator('.section-head').getByRole('button', { name: 'Einladen' }).click());
+      for (const label of ['Gebiete', 'Läufe', 'Team']) await step(page, `${tag} panel ${label}`, async () => {
+        // the button of the open list closes it
+        const button = page.locator('.rail-nav').getByRole('button', { name: label });
+        if (await button.getAttribute('aria-current') !== 'page') await button.click();
+        await page.locator('.panel').waitFor();
+      });
+      await step(page, `${tag} invite`, () => page.locator('.panel').getByRole('button', { name: 'Einladen' }).click());
       await close(page);
     }
     await step(page, `${tag} fortschritt`, () => fortschritt(page));
@@ -272,7 +288,7 @@ for (const [width, height] of SIZES) {
     await close(page);
     await step(page, `${tag} settings`, () => page.getByRole('button', { name: phone ? 'Konto und Einstellungen' : 'Einstellungen' }).first().click());
     await helpViews(page, tag, { question: 'Wie fange ich an?', field: 'Hilfe durchsuchen', nothing: 'xylophon', install: 'Als App installieren', back: 'Zurück' });
-    await step(page, `${tag} diag Status`, () => page.locator('.sheet.open').getByRole('button', { name: /^Diagnose/ }).first().click());
+    await step(page, `${tag} diag Status`, () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: /^Diagnose/ }).first().click());
     for (const tab of ['Engine', 'Sync', 'Netz', 'Karte', 'Markieren', 'Log']) await step(page, `${tag} diag ${tab}`, () => page.locator('.diag-tabs').getByRole('tab', { name: tab }).click());
     await close(page);
     await context.close();
@@ -318,7 +334,7 @@ if (!process.env.ONLY || process.env.ONLY === '360') {
       await page.locator('.start-place').nth(i).click();
       await said(`360-en page ${words}`, '.page-title', words);
     });
-    await page.locator('.page-bar button').first().click();
+    await page.locator('.page-back').first().click();
     await page.waitForTimeout(300);
   }
   await step(page, '360-en settings', () => page.getByRole('button', { name: 'Account and settings' }).click());
