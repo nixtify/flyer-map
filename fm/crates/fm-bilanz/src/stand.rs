@@ -1,5 +1,5 @@
 //! How far a Gebiet is.
-use fm_domain::{Status, Tally};
+use fm_domain::{BlattId, Status, Tally, World};
 
 /// `part` of `whole` in percent, rounded down so that "100" is only said when it is all; nothing of nothing is 0.
 fn percent(part: u32, whole: u32) -> u32 {
@@ -19,7 +19,8 @@ pub struct Progress {
 }
 
 impl Progress {
-    pub fn of(tally: &Tally, houses: u32) -> Progress {
+    /// By the marks alone. What is shown is [`stand`].
+    pub(crate) fn of(tally: &Tally, houses: u32) -> Progress {
         let at = |s: Status| tally.houses[s.index()];
         Progress { houses, done: at(Status::Completed), later: at(Status::Later), nope: at(Status::NotDeliverable) }
     }
@@ -31,11 +32,22 @@ impl Progress {
         percent(self.settled(), self.houses)
     }
     /// The same Gebiet when somebody said of the whole that it is done ([`fm_domain::Fertig`]): what nobody marked counts as done by that word.
-    pub fn as_a_whole(self) -> Progress {
+    fn as_a_whole(self) -> Progress {
         Progress { done: self.houses.saturating_sub(self.nope).max(self.done), later: 0, ..self }
     }
     pub fn open(&self) -> u32 {
         self.houses.saturating_sub(self.done + self.later + self.nope)
+    }
+}
+
+/// How far one sheet is, the one rule for every place that says it: as `tally` counts the marks, and all of it once somebody said of the whole that
+/// it is done. Without a number of houses that word has nothing to count.
+pub fn stand(world: &World, blatt: &BlattId, tally: &Tally, houses: u32) -> Progress {
+    let marked = Progress::of(tally, houses);
+    if houses > 0 && world.fertig.contains_key(blatt) {
+        marked.as_a_whole()
+    } else {
+        marked
     }
 }
 
@@ -76,6 +88,20 @@ mod tests {
         let p = Progress::of(&t, 10);
         assert_eq!((p.settled(), p.percent(), p.open()), (8, 80, 1));
         assert_eq!(Progress::of(&t, 0).percent(), 0);
+    }
+
+    #[test]
+    fn a_sheet_said_to_be_done_as_a_whole_stands_at_all_of_it() {
+        let blatt = BlattId::own(&fm_domain::GebietId::new("g"));
+        let mut t = Tally::default();
+        t.houses[Status::Completed.index()] = 3;
+        t.houses[Status::Later.index()] = 2;
+        t.houses[Status::NotDeliverable.index()] = 1;
+        let mut world = World::default();
+        assert_eq!(stand(&world, &blatt, &t, 10), Progress::of(&t, 10));
+        world.fertig.insert(blatt.clone(), fm_domain::Fertig { at: 1, laeufe: Vec::new(), geschaetzt: 0 });
+        assert_eq!(stand(&world, &blatt, &t, 10), Progress { houses: 10, done: 9, later: 0, nope: 1 });
+        assert_eq!(stand(&world, &blatt, &t, 0), Progress::of(&t, 0), "no number of houses: the marks as they are");
     }
 
     #[test]

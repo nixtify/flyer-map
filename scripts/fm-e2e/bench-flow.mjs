@@ -553,7 +553,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item:has-text("Am Hang")').click();
   const counted = await page.waitForFunction(() => document.querySelector('.lauf-sheet .stat-n')?.textContent === '1', null, { timeout: 8000 }).then(() => true, () => false);
   ok(counted, `marker: what the starter marks counts for the Lauf (${await page.locator('.lauf-sheet .stat-n').first().textContent()})`);
-  ok(await page.locator('.lauf-sheet').getByRole('button', { name: 'Mitmachen' }).count() === 0, 'marker: the starter is in it already');
+  ok(await page.locator('.acts').getByRole('button', { name: 'Mitmachen' }).count() === 0, 'marker: the starter is in it already');
   ok(errors.length === 0, `marker: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
@@ -973,11 +973,17 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const after = Number((await page.locator('.lauf-sheet .stat').nth(1).textContent()).replace(/\D/g, ''));
   ok(after === people + 1, `lauf: one more person counted (${people} -> ${after})`);
   // for those let in alone, by a link the Leitung hands on (here: copied); it holds an invitation code after "#", which no server sees
-  await page.locator('.lauf-sheet').getByRole('radio', { name: 'Nur mit Einladung' }).click();
-  await page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
+  await page.locator('.lauf-sheet').getByRole('radio', { name: 'Eingeladene' }).click();
+  await page.locator('.acts button[aria-label="Link teilen"]:enabled').click();
   await page.waitForTimeout(600);
   const link = await page.evaluate(() => navigator.clipboard.readText());
   ok(/#code=[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(link) && !link.includes('?'), `lauf: the link to join holds the code after # (${link.replace(/code=.*/, 'code=…')})`);
+  // the same link as a QR code; it stays while others mark and the numbers above it change
+  await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
+  await page.getByRole('img', { name: 'QR-Code der Einladung' }).waitFor({ timeout: 3000 });
+  const shown = async () => (await page.locator('.lauf-join .code-text').textContent()).trim();
+  ok(link.endsWith(`#code=${await shown()}`), 'lauf: the QR code holds the link that was shared');
+  await shot(page, 'lauf');
   // a Lauf ends after asking
   await page.getByRole('button', { name: 'Lauf beenden' }).click();
   await page.waitForTimeout(3000);
@@ -1014,6 +1020,23 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const linkRow = await page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Gast im Lauf' }).first().textContent({ timeout: 5000 }).catch(() => '');
   ok(/Lauf in Nordstadt/.test(linkRow), `lauf: the link is listed as an invitation into the Lauf, by the name of its Gebiet (${linkRow})`);
   ok(errors.length === 0, `lauf: no errors: ${errors.join(' | ')}`);
+  // whoever comes next on this device gets nothing of it: another person in the same Lauf makes a link of their own
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const intoLauf = async () => {
+    await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+    await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
+    await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor();
+    return shown();
+  };
+  const mine = await intoLauf();
+  await page.keyboard.press('Escape');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
+  await page.getByRole('button', { name: /^Aktion verlassen/ }).first().click();
+  await page.getByText('Mitglied', { exact: true }).first().click();
+  await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
+  ok(await intoLauf() !== mine, 'lauf: the next person on the device does not hand on the link of the one before');
   await context.close();
 }
 
@@ -1150,6 +1173,16 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     ok(await open1.count() === rows - 1 && await code.count() === 0 && await says(page) === 'Mitglieder in Süd, 1 Woche gültig' && await page.locator('.invite [role="radiogroup"]').count() > 0, 'invite, wide: withdrawn, its code is gone and the choice is there');
     await sheet.getByRole('button', { name: 'QR-Code zeigen' }).click();
     ok(await code.textContent() !== first, 'invite, wide: the next link is a new one');
+    // the same for the link into a Lauf, on its page
+    await sheet.getByRole('button', { name: 'Schließen' }).click();
+    await page.locator('.rail-nav').getByRole('button', { name: 'Läufe' }).click();
+    await page.locator('ul[aria-label="Gerade unterwegs"] .list-text').first().click();
+    await page.locator('.rail-nav').getByRole('button', { name: 'Team' }).click();
+    await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor();
+    await open1.filter({ hasText: 'Gast im Lauf' }).first().getByRole('button', { name: 'Einladung zurückziehen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    ok(await page.locator('.lauf-join .code-text').count() === 0, 'lauf, wide: withdrawn, its code is gone from the page of the Lauf');
     ok(errors.length === 0, `invite, wide: no errors: ${errors.join(' | ')}`);
     await context.close();
   }
@@ -1164,10 +1197,45 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await member.page.evaluate(() => { delete Navigator.prototype.share; });
   await member.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
   await member.page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
-  await member.page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
+  await member.page.locator('.acts button[aria-label="Link teilen"]:enabled').click();
   await member.page.waitForTimeout(600);
   ok(/#code=/.test(await member.page.evaluate(() => navigator.clipboard.readText())), 'invite: a member hands on the link to a Lauf');
   await member.context.close();
+}
+
+// 17b. the Läufe as a list (FEATURES.md P6): those under way first, and one the person may be in takes one tap to come along; one shut to them is
+//      not in the list at all
+{
+  const { context, page, errors } = await open(360, 740, 'Mitglied');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.start-place', { hasText: 'Läufe' }).click();
+  await page.locator('ul[aria-label="Beendet"] .list-item').first().waitFor();
+  const running = page.locator('ul[aria-label="Gerade unterwegs"] .list-item');
+  const ended = page.locator('ul[aria-label="Beendet"] .list-item');
+  ok(await ended.count() > 0 && await ended.getByRole('button', { name: /^Mitmachen/ }).count() === 0, 'laeufe: those that ended stand apart and offer nothing to join');
+  const join = running.getByRole('button', { name: 'Mitmachen in Nordstadt' });
+  ok(await join.count() === 1, `laeufe: coming along is offered (${(await running.allTextContents()).join(' / ')})`);
+  await page.waitForTimeout(400);
+  await shot(page, 'laeufe');
+  // others mark in it all the time: the button under the finger stays the one it was
+  await join.evaluate((el) => { el.dataset.kept = 'yes'; });
+  await page.waitForTimeout(6000);
+  ok(await join.getAttribute('data-kept') === 'yes', 'laeufe: the button stays while others mark');
+  await running.filter({ hasText: 'Nordstadt' }).locator('.list-text').click();
+  const main = page.locator('.shell ~ .page .acts button').last();
+  ok(await main.getAttribute('aria-label') === 'Mitmachen', 'laeufe: a tap on the row opens its page, coming along is the main action there');
+  await page.locator('.shell ~ .page').getByRole('button', { name: 'Zurück' }).click();
+  await join.click();
+  ok(await page.waitForSelector('.bench', { timeout: 5000 }).then(() => true, () => false), 'laeufe: one tap, and the person marks in it');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item', { hasText: 'Nordstadt' }).click();
+  await page.waitForTimeout(300);
+  ok(await main.getAttribute('aria-label') === 'Markieren', 'laeufe: on its page the way leads back to marking');
+  await main.click();
+  await page.waitForTimeout(400);
+  ok(await page.locator('.bench').isVisible() && await page.locator('.page').count() === 0, 'laeufe: and there it is');
+  ok(errors.length === 0, `laeufe: no errors: ${errors.join(' | ')}`);
+  await context.close();
 }
 
 // 18. diagnostics (FEATURES.md P1, as v5): from the settings; what is wrong in words first; the parts (engine, sync, network, map, marking)
@@ -2394,6 +2462,16 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     await page.locator('.zeit-plus').first().waitFor();
     const points = await page.locator('.zeit').allTextContents();
     ok(points.length === 2 && /als Ganzes fertig gemeldet.*\+100 %/.test(points[0]) && /nicht beendet/.test(points[1]), `bilanz: its timeline says both (${points.join(' | ')})`);
+    // every other place says the same, such as its own page
+    await home(page);
+    await page.locator('.top .searchbar input').click();
+    await page.locator('.start-place', { hasText: 'Gebiete' }).click();
+    await page.locator('.page .list-item', { hasText: 'Ost 2' }).first().click();
+    await page.locator('.gebiet-sheet').waitFor();
+    // (its houses may still be put together)
+    await page.locator('.gebiet-sheet .title.tabular', { hasText: /^100 %$/ }).waitFor({ timeout: 8000 }).catch(() => {});
+    const whole = await page.locator('.gebiet-sheet .title.tabular').textContent();
+    ok(/^100 %$/.test(whole), `bilanz: the page of a Gebiet said to be done as a whole says 100 % (${whole})`);
   }
   ok(errors.length === 0, `bilanz ${persona}: no errors: ${errors.join(' | ')}`);
   await context.close();
@@ -2514,14 +2592,15 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await work(page);
   // every tile in view is there, and houses are in them
   const drawn = () => page.evaluate(() => (window.__fmMap.areTilesLoaded() ? ['houses', 'dots'].reduce((n, s) => n + window.__field.all(s).length, 0) : 0));
-  const back = async () => { for (let i = 0; i < 60 && !await drawn(); i++) await page.waitForTimeout(100); return drawn(); };
+  // what was seen, not counted once more: the map goes on loading tiles, and for that moment the count is 0
+  const back = async () => { let n = await drawn(); for (let i = 0; i < 60 && !n; i++) { await page.waitForTimeout(100); n = await drawn(); } return n; };
   const thread = () => page.workers().find((w) => w.url().includes('derive-worker'));
   const deaths = {
     'an error nobody caught': () => { setTimeout(() => { throw new Error('gone'); }); },
     'Rust stopped in its work': () => { self.onmessage({ data: { id: -1, kind: 'codes', get rgba() { throw new WebAssembly.RuntimeError('unreachable'); } } }); },
   };
   for (const [name, die] of Object.entries(deaths)) {
-    const before = await drawn(); const old = thread();
+    const before = await back(); const old = thread();
     // closer in, tiles nobody asked for before: the thread dies before it answers
     await old.evaluate(() => { const real = self.onmessage; self.onmessage = (e) => (e.data.kind === 'tile' ? undefined : real(e)); });
     await page.evaluate(() => { const m = window.__fmMap; m.jumpTo({ zoom: Math.floor(m.getZoom()) + 1.2 }); });
