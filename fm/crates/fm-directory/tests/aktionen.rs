@@ -3,6 +3,7 @@
 mod support;
 
 use fm_directory::akteur::Link;
+use fm_host::{db::Db, http::request::Request};
 use serde_json::json;
 use support::{World, ORIGIN};
 
@@ -149,6 +150,37 @@ fn a_failed_kick_does_not_undo_the_change() {
     a.set_down(false);
     assert_eq!(s.w.get("/v6/me", &s.owner).status, 401, "the session is over whatever happened to the connection");
     assert!(a.is_open(&conn), "the connection is still there: only the kick failed");
+}
+
+/// What an Aktion asks about who is connected to it, so that a kick that failed is made good (what it does with the answer: `fm-aktion`).
+#[test]
+fn an_aktion_is_told_who_is_still_signed_in_and_what_they_may_do_there() {
+    let s = setup();
+    let nord = guest(&s);
+    let (anna, gast) = (s.w.session(&s.owner), s.w.session(&nord));
+    let ask = |aktion: &str| {
+        let of = [anna.clone(), gast.clone(), "s_unknown".into()];
+        futures::executor::block_on(fm_directory::auth::standing::standing(&s.w.app.db, s.w.clock.get(), (&s.org, aktion), &of)).unwrap()
+    };
+    let link = |cookie: &str| {
+        let live = Request::new("GET", &format!("{ORIGIN}/v6/aktionen/{}/live", s.aktion)).with_header("cookie", cookie);
+        futures::executor::block_on(s.w.app.live_link(&live)).unwrap().map(|l| l.access).ok()
+    };
+    let now = ask(&s.aktion);
+    assert_eq!((now.len(), now.get(&anna), now.get(&gast)), (2, link(&s.owner).as_ref(), link(&nord).as_ref()), "the rights a new connection would bring");
+    assert!(ask("a_other")[&gast].grants.is_empty(), "a right in one Aktion is none in another");
+    let mut plan = fm_directory::directory::grants::live_among_stmt("[]", &s.org, 0);
+    plan.sql.insert_str(0, "EXPLAIN QUERY PLAN ");
+    let plan = serde_json::to_string(&futures::executor::block_on(s.w.app.db.all(&plan)).unwrap()).unwrap();
+    assert!(plan.contains("grants_person") && !plan.contains("grants_aktion"), "only the grants of who is connected are read: {plan}");
+    // a kick that fails does not matter here
+    s.w.app.akteure.set_down(true);
+    assert_eq!(s.w.call("DELETE", &format!("/v6/grants/{}", grant_of_guest(&s)), None, Some(&s.owner)).status, 200);
+    assert!(ask(&s.aktion)[&gast].grants.is_empty() && !ask(&s.aktion)[&anna].grants.is_empty());
+    assert_eq!(s.w.post("/v6/session/logout", json!({}), Some(&s.owner)).status, 200);
+    assert!(!ask(&s.aktion).contains_key(&anna) && ask(&s.aktion).contains_key(&gast));
+    s.w.sql("UPDATE persons SET disabled_at = 1 WHERE id = (SELECT person_id FROM sessions WHERE id = ?)", &gast);
+    assert!(ask(&s.aktion).is_empty(), "somebody who was disabled");
 }
 
 #[test]

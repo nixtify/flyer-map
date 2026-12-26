@@ -179,3 +179,13 @@ fn after_the_end_of_the_lauf_its_guest_pushes_and_reads_nothing() {
     assert_eq!(serve(&mut a, &mut ch, &past, Part::Push, &late, NOW + 1_000).status, 403, "the access itself ran out");
     assert_eq!(serve(&mut a, &mut ch, &gast, Part::Push, &late, NOW + 11 + fm_domain::LATE_MS).status, 403);
 }
+
+/// What the edge forwards is what the object answers; the live channel is the object's own.
+#[test]
+fn every_path_the_edge_forwards_is_answered() {
+    use fm_directory::api::route::Part as Forwarded;
+    for forwarded in Forwarded::ALL.into_iter().filter(|p| *p != Forwarded::Live) {
+        let path = format!("{}?gebiet=a1&since=0", forwarded.internal_path());
+        assert!(fm_edge::serve::part(&path).is_some(), "{path}");
+    }
+}

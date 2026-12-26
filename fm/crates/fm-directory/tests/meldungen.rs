@@ -315,3 +315,21 @@ fn it_was_not_written_later_than_it_came_and_nothing_of_it_is_logged() {
     let said = w.logs.borrow().join("\n") + &audit;
     assert!(!said.contains("Nordstadt") && !said.contains("events") && !said.contains("/v6/meldungen/m1"), "{said}");
 }
+
+#[test]
+fn once_a_day_all_that_is_over_goes_without_anybody_signing_in() {
+    let w = World::new();
+    let (owner, org) = w.organisation("anna");
+    let aktion = w.aktion(&owner, &org);
+    let now = w.clock.get();
+    for n in 0..1_200 {
+        block_on(table::insert(&w.app.db, &row(format!("old{n}"), &aktion, now - table::KEPT_MS - 1), None)).unwrap();
+    }
+    block_on(table::insert(&w.app.db, &row("new".into(), &aktion, now - table::KEPT_MS), None)).unwrap();
+    block_on(w.app.daily());
+    assert_eq!((rows(&w), count(&w, "meldungen WHERE id = 'new'")), (1, 1));
+    assert!(w.logs.borrow().last().unwrap().contains("\"meldungen\":1200"), "the log says how many, and nothing about them");
+    block_on(w.app.db.batch(&[stmt("DROP TABLE meldungen", params![])])).unwrap();
+    block_on(w.app.daily());
+    assert!(w.errors().last().unwrap().contains("daily"), "and says so when it did not work");
+}
