@@ -76,6 +76,7 @@ impl Device {
             }
             return out;
         }
+        out.extend(self.ask_for_settled(now));
         // what the host was asked to fetch and did not bring
         for (what, at) in self.asked.iter_mut().filter(|(_, at)| now.saturating_sub(**at) >= ASK_AGAIN_MS) {
             *at = now;
@@ -259,6 +260,8 @@ impl Device {
         let (could_read, knew) = (self.readable(now), self.known(now));
         // the Lauf the person joined before the server knew it, or knew them in it (begun or joined on this device a moment ago): say it again
         let mut say_lauf = false;
+        // The Gebiete drawn and opened on this device that begin in this delivery: all that ever happened in them is in it.
+        let mut begun: BTreeSet<GebietId> = BTreeSet::new();
         for entry in entries.into_iter().filter(|e| e.seq > self.base.cursor) {
             say_lauf |= matches!(&entry.event, Event::LaufSet { lauf, .. } if self.is_news_of_mine(lauf));
             // a sheet that is being fetched: keep the entry until the page is here and says how far it reaches
@@ -274,6 +277,17 @@ impl Device {
                 // (what is handed over leaves one sheet and comes to another)
                 Event::HandedOver { .. } => self.turns.all(),
                 event => event.sheet().into_iter().for_each(|blatt| self.turns.one(blatt)),
+            }
+            if let Event::GebietSet { gebiet, .. } = &entry.event {
+                if gebiet.rev == 1 && !self.base.world.gebiete.contains_key(&gebiet.id) {
+                    // it starts empty: what is done in it follows
+                    let asked = &self.asked;
+                    for (blatt, _) in self.opening.extract_if(.., |b, _| b.gebiet == gebiet.id && !asked.contains_key(&Some(b.clone()))) {
+                        begun.insert(gebiet.id.clone());
+                        self.base.with_notes.insert(blatt.clone());
+                        self.base.sheets.insert(blatt, Sheet::default());
+                    }
+                }
             }
             apply(&mut self.base.world, &mut self.base.sheets, &entry);
         }
@@ -296,15 +310,19 @@ impl Device {
             // starts over. The server says so too, but that word is lost with a connection; this is not.
             // A sheet can also be ahead of the entries: fetched while the Gebiet was the person's, which came and went before the device heard.
             let can_read = self.readable(now);
+            // (one that was changed since may have been somebody else's for a while)
+            begun.retain(|id| self.base.world.gebiete.get(id).is_some_and(|h| h.value.rev == 1));
+            let read_before = || can_read.iter().filter(|b| !begun.contains(&b.gebiet));
             // (whoever hears of a Gebiet only now, which has been there for a while, was never told of the Läufe it had;
             // also when it was deleted right after)
             let come = self.known(now).difference(&knew).any(|id| self.base.world.gebiete.get(id).is_some_and(|h| h.value.rev > 1));
-            if come || can_read != could_read || self.any_unreadable(self.base.sheets.keys(), &can_read) {
+            if come || !read_before().eq(&could_read) || self.any_unreadable(self.base.sheets.keys(), &can_read) {
                 out.extend(self.ask_snapshot(now));
             } else {
                 out.extend(self.notes_come_or_go(now));
             }
         }
+        out.extend(self.ask_for_settled(now));
         out
     }
 
@@ -331,6 +349,20 @@ impl Device {
         }
         let missing: Vec<_> = may.into_iter().map(|(b, _)| b).filter(|b| !self.base.with_notes.contains(b) && !self.opening.contains_key(b)).collect();
         missing.into_iter().map(|b| self.fetch(b, now)).collect()
+    }
+
+    /// Hold a sheet as soon as the server says that its Gebiet is there. (There is nothing in it yet but what is done here, and the server would not
+    /// know what is asked for.)
+    pub(crate) fn await_news(&mut self, blatt: BlattId) {
+        self.turns.one(&blatt);
+        self.opening.insert(blatt, Opening { since: self.base.cursor, kept: Vec::new(), gap: None });
+    }
+
+    /// A Gebiet drawn here that is not waiting to be sent any more and did not begin before the device's eyes: the server knows what became of it.
+    fn ask_for_settled(&mut self, now: u64) -> Vec<Do> {
+        let awaited = self.opening.keys().filter(|b| !self.asked.contains_key(&Some((*b).clone())));
+        let settled: Vec<_> = awaited.filter(|b| !self.is_new(&b.gebiet)).cloned().collect();
+        settled.into_iter().map(|b| self.fetch(b, now)).collect()
     }
 
     /// Ask for a sheet. What happens in it from here on is kept until it comes.
@@ -377,6 +409,8 @@ impl Device {
         if snapshot.access.as_ref().is_some_and(|access| holds(access) != holds(&self.me.access)) {
             return if matches!(self.link, Link::Greeted | Link::Live) { self.disconnected(now) } else { Vec::new() };
         }
+        // from before a Gebiet that begins in what the device heard meanwhile: it is told of that again, and the sheet is held as before
+        let overtaken = snapshot.head < self.base.cursor;
         self.base.access = holds(&self.me.access);
         self.offset = snapshot.server_now as i64 - now as i64;
         (self.base.world, self.base.cursor, self.base.tallies, self.fresh) = (snapshot.world, snapshot.head, snapshot.tallies, false);
@@ -385,6 +419,14 @@ impl Device {
         let cx = self.ctx(now);
         let readable = |b: &BlattId| self.base.world.gebiet(&b.gebiet).is_some_and(|gebiet| cx.may_in(Action::Read, gebiet, b));
         let again: Vec<_> = self.base.sheets.keys().chain(self.opening.keys()).filter(|b| readable(b)).cloned().collect();
+        let awaited: Vec<_> = overtaken
+            .then(|| self.base.sheets.keys())
+            .into_iter()
+            .flatten()
+            .chain(self.opening.keys())
+            .filter(|b| !self.base.world.gebiete.contains_key(&b.gebiet))
+            .cloned()
+            .collect();
         self.base.sheets.clear();
         self.turns.all();
         self.base.with_notes.clear();
@@ -401,6 +443,9 @@ impl Device {
         }
         for blatt in again {
             out.push(self.fetch(blatt, now));
+        }
+        for blatt in awaited {
+            self.await_news(blatt);
         }
         out
     }
@@ -424,6 +469,13 @@ impl Device {
         for entry in kept.iter().filter(|e| e.seq > head) {
             sheet.apply(&entry.by, &entry.event);
         }
+        // the answer to an earlier question, from before the person's rights changed or ran out: no entry tells of that
+        let cx = fm_domain::Ctx::new(&self.frame.org, &self.frame.aktion, &self.me, &self.base.world, self.server_time(now), &self.frame.limits);
+        let hidden = self.base.cursor == head && self.base.world.gebiete.get(&blatt.gebiet).is_some_and(|h| !cx.reads_notes(&h.value, &blatt));
+        if hidden {
+            sheet.notes.clear();
+        }
+        let notes = notes && !hidden;
         self.base.sheets.insert(blatt.clone(), sheet);
         self.turns.one(&blatt);
         if notes && gap.is_none_or(|gap| head >= gap) {
