@@ -178,7 +178,7 @@ impl Updates {
                     self.wanted.set_value(true);
                     self.settle();
                 };
-                self.ui.snack.set(Some(Snack { text: text.into(), action: Some((words::UPDATE_NOW.into(), Callback::new(now))) }));
+                self.ui.snack.set(Some(Snack::with(text, words::UPDATE_NOW, move || now(()))));
             }
             Next::Offer | Next::Wait => {}
         }
