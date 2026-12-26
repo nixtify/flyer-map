@@ -232,8 +232,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         actions::stroke(core, ui, line, m);
     };
     let open = Signal::derive(move || ui.place.with(Option::is_some));
-    // (a memo: a window that changes its size within one layout does not make the open sheet anew, with what was typed or chosen in it)
-    let sheet_side: Signal<bool> = Memo::new(move |_| ui.wide.get()).into();
+    let sheet_side = Signal::derive(move || ui.wide.get());
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
     let busy = Signal::derive(move || ui.working.with(Option::is_some) || ui.drawing.with(Option::is_some));
     // on a phone a list is a page over the map
