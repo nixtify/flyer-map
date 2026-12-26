@@ -200,6 +200,11 @@ impl Rig {
         self.drop_connection();
         (self.wants_snapshot, self.wants_sheets, self.pushes) = (false, vec![], vec![]);
         self.device = Device::new(frame(), self.who.clone(), "dev", Config::default(), self.disk.1.clone(), Some(self.disk.0.clone()), self.now);
+        // (it follows until the browser says that no other tab leads)
+        let stored = self.disk.0.clone();
+        self.device.step_back(stored.clone(), stored.clone(), self.now);
+        let dos = self.device.lead(stored, self.now);
+        self.run(dos);
     }
 
     /// Somebody else does something, in the open beat.

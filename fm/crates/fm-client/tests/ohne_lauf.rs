@@ -1,6 +1,7 @@
 //! What is distributed is marked in a Lauf; the device knows it before it asks, also without a network.
 mod rig;
 
+use fm_client::{Config, Device};
 use fm_domain::{Body, GruppeIn, Join, LaufId, LaufIn, LaufStatus, Reason, Status};
 use fm_rights::Capability;
 use fm_testkit::*;
@@ -149,9 +150,8 @@ fn an_update_loses_no_mark_made_without_a_lauf() {
         rig.restart();
         rig.open("a1");
         assert_eq!([1, 2, 3].map(|n| rig.status("a1", n)), [Status::Completed; 3], "shown as before, without a network");
-        // (killed again before anything was sent: it is not brought home twice)
-        let dos = vec![fm_client::Do::SaveOutbox];
-        rig.run(dos);
+        // (killed again and again before anything was sent: it is brought home once)
+        rig.restart();
         rig.restart();
         rig.tick(0);
         rig.bring();
@@ -221,4 +221,34 @@ fn a_command_that_was_split_is_no_mistake() {
         rig.server.commit();
     });
     arrived(&mut rig);
+}
+
+/// Two tabs are open while the app is updated. The one that does not lead shows the marks and leaves them alone; what it had left as a note before is
+/// brought home by the one that does.
+#[test]
+fn only_the_tab_that_leads_brings_old_marks_home() {
+    let mut rig = Rig::live(anna());
+    rig.open("a1");
+    rig.drop_connection();
+    let bare = |n: u64| mark(house(n as usize), Status::Completed, stamp(rig.now - 60_000 / n, "dev"));
+    rig.disk.0.inflight.push(command("old", Body::Marks { blatt: blatt("a1"), marks: vec![bare(1)] }));
+    let mut left = fm_client::StoredOutbox::default();
+    left.marks.entry(blatt("a1")).or_default().insert(house(2), bare(2));
+    let note: fm_client::Untold = serde_json::from_value(serde_json::json!({ "edits": left })).expect("a note");
+
+    let (stored, base) = rig.disk.clone();
+    let mut second = Device::new(rig::frame(), anna(), "other", Config::default(), base, Some(stored.clone()), rig.now);
+    second.step_back(stored.clone(), stored, rig.now);
+    rig.restart();
+    let dos = rig.device.take(&note, rig.now);
+    rig.run(dos);
+    second.mirror(rig.disk.0.clone(), rig.now);
+    assert_eq!((second.status(&blatt("a1"), &house(1)), second.waiting()), (Status::Completed, rig.device.waiting()), "no command of its own");
+    for _ in 0..4 {
+        rig.tick(PACE);
+        rig.beat();
+        rig.bring();
+    }
+    assert_eq!([1, 2].map(|n| rig.stored("a1", n)), [Some(Status::Completed); 2], "{:?}", rig.told);
+    assert!(rig.told.is_empty() && rig.device.waiting() == 0, "{:?}", rig.told);
 }

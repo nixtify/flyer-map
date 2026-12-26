@@ -148,10 +148,12 @@ impl Device {
         self.look_ahead(now);
     }
 
-    /// This tab leads from now on. `stored` is the outbox as the last leader kept it.
+    /// This tab leads from now on, or is the only one. `stored` is the outbox as the last leader kept it. (What an app of before left in it is seen to
+    /// here and not in every tab: only one of them sends.)
     pub fn lead(&mut self, stored: StoredOutbox, now: u64) -> Vec<Do> {
         self.mirror(stored, now);
         self.theirs = None;
+        self.bring_home(now);
         self.resend = !self.out.inflight.is_empty();
         let mut out = vec![Do::SaveOutbox];
         out.extend(self.hand_in_late(now));
@@ -179,8 +181,8 @@ impl Device {
         }
         self.out.take_in(&note.edits);
         self.resend |= !note.edits.inflight.is_empty();
-        self.relay();
         self.look_ahead(now);
+        self.bring_home(now);
         let mut out = vec![Do::SaveOutbox];
         out.extend(self.hand_in_late(now));
         out

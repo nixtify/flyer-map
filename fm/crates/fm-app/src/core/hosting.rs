@@ -37,10 +37,13 @@ impl Core {
             let node = format!("w{}x{}", at % 1_000_000_000, (js_sys::Math::random() * 1e6) as u32);
             let mut device = Device::new(frame, fm_domain::Caller::new(&me.id, me.access), &node, fm_client::Config::default(), base, out, at);
             // it follows until the browser says that no other tab leads, which it does at once if there is none
-            if remote.sit_down(self, &node) {
+            let dos = if remote.sit_down(self, &node) {
                 device.step_back(remote.stored.clone(), remote.stored.clone(), at);
                 remote.notes().iter().for_each(|(_, note)| device.heed(note));
-            }
+                Vec::new()
+            } else {
+                device.lead(remote.stored.clone(), at)
+            };
             INNER.with(|i| {
                 *i.borrow_mut() = Some(Inner {
                     server: Server::Remote(Box::new(remote)),
@@ -54,6 +57,7 @@ impl Core {
             });
             self.persona.set(None);
             self.running.set(true);
+            self.feed(|_, _| dos);
             self.pulse();
             directory::refresh(self);
         });

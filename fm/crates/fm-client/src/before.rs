@@ -30,6 +30,8 @@ impl Device {
                 self.wait(Body::RunEnd { id, at: last });
             }
         }
+        self.relay();
+        self.look_ahead(now);
     }
 
     fn wait(&mut self, body: Body) {
