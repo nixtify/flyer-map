@@ -26,3 +26,5 @@ allgemein-weitere = { $anzahl } weitere
 # $tag (Number) - Tag im Monat
 # $monat (Number) - 1 bis 12
 allgemein-tag = { $tag }.{ $monat }.
+# trennt die Nachkommastellen einer Zahl
+allgemein-komma = ,
