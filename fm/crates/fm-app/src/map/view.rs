@@ -120,7 +120,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
     let epoch = RwSignal::new(0u32);
     let stroke = ui.stroke;
     // what of the world is on the screen (told when the map has come to rest)
-    let screen = RwSignal::new(None::<Bounds>);
+    let screen = RwSignal::new(None::<super::city::Screen>);
     let dark = Memo::new(move |_| ui.dark.get());
     // a real Aktion has the real map under it; the try-out its made-up streets (decided once: the map lives as long as the Aktion is open)
     let real = core.is_remote();
@@ -150,13 +150,13 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
                     }
                 });
                 epoch.update(|e| *e += 1);
-                screen.set(with(|h| on_screen(&h.map)));
+                screen.set(with(|h| (on_screen(&h.map), bridge::view(&h.map).get_index(2))));
             });
             listen(&map, "moveend", move || {
                 if !real {
                     with(|h| base_streets(&h.map));
                 }
-                screen.set(with(|h| on_screen(&h.map)));
+                screen.set(with(|h| (on_screen(&h.map), bridge::view(&h.map).get_index(2))));
             });
             // a finger drags the map: the bars step back, and an unfolded bar folds (the map is what the person turned to)
             listen(&map, "dragstart", move || {
@@ -219,7 +219,11 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         // the pieces of the Gebiet may arrive later (from KV, or the background thread a moment slower than the finger): `rev` moves then
         core.rev.track();
         let work = ui.working.get().and_then(|g| Some((BlattId::own(&g), core.ground(&g)?)));
-        let others = city.with(|all| all.iter().filter_map(|g| Some((BlattId::own(g), core.ground(g)?))).collect::<Vec<Shown>>());
+        // (one whose houses are not here any more is asked for by `city`, a few at a time)
+        let others = city.with(|all| {
+            let here = all.iter().filter(|g| core.has_ground(g));
+            here.filter_map(|g| Some((BlattId::own(g), core.ground(g)?))).collect::<Vec<Shown>>()
+        });
         let anew = with(|h| {
             let worked = work.as_ref().map(|(_, ground)| ground.clone());
             let moved = !h.painted.works_in(worked.as_ref());

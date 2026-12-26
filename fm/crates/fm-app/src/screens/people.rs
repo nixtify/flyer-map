@@ -77,7 +77,7 @@ pub(crate) fn ask(core: Core, ui: Ui, list: RwSignal<Vec<Person>>, invites: RwSi
 /// The marks of every Gebiet the person may see, held while the team page is open (for what the team did, P7); let go
 /// again when it closes.
 fn hold_all(core: Core) {
-    let ids: Vec<fm_domain::GebietId> = core
+    let all: Vec<BlattId> = core
         .peek(|i| {
             let now = crate::core::now();
             i.device
@@ -85,12 +85,12 @@ fn hold_all(core: Core) {
                 .gebiete
                 .values()
                 .filter(|h| !h.deleted && i.device.may(fm_domain::Action::Read, &h.value.id, now))
-                .map(|h| h.value.id.clone())
+                .map(|h| BlattId::own(&h.value.id))
                 .collect()
         })
         .unwrap_or_default();
-    ids.iter().for_each(|g| core.open(g));
-    on_cleanup(move || ids.iter().for_each(|g| core.close(g)));
+    core.look_at(&all, &[]);
+    on_cleanup(move || core.look_at(&[], &all));
 }
 
 /// What the team did today, from the marks held (P7): per person, and the latest changes.

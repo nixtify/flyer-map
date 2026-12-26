@@ -565,7 +565,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
   const names = await page.locator('.rail button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
-  ok(names.join('|') === 'Näher|Weiter weg|Alle Gebiete zeigen|Mein Standort', `buttons: closer, farther, all Gebiete, where I am (${names.join('|')})`);
+  ok(names.join('|') === 'Näher|Weiter weg|Alle Gebiete zeigen|Mein Standort|Häuser aller Gebiete zeigen', `buttons: closer, farther, all Gebiete, where I am, the houses of all (${names.join('|')})`);
   // all Gebiete: the map goes far enough out to hold every one of them (owner, 2026-11-29: the focus over all is wanted on the map)
   await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 18 }));
   await page.waitForTimeout(300);
@@ -2843,7 +2843,32 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.getByText('Leitung der Aktion', { exact: true }).first().click();
   await eye(false).waitFor();
   ok(await eye(false).getAttribute('aria-pressed') === 'true', 'all houses: it is still on after a restart');
+
+  // another colour scheme makes the map anew: everything comes back, each house with its mark
+  await page.waitForFunction(() => window.__fmMap?.getSource('fm-field'));
+  await near(15.5);
+  const light = await until((is) => many(is) >= 2 && Object.values(is).some((n) => n > 20));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(300);
+  const dark = await until((is) => JSON.stringify(is) === JSON.stringify(light));
+  ok(many(light) >= 2 && JSON.stringify(dark) === JSON.stringify(light), `all houses: in the dark the same houses with the same marks (${JSON.stringify(light)} -> ${JSON.stringify(dark)})`);
   ok(errors.length === 0, `all houses: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+{
+  // few Gebiete, all of them on the screen, but from where the map draws no house: that is said, and nothing is loaded
+  const { context, page, errors } = await open(390, 844, 'Leitung der Aktion', false, { alone: true });
+  await page.evaluate(() => { window.__fmMap.jumpTo({ zoom: 11.5 }); });
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Häuser aller Gebiete zeigen' }).click();
+  await page.locator('.note.open', { hasText: 'näher heran' }).waitFor();
+  const held = () => page.evaluate(() => JSON.parse(window.__fmDiag()).probes.engine.gebiete_held);
+  await page.waitForTimeout(500);
+  const far = await held();
+  await page.evaluate(() => { window.__fmMap.jumpTo({ zoom: 15.4 }); });
+  await page.waitForFunction(() => window.__fmMap.querySourceFeatures('fm-field', { sourceLayer: 'dots' }).length > 20, null, { timeout: 15000 });
+  ok(far === 0 && await held() > 0, `all houses: few Gebiete from afar: nothing is loaded until the map is near (${far}, ${await held()})`);
+  ok(errors.length === 0, `all houses, few: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

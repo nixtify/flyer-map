@@ -40,6 +40,10 @@ impl Laid {
 
     /// Paint what has another status now. Returns how many that were.
     fn follow(&mut self, map: &bridge::MlMap, device: &Device) -> usize {
+        // its marks are being fetched anew: until they are here it stays as it is, unless something is set on this device meanwhile
+        if !device.holds_sheet(&self.blatt) && !device.pending_in(&self.blatt) {
+            return 0;
+        }
         let turn = device.turn(&self.blatt);
         if std::mem::replace(&mut self.turn, turn) == turn {
             return 0;
@@ -104,7 +108,9 @@ impl Worked {
 impl Painted {
     /// Have exactly these Gebiete on the map, in the colours of now. Those that stay keep their tiles until the new ones are there. Returns how
     /// many houses and street pieces changed their colour.
-    pub fn show(&mut self, map: &bridge::MlMap, want: Vec<Shown>, device: &Device) -> usize {
+    pub fn show(&mut self, map: &bridge::MlMap, mut want: Vec<Shown>, device: &Device) -> usize {
+        // (in an order of their own: which one is worked in is no reason to make the tiles anew)
+        want.sort_by(|a, b| a.0.cmp(&b.0));
         let same = want.len() == self.laid.len() && want.iter().zip(&self.laid).all(|(w, l)| l.is(w));
         if same {
             return self.laid.iter_mut().map(|l| l.follow(map, device)).sum();

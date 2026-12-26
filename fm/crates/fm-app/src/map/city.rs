@@ -18,11 +18,14 @@ const TOGETHER: Duration = Duration::from_millis(150);
 /// So many are put together at the same time.
 const AT_ONCE: usize = 3;
 
+/// What of the world is on the screen, and the zoom it is seen at.
+pub type Screen = (Bounds, f64);
+
 /// What the screen asks for.
 #[derive(Clone, Debug, PartialEq)]
 enum Wish {
     Off,
-    /// Too many Gebiete on the screen.
+    /// Too many Gebiete on the screen, or too far away for any house.
     TooFar,
     These(Vec<GebietId>),
 }
@@ -59,7 +62,10 @@ fn readable(core: Core, working: Option<&GebietId>) -> Vec<(GebietId, Bounds)> {
     .unwrap_or_default()
 }
 
-fn on_screen(all: &[(GebietId, Bounds)], screen: &Bounds) -> Wish {
+fn on_screen(all: &[(GebietId, Bounds)], (screen, zoom): &Screen) -> Wish {
+    if *zoom < f64::from(fm_tiles::FIRST_ZOOM) {
+        return Wish::TooFar;
+    }
     let these: Vec<GebietId> = all.iter().filter(|(_, b)| b.meets(screen)).map(|(g, _)| g.clone()).collect();
     if these.len() > AT_MOST {
         Wish::TooFar
@@ -77,12 +83,11 @@ fn keep(these: &[GebietId], before: &[GebietId]) -> Vec<GebietId> {
 /// Hold the marks of the Gebiete of `now` in the stead of those of `before`.
 fn hold(core: Core, before: &[GebietId], now: &[GebietId]) {
     let without = |all: &[GebietId], other: &[GebietId]| all.iter().filter(|g| !other.contains(g)).map(BlattId::own).collect::<Vec<_>>();
-    let (open, close) = (without(now, before), without(before, now));
-    core.hold_others(&open.iter().collect::<Vec<_>>(), &close.iter().collect::<Vec<_>>());
+    core.look_at(&without(now, before), &without(before, now));
 }
 
 /// The Gebiete whose houses are shown besides those of the one worked in: they are here, with their marks.
-pub fn follow(core: Core, ui: Ui, screen: RwSignal<Option<Bounds>>) -> Signal<Vec<GebietId>> {
+pub fn follow(core: Core, ui: Ui, screen: RwSignal<Option<Screen>>) -> Signal<Vec<GebietId>> {
     let on = ui.all_houses;
     let all = Memo::new(move |_| {
         core.rev.track();
@@ -101,13 +106,12 @@ pub fn follow(core: Core, ui: Ui, screen: RwSignal<Option<Bounds>>) -> Signal<Ve
     let held = RwSignal::new(Vec::<GebietId>::new());
     Effect::new(move |_| {
         let before = held.get_untracked();
+        // (one that is not for the person any more goes, wherever it is: should it come back, it is asked for anew)
+        let still: Vec<GebietId> = all.with(|all| before.iter().filter(|g| all.iter().any(|(a, _)| a == *g)).cloned().collect());
         let now = match wish.get() {
             Wish::Off => Vec::new(),
-            Wish::TooFar => return,
-            // (one that is not for the person any more goes)
-            Wish::These(these) => {
-                all.with_untracked(|all| keep(&these, &before.iter().filter(|g| all.iter().any(|(a, _)| a == *g)).cloned().collect::<Vec<_>>()))
-            }
+            Wish::TooFar => still,
+            Wish::These(these) => keep(&these, &still),
         };
         if now != before {
             hold(core, &before, &now);
@@ -122,7 +126,8 @@ pub fn follow(core: Core, ui: Ui, screen: RwSignal<Option<Bounds>>) -> Signal<Ve
         let here = |g: &GebietId| {
             (core.has_ground(g) || core.grounding() < AT_ONCE)
                 && core.ground(g).is_some()
-                && core.peek(|i| i.device.holds_sheet(&BlattId::own(g))).unwrap_or(false)
+                // (one that is shown stays while its marks are fetched anew)
+                && (shown.with_untracked(|shown| shown.contains(g)) || core.peek(|i| i.device.holds_sheet(&BlattId::own(g))).unwrap_or(false))
         };
         let mut ready: Vec<GebietId> = held.with_untracked(|held| held.iter().filter(|g| here(g)).cloned().collect());
         // (in an order of their own: which was looked at last is no reason to make the tiles anew)
@@ -179,11 +184,13 @@ mod tests {
 
     #[test]
     fn only_what_is_on_the_screen_and_nothing_from_afar() {
-        let near = Bounds { min: [1.5, 0.2], max: [3.5, 0.4] };
+        let near = (Bounds { min: [1.5, 0.2], max: [3.5, 0.4] }, 16.0);
         assert_eq!(on_screen(&row(100), &near), Wish::These(ids(&["g001", "g002", "g003"])));
-        let far = Bounds { min: [-1.0, -1.0], max: [200.0, 2.0] };
+        let far = (Bounds { min: [-1.0, -1.0], max: [200.0, 2.0] }, 12.0);
         assert_eq!(on_screen(&row(AT_MOST), &far), Wish::These(row(AT_MOST).into_iter().map(|(g, _)| g).collect()));
         assert_eq!(on_screen(&row(AT_MOST + 1), &far), Wish::TooFar);
+        // where the map draws no house, few Gebiete are too far away as well
+        assert_eq!(on_screen(&row(3), &(far.0, 11.9)), Wish::TooFar);
     }
 
     #[test]

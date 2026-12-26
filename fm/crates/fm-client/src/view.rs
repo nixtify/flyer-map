@@ -144,6 +144,11 @@ impl Device {
         self.base.sheets.contains_key(blatt)
     }
 
+    /// Is there a mark of this device in it that the copy does not hold yet?
+    pub fn pending_in(&self, blatt: &BlattId) -> bool {
+        self.overlay.marks.contains_key(blatt)
+    }
+
     /// Another number once a status in this sheet may have changed: who shows many sheets looks only at those that did.
     pub fn turn(&self, blatt: &BlattId) -> u64 {
         self.turns.of(blatt)
