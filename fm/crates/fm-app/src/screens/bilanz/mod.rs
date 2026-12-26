@@ -22,14 +22,20 @@ pub(crate) fn moment(ms: u64) -> Moment {
 thread_local! {
     /// The task looked at last: the pages of the Bilanz go on with it.
     static AUFGABE: Cell<Option<Aufgabe>> = const { Cell::new(None) };
-    /// The Gebiet whose timeline stood beside the feed: the feed comes back with it.
-    static GEBIET: RefCell<Option<GebietId>> = const { RefCell::new(None) };
+    /// The Gebiet chosen to stand beside the feed, and the one the person worked in then.
+    static GEBIET: RefCell<Option<(GebietId, Option<GebietId>)>> = const { RefCell::new(None) };
 }
 
 /// The task to begin with: the one looked at last, else the one that is going on (Verteilen, when both are).
 fn begin_with(world: &World) -> Aufgabe {
     let collects = world.rahmen.runs(Aufgabe::Einsammeln) && !world.rahmen.runs(Aufgabe::Verteilen);
     AUFGABE.get().unwrap_or(if collects { Aufgabe::Einsammeln } else { Aufgabe::Verteilen })
+}
+
+/// The Gebiet the feed comes back with: the chosen one, until the person works somewhere else.
+fn gebiet_to_begin_with(working: Option<GebietId>) -> Option<GebietId> {
+    let chosen = GEBIET.with_borrow(|g| g.clone().filter(|(_, then)| working.is_none() || *then == working).map(|(chosen, _)| chosen));
+    chosen.or(working)
 }
 
 /// Which of the two tasks.

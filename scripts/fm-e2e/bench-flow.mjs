@@ -2473,6 +2473,16 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await feed();
   await beside.locator('.zeit-plus').first().waitFor();
   ok((await chosen()).join() === 'Nordstadt', 'bilanz desktop: the Gebiet one works in stands beside the feed');
+  await row('Südviertel').click();
+  await beside.locator('h3', { hasText: 'Südviertel' }).waitFor();
+  await beside.locator('button.zeit').first().click();
+  await page.locator('.lauf-sheet').waitFor();
+  await page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).click();
+  await beside.waitFor();
+  ok((await chosen()).join() === 'Südviertel', 'bilanz desktop: what was chosen while working comes back from its Lauf');
+  await row('Nordstadt').click();
+  await beside.locator('h3', { hasText: 'Nordstadt' }).waitFor();
+  await beside.locator('.zeit-plus').first().waitFor();
   await page.locator('.bench').getByRole('button', { name: 'Fertig' }).click();
   await page.locator('.bench').waitFor({ state: 'detached' });
   await page.waitForTimeout(1000);

@@ -1,6 +1,6 @@
 //! The feed: how far all are together, and every Gebiet with its ended Läufe. A tap opens the timeline of a Gebiet; on a desktop that stands beside
 //! the feed, and the map shows the Gebiet.
-use super::{begin_with, moment, AufgabeChoice, Stand, Zeitleiste, GEBIET};
+use super::{begin_with, gebiet_to_begin_with, moment, AufgabeChoice, Stand, Zeitleiste, GEBIET};
 use crate::{
     app::{
         actions, rights,
@@ -52,8 +52,7 @@ pub fn Fortschritt(core: Core, ui: Ui) -> impl IntoView {
     let rows = Memo::new(move |_| info.with(|s| s.as_ref().map(|s| s.rows.clone().fitting(&query.get())).unwrap_or_default()));
     let (open, done) = (Memo::new(move |_| rows.with(|r| r.open.clone())), Memo::new(move |_| rows.with(|r| r.done.clone())));
     let beside = ui.form.get_untracked() == Form::Desktop;
-    // (who works in a Gebiet begins with that one: the map stays where they are)
-    let wanted = RwSignal::new(ui.working.get_untracked().or_else(|| GEBIET.with_borrow(Option::clone)));
+    let wanted = RwSignal::new(gebiet_to_begin_with(ui.working.get_untracked()));
     let chosen = Memo::new(move |_| {
         let row = |s: &Seen| s.rows.chosen(wanted.get().as_ref()).map(|row| (row.blatt.clone(), row.name.clone()));
         beside.then(|| info.with(|s| s.as_ref().and_then(row))).flatten()
@@ -70,7 +69,7 @@ pub fn Fortschritt(core: Core, ui: Ui) -> impl IntoView {
     });
     let choose = Callback::new(move |blatt: BlattId| {
         if beside {
-            GEBIET.set(Some(blatt.gebiet.clone()));
+            GEBIET.set(Some((blatt.gebiet.clone(), ui.working.get_untracked())));
             wanted.set(Some(blatt.gebiet));
         } else {
             ui.show(Place::Verlauf(blatt));
