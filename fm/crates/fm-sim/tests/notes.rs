@@ -1,5 +1,6 @@
 //! Who reads the notes of a Gebiet when helpers come and go. The big storms rarely hit the moment that counts, so this one is narrow: one phone, one
 //! Gebiet, twelve notes, and between them everything that can come too late: beats that are lost, crashes, sheets and snapshots still on the way.
+//! The wires are its own and not those of `Sim`: there every answer has a delay, here the dice say which one comes next, and that is what hits it.
 use fm_aktion::{Aktion, Channel, Config as ServerConfig, Fault, MemJournal, Out, Read};
 use fm_client::{Config, Device, Do, StoredBase, StoredOutbox};
 use fm_domain::{BlattId, Body, Caller, Frame, Limits, NoteId, NoteIn, Reason, Sheet};
@@ -33,6 +34,9 @@ struct Narrow {
     disk: (StoredOutbox, Option<StoredBase>),
     rng: Rng,
     commands: u64,
+    laeufe: u64,
+    /// The person has the Gebiet open, so the phone must hold its sheet in the end.
+    open: bool,
 }
 
 fn frame() -> Frame {
@@ -42,7 +46,9 @@ fn frame() -> Frame {
 impl Narrow {
     /// The phone is connected and has the Gebiet open.
     fn new(seed: u64, who: Caller) -> Narrow {
-        let config = ServerConfig { ring: 64, save_every: 5, part_bytes: 600, ..ServerConfig::default() };
+        // every fourth server forgets so fast that catching up takes a snapshot
+        let ring = if seed.is_multiple_of(4) { 4 } else { 64 };
+        let config = ServerConfig { ring, save_every: 5, part_bytes: 600, ..ServerConfig::default() };
         let mut server = Aktion::open(MemJournal::default(), frame(), config).unwrap();
         for (i, body) in furniture().into_iter().enumerate() {
             server.submit(0, &admin(), command(&format!("f{i}"), body), NOW);
@@ -63,6 +69,8 @@ impl Narrow {
             disk: Default::default(),
             rng: Rng(seed * 104_729 + 1),
             commands: 0,
+            laeufe: 0,
+            open: true,
         };
         sim.calm(30);
         let todo = sim.device.open(&blatt("h1"), sim.now);
@@ -87,7 +95,10 @@ impl Narrow {
                 Do::Send(message) if self.conn.is_some() => self.up.push_back(message),
                 Do::FetchSnapshot => self.asked.push_back(None),
                 Do::FetchSheet(id) => self.asked.push_back(Some(id)),
-                Do::SaveOutbox => self.disk.0 = self.device.outbox().clone(),
+                Do::SaveOutbox => {
+                    let copy = self.disk.1.as_ref().map_or(0, |base| base.cursor);
+                    self.disk.0 = self.device.outbox().keeping(&self.disk.0.settling, copy);
+                }
                 // the base is saved now and then only, so what a crash leaves may be old
                 Do::SaveBase if self.rng.chance(70) => self.disk.1 = Some(self.device.base().clone()),
                 _ => {}
@@ -215,7 +226,8 @@ impl Narrow {
     /// One thing happens, any thing.
     fn step(&mut self) {
         let (me, other) = (self.who.clone(), helper("heidi"));
-        let lauf = format!("s{}", self.commands);
+        self.laeufe += 1;
+        let lauf = format!("s{}", self.laeufe);
         match self.rng.below(100) {
             0..=9 => self.elsewhere(&me, collect(&lauf, "h1")),
             10..=19 => self.elsewhere(&me, release("h1")),
@@ -253,13 +265,17 @@ impl Narrow {
                 self.cut();
                 self.asked.clear();
                 self.answers.clear();
+                // what was open is remembered with the base
                 self.device = Device::new(frame(), self.who.clone(), "dev", Config::default(), self.disk.1.clone(), Some(self.disk.0.clone()), self.now);
+                self.open = self.device.opened().contains(&blatt("h1"));
             }
             98 => {
+                self.open = false;
                 let todo = self.device.close(&blatt("h1"));
                 self.run(todo);
             }
             99 => {
+                self.open = true;
                 let todo = self.device.open(&blatt("h1"), self.now);
                 self.run(todo);
             }
@@ -268,11 +284,14 @@ impl Narrow {
     }
 
     /// Once it is calm the phone shows the notes the server would give this person now: none too many, none missing. Whether they may read them;
-    /// `None` when the sheet is not open.
+    /// `None` when the person closed the Gebiet.
     fn prove(&mut self, seed: u64) -> Option<bool> {
         self.calm(25);
         assert!(self.device.is_live(), "seed {seed}: connected again");
-        let shown = self.device.sheet(&blatt("h1"))?;
+        if !self.open {
+            return None;
+        }
+        let shown = self.device.sheet(&blatt("h1")).unwrap_or_else(|| panic!("seed {seed}: the Gebiet is open and the phone does not hold it"));
         let page = self.server.sheet(&self.who, &blatt("h1"), self.now).unwrap().page().unwrap();
         let reads = page.notes;
         let mut right = Sheet::default();
@@ -312,7 +331,8 @@ fn storms(seeds: impl Iterator<Item = u64>) -> (u32, u32) {
 
 #[test]
 fn a_phone_shows_the_notes_its_person_may_read_and_no_others() {
-    // among these are two that hit it when coming and leaving would no longer count as a change of rights (`fm_domain::handle`): it is rare
+    // It is rare: without coming and leaving as a change of rights (`comes_or_leaves` in `fm_domain::handle`) seed 1090 fails, and one more of these.
+    // Whoever changes a step moves that: take the rule out once to see that some seed here still fails.
     let (readable, hidden) = storms(1_000..2_000);
     assert!(readable > 200 && hidden > 200, "both happened often: {readable} times to be read, {hidden} times not");
 }
