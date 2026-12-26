@@ -483,9 +483,11 @@ await lea.context.unroute(/\/v7\/karte\/s\//);
 const cellsOf = {};
 const onList = async (r) => { if (r.url().includes('/v7/karte/b/') && r.ok()) Object.assign(cellsOf, (await r.json()).cells); };
 lea.page.on('response', onList);
-let ups = 0;
 const askedThen = asked.length;
-await lea.context.route(/\/v7\/pieces\//, (route) => busy('up', async () => { await sleep(ups++ === 0 ? 1200 : 400); await route.continue(); }));
+await lea.context.route(/\/v7\/pieces\//, (route) => busy('up', async () => {
+  await sleep(route.request().url().endsWith(cellsOf[PREPARED.first].name) ? 1200 : 400);
+  await route.continue();
+}));
 const twin = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [
   command({ t: 'gebiet', gebiet: { id: 'doppelhof', art: 'austeilen', gruppe: 'nord', name: 'Doppelhof', ring: PREPARED.wide[1], base_rev: 0 } }),
 ] } });
