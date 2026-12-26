@@ -8,7 +8,7 @@ use crate::{
     ui::*,
 };
 use fm_bilanz::{houses, verlauf, Groesse};
-use fm_domain::{Action, BlattId, Sheet};
+use fm_domain::{Action, BlattId, GebietId, Sheet};
 use leptos::prelude::*;
 
 #[derive(Clone, PartialEq)]
@@ -72,14 +72,26 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
     .flatten()
 }
 
-/// The page holds the marks of the Gebiet while it is open, unless something else holds them anyway or they are not for this person.
+/// The page holds the marks of the Gebiet while it is open, unless something else holds them anyway or they are not for this person. Who stops
+/// working there lets go of them: then the page takes them.
 pub fn hold(core: Core, ui: Ui, blatt: BlattId) {
-    if !core.peek(|i| !i.device.opened().contains(&blatt) && i.device.may_in(Action::Read, &blatt, crate::core::now())).unwrap_or(false) {
-        return;
-    }
-    core.open_blatt(&blatt);
+    let held = StoredValue::new(false);
+    let works_there = {
+        let blatt = blatt.clone();
+        move |working: Option<GebietId>| working.is_some_and(|g| BlattId::own(&g) == blatt)
+    };
+    Effect::new({
+        let blatt = blatt.clone();
+        move |_| {
+            ui.working.track();
+            if core.peek(|i| !i.device.opened().contains(&blatt) && i.device.may_in(Action::Read, &blatt, crate::core::now())).unwrap_or(false) {
+                core.open_blatt(&blatt);
+                held.set_value(true);
+            }
+        }
+    });
     on_cleanup(move || {
-        if ui.working.get_untracked().map(|g| BlattId::own(&g)).as_ref() != Some(&blatt) {
+        if held.get_value() && !works_there(ui.working.get_untracked()) {
             core.close_blatt(&blatt);
         }
     });

@@ -52,7 +52,8 @@ pub fn Fortschritt(core: Core, ui: Ui) -> impl IntoView {
     let rows = Memo::new(move |_| info.with(|s| s.as_ref().map(|s| s.rows.clone().fitting(&query.get())).unwrap_or_default()));
     let (open, done) = (Memo::new(move |_| rows.with(|r| r.open.clone())), Memo::new(move |_| rows.with(|r| r.done.clone())));
     let beside = ui.form.get_untracked() == Form::Desktop;
-    let wanted = RwSignal::new(GEBIET.with_borrow(Option::clone));
+    // (who works in a Gebiet begins with that one: the map stays where they are)
+    let wanted = RwSignal::new(ui.working.get_untracked().or_else(|| GEBIET.with_borrow(Option::clone)));
     let chosen = Memo::new(move |_| {
         let row = |s: &Seen| s.rows.chosen(wanted.get().as_ref()).map(|row| (row.blatt.clone(), row.name.clone()));
         beside.then(|| info.with(|s| s.as_ref().and_then(row))).flatten()
@@ -62,7 +63,9 @@ pub fn Fortschritt(core: Core, ui: Ui) -> impl IntoView {
         if let Some(gebiet) = shown.get() {
             actions::show_gebiet(core, ui, &gebiet);
             // the first one stays too when others get before it
-            wanted.set(Some(gebiet));
+            if wanted.with_untracked(Option::is_none) {
+                wanted.set(Some(gebiet));
+            }
         }
     });
     let choose = Callback::new(move |blatt: BlattId| {

@@ -2413,7 +2413,13 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
 {
   const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion');
   const beside = page.locator('.bilanz-daneben');
-  const middle = () => page.evaluate(() => { const { lng, lat } = window.__fmMap.getCenter(); return [lng, lat]; });
+  // between which of the two edges (the rail, the sheet) the Nordstadt lies, in pixels from each
+  const room = () => page.evaluate(() => {
+    const m = window.__fmMap;
+    const xs = m.getSource('fm-areas').serialize().data.features.find((f) => f.properties.key === 'nordstadt').geometry.coordinates[0].map((p) => m.project(p).x);
+    const edge = (sel) => document.querySelector(sel).getBoundingClientRect();
+    return [Math.min(...xs) - edge('.rail-nav').right, edge('.sheet.open').left - Math.max(...xs)].map(Math.round);
+  });
   const chosen = () => page.locator('.bilanz .list-item[aria-current="true"] .list-headline').allTextContents();
   const row = (name) => page.locator('.bilanz .list-item', { hasText: name });
   const feed = async () => {
@@ -2428,15 +2434,15 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   ok((await chosen()).join() === first && first === await page.locator('.bilanz .list-headline').first().textContent(), `bilanz desktop: the first Gebiet stands beside the feed (${first})`);
   ok(await page.locator('.panel').count() === 0, 'bilanz desktop: the list makes room');
   await page.waitForTimeout(1200);
-  const before = await middle();
-  const other = first === 'Südviertel' ? 'Nordstadt' : 'Südviertel';
+  const before = await room();
+  const other = 'Nordstadt';
   await row(other).click();
   await beside.locator('h3', { hasText: other }).waitFor();
   await beside.locator('.zeit').first().waitFor();
   await page.waitForTimeout(1200);
-  const after = await middle();
+  const after = await room();
   ok((await chosen()).join() === other && await page.locator('.bilanz .list-item').count() === 4, `bilanz desktop: a click changes the Gebiet beside the feed, which stays (${other})`);
-  ok(Math.hypot(after[0] - before[0], after[1] - before[1]) > 0.0005, `bilanz desktop: the map goes to it (${before} to ${after})`);
+  ok(Math.min(...before) < 0 && Math.min(...after) >= 0, `bilanz desktop: the map shows it between the rail and the feed (${before} to ${after})`);
   const free = await page.evaluate(() => { const [sheet, top] = ['.sheet.open', '.top'].map((s) => document.querySelector(s).getBoundingClientRect()); return sheet.left - top.right; });
   ok(free >= 0, `bilanz desktop: the search stays free (${free} px)`);
   await beside.locator('button.zeit').first().click();
@@ -2454,6 +2460,23 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
       await feed();
     }
   }
+  await feed();
+  const search = page.locator('.top .searchbar input');
+  await search.click();
+  await search.fill('Gebiete');
+  await page.locator('.search-results .list-item', { hasText: 'Gebiete' }).first().click();
+  ok(await page.locator('.panel').waitFor({ timeout: 4000 }).then(() => true, () => false), 'bilanz desktop: the search goes to the list too');
+  // who works in a Gebiet sees that one first, and its shares stay when the work is done
+  await page.locator('.panel .list-item', { hasText: 'Nordstadt' }).click();
+  await page.locator('.sheet.open').getByRole('button', { name: 'Hier verteilen' }).click();
+  await page.locator('.bench').waitFor();
+  await feed();
+  await beside.locator('.zeit-plus').first().waitFor();
+  ok((await chosen()).join() === 'Nordstadt', 'bilanz desktop: the Gebiet one works in stands beside the feed');
+  await page.locator('.bench').getByRole('button', { name: 'Fertig' }).click();
+  await page.locator('.bench').waitFor({ state: 'detached' });
+  await page.waitForTimeout(1000);
+  ok(await beside.locator('.zeit-plus').count() === 5, `bilanz desktop: the shares stay after the work there (${await beside.textContent()})`);
   ok(errors.length === 0, `bilanz desktop: no errors: ${errors.join(' | ')}`);
   await context.close();
 }

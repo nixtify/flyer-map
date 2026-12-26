@@ -48,10 +48,6 @@ pub fn NavRail(ui: Ui) -> impl IntoView {
                         ui.studio.set(false);
                     } else {
                         crate::screens::topbar::open_studio(ui, tab);
-                        if !untrack(|| ui.list_shown()) {
-                            // the feed stands in its place
-                            ui.close();
-                        }
                     }
                 }
             />
