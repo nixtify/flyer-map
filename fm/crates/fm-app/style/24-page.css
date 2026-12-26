@@ -32,7 +32,7 @@
 .act.main { padding-inline: min(1.125rem, 5vw); background: var(--primary); color: var(--on-primary); --ink: var(--on-primary); }
 .act.danger { color: var(--error); --ink: var(--error); }
 .act:disabled { opacity: 0.38; pointer-events: none; }
-.page-back .icon, .act .icon { width: 1.5rem; height: 1.5rem; }
+.page-back .icon, .act .icon { width: min(1.5rem, 9vw); height: min(1.5rem, 9vw); }
 :is(.sheet, .panel) .acts { background: var(--surface-high); }
 /* the list while a house lies on the map (screens/shell.rs) */
 .under.aside { visibility: hidden; }

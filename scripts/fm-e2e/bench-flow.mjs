@@ -1017,7 +1017,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 17. inviting (FEATURES.md P5): the team page lists people and open invitations; its plus opens one screen with the whole choice to be seen
+// 17. inviting (FEATURES.md P5): the team page lists people and open invitations and leads to one screen with the whole choice to be seen
 //     (whom, where to, how long), said in a sentence. The link is made when it is first shared, copied or shown, once per choice.
 {
   const { context, page, errors } = await open(360, 740, 'Leitung der Aktion');
@@ -1124,6 +1124,35 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   ok(await openOnes.count() === before + 2, 'invite: withdrawn');
   ok(errors.length === 0, `invite: no errors: ${errors.join(' | ')}`);
   await context.close();
+  // on a computer the map and the list stay in reach beside it: something else opened over the QR code leads back to it, and a link that is
+  // withdrawn or changed in the list is not shown or handed on any longer
+  {
+    const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion');
+    await page.locator('.rail-nav').getByRole('button', { name: 'Team' }).click();
+    await page.locator('.panel').getByRole('button', { name: 'Einladen' }).click();
+    const sheet = page.locator('.sheet.open');
+    await sheet.getByRole('radio', { name: 'Süd' }).click();
+    await sheet.getByRole('button', { name: 'QR-Code zeigen' }).click();
+    const code = page.locator('.invite-code');
+    const first = await code.textContent();
+    await page.getByRole('button', { name: 'Markieren' }).click();
+    await page.locator('.marker-card').getByRole('button', { name: /^Am Hang/ }).click();
+    await page.locator('.marker-card').getByRole('button', { name: /^Lauf starten/ }).click();
+    await page.waitForTimeout(300);
+    ok(await code.count() === 0, 'invite, wide: another place over the QR code');
+    await sheet.getByRole('button', { name: 'Zurück' }).click();
+    await page.waitForTimeout(300);
+    ok(await code.count() === 1 && await code.textContent() === first && await says(page) === 'Mitglieder in Süd, 1 Woche gültig', `invite, wide: back at the same QR code (${await says(page)})`);
+    const open1 = page.locator('.panel ul[aria-label="Offene Einladungen"] .list-item');
+    const rows = await open1.count();
+    await open1.filter({ hasText: 'Süd' }).first().getByRole('button', { name: 'Einladung zurückziehen' }).click();
+    await page.waitForTimeout(400);
+    ok(await open1.count() === rows - 1 && await code.count() === 0 && await says(page) === 'Mitglieder in Süd, 1 Woche gültig' && await page.locator('.invite [role="radiogroup"]').count() > 0, 'invite, wide: withdrawn, its code is gone and the choice is there');
+    await sheet.getByRole('button', { name: 'QR-Code zeigen' }).click();
+    ok(await code.textContent() !== first, 'invite, wide: the next link is a new one');
+    ok(errors.length === 0, `invite, wide: no errors: ${errors.join(' | ')}`);
+    await context.close();
+  }
   // a Gruppenleitung hands out members and viewers of the own Gruppe only
   const lead = await open(390, 844, 'Gruppenleitung');
   await openInvite(lead.page);

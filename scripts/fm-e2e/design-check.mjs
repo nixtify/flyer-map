@@ -236,7 +236,7 @@ async function helpViews(page, tag, words) {
 }
 
 // inviting on the smallest screen, and with large letters on a common one: two tiles beside each other instead of four, nothing cut off
-for (const [width, height, letters] of [[320, 568, 16], [360, 780, 24]]) {
+for (const [width, height, letters] of [[320, 568, 16], [360, 780, 24], [320, 640, 24], [568, 320, 16], [780, 360, 16]]) {
   const { context, page } = await open(width, height, 'Leitung der Aktion', false);
   await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, letters);
   const tag = `${width}, letters ${letters}`;

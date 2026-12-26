@@ -96,6 +96,7 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
 pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     // a new outline of a Gebiet ends with the drawing (P4)
     crate::app::reshape::watch(ui);
+    crate::app::inviting::watch(ui);
     // the screen stays on while marking, as long as that is wanted (P1, as v5)
     Effect::new(move |_| crate::platform::keep_awake(ui.awake.get() && ui.working.with(Option::is_some)));
     // diagnose mode (`?diag=1` or kept on): the readout on the map, and with `?diag=1` the panel once at the start (as v5)

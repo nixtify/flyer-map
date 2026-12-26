@@ -154,7 +154,6 @@ fn hand(core: Core, ui: Ui, way: Way) -> Act {
 pub fn Einladen(core: Core, ui: Ui) -> impl IntoView {
     let inviting = ui.inviting;
     inviting.open(core);
-    on_cleanup(move || inviting.leave(ui));
     let whom = untrack(|| inviting.whom());
     if whom.is_empty() {
         return view! { <Empty icon=IconName::Lock title=t().allgemein_einladen() text=t().einladen_niemanden() /> }.into_any();
@@ -194,10 +193,15 @@ pub fn Einladen(core: Core, ui: Ui) -> impl IntoView {
 #[component]
 pub fn EinladenQr(core: Core, ui: Ui) -> impl IntoView {
     let inviting = ui.inviting;
-    on_cleanup(move || inviting.leave(ui));
+    // no link any more (the invitation was withdrawn in the list beside it): back to the choice
+    Effect::new(move |_| {
+        if inviting.ready().is_none() {
+            ui.show(Place::Invite);
+        }
+    });
     let code = move || inviting.ready().map(|invite| display_code(&invite.code));
     view! {
-        <div class="stack invite">
+        <div class="stack invite invite-qr">
             <Says inviting=inviting />
             {move || code().map(|code| {
                 let copied = code.clone();

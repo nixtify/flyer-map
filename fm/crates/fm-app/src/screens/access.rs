@@ -41,6 +41,9 @@ pub fn OpenInvites(core: Core, ui: Ui, list: RwSignal<Vec<Person>>, invites: RwS
     let save = move || {
         let Some((id, _)) = changing.get_untracked() else { return };
         changing.set(None);
+        if days.get_untracked().is_some() {
+            ui.inviting.forget(&id);
+        }
         ask(core, ui, list, invites, PeopleAsk::Change { id, label: name.get_untracked().trim().to_string(), valid_days: days.get_untracked() }, "Geändert");
     };
     const HOLDS: [(Option<u32>, &str); 5] = [(None, "Wie bisher"), (Some(1), "1 Tag"), (Some(3), "3 Tage"), (Some(7), "1 Woche"), (Some(28), "4 Wochen")];
@@ -89,7 +92,10 @@ pub fn OpenInvites(core: Core, ui: Ui, list: RwSignal<Vec<Person>>, invites: RwS
                                     let invite = invite.clone();
                                     view! { <IconButton icon=IconName::Send label="Einladung teilen" on_click=move |()| hand_on(ui, &invite, Way::Share) /> }
                                 })}
-                                <IconButton icon=IconName::Trash label="Einladung zurückziehen" on_click=move |()| ask(core, ui, list, invites, PeopleAsk::Withdraw { id: id.clone() }, "Zurückgezogen") />
+                                <IconButton icon=IconName::Trash label="Einladung zurückziehen" on_click=move |()| {
+                                    ui.inviting.forget(&id);
+                                    ask(core, ui, list, invites, PeopleAsk::Withdraw { id: id.clone() }, "Zurückgezogen")
+                                } />
                             </span>
                         </li>
                     }

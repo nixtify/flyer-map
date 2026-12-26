@@ -45,7 +45,7 @@ pub struct Inviting {
     /// The links made so far: who goes back to a choice hands on the same one.
     made: RwSignal<Vec<(Offer, Invite)>>,
     pub busy: RwSignal<bool>,
-    /// Counts the times it was left: an answer for an earlier time does nothing any more.
+    /// Counts the times it was over: an answer for an earlier time does nothing any more.
     round: StoredValue<u32>,
 }
 
@@ -64,6 +64,21 @@ impl Default for Inviting {
     }
 }
 
+fn is_inviting(place: &Place) -> bool {
+    matches!(place, Place::Invite | Place::InviteQr)
+}
+
+/// The choice and its links last as long as one of the two screens is open or lies on the way back (beside the map something else can be
+/// opened over it).
+pub fn watch(ui: Ui) {
+    Effect::new(move |_| {
+        if !ui.place.with(|p| p.as_ref().is_some_and(is_inviting)) && !ui.trail.with(|t| t.iter().any(is_inviting)) {
+            ui.inviting.clear();
+        }
+    });
+    on_cleanup(move || ui.inviting.clear());
+}
+
 impl Inviting {
     /// Its screen opens: from the start, or where the person was when they come back from the QR code.
     pub fn open(self, core: Core) {
@@ -75,11 +90,7 @@ impl Inviting {
         }
     }
 
-    /// One of its screens closed. Unless the other one is open now, all of it is over.
-    pub fn leave(self, ui: Ui) {
-        if ui.place.with_untracked(|p| matches!(p, Some(Place::Invite | Place::InviteQr))) {
-            return;
-        }
+    fn clear(self) {
         self.targets.set(Vec::new());
         self.tapped.set_value(None);
         self.days.set(HOLDS);
@@ -122,6 +133,11 @@ impl Inviting {
         self.made.with(|all| all.iter().find(|(o, _)| *o == now).map(|(_, invite)| invite.clone()))
     }
 
+    /// The invitation was withdrawn or holds for another time now: its link is no longer the one for the choice.
+    pub fn forget(self, id: &str) {
+        self.made.update(|all| all.retain(|(_, invite)| invite.id != id));
+    }
+
     pub fn choose_who(self, who: Who) {
         self.who.set(who);
         self.place.set(untrack(|| self.tapped.with_value(|was| start_at(&self.there(), was.as_ref()))));
@@ -138,7 +154,7 @@ impl Inviting {
         let round = self.round.get_value();
         self.busy.set(true);
         core.invite(wanted.clone(), move |answer| {
-            // (its screen may be closed by now)
+            // (it may be over by now)
             if self.round.get_value() != round {
                 return;
             }
@@ -150,8 +166,8 @@ impl Inviting {
                         all.retain(|(o, _)| *o != wanted);
                         all.push((wanted, invite.clone()));
                     });
-                    // (something else was chosen meanwhile: this link waits until it is wanted)
-                    if still {
+                    // (something else was chosen or opened meanwhile: this link waits until it is wanted)
+                    if still && ui.place.with_untracked(|p| p.as_ref().is_some_and(is_inviting)) {
                         then(invite);
                     }
                 }
