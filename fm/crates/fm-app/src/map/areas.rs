@@ -116,8 +116,9 @@ impl Told {
     fn follow(mut self, map: &MlMap, at: (u32, Arc<Vec<Outline>>), levels: &Levels, on: Option<GebietId>, c: &Colors) -> Told {
         let same = self.outlines.as_ref().is_some_and(|(epoch, o)| *epoch == at.0 && Arc::ptr_eq(o, &at.1));
         if !same {
-            // a new style forgot everything, new outlines may have new keys: all of it once
-            self = Told::default();
+            // new outlines may have new keys: all of it once. The pictures of the signs the map still has, unless the style is a new one
+            let signs = self.outlines.filter(|(epoch, _)| *epoch == at.0).map(|_| self.signs).unwrap_or_default();
+            self = Told { signs, ..Told::default() };
             measure::feed(map, AREAS, &areas(&at.1));
             levels.values().for_each(|p| self.signs.draw(map, *p, c));
             measure::feed(map, SIGNS, &signs::data(&spots(&at.1), levels));
