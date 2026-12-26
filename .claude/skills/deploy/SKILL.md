@@ -10,8 +10,8 @@ Normalerweise nicht nötig: Jeder Merge in `main` geht von selbst auf Stabil (`d
 Unstable, sobald „Prüfen“ grün ist (`unstable.yml`). Was wo läuft und warum, steht in `docs/ARCHITEKTUR.md` §4.5. Dieser Ablauf ist für
 Ausliefern und Zurückgehen von Hand.
 
-Ziele sind immer und nur `flyer-map-8` und `flyer-map-8-unstable`. Produktion, Version 7 und alte Instanzen werden nie berührt
-(`docs/MANIFEST-TECHNIK.md` §6). Der erste Lauf legt Datenbank und Kartenspeicher leer an.
+Ziele sind immer und nur `flyer-map-8` und `flyer-map-8-unstable`, für Kartendateien `flyer-map-8-unstable-karten`.
+Produktion, Version 7 und alte Instanzen werden nie berührt (`docs/MANIFEST-TECHNIK.md` §6). Der erste Lauf legt Datenbank und Kartenspeicher leer an.
 
 ## Stabil ausliefern
 
@@ -33,6 +33,18 @@ Einen älteren Lauf von „Prüfen“ (höchstens sieben Tage alt) auf Unstable 
 gh api repos/nixtify/flyer-map/actions/workflows/unstable.yml/dispatches -f ref=main -f 'inputs[run]=…'
 ```
 
+## Karten ausliefern
+
+Bereitet die Karte der Orte aus dem Repo-Secret `FM8_KARTEN_ORTE` auf und legt sie auf `flyer-map-8-unstable-karten` ab
+(`docs/ARCHITEKTUR.md` §5):
+
+```bash
+gh api repos/nixtify/flyer-map/actions/workflows/karten.yml/dispatches -f ref=main -f 'inputs[link]=unstable'
+```
+
+Beim ersten Mal danach die App auf demselben Link neu ausliefern, erst dann ist sie mit dem Karten-Worker verbunden. `link=stable` legt
+`flyer-map-8-karten` an und braucht vorher ein eigenes Ja des Eigentümers. Orte nie in Eingaben, Commits, Logs oder Pull Requests nennen.
+
 ## Zurück zur vorigen Version
 
 ```bash
@@ -50,6 +62,8 @@ normal ausliefern.
 
 Der Workflow braucht das Repo-Secret `FM8_CLOUDFLARE_API_TOKEN` (Cloudflare: Workers Scripts, D1 und Workers KV bearbeiten). Fehlt es, liefert er
 nichts aus und sagt das als Warnung im Lauf. Setzen kann es nur der Eigentümer: GitHub, Settings, Secrets and variables, Actions.
+
+`FM8_KARTEN_ORTE` trägt nur der Eigentümer ein, eine Zeile je Ort. Die Form steht im Kopf von `scripts/fm-karten-build.sh`.
 
 Die zwei Secrets jedes Workers (`SEAL_KEY`, `SETUP_KEY_SHA256`) setzt nur der Eigentümer auf seinem Rechner
 (`SETUP_KEY_FILE=… SECRETS=only scripts/fm-edge-deploy.sh`, für Unstable mit `LINK=unstable` und einer eigenen Schlüsseldatei: das Skript überschreibt eine vorhandene),

@@ -6,6 +6,7 @@ pub mod directory;
 mod ground;
 mod heard;
 mod hosting;
+pub mod meldung;
 pub(crate) mod net;
 pub mod passkey;
 mod prepared;
@@ -434,6 +435,20 @@ impl Core {
         self.act(body);
         self.keep_ground(gebiet, named.iter().map(|(n, _)| n.clone()).collect(), ground);
         Ok(houses)
+    }
+
+    /// Make an invitation; `done` hears it with its code, or why there is none.
+    pub fn invite(self, offer: fm_protocol::Offer, done: impl FnOnce(Result<fm_protocol::Invite, String>) + 'static) {
+        if self.is_remote() {
+            wasm_bindgen_futures::spawn_local(async move { done(directory::invite(self, offer).await) });
+            return;
+        }
+        let made = INNER.with(|i| match i.borrow_mut().as_mut().map(|inner| &mut inner.server) {
+            Some(Server::Local(local)) => local.invite(offer, now()),
+            _ => Err(Reason::NotFound),
+        });
+        self.rev.update(|r| *r += 1);
+        done(made.map_err(|r| crate::text::t().allgemein_geht_nicht(crate::model::words::reason(&r))));
     }
 
     /// Ask the directory about the people of the Aktion.

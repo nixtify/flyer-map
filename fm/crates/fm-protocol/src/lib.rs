@@ -5,9 +5,10 @@
 //! each other; a change that cannot be made that way raises [`VERSION`].
 mod directory;
 mod frame;
+pub mod meldung;
 mod view;
 
-pub use directory::{code_in, display_code, normalize_code, Invite, People, PeopleAsk, Person, CODE_LEN, CODE_LETTERS};
+pub use directory::{code_in, display_code, normalize_code, Invite, Offer, People, PeopleAsk, Person, CODE_LEN, CODE_LETTERS};
 pub use frame::{ClientFrame, ClientMsg, Online, ProtocolError, Push, Pushed, ServerFrame, ServerMsg, You};
 pub use view::{Catchup, SheetPage, Snapshot};
 
