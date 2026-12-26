@@ -7,7 +7,7 @@ use crate::{
     text::t,
     ui::*,
 };
-use fm_bilanz::{houses, verlauf, Groesse, Progress};
+use fm_bilanz::{houses, verlauf, Groesse};
 use fm_domain::{Action, BlattId, Sheet};
 use leptos::prelude::*;
 
@@ -50,12 +50,7 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
         } else {
             Shares::Offline
         };
-        let stand = i
-            .device
-            .known_tally(blatt)
-            .map(|tally| Progress::of(&tally, houses))
-            .map(|p| if v.meldung.is_some() { p.as_a_whole() } else { p })
-            .filter(|p| p.houses > 0);
+        let stand = crate::model::overview::counted(&i.device, blatt, houses).filter(|p| p.houses > 0);
         Some(Seen {
             // (of a Gebiet without a map only the word is known)
             percent: stand.map(|p| p.percent()).or(v.meldung.map(|_| 100)),
@@ -77,22 +72,18 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
     .flatten()
 }
 
-/// The page holds the marks of the Gebiet while it is open, unless something else holds them anyway or they are not for this person.
-pub fn hold(core: Core, ui: Ui, blatt: BlattId) {
-    if !core.peek(|i| !i.device.opened().contains(&blatt) && i.device.may_in(Action::Read, &blatt, crate::core::now())).unwrap_or(false) {
+/// The page holds the marks of the Gebiet while it is open, unless they are not for this person.
+pub fn hold(core: Core, blatt: BlattId) {
+    if !core.peek(|i| i.device.may_in(Action::Read, &blatt, crate::core::now())).unwrap_or(false) {
         return;
     }
     core.open_blatt(&blatt);
-    on_cleanup(move || {
-        if ui.working.get_untracked().map(|g| BlattId::own(&g)).as_ref() != Some(&blatt) {
-            core.close_blatt(&blatt);
-        }
-    });
+    on_cleanup(move || core.close_blatt(&blatt));
 }
 
 #[component]
 pub fn Zeitleiste(core: Core, ui: Ui, blatt: BlattId) -> impl IntoView {
-    hold(core, ui, blatt.clone());
+    hold(core, blatt.clone());
     let online = crate::platform::online_signal();
     let info = Memo::new(move |_| seen(core, &blatt, online.get()));
     let shares = Memo::new(move |_| info.with(|s| s.as_ref().map_or(Shares::Loading, |s| s.shares)));

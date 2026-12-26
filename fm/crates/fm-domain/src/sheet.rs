@@ -176,6 +176,27 @@ impl Sheet {
         tally
     }
 
+    /// The same with marks laid over it that are not in it yet, at most one for each key; a newer one that is held stands.
+    pub fn tally_with<'a>(&self, over: impl IntoIterator<Item = (&'a Key, &'a OpId, Status)>) -> Tally {
+        let mut tally = self.tally();
+        for (key, op, status) in over {
+            let held = self.marks.get(key);
+            if held.is_some_and(|h| h.op >= *op) {
+                continue;
+            }
+            let count = match key.kind() {
+                Some(EntityKind::House) => &mut tally.houses,
+                Some(EntityKind::Segment) => &mut tally.segments,
+                None => continue,
+            };
+            if let Some(old) = held.filter(|h| !h.removed) {
+                count[old.status.index()] -= 1;
+            }
+            count[status.index()] += 1;
+        }
+        tally
+    }
+
     /// Live marks and notes: the size of the heap a clean-up would remove.
     pub fn counts(&self) -> Counts {
         Counts { marks: self.live_marks().count() as u32, notes: self.notes.values().filter(|n| !n.deleted).count() as u32 }

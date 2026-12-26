@@ -14,20 +14,14 @@ impl Ground {
         Ground { index: Index::new(&field), field, place }
     }
 
-    /// Have the map draw this Gebiet alone, in these statuses (in the order of the field). It asks for its tiles afterwards.
-    pub fn show(&self, houses: &[u8], streets: &[u8]) {
-        self.mark(houses, streets);
-        derive::show(&[self.place]);
-    }
-
     /// Statuses for the tiles made from now on.
     pub fn mark(&self, houses: &[u8], streets: &[u8]) {
         derive::mark(self.place, houses, streets);
     }
 
-    /// Have the map draw no Gebiet.
-    pub fn show_none() {
-        derive::show(&[]);
+    /// Have the map draw these Gebiete and no other. It asks for its tiles afterwards.
+    pub fn show<'a>(grounds: impl IntoIterator<Item = &'a Ground>) {
+        derive::show(&grounds.into_iter().map(|g| g.place).collect::<Vec<_>>());
     }
 }
 

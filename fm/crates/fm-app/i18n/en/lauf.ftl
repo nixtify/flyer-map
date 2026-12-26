@@ -1,0 +1,31 @@
+### The page of a run: its numbers, who may join, and what can be done there.
+
+lauf-weg = No longer there
+lauf-weg-warum = This run no longer exists, or you cannot see it.
+lauf-du = You
+lauf-jemand = Someone from the team
+lauf-haeuser = Houses
+lauf-personen = People
+lauf-online = online now
+lauf-gezaehlt = People counted
+lauf-eine-weniger = One person fewer
+lauf-eine-mehr = One person more
+lauf-wer-wie-viel = Who did how much
+lauf-noch-nichts = Nothing is marked in this run yet.
+lauf-niemand-bekannt = Who marked in this run was not recorded.
+lauf-beitreten = Joining
+lauf-wer-darf = Who may join
+lauf-die-gruppe = Group
+lauf-nur-eingeladen = Invited
+lauf-alle-gruppen = Everyone
+lauf-link-teilen = Share link
+lauf-mitmachen = Join
+lauf-markieren = Mark
+lauf-auf-der-karte = On the map
+lauf-fortsetzen = Resume
+lauf-geht-weiter = The run goes on
+lauf-beenden = End run
+lauf-beenden-frage = End run?
+lauf-beenden-was = Nothing more will count towards this run. The marks stay.
+lauf-beenden-ja = End
+lauf-beendet = Run ended

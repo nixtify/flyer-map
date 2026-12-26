@@ -33,6 +33,17 @@ pub fn Rail(core: crate::core::Core, ui: Ui) -> impl IntoView {
                     pressed=Signal::derive(move || matches!(ui.locate.get(), Locate::Following | Locate::Seeking))
                     on_click=move |()| crate::app::locate::tap(ui)
                 />
+                // the houses of all Gebiete, not only of the one worked in (owner, 2026-12-26)
+                <IconButton
+                    icon=IconName::Eye
+                    label=Signal::derive(move || if ui.all_houses.get() { t().karte_haeuser_aus() } else { t().karte_haeuser_alle() })
+                    pressed=ui.all_houses
+                    on_click=move |()| {
+                        let on = !ui.all_houses.get_untracked();
+                        ui.all_houses.set(on);
+                        crate::platform::set_all_houses_wanted(on);
+                    }
+                />
                 <Show when=move || ui.rotated.get()>
                     <IconButton icon=IconName::Compass label=t().karte_norden() on_click=move |()| ui.camera.set(Some(Camera::North)) />
                 </Show>
