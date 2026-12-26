@@ -99,7 +99,7 @@ const PACE_MS: u32 = 4_000;
 impl Sim {
     /// A furnished Aktion and one phone per person.
     pub fn new(seed: u64, people: Vec<Caller>) -> Sim {
-        let config = Config { ring: 48, save_every: 6, part_bytes: 600, ..Config::default() };
+        let config = Config { ring: 48, save_every: 6, part_bytes: 600, acks_kept: 12, ..Config::default() };
         let mut server = Aktion::open(MemJournal::default(), frame(), config.clone()).expect("open");
         for (i, body) in furniture().into_iter().enumerate() {
             server.submit(0, &admin(), command(&format!("f{i}"), body), NOW);
@@ -277,7 +277,8 @@ impl Sim {
             self.beat = beat.no;
             for entry in beat.entries {
                 if let Event::MarkSet { blatt, key, op, lauf, .. } = entry.event {
-                    self.counted.entry((blatt, key)).or_default().insert(op, lauf);
+                    let put = self.counted.entry((blatt, key)).or_default().insert(op.clone(), lauf.clone());
+                    assert!(put.is_none_or(|before| before == lauf), "the mark {op} was put in one Lauf, and then in another");
                 }
             }
         }

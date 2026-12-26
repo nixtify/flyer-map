@@ -199,6 +199,36 @@ fn an_earlier_end_does_not_take_a_mark_out_of_its_lauf() {
     assert!(!b.sheet("a1").marks.contains_key(&house(1)), "nothing is kept of it");
 }
 
+/// A phone that never got the answer brings its mark again, when the server has forgotten that it answered. By then the mark would be put elsewhere.
+#[test]
+fn a_mark_that_comes_twice_stays_in_the_lauf_it_was_put_in() {
+    let mut b = Bench::furnished();
+    b.now = NOW;
+    b.ok(&lead(), run_start("l1", "a1"));
+    b.now = NOW + 60_000;
+    let twice = done_in("l1", 1, NOW + 50_000, "phone");
+    b.ok(&anna(), twice.clone());
+    b.ok(&lead(), Body::RunEnd { id: l("l1"), at: Some(NOW + 40_000) });
+    assert_eq!(b.ok(&anna(), twice.clone()), (0, 1));
+    b.ok(&lead(), withdraw("l1"));
+    assert_eq!(completed(&b), Vec::<usize>::new());
+    assert_eq!(b.ok(&anna(), twice), (0, 1));
+    assert_eq!(completed(&b), Vec::<usize>::new());
+}
+
+/// Houses added without a network to an ended Lauf that was taken back meanwhile are taken back with it.
+#[test]
+fn what_is_added_late_to_a_lauf_taken_back_is_hidden_with_it() {
+    let mut b = two_laeufe();
+    b.ok(&lead(), withdraw("l2"));
+    b.now = NOW + 9_000;
+    let late = MarkIn { nachtrag: true, ..in_lauf("l2", mark(house(7), Status::Completed, stamp(NOW + 5_000, "phone"))) };
+    b.ok(&anna(), marks("a1", vec![late]));
+    assert_eq!(completed(&b), [1, 3]);
+    b.ok(&lead(), count_again("l2"));
+    assert_eq!(completed(&b), [1, 2, 3, 7]);
+}
+
 /// Two Läufe of one sheet can overlap when one of them was begun without a network. Who was at both has a mark that names neither in the one that counts.
 #[test]
 fn a_mark_from_two_laeufe_at_once_is_in_the_one_that_counts() {

@@ -62,6 +62,10 @@ impl Mark {
         for layer in layers {
             // (what was said in no Lauf is never taken back, a removal least of all: nothing beneath it counts again)
             let cuts = layer.lauf.is_none();
+            // (the same edit once more, put in another Lauf by now: it stays where it was first)
+            if kept.iter().any(|k| k.op == layer.op) {
+                continue;
+            }
             if cuts || !kept.iter().any(|k| k.lauf == layer.lauf) {
                 kept.push(layer);
             }

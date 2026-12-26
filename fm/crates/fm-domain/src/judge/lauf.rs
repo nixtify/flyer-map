@@ -85,8 +85,13 @@ pub fn may_add(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
     if lauf.zurueck.is_some() {
         return Err(Reason::RunEnded);
     }
-    open_to(lauf, &resource, cx)?;
-    cx.require(Action::StartRun, &resource)
+    adds_to(lauf, &resource, cx)
+}
+
+/// The right to that, whatever has become of the Lauf since.
+fn adds_to(lauf: &Lauf, resource: &Resource, cx: &Ctx) -> Result<(), Reason> {
+    open_to(lauf, resource, cx)?;
+    cx.require(Action::StartRun, resource)
 }
 
 pub(super) fn estimate(world: &World, cx: &Ctx, id: &LaufId, ran: u64) -> Result<Judged, Reason> {
@@ -121,7 +126,8 @@ pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resou
     } else if before_its_end {
         open_to(lauf, resource, cx)
     } else {
-        may_add(world, cx, &lauf.id)
+        // (taken back meanwhile: it is in it all the same, and hidden with it)
+        adds_to(lauf, resource, cx)
     };
     (counts.is_ok() && (before_its_end || mark.nachtrag)).then(|| lauf.id.clone())
 }
