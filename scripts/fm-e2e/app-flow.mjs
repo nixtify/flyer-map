@@ -181,7 +181,10 @@ await mio.context.route(/\/v7\/pieces\//, async (r) => { await held; await r.con
 ok(true, 'the code leads right into its Aktion');
 const looked = mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
 await looked.click(); await looked.fill('Lindenweg');
-const missing = await mio.page.locator('.search-none').textContent();
+const none = mio.page.locator('.search-none');
+// (the Gebiete come a moment after the shell: until then there is nothing to be missing)
+await none.filter({ hasText: 'fehlen hier die Adressen' }).waitFor({ timeout: 15000 }).catch(() => {});
+const missing = await none.textContent();
 ok(missing.includes('fehlen hier die Adressen'), `the search says that addresses are still missing (${missing.trim()})`);
 give();
 const turned = await mio.page.waitForSelector('.search-results li:has-text("Lindenweg")', { timeout: 15000 }).then(() => true, () => false);
