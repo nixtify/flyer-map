@@ -1428,7 +1428,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.notes-sheet .list-item').filter({ hasNotText: 'ganzes Gebiet' }).first().locator('.note-open').click();
   await page.locator('.sheet.open').waitFor();
   await page.waitForTimeout(700);
-  const over = await page.evaluate(() => { const top = document.querySelector('.sheet.open').getBoundingClientRect().top; const el = document.elementFromPoint(150, top - 12); return el.closest('.map') ? 'map' : `${el.className || el.tagName} at ${Math.round(top)}`; });
+  // (at the edge: a tall sheet reaches up to the search bar)
+  const over = await page.evaluate(() => { const top = document.querySelector('.sheet.open').getBoundingClientRect().top; const el = document.elementFromPoint(4, top - 12); return el.closest('.map') ? 'map' : `${el.className || el.tagName} at ${Math.round(top)}`; });
   ok(over === 'map' && !await page.locator('.under .page').isVisible(), `notes: over the sheet of a house is the map, not the list that led to it (${over})`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
@@ -2461,7 +2462,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await old.evaluate(() => { const real = self.onmessage; self.onmessage = (e) => (e.data.kind === 'ground' ? setTimeout(() => { throw new Error('gone'); }) : real(e)); });
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
   await page.locator('.page .list-item:has-text("Am Hang")').click();
-  for (let n = 0; n < 2; n++) { await page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click(); await page.waitForTimeout(400); }
+  for (let n = 0; n < 2; n++) { await page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf starten' }).click(); await page.waitForTimeout(400); }
   await page.waitForSelector('.bench');
   ok(await back() > 0 && thread() !== old, 'lost: a Gebiet that was only being opened opens all the same');
   ok(errors.length === 0, `lost: no errors: ${errors.join(' | ')}`);
@@ -2502,19 +2503,19 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const text = await row.textContent();
   ok(/Am Hang/.test(text) && / · \d+:\d\d1 Haus$/.test(text) && !/Person/.test(text), `sonderänderung: finished, on its own in the list (${text})`);
   await row.click();
-  await page.locator('.sheet.open .lauf-sheet').waitFor();
-  const sheet = await page.locator('.sheet.open').textContent();
+  await page.locator('.lauf-sheet').waitFor();
+  const sheet = await page.locator(':is(.sheet.open, .shell ~ .page)').textContent();
   ok(/^Sonderänderung(?! in)/.test(sheet.trim()) && /1Haus/.test(sheet) && !/Personen|Mitmachen|Lauf beenden|Fortsetzen|Link teilen/.test(sheet), 'sonderänderung: its page asks nothing about people');
   // who turns to a Lauf is done putting right
   // (the sheet closes first, then the page under it)
-  for (let n = 0; n < 3 && await page.locator('.page, .sheet.open').count(); n++) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+  for (let n = 0; n < 3 && await page.locator(':is(.page, .sheet.open)').count(); n++) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
   await page.getByRole('button', { name: 'Markieren' }).click();
   await page.locator('.marker-card').getByRole('button', { name: /^Am Hang/ }).click();
   await page.locator('.marker-card').getByRole('button', { name: /^Sonderänderung/ }).click();
   await page.waitForSelector('.bench-paint');
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
   await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item', { hasText: 'Nordstadt' }).click();
-  await page.locator('.sheet.open').getByRole('button', { name: 'Mitmachen' }).click();
+  await page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Mitmachen' }).click();
   await page.waitForTimeout(400);
   await page.getByRole('button', { name: 'Fertig' }).click();
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
@@ -2544,7 +2545,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.mouse.click(...at);
   await page.getByRole('button', { name: 'Läufe', exact: true }).click();
   await page.locator('.panel .list-item', { hasText: 'Sonderänderung' }).first().click();
-  const sheet = page.locator('.sheet.open');
+  const sheet = page.locator(':is(.sheet.open, .shell ~ .page)');
   await sheet.getByRole('button', { name: 'Fertig' }).click();
   await page.waitForTimeout(1200);
   const said = await sheet.textContent();
