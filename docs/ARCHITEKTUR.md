@@ -138,6 +138,22 @@ Gerät (Browser)                                       Cloudflare
 - **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. Passt die Angabe nicht (anderes Gebiet, geschlossen, nach dem Ende), gilt
   die Markierung trotzdem, nur ohne Lauf. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
   berichtigen. Die Häuser eines Laufs zählt `handle` beim Anwenden der Ereignisse mit, über alle Blätter.
+- **Schichten einer Markierung** (`schicht.rs`): Was ein Lauf überschreibt, bleibt darunter liegen, je Lauf eine Schicht, höchstens fünf je Haus. Es gilt die
+  neueste, deren Lauf nicht zurückgenommen ist. Was in keinem Lauf gesagt wurde (auch jedes Entfernen), lässt sich nicht zurücknehmen, also liegt darunter nichts
+  mehr. Eine Markierung, die gegen die eines anderen Laufs verliert, kommt deshalb trotzdem ins Protokoll.
+- **Einen Lauf zurücknehmen, wieder zählen lassen, löschen** (`judge/lauf_pflege.rs`, nur beendet, nur die Leitung): Ein einziges Ereignis (`LaufGilt`) sagt
+  dem Blatt, ob der Lauf zählt, egal wie viele Häuser er hat. Auch das ist ein Register, das spätere Wort gilt, also bleibt verspätet Eintreffendes eines
+  zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Der Befehl zum Löschen sagt selbst, ob die Häuser
+  stehen bleiben oder mitgehen, egal was vorher umgeschaltet war. Gehen sie mit, sind sie endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Mit ihm gehen alle Häuser, die der Server ihm beim Eintreffen zugeordnet hat;
+  ein nachträglich früher gesetztes Ende ändert die Zuordnung nicht, auch ein zweites Eintreffen derselben Markierung nicht. Was erst nach dem Löschen
+  eintrifft und nach seinem Ende markiert wurde, zählt ohne Lauf. Die Statistik lässt zurückgenommene Läufe aus. Zieht ein Haus in ein anderes Gebiet um,
+  nimmt es seine Schichten mit. Der Lauf merkt sich das Blatt (`Lauf.auch`) und wird auch dort zurückgenommen. Aufräumen entfernt auch, was gerade nicht
+  zählt. Die Grenze der Markierungen je Gebiet zählt jede Schicht. Grenzen: Markiert ein Gerät dasselbe Haus ohne Netz in zwei Läufen, kommt nur die letzte
+  Markierung an. Lagen auf einem Haus schon fünf Schichten, ist vergessen, was darunter war. Ist ein Lauf gelöscht, können seine Gäste und die Helfer, die
+  darin gesammelt haben, nichts mehr nachreichen. Hatte ein Gerät dem Sammel-Lauf ohne Netz eine eigene Kennung gegeben, zählt nach dem Löschen Eintreffendes
+  ohne Lauf. „Gebiet fertig“ bleibt stehen, auch wenn der Lauf dazu zurückgenommen oder gelöscht wird. Eine doppelt zugestellte Markierung erkennt der Server
+  an den Antworten, die er sich je Gerät merkt, danach nur noch, solange sie auf dem Blatt liegt. Ist sie dort ersetzt oder mit ihrem Lauf gelöscht, kann sie
+  ein zweites Mal ohne Lauf zählen. Häuser, die vor Einführung der Schichten umgezogen sind, kennt ihr Lauf im neuen Gebiet nicht.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
@@ -389,7 +405,8 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |
 | Größe des Workers | 3 MB gepackt | wird beim Bau gemessen |
 
-Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei Personen ist eine Zeile; ein Aufwachen mitten in der Arbeit
+Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei Personen ist eine Zeile, ebenso das Zurücknehmen eines Laufs mit 1 000 Häusern
+(das nächste Sichern schreibt Welt und einen Teil des Blatts); ein Aufwachen mitten in der Arbeit
 liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschriebenem Block; `scripts/fm-edge-local.sh` bricht ab, wenn es mehr
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Schnappschüsse, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Im simulierten Tag mit

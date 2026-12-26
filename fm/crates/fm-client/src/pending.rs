@@ -58,7 +58,8 @@ impl Sheets for Looking<'_> {
     fn get_mut(&mut self, _: &BlattId) -> Option<&mut Sheet> {
         None
     }
-    /// A sheet that is not held counts as empty: how much a deleted Gebiet leaves behind is for the server to say, and the deletion shows at once.
+    /// A sheet that is not held counts as empty: how much a deleted Gebiet or Lauf leaves behind is for the server to say, and
+    /// the deletion shows at once.
     fn counts(&self, blatt: &BlattId) -> Option<Counts> {
         Some(self.0.get(blatt).map(Sheet::counts).unwrap_or_default())
     }

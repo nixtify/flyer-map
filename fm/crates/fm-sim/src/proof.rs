@@ -1,6 +1,6 @@
 //! What must hold once everything has come to rest, whatever happened before.
 use crate::Sim;
-use fm_domain::{BlattId, Sheet, World};
+use fm_domain::{BlattId, Mark, Sheet, World};
 use fm_testkit::admin;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,7 +9,17 @@ fn without_forgotten(world: &World, truth: &World) -> World {
     let mut world = world.clone();
     world.gruppen.retain(|id, h| !h.deleted || truth.gruppen.contains_key(id));
     world.gebiete.retain(|id, h| !h.deleted || truth.gebiete.contains_key(id));
+    // (nor does it say which Läufe are gone)
+    world.laeufe_weg.clear();
     world
+}
+
+/// No edit lies in two Läufe, however often it came: it could be taken back in one and count in the other.
+fn nothing_is_twice(g: &BlattId, sheet: &Sheet, run: &str) {
+    for (key, mark) in &sheet.marks {
+        let ops: Vec<_> = mark.darunter.iter().map(|s| &s.op).chain([&mark.op]).collect();
+        assert_eq!(ops.iter().collect::<BTreeSet<_>>().len(), ops.len(), "{run}: the mark on {key} in {g}: {mark:?}");
+    }
 }
 
 impl Sim {
@@ -23,6 +33,7 @@ impl Sim {
         }
         let marked: BTreeSet<BlattId> = self.phones.iter().flat_map(|phone| phone.made.keys().map(|(g, _)| g.clone())).collect();
         let held: BTreeMap<BlattId, Sheet> = marked.into_iter().map(|g| (g.clone(), self.true_sheet(&admin(), &g).unwrap_or_default())).collect();
+        held.iter().for_each(|(g, sheet)| nothing_is_twice(g, sheet, run));
         (0..self.phones.len()).map(|p| self.nothing_is_lost(p, &held, run)).collect()
     }
 
@@ -55,14 +66,19 @@ impl Sim {
         let phone = &self.phones[p];
         for ((g, key), (op, status)) in &phone.made {
             let sheet = &sheets[g];
-            let held = sheet.marks.get(key).filter(|held| held.op >= *op);
+            if self.went_with_its_lauf(sheet, g, key, op) {
+                continue;
+            }
+            // (what is newer can be of a Lauf that is taken back: then it lies beneath)
+            let newest = |held: &Mark| held.darunter.iter().map(|s| &s.op).chain([&held.op]).max() >= Some(op);
+            let held = sheet.marks.get(key).filter(|held| newest(held));
             if held.is_none() && phone.device.is_shut() && phone.still_waits(g, key, op) {
                 continue;
             }
             let lost = format!("{run}, phone {p}: the mark on {key} in {g} stamped {op} is lost");
             let Some(held) = held else { panic!("{lost} (the server holds {:?})", sheet.marks.get(key).map(|m| &m.op)) };
             // (a newer stamp can be the person's own: a mark of theirs handed over from another Gebiet)
-            assert!(held.op > *op || held.status == *status && !held.removed, "{lost} (the stamp is there, the status is not)");
+            assert!(held.op != *op || held.status == *status && !held.removed, "{lost} (the stamp is there, the status is not)");
             stand += 1;
         }
         stand

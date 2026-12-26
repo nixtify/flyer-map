@@ -940,6 +940,8 @@ dependencies = [
  "fm-protocol",
  "fm-rights",
  "fm-testkit",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

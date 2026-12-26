@@ -148,6 +148,7 @@ impl Sim {
             self.count("storage faults felt");
         }
         *self.stats.entry("armed").or_default() = self.stats.get("storage faults").copied().unwrap_or(0);
+        self.read_log();
         self.route(outs);
     }
 
@@ -175,6 +176,7 @@ impl Sim {
                         self.server.submit(0, &who, command, self.now);
                     }
                     let (outs, answers) = self.channel.commit_answering(&mut self.server, self.now, Some(0));
+                    self.read_log();
                     self.route(outs);
                     self.count("handed in after the end");
                     self.phones[p].says(&answers);

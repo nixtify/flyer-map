@@ -121,13 +121,15 @@ impl Sim {
         }
     }
 
-    /// Before a tab does anything it looks whether it still leads. What it last stored is what the other one took over.
+    /// Before a tab does anything it looks whether it still leads, and whether its note was taken. What it last stored is what the other one took over.
     pub(crate) fn look_who_leads(&mut self, p: usize) {
-        if !self.phones[p].tabs.as_mut().is_some_and(|tab| std::mem::take(&mut tab.relieved)) {
-            return;
-        }
         let now = self.clock(p);
         let phone = &mut self.phones[p];
+        let Some(tab) = phone.tabs.as_mut() else { return };
+        tab.errands.catch_up(&mut phone.device, |n| phone.disk_notes.contains_key(&(phone.name.clone(), n)));
+        if !std::mem::take(&mut tab.relieved) {
+            return;
+        }
         let kept = phone.device.outbox().clone();
         phone.device.step_back(kept, phone.disk_out.clone(), now);
         self.count("tabs that heard late");
