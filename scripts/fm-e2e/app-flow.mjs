@@ -175,7 +175,21 @@ await mio.page.getByLabel('Einladungscode').fill(invite.json.code);
 await mio.page.getByLabel('Dein Name').fill('Mio');
 await mio.page.locator('.start-card .btn.filled:has-text("Beitreten")').click();
 await mio.page.waitForSelector('.shell.phone');
+// an address is looked for before the map of its Gebiet is there (FEATURES.md N1): said, and it turns up without typing again
+let give; const held = new Promise((r) => { give = r; });
+await mio.context.route(/\/v7\/pieces\//, async (r) => { await held; await r.continue(); });
 ok(true, 'the code leads right into its Aktion');
+const looked = mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+await looked.click(); await looked.fill('Lindenweg');
+const missing = await mio.page.locator('.search-none').textContent();
+ok(missing.includes('fehlen hier die Adressen'), `the search says that addresses are still missing (${missing.trim()})`);
+give();
+const turned = await mio.page.waitForSelector('.search-results li:has-text("Lindenweg")', { timeout: 15000 }).then(() => true, () => false);
+ok(turned, 'the address turns up once its map is there');
+await looked.fill('Xqzzw');
+ok(await mio.page.locator('.search-none').textContent().then((t) => t.trim()) === 'Nichts gefunden.', 'with every map there, nothing found is all it says');
+await looked.fill(''); await mio.page.keyboard.press('Escape');
+await mio.context.unroute(/\/v7\/pieces\//);
 // once Mio is in the Aktion, Lea's open list shows him without a reload (B9: someone who joined by invitation was missing)
 const joined = await lea.page.waitForFunction(() => [...document.querySelectorAll('.panel .list-headline')].some((h) => h.textContent.startsWith('Mio')), null, { timeout: 30000 }).then(() => true, () => false);
 ok(joined, `who joins by invitation shows in the open list of people (${(await lea.page.locator('.panel .list-headline').allTextContents()).join(', ')})`);

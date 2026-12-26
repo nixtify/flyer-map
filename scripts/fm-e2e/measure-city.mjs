@@ -12,8 +12,13 @@ const IDLE_FEEDS = 0, IDLE_SCRIPT = 2;
 /** A mark: only the houses' colours change, no source is fed again; script time at four times slower (ms, median), the
  * try-out server's own work included. Measured 80; it was 413 when every tick of the clock and every mark drew all Gebiete anew. */
 const MARK_FEEDS = 0, MARK_MS = 200;
+/** ... but the sign of the one Gebiet, when its percent moved: of about 400 houses at most every fourth mark does that. */
+const MARK_SIGNS = 3;
 /** While a finger draws with Wischen or Lasso, the stroke is on a canvas of its own: the map's ink layer is not fed (it was, with every step). */
 const STROKE_INK_FEEDS = 0;
+/** Searching all addresses of the city: script time for one key (ms, median). Measured 18; it was 737 when every key
+ * read all addresses anew. */
+const KEY_MS = 60;
 const IDLE_S = 10, MARKS = 8, STEPS = 60;
 
 const { open, close } = await launch();
@@ -27,7 +32,10 @@ const countFeeds = () => page.evaluate(() => {
   for (const id of Object.keys(m.getStyle().sources).filter((s) => s.startsWith('fm-'))) {
     const source = m.getSource(id); const real = source.setData;
     source.setData = function (...a) { window.__feeds[id] = (window.__feeds[id] ?? 0) + 1; return real.apply(this, a); };
+    const one = source.updateData;
+    if (one) source.updateData = function (...a) { window.__signs += 1; return one.apply(this, a); };
   }
+  window.__signs = 0;
 });
 const feeds = () => page.evaluate(() => { const f = window.__feeds; window.__feeds = {}; return f; });
 const sum = (f) => Object.values(f).reduce((a, b) => a + b, 0);
@@ -39,7 +47,7 @@ async function idle(what) {
   await page.waitForTimeout(IDLE_S * 1000);
   const b = await metrics();
   const share = (k) => ((b[k] - a[k]) / (b.Timestamp - a.Timestamp)) * 100;
-  const out = { feeds: await feeds(), script: +share('ScriptDuration').toFixed(1), busy: +share('TaskDuration').toFixed(1) };
+  const out = { feeds: await feeds(), signs: await page.evaluate(() => window.__signs), script: +share('ScriptDuration').toFixed(1), busy: +share('TaskDuration').toFixed(1) };
   console.log(`${what}, ${IDLE_S} s untouched: map fed ${sum(out.feeds)} times ${JSON.stringify(out.feeds)}, scripts ${out.script} %, main thread ${out.busy} %`);
   return out;
 }
@@ -64,7 +72,9 @@ const houses = await page.evaluate(() => {
   for (const f of window.__field.all('houses')) {
     if (f.s) continue;
     const r = f.geometry.coordinates[0]; const p = m.project([(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]);
-    if (p.x > 40 && p.x < c.width - 40 && p.y > 140 && p.y < c.height - 140 && !out.some((o) => o.key === f.key)) out.push({ key: f.key, x: c.x + p.x, y: c.y + p.y });
+    // a house under the buttons of the map cannot be tapped
+    const free = document.elementFromPoint(c.x + p.x, c.y + p.y) === m.getCanvas();
+    if (free && p.x > 40 && p.x < c.width - 40 && p.y > 140 && p.y < c.height - 140 && !out.some((o) => o.key === f.key)) out.push({ key: f.key, x: c.x + p.x, y: c.y + p.y });
   }
   return out;
 });
@@ -80,9 +90,10 @@ for (const h of houses.slice(0, MARKS)) {
   costs.push(((await metrics()).ScriptDuration - a.ScriptDuration) * 1000);
 }
 const markFeeds = await feeds();
+const markSigns = await page.evaluate(() => window.__signs);
 const told = await page.evaluate(() => JSON.parse(window.__fmDiag()));
-const mark = { ms: +median(costs).toFixed(0), worst: +Math.max(...costs).toFixed(0), feeds: markFeeds };
-console.log(`a mark, until it is stored: scripts ${mark.ms} ms (worst ${mark.worst} ms), map fed ${sum(markFeeds)} times for ${MARKS} marks ${JSON.stringify(markFeeds)}`);
+const mark = { ms: +median(costs).toFixed(0), worst: +Math.max(...costs).toFixed(0), feeds: markFeeds, signs: markSigns };
+console.log(`a mark, until it is stored: scripts ${mark.ms} ms (worst ${mark.worst} ms), map fed ${sum(markFeeds)} times for ${MARKS} marks ${JSON.stringify(markFeeds)}, ${markSigns} signs changed`);
 
 // the app's own numbers, which a phone puts in its report: the same thing seen from inside
 const tap = told.histograms['map.tap_ms'];
@@ -125,19 +136,41 @@ async function stroke(tool) {
 await page.keyboard.press('Escape');
 const strokes = { Lasso: await stroke('Lasso'), Wischen: await stroke('Wischen') };
 
+// the search over every address: with the first key the maps of all Gebiete are put together, then a key at a time
+await page.keyboard.press('Escape');
+const search = page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+await search.click();
+await page.keyboard.type('U');
+await page.waitForFunction(() => JSON.parse(window.__fmDiag()).probes.engine.gebiete_held === 100, null, { timeout: 120000 });
+await page.waitForTimeout(2000);
+const keys = [];
+for (const key of 'ferweg 12') {
+  const a = await metrics();
+  await page.keyboard.type(key);
+  await page.waitForTimeout(1200);
+  keys.push(((await metrics()).ScriptDuration - a.ScriptDuration) * 1000);
+}
+const results = await page.locator('.search-results li').allTextContents();
+assert.ok(results.length === 8 && results.every((r) => r.startsWith('Uferweg 12')), `the address is found in every part of the city (${results.join(', ')})`);
+const key = { ms: +median(keys).toFixed(0), worst: +Math.max(...keys).toFixed(0) };
+console.log(`a key in the search over all addresses: scripts ${key.ms} ms (worst ${key.worst} ms)`);
+
 await cdp.send('HeapProfiler.collectGarbage');
 const heapMb = +((await metrics()).JSHeapUsedSize / 1048576).toFixed(0);
 console.log(`start ${startMs.toFixed(0)} ms (the city is made in it: not the start of a real Aktion), JavaScript memory ${heapMb} MB`);
-if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ overview, working, mark, strokes, startMs: Math.round(startMs), heapMb }, null, 1));
+if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ overview, working, mark, strokes, key, startMs: Math.round(startMs), heapMb }, null, 1));
 await close();
 
 assert.equal(errors.length, 0, errors.join(' | '));
 for (const [what, i] of [['whole city', overview], ['a Gebiet open', working]]) {
   assert.ok(sum(i.feeds) <= IDLE_FEEDS, `${what}: the map was fed ${sum(i.feeds)} times while nothing happened`);
+  assert.equal(i.signs, 0, `${what}: signs were changed while nothing happened`);
   assert.ok(i.script <= IDLE_SCRIPT, `${what}: scripts took ${i.script} % of the time while nothing happened`);
 }
 assert.ok(sum(markFeeds) <= MARK_FEEDS, `the map was fed ${sum(markFeeds)} times for ${MARKS} marks`);
+assert.ok(markSigns <= MARK_SIGNS, `${markSigns} signs were changed for ${MARKS} marks in one Gebiet`);
 assert.ok(mark.ms <= MARK_MS, `a mark took ${mark.ms} ms of script, more than ${MARK_MS} ms`);
+assert.ok(key.ms <= KEY_MS, `a key in the search took ${key.ms} ms of script, more than ${KEY_MS} ms`);
 for (const [tool, out] of Object.entries(strokes)) {
   assert.ok((out.feeds['fm-ink'] ?? 0) <= STROKE_INK_FEEDS, `${tool}: the ink layer was fed ${out.feeds['fm-ink']} times during one stroke`);
 }
