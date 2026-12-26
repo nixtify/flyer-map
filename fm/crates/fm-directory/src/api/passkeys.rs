@@ -82,8 +82,7 @@ pub async fn remove<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
 /// `POST /v6/session/passkey-options`: a challenge for signing in without typing a name.
 pub async fn sign_in_options<D: Db>(c: &Ctx<'_, D>) -> Done {
     let keys = [brake::place(c.request, "passkey-options", brake::ASKING)];
-    brake::check(c.db, c.env, &keys).await?;
-    brake::failed(c.db, c.env, &keys).await?; // every one counts, not only the failed
+    brake::each(c.db, c.env, &keys).await?;
     let (id, challenge) = ceremony::new_challenge(c.db, c.env, "passkey-sign-in", None).await?;
     Ok(Response::json(
         200,
@@ -94,27 +93,13 @@ pub async fn sign_in_options<D: Db>(c: &Ctx<'_, D>) -> Done {
 /// `POST /v6/session/passkey` `{challenge_id, credential_id, client_data_json, authenticator_data, signature, label?}`.
 pub async fn sign_in<D: Db>(c: &Ctx<'_, D>) -> Done {
     let keys = [brake::place(c.request, "passkey", brake::PLACE)];
-    brake::check(c.db, c.env, &keys).await?;
     let body = c.body(20_000)?;
     let challenge_id = text(&body, "challenge_id", 80)?;
     let credential_id = text(&body, "credential_id", 1_400)?;
     let (client, auth, signature) = (bytes(&body, "client_data_json", 4_000)?, bytes(&body, "authenticator_data", 2_000)?, bytes(&body, "signature", 200)?);
-    let result = ceremony::check_assertion(
-        c.db,
-        c.env,
-        c.request,
-        &ceremony::AssertionInput { challenge_id: &challenge_id, credential_id: &credential_id, client_data: &client, auth_data: &auth, signature: &signature },
-    )
-    .await;
-    let signed = match result {
-        Ok(s) => s,
-        Err(e) => {
-            if e.code == Code::InvalidCredentials {
-                brake::failed(c.db, c.env, &keys).await?;
-            }
-            return Err(e);
-        }
-    };
+    let input =
+        ceremony::AssertionInput { challenge_id: &challenge_id, credential_id: &credential_id, client_data: &client, auth_data: &auth, signature: &signature };
+    let signed = brake::guard(c.db, c.env, &keys, ceremony::check_assertion(c.db, c.env, c.request, &input)).await?;
     let person =
         persons::get(c.db, &signed.person_id).await?.filter(|p| p.disabled_at.is_none()).ok_or_else(|| fail(Code::InvalidCredentials, "person unknown"))?;
     let label = opt_text(&body, "label", 60)?.unwrap_or_default();

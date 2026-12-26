@@ -2,6 +2,7 @@
 use super::{text, Ctx};
 use crate::directory::audit::Event;
 use crate::{
+    auth::brake,
     directory::{audit, credentials},
     error::{fail, Code, Done},
     seal,
@@ -53,9 +54,13 @@ pub async fn remove<D: Db>(c: &Ctx<'_, D>) -> Done {
     let (as_totp, as_recovery) =
         if code.chars().filter(|ch| !ch.is_whitespace()).count() <= 8 { (Some(code.as_str()), None) } else { (None, Some(code.as_str())) };
     if let Some(factor) = credentials::totp_of(c.db, &me.person.id).await?.filter(|t| t.confirmed_at.is_some()) {
-        if !super::sign_in::check_second_factor(c, &me.person.id, &factor, as_totp, as_recovery).await? {
-            return Err(fail(Code::InvalidCredentials, "code wrong"));
-        }
+        // whoever took a signed-in device must not guess the six digits until they fit
+        let keys = [brake::own("totp-remove", &me.person.id)];
+        brake::guard(c.db, c.env, &keys, async {
+            let right = super::sign_in::check_second_factor(c, &me.person.id, &factor, as_totp, as_recovery).await?;
+            right.then_some(()).ok_or_else(|| fail(Code::InvalidCredentials, "code wrong"))
+        })
+        .await?;
     }
     credentials::remove_totp(c.db, &me.person.id).await?;
     audit::record(

@@ -233,7 +233,9 @@ Gerät (Browser)                                       Cloudflare
 
 ### 4.4 Was der Server gegen Missbrauch tut
 
-- **Raten** (`fm-directory/src/auth/brake.rs`): Nur Fehlversuche zählen, je zehn Minuten. Ein Gerät, das schon einmal als diese Person
+- **Raten** (`fm-directory/src/auth/brake.rs`): Nur Fehlversuche zählen, je zehn Minuten. Gezählt wird, bevor das Geheimnis
+  geprüft wird, in einem Schritt mit der Frage, ob gesperrt ist; war es richtig, wird der Versuch zurückgenommen. So bringen viele Anfragen zugleich
+  nicht mehr Versuche. Das gilt für Passwort, Codes, Passkeys, Einladungen und das Abschalten des zweiten Faktors. Ein Gerät, das schon einmal als diese Person
   angemeldet war, trägt dafür ein eigenes Cookie und zählt für sich (8), alle solchen Geräte einer Person zusammen 60. Fremde zählen je Name
   und Ort (8), je Name (60) und je Ort (40). So sperrt niemand eine andere Person von ihrem Gerät aus. Ein Browser merkt sich nur die zuletzt
   angemeldete Person. Ein Ort ist eine IPv4-Adresse oder ein IPv6-/64; wer ein größeres Netz besitzt, hat entsprechend mehr Versuche.

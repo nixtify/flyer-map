@@ -209,18 +209,15 @@ async fn redeemed<D: Db>(c: &Ctx<'_, D>, row: &InviteRow, who: (&Person, &Sessio
 /// Invitations for owners and admins need a signed-in person (an account), never a guest.
 pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let keys = [brake::place(c.request, "redeem", brake::PLACE)];
-    brake::check(c.db, c.env, &keys).await?;
     let body = c.body(2_000)?;
     let typed = super::text(&body, "code", 40)?;
     let invalid = || fail(Code::InviteInvalid, "invitation not valid");
-    let Some(code) = invite::normalize(&typed) else {
-        brake::failed(c.db, c.env, &keys).await?;
-        return Err(invalid());
-    };
-    let Some(row) = invites::by_code_hash(c.db, &invite::hash_code(&code)).await? else {
-        brake::failed(c.db, c.env, &keys).await?;
-        return Err(invalid());
-    };
+    // only a code that does not exist is a wrong guess: a whole group may come with a link that has run out
+    let row = brake::guard(c.db, c.env, &keys, async {
+        let code = invite::normalize(&typed).ok_or_else(invalid)?;
+        invites::by_code_hash(c.db, &invite::hash_code(&code)).await?.ok_or_else(invalid)
+    })
+    .await?;
     let now = c.now();
     let invitation = row.invite().ok_or_else(invalid)?;
     invitation.check(now).map_err(|_| invalid())?;
@@ -230,7 +227,6 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     }
     if let (Some(e), Scope::Lauf { org, aktion, lauf }) = (existing, &invitation.scope) {
         if akteur::may_join(c, akteure, (&e.person.id, &e.access), (&org.0, &aktion.0, lauf)).await? {
-            brake::succeeded(c.db, c.env, &keys).await?;
             return Ok(Response::json(200, &redeemed(c, &row, (&e.person, &e.session), None).await?));
         }
     }
@@ -270,7 +266,6 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
         ),
     ]);
     c.db.batch(&writes).await?;
-    brake::succeeded(c.db, c.env, &keys).await?;
     if set_cookie.is_some() {
         session::opened(c.db, c.env).await;
     } else {

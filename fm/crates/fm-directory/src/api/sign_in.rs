@@ -71,36 +71,42 @@ pub async fn password<D: Db>(c: &Ctx<'_, D>) -> Done {
     let password = text(&body, "password", PASSWORD_MAX)?;
     let person = persons::by_handle(c.db, &handle).await?.filter(|p| p.disabled_at.is_none());
     let keys = brake::name(c.request, c.env, "sign-in", &handle, person.as_ref());
-    brake::check(c.db, c.env, &keys).await?;
+    let (totp_code, recovery_code) = (opt_text(&body, "totp", 12)?, opt_text(&body, "recovery_code", 30)?);
+    let person = brake::guard(c.db, c.env, &keys, prove(c, person, &password, totp_code.as_deref(), recovery_code.as_deref())).await?;
+    let label = opt_text(&body, "label", 60)?.unwrap_or_default();
+    Ok(open_session(c, person, "password", &label).await?.respond(200, json!({})))
+}
 
+/// The person, if the password is theirs, and the second factor when they have one.
+async fn prove<D: Db>(
+    c: &Ctx<'_, D>,
+    person: Option<persons::Person>,
+    password: &str,
+    totp_code: Option<&str>,
+    recovery_code: Option<&str>,
+) -> Done<persons::Person> {
+    let wrong = || fail(Code::InvalidCredentials, "sign-in failed");
     let (stored, totp) = match &person {
         Some(p) => credentials::password_and_totp(c.db, &p.id).await?,
         None => (None, None),
     };
     let verified = match &stored {
-        Some(hash) => kdf::verify_password(c.env.kdf.as_ref(), &c.env.config, &password, hash).await?,
+        Some(hash) => kdf::verify_password(c.env.kdf.as_ref(), &c.env.config, password, hash).await?,
         None => {
-            kdf::waste_time(c.env.kdf.as_ref(), &c.env.config, &password).await?;
+            kdf::waste_time(c.env.kdf.as_ref(), &c.env.config, password).await?;
             false
         }
     };
-    let Some(person) = person.filter(|_| verified) else {
-        brake::failed(c.db, c.env, &keys).await?;
-        return Err(fail(Code::InvalidCredentials, "sign-in failed"));
-    };
-    let (totp_code, recovery_code) = (opt_text(&body, "totp", 12)?, opt_text(&body, "recovery_code", 30)?);
+    let person = person.filter(|_| verified).ok_or_else(wrong)?;
     if let Some(factor) = totp.filter(|t| t.confirmed_at.is_some()) {
         if totp_code.is_none() && recovery_code.is_none() {
             return Err(fail(Code::SecondFactorRequired, "enter the code of the authenticator app"));
         }
-        if !check_second_factor(c, &person.id, &factor, totp_code.as_deref(), recovery_code.as_deref()).await? {
-            brake::failed(c.db, c.env, &keys).await?;
-            return Err(fail(Code::InvalidCredentials, "sign-in failed"));
+        if !check_second_factor(c, &person.id, &factor, totp_code, recovery_code).await? {
+            return Err(wrong());
         }
     }
-    brake::succeeded(c.db, c.env, &keys).await?;
-    let label = opt_text(&body, "label", 60)?.unwrap_or_default();
-    Ok(open_session(c, person, "password", &label).await?.respond(200, json!({})))
+    Ok(person)
 }
 
 /// `POST /v6/session/logout`: ends this device's session and clears the cookie.

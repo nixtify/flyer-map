@@ -839,6 +839,7 @@ dependencies = [
 name = "fm-host"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "js-sys",
  "percent-encoding",
  "rusqlite",
