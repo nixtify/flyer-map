@@ -235,3 +235,19 @@ fn an_open_invitation_is_changed_by_who_may_withdraw_it() {
     assert_eq!(s.w.call("DELETE", &path, None, Some(&s.owner)).status, 200);
     assert_eq!(change(json!({ "label": "y" }), &s.owner).code(), "not_found", "a withdrawn one stays withdrawn");
 }
+
+/// The app asks for no name when it makes an invitation, and sends the empty one along again when it only makes it hold longer.
+#[test]
+fn an_invitation_needs_no_name() {
+    let s = setup();
+    let made = invite(&s, &s.owner, "member", gruppe(&s, "nord"), json!({ "label": "", "max_uses": 100, "valid_hours": 168 }));
+    assert_eq!((made.status, made.json["invite"]["label"].as_str()), (201, Some("Einladung")), "{:?}", made.json);
+    let path = format!("/v6/invites/{}", made.json["invite"]["id"].as_str().unwrap());
+    let change = |body: Value| s.w.call("PATCH", &path, Some(body), Some(&s.owner));
+    let longer = change(json!({ "label": "", "valid_hours": 240 }));
+    assert_eq!((longer.status, longer.json["invite"]["label"].as_str()), (200, Some("Einladung")), "{:?}", longer.json);
+    assert_eq!(change(json!({ "label": "Flur" })).json["invite"]["label"], "Flur");
+    assert_eq!(change(json!({ "valid_hours": 24 })).json["invite"]["label"], "Flur", "not said: it keeps its name");
+    assert_eq!(change(json!({ "label": " " })).json["invite"]["label"], "Einladung", "taken away again");
+    assert_eq!(change(json!({ "label": "x".repeat(61) })).code(), "invalid_request");
+}

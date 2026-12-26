@@ -438,6 +438,21 @@ const renamed = (await call('GET', `/v6/invites?aktion=${aktion}`, { cookie: own
 ok(renamed === 'Treppenhaus', `an invitation renamed from the team list, kept by the directory (${renamed})`);
 ok(await lea.page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Treppenhaus' }).count() === 1, 'and the list shows it');
 
+// an invitation made in the app as it is offered, without a name (FEATURES.md P5): its code lets somebody in, and it can be made to hold longer
+await lea.page.locator('.panel').getByRole('button', { name: 'Einladen' }).click();
+await lea.page.getByRole('button', { name: 'QR-Code zeigen' }).click();
+const ofApp = await lea.page.locator('.invite-code').textContent({ timeout: 8000 });
+for (let i = 0; i < 2; i++) await lea.page.keyboard.press('Escape');
+const letIn = await call('POST', '/v6/invites/redeem', { body: { code: ofApp, display_name: 'Ole' } });
+ok(letIn.status === 200, `an invitation made in the app lets somebody in (${letIn.status})`);
+const longest = async () => Math.max(...(await call('GET', `/v6/invites?aktion=${aktion}`, { cookie: owner })).json.invites.filter((i) => i.role === 'member').map((i) => i.not_after));
+const week = await longest();
+await lea.page.getByRole('button', { name: 'Einladung ändern: Mitglied', exact: true }).first().click();
+await lea.page.locator('.dialog.open').getByRole('radio', { name: '4 Wochen' }).click();
+await lea.page.locator('.dialog.open').getByRole('button', { name: 'Speichern' }).click();
+await until('the invitation without a name to hold longer', async () => (await longest()) > week + 20 * 24 * 3600 * 1000);
+ok(true, 'and is made to hold longer without giving it a name');
+
 // the Abhol-Link (FEATURES.md P9b): the app shows the one the directory keeps, on whatever device it was first asked for
 const theOne = (await call('POST', `/v6/aktionen/${aktion}/abhollink`, { body: {}, cookie: owner })).json.abhollink.code;
 await lea.page.locator('.panel').getByRole('button', { name: 'Einladen' }).click();
