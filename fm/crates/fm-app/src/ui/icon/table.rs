@@ -43,6 +43,7 @@ define_icons! {
     Info "info" => r#"<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.700v.1"/>"#,
     Send "send" => r#"<path d="M4 12L20 4l-4.500 16-3.500-6.500zM12 13.500L20 4"/>"#,
     Exit "exit" => r#"<path d="M10 4.500H6.500A1.500 1.500 0 0 0 5 6v12a1.500 1.500 0 0 0 1.500 1.500H10M14 8.500l3.500 3.500-3.500 3.500M17.500 12H9.500"/>"#,
+    Enter "enter" => r#"<path d="M14 4.5h3.5A1.5 1.5 0 0 1 19 6v12a1.5 1.5 0 0 1-1.5 1.5H14M10.5 8l4 4-4 4M14.5 12H4.5"/>"#,
     Unlock "unlock" => r#"<rect x="5.500" y="10.500" width="13" height="9.500" rx="2.500"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 6.600-1.600M12 14.500v2"/>"#,
     Locate "locate" => r#"<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>"#,
     Minus "minus" => r#"<path d="M5 12h14"/>"#,

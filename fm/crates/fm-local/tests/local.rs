@@ -2,7 +2,7 @@
 use fm_client::{Config, Device, Do};
 use fm_domain::{Action, BlattId, Body, GebietId, Key, LaufId, LaufStatus, Status};
 use fm_local::{frame, Local, Persona};
-use fm_protocol::{PeopleAsk, ServerMsg};
+use fm_protocol::{Offer, PeopleAsk, ServerMsg};
 use fm_rights::{Grant, Role, Scope};
 
 const NOW: u64 = 1_800_000_000_000;
@@ -180,15 +180,17 @@ fn a_piece_is_kept_only_when_it_is_one() {
 fn people_are_managed_by_the_rule_of_the_server() {
     let mut lead = Local::new(Persona::Lead, NOW);
     let nord = Scope::Gruppe { org: fm_local::org(), aktion: fm_local::aktion(), gruppe: fm_domain::GruppeId::new("nord") };
-    let list = lead.people(PeopleAsk::Invite { role: Role::Member, scope: nord.clone(), label: String::new() }, NOW).unwrap();
-    assert_eq!(list.invites.len(), 1);
+    let offer = |role, scope| Offer { role, scope, label: String::new(), valid_days: 3, max_uses: 1 };
+    let whole = Scope::Aktion { org: fm_local::org(), aktion: fm_local::aktion() };
+    let made = lead.invite(offer(Role::Member, nord.clone()), NOW).unwrap();
+    assert_eq!(made.not_after, NOW + 3 * 24 * 60 * 60 * 1000);
+    let list = lead.people(PeopleAsk::List, NOW).unwrap();
+    assert_eq!(list.invites, [made]);
     assert!(fm_protocol::normalize_code(&list.invites[0].code).is_some());
     // a Lead does not hand out Admin, nor anything in another Gruppe
-    assert!(lead
-        .people(PeopleAsk::Invite { role: Role::Admin, scope: Scope::Aktion { org: fm_local::org(), aktion: fm_local::aktion() }, label: String::new() }, NOW)
-        .is_err());
+    assert!(lead.invite(offer(Role::Admin, whole.clone()), NOW).is_err());
     let sued = Scope::Gruppe { org: fm_local::org(), aktion: fm_local::aktion(), gruppe: fm_domain::GruppeId::new("sued") };
-    assert!(lead.people(PeopleAsk::Invite { role: Role::Member, scope: sued.clone(), label: String::new() }, NOW).is_err());
+    assert!(lead.invite(offer(Role::Member, sued.clone()), NOW).is_err());
     // the Lead sees the rights of the Gruppe Nord only
     let anna = list.people.iter().find(|p| p.principal == "p-anna").unwrap();
     assert_eq!(anna.grants.len(), 1);
@@ -201,9 +203,7 @@ fn people_are_managed_by_the_rule_of_the_server() {
     // a Member manages nobody
     let mut member = Local::new(Persona::Member, NOW);
     assert!(member.people(PeopleAsk::List, NOW).unwrap().invites.is_empty());
-    assert!(member
-        .people(PeopleAsk::Invite { role: Role::Viewer, scope: Scope::Aktion { org: fm_local::org(), aktion: fm_local::aktion() }, label: String::new() }, NOW)
-        .is_err());
+    assert!(member.invite(offer(Role::Viewer, whole), NOW).is_err());
     let _ = ServerMsg::Pace { pace_ms: 1 };
 }
 
@@ -212,9 +212,9 @@ fn people_are_managed_by_the_rule_of_the_server() {
 fn an_invitation_is_named_and_changed_by_who_manages_it() {
     let mut lead = Local::new(Persona::Lead, NOW);
     let nord = Scope::Gruppe { org: fm_local::org(), aktion: fm_local::aktion(), gruppe: fm_domain::GruppeId::new("nord") };
-    let made = lead.people(PeopleAsk::Invite { role: Role::Member, scope: nord, label: " Flur ".into() }, NOW).unwrap();
-    let id = made.invites[0].id.clone();
-    assert_eq!(made.invites[0].label, "Flur");
+    let made = lead.invite(Offer { role: Role::Member, scope: nord, label: " Flur ".into(), valid_days: 7, max_uses: 1 }, NOW).unwrap();
+    let id = made.id.clone();
+    assert_eq!(made.label, "Flur");
     let day = 24 * 60 * 60 * 1000;
     let changed = lead.people(PeopleAsk::Change { id: id.clone(), label: " Treppenhaus ".into(), valid_days: Some(28) }, NOW + 5).unwrap();
     assert_eq!((changed.invites[0].label.as_str(), changed.invites[0].not_after), ("Treppenhaus", NOW + 5 + 28 * day));

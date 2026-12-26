@@ -7,13 +7,14 @@ use crate::{
         Ctx,
     },
     auth,
+    directory::meldungen,
     env::Env,
     error::{fail, Code, Done},
 };
 use fm_host::{
-    db::Db,
+    db::{counted::Counted, Db},
     http::{
-        observe::{log_line, request_id, server_timing, DbStats},
+        observe::{log_line, request_id, server_timing},
         request::Request,
         response::Response,
     },
@@ -37,6 +38,15 @@ impl<D: Db, A: Akteure> App<D, A> {
         App { db: self.db, env: self.env, akteure }
     }
 
+    /// What the clock asks for once a day, whether or not anybody uses the app: what is kept for a time only goes when it is over.
+    pub async fn daily(&self) {
+        let line = match meldungen::sweep_all(&self.db, self.env.now()).await {
+            Ok(gone) => serde_json::json!({ "lvl": "info", "msg": "daily", "meldungen": gone }),
+            Err(e) => serde_json::json!({ "lvl": "error", "msg": "daily", "cause": e.message }),
+        };
+        (self.env.log)(&line.to_string());
+    }
+
     /// `None` for anything outside `/v6/`.
     pub async fn handle(&self, request: &Request) -> Option<Response> {
         let path = request.path();
@@ -47,7 +57,8 @@ impl<D: Db, A: Akteure> App<D, A> {
         let rid = request_id(request.header("x-request-id"), || (self.env.new_id)());
         let found = route(path);
         let template = found.as_ref().map_or("/v6/?", Route::template);
-        let mut response = match self.dispatch(request, found).await {
+        let db = Counted::new(&self.db, &*self.env.now);
+        let mut response = match self.dispatch(&db, request, found).await {
             Ok(r) => r,
             Err(f) => {
                 if matches!(f.code, Code::Internal | Code::Unavailable) {
@@ -58,10 +69,12 @@ impl<D: Db, A: Akteure> App<D, A> {
             }
         };
         let ms = self.env.now().saturating_sub(started) as f64;
-        let code = response.body_json().pointer("/error/code").and_then(|c| c.as_str()).map(str::to_string);
-        (self.env.log)(&log_line(&rid, template, &request.method, response.status, ms, &DbStats::default(), code.as_deref()));
+        // only a refusal names a code: what else is answered may be a megabyte, and reading it again would cost more than the request
+        let refused = (response.status >= 400).then(|| response.body_json());
+        let code = refused.as_ref().and_then(|b| b.pointer("/error/code")).and_then(|c| c.as_str());
+        (self.env.log)(&log_line(&rid, template, &request.method, response.status, ms, &db.stats(), code));
         response.set_header("x-request-id", &rid);
-        response.set_header("server-timing", &server_timing(ms, &DbStats::default()));
+        response.set_header("server-timing", &server_timing(ms, &db.stats()));
         response.set_header("x-content-type-options", "nosniff");
         Some(response)
     }
@@ -94,17 +107,17 @@ impl<D: Db, A: Akteure> App<D, A> {
         api::akteur::live_link(&Ctx::new(&self.db, &self.env, request, caller), aktion).await
     }
 
-    async fn dispatch(&self, request: &Request, found: Option<Route>) -> Done {
+    async fn dispatch<C: Db>(&self, db: &C, request: &Request, found: Option<Route>) -> Done {
         let Some(found) = found else { return Err(fail(Code::NotFound, "unknown route")) };
         let method = request.method.as_str();
         if !matches!(method, "GET" | "HEAD") && !self.origin_ok(request) {
             return Err(fail(Code::CrossOrigin, "request from another origin"));
         }
-        let caller = auth::resolve(&self.db, &self.env, request).await?;
-        let c = Ctx::new(&self.db, &self.env, request, caller);
+        let caller = auth::resolve(db, &self.env, request).await?;
+        let c = Ctx::new(db, &self.env, request, caller);
         let response = self.handle_route(&c, found, method).await?;
-        // Rights that ended close the connections they let in; this is after the change was made, and it is best effort (the next beat of the Akteur
-        // drops what the rights no longer allow).
+        // Rights that ended close the connections they let in, now that the change has been made. A kick that is lost only delays that: the Akteur asks
+        // about everybody who is connected again and again (`auth::standing`).
         for (aktion, kick) in c.kicks.take() {
             if let Err(cause) = self.akteure.kick(&aktion, &kick).await {
                 (self.env.log)(&serde_json::json!({ "lvl": "warn", "msg": "v6 kick failed", "cause": cause }).to_string());
@@ -113,7 +126,7 @@ impl<D: Db, A: Akteure> App<D, A> {
         Ok(response)
     }
 
-    async fn handle_route(&self, c: &Ctx<'_, D>, found: Route, method: &str) -> Done {
+    async fn handle_route<C: Db>(&self, c: &Ctx<'_, C>, found: Route, method: &str) -> Done {
         use api::*;
         match (found, method) {
             (Route::Akteur(_, Part::Live), _) => Err(fail(Code::InvalidRequest, "this is a WebSocket route")),
@@ -141,6 +154,8 @@ impl<D: Db, A: Akteure> App<D, A> {
             (Route::Aktionen, "GET") => aktionen::list(c).await,
             (Route::Aktion(id), "PATCH") => aktionen::rename(c, &id).await,
             (Route::People(id), "GET") => people::list(c, &id).await,
+            (Route::Abhollink(id), "GET") => abhollink::show(c, &self.akteure, &id).await,
+            (Route::Abhollink(id), "POST") => abhollink::ensure(c, &self.akteure, &id).await,
             (Route::Invites, "POST") => invites::create(c, &self.akteure).await,
             (Route::Invites, "GET") => invites::list(c).await,
             (Route::Invite(id), "DELETE") => invites::revoke(c, &id).await,

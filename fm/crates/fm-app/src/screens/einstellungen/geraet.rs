@@ -2,6 +2,7 @@
 use crate::{
     app::state::{Place, Ui},
     core::Core,
+    screens::meldung,
     text::t,
     ui::*,
 };
@@ -52,6 +53,16 @@ pub fn Geraet(core: Core, ui: Ui) -> impl IntoView {
                 <Row headline=t.navigation_hilfe() lead=Lead::Icon(IconName::Help) on_click=move |()| ui.show(Place::Help)>
                     <Icon name=IconName::Chevron />
                 </Row>
+                <Show when=move || meldung::can_report(core)>
+                    <Row headline=t.meldung_melden() lead=Lead::Icon(IconName::Warning) on_click=move |()| ui.show(Place::Melden)>
+                        <Icon name=IconName::Chevron />
+                    </Row>
+                </Show>
+                <Show when=move || meldung::may_read(core)>
+                    <Row headline=t.meldung_liste() lead=Lead::Icon(IconName::Mailbox) on_click=move |()| ui.show(Place::Meldungen)>
+                        <Icon name=IconName::Chevron />
+                    </Row>
+                </Show>
             </ul>
         </Block>
     }

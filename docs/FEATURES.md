@@ -18,10 +18,12 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - N2 Seiten: jeder Bereich ist am Handy Vollbild, unten links Zurück (Schritt für Schritt), unten rechts höchstens drei Aktionen; Listen mit Filter. U11: Suche in allen langen Listen.
 - N3 Stand: die Suchleiste nennt das Gebiet, um das es geht, und wie weit es ist (sonst alle zusammen), mit einer dünnen Linie am unteren Rand; ein Tipp
   öffnet es. N4: Wie viele Läufe laufen, steht auf der Kachel.
-- N5 Knöpfe unten rechts: Mein Standort, Lauf starten (im eigenen Lauf seine Uhr), Markieren; nur, was man darf. Markieren
-  wählt das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
+- N5 Knöpfe unten rechts: Mein Standort, Lauf starten (im eigenen Lauf seine Uhr), Markieren; nur, was man darf. Markieren führt im eigenen Lauf direkt hinein;
+  sonst wählt es das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
 - N6 Kartenknöpfe rechts: Näher, Weiter weg, Alle Gebiete zeigen, beim Markieren auch Mein Standort; Kompass nur bei gedrehter Karte. Mein Standort verlässt das Gerät nie.
 - N7 Karte auf Zuruf: Tipp auf leere Karte blendet alles Schwebende aus; beim Ziehen treten die Knöpfe zurück. Die Zeile mit den Quellen der Karte bleibt immer stehen.
+- N9 Alle Häuser: das Auge in den Kartenknöpfen zeigt die Häuser aller Gebiete, die man lesen darf, sobald die Karte nah genug ist (höchstens
+  40 Gebiete im Bild). Weiter weg bleibt es bei Grün und Prozent. Es bleibt an, bis man es ausschaltet, auch nach einem Neustart.
 - U3 die Suchleiste bleibt im Markiermodus. U9 leise Rückmeldungen: Meldungen nur für Fehler, Gelungenes als kleine helle Notiz.
 - U12 ein Eintrag öffnet seine Details, „Auf der Karte“ ist ein Knopf darin.
 
@@ -51,7 +53,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P11 Vorlagen (Seite „Aktion“): Karte der Aktion als Datei speichern und laden (v5-Format), Plan als Liste vor dem Übernehmen.
 
 **Läufe**
-- P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen, beenden. B10: Mitglieder starten Läufe.
+- P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen und QR-Code zeigen (auch Mitglieder), wer
+  mitmachen darf, beenden. Die Liste der Läufe zeigt laufende zuerst, Mitmachen geht dort mit einem Tipp. B10: Mitglieder starten Läufe.
 - P6b Sichtbarkeit eines Laufs: nur mit Einladung, die Gruppe (Standard) oder alle Gruppen. Ein Link lädt in jeden davon Gäste ein.
 - D1 Fortsetzen: ein beendeter Lauf lässt sich einen Tag lang fortsetzen; die Zeit dazwischen gilt als Pause.
   Beim Verteilen ruht ein Lauf von selbst, wenn sich eine Stunde lang nichts ändert, und endet nach einem Tag. Im Kern gebaut, in der App noch ohne
@@ -61,7 +64,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - B11 Läufe erscheinen ohne Neuladen. B15: Listen zeigen nachkommende Zahlen.
 
 **Team und Zugang**
-- P5 Einladen: Fenster über das Plus der Team-Seite, Rolle und Ort als Listen, Name, ändern, teilen, zurückziehen. B9: Beigetretene
+- P5 Einladen in einem Bildschirm: wer, wohin und wie lange der Link gilt, vorbelegt und direkt zu sehen. Der Link entsteht erst beim Teilen,
+  Kopieren oder als QR-Code, je Auswahl einer, für die Leitung auf Wunsch ein weiterer. Offene Einladungen lassen sich benennen, verlängern, teilen und zurückziehen. B9: Beigetretene
   erscheinen sofort.
 - P7 Aktivität: je Person „heute N Häuser“ und wann zuletzt, die letzten Änderungen.
 - Anmelden mit Passwort oder Passkey; Beitreten per Code oder Link (`#code=…`).
@@ -72,6 +76,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - Ein Einladungslink führt ohne Umweg in seine Aktion, ein Lauf-Link gleich in den Lauf, auch bei offener App. Wer schon mitmachen darf, bleibt
   Mitglied, alle anderen sind Gast bis zum Ende des Laufs. Wer angemeldet ist, wird nichts gefragt. Was angefangen
   ist (Zeichnung, Strecke, Text), geht dabei nicht verloren: der Link wartet, bis es fertig ist.
+  Auf dem Telefon öffnet ein Link den Browser, nicht immer die App: dort gibt es „Ich habe die App“ mit dem Code zum Kopieren, oder man macht
+  gleich hier mit. In der App führt „Beitreten“ in den Läufen und in der Suche zu Code-Feld und Scanner.
 
 **Notizen und Abholen**
 - P8 Hinweise am Haus als Schalter und Notiz, Ring auf der Karte; alle Hinweise eines Gebiets als Liste mit Filter; „Nochmal“ zum Abhaken;
@@ -79,6 +85,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P8 Sondermarker auch an einem Punkt oder am ganzen Gebiet, mit Art (Vergessen, Noch nicht abgeholt, Besonderheit). Kern, Server, Gerät und Karte;
   anlegen lässt sich in der App bisher nur eine Besonderheit am Haus oder Straßenstück.
 - P9 Abholen: Sammelgebiet mit Teilgebieten, „Teilgebiet zeichnen“, übernehmen, „Gebiet erledigt“, zurückgeben.
+- P9b Allgemeiner Abhol-Link: einer je Aktion, ohne Gruppe, jederzeit wieder zu zeigen. In „Einladen“ unter „Helfer“; wie lange er gilt, steht
+  unter den offenen Einladungen. Wer selbst nur auf Zeit leitet, macht dort weiter eigene Links.
 - P9 Gemeinsam einsammeln: Übernehmen beginnt einen Lauf, die Nächsten machen darin mit, Verlassen gilt nur für einen selbst, und mit dem Letzten
   ist das Gebiet frei. Ein Gebiet je Person zur selben Zeit (die Leitung der Aktion darf mehr). „Gebiet fertig“ geht in beiden Aufgaben ohne ein
   markiertes Haus und lässt sich zurücknehmen. Kern, Server und Gerät; Mitmachen, „Gebiet fertig“ und Zurücknehmen bekommen ihre Knöpfe
@@ -123,17 +131,21 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   Ende, dazu die neuen Fähigkeiten Nachrichten schreiben, Marker setzen und geteilte Standorte sehen. Gäste eines einzelnen Laufs: der Link eines
   Laufs lässt nur in diesen Lauf, und der Zugang endet mit ihm; was ohne Netz davor markiert wurde, reicht das Gerät noch 2 Stunden lang nach.
   Kam davon etwas zu spät, zeigt die App das noch nicht, nur dass der Zugang beendet ist.
-  Es fehlen die Oberfläche für die Fähigkeiten und der Knopf „Link teilen“ für Mitglieder: der Server lässt sie einladen, die App zeigt ihn bisher nur denen, die Personen verwalten.
+  Es fehlt die Oberfläche für die Fähigkeiten.
 - W8 Sicherheit mit Angriffstests prüfen und verbessern.
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.
-- W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig am Server: annehmen, Liste für die Leitung, abhaken
-  (`/v6/meldungen`). Fertig auf dem Gerät: das Log (P1). Es fehlen: Senden ohne Netz und die Ansichten.
+- W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig: melden mit einem Satz, Logs vorher ansehen
+  oder weglassen, ohne Netz warten lassen, Liste für die Leitung (Offenes zuerst) mit Suche und Abhaken. An jeder Fehlermeldung
+  in einer Aktion steht „Melden“ und nimmt ihre Worte mit, nach einem Absturz auch. Vor dem Beitreten geht es nicht, dort gibt es noch keine Leitung.
 - W11 Statistik: Fortschritt aller Gebiete mit ihren beendeten Läufen, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung (Personenstunden, Häuser je
   Personenstunde je Gruppe und Gebiet, Personen je Lauf), CSV. Gerechnet wird in `fm-bilanz`. Beendete Läufe bleiben für immer im Schnappschuss.
   Läuft ein Einsammel-Lauf 12 Stunden ohne Pause, gilt er als vergessen: seine Häuser zählen, seine Zeit nicht. Ein als fertig gemeldetes Gebiet steht bei
   100 % mit dem Hinweis, dass es als Ganzes gemeldet ist. Seine geschätzte Dauer steht nur in der Zeitleiste, weil niemand sagt, wie viele unterwegs waren.
-  Es fehlen Kilometer und Fläche, Sonderänderungen, die Karte mit einer Farbe je Lauf, am PC Liste und Verlauf nebeneinander und der genaue Stand
+  Fortschritt und Zeitleiste sagen auch, wie lang die Straßen und wie groß die Fläche sind. Gezählt werden die Straßen beim Anheften der Karte
+  (`MapPins.streets_m`): Gebiete von vorher sagen nur ihre Fläche, bis ihre Karte neu gemacht wird,
+  also bis ihr Umriss sich ändert. Eine Straße auf der Grenze zählt in beiden Gebieten, wenn in beiden Häuser daran stehen.
+  Es fehlen Sonderänderungen, die Karte mit einer Farbe je Lauf, am PC Liste und Verlauf nebeneinander und der genaue Stand
   eines Sammelgebiets: Häuser, die in ihm und in einem Teilgebiet erledigt sind, lassen sich nicht unterscheiden. Gezählt wird der höhere Stand, der Fortschritt
   sagt dann „mindestens“, und die Zeitleiste kennt nur die Häuser des Gebiets selbst.
 
@@ -144,21 +156,19 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - Erste Einrichtung in der App: gebaut (`docs/ARCHITEKTUR.md` §4.6). Offen: auf einem echten Telefon und gegen das echte Cloudflare bestätigen.
 - Fortschrittszeile „Karte wird gemacht“ (Overpass, Server nacheinander) auf einem echten Telefon bestätigen.
 - Live-Verbindung riss laut einem Bericht siebenmal ab (Code 1006) und kam erst nach gut sechs Minuten wieder; Ursache ungeklärt.
-- P5 Wie oft eine Einladung benutzt werden darf, kann der Server ändern, die App bietet es noch nicht an.
+- P5 Ein Link für die Leitung gilt für eine Person, jeder andere für hundert. Der Server kann die Zahl ändern, die App bietet es noch nicht an.
 - P9 Ungeprüft: ob „Gebiet erledigt“ wartet, bis das Blatt des Gebiets geladen ist.
 - Prüfen, ob es Passwort ändern und Aktion archivieren in der App gibt; Fehlendes nachziehen.
 
 ## I. Infrastruktur und Messen
 
-- Rechenzeit über 10 ms auf einigen Anfragen (Aktion anlegen, `GET /v6/me`, Anmelden). Klären: Kaltstart gegen Arbeit je Anfrage;
-  PBKDF2 über die Kryptografie der Plattform.
+- Rechenzeit je Anfrage auf Cloudflare nachmessen, auch direkt nach einem Kaltstart: bisher nur lokal gemessen (`docs/ARCHITEKTUR.md` §5a).
 - Auf echten Telefonen messen: Antippen bis Farbe, Ableiten einer dichten Zelle, Overpass aus dem Browser (CORS), Offline-Start auf iOS.
   Für die Karte sagt es der Diagnose-Bericht: Link mit `?stadt&diag=1` öffnen, „Leitung der Aktion“ ausprobieren, das Diagnose-Blatt schließen,
   Karte 20 Sekunden bewegen, in einem Gebiet mit „Tippen“ zehn Häuser antippen, Bericht kopieren. Darin: Anteil langsamer Bilder beim Bewegen =
   `map.moving.over32` geteilt durch `count` von `map.moving_ms` (p50 und p95 gelten nur für die letzten 200 Bilder, Kameraflüge der App zählen
   mit); `map.tap_ms` (Antippen bis Farbe); `map.fed` (Daten der Aktion neu an die Karte gegeben).
   Danach entscheiden, ob Kopie und Sync einen eigenen Kern-Worker brauchen (`docs/ARCHITEKTUR.md` §3).
-- Ein Schreiber je Gerät: Web Lock, damit zwei Tabs nicht dieselbe Geräte-Id benutzen; zweiter Tab zeigt „hier übernehmen“.
 - `fm-host` teilen: Traits (Ring 1) und D1-/Worker-Seite (Ring 2); heute sieht die native Ringprüfung die Plattformseite nicht.
 - Pfade `/v6/...` und `/v7/pieces` zu einem Schema vereinheitlichen; Protokollversion nicht mehr „v6“ nennen.
 - Die Migrationen des Verzeichnisses zu einem Anfangsschema zusammenfassen.

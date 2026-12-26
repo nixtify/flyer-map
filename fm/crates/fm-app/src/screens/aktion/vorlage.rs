@@ -80,7 +80,7 @@ pub fn Vorlage(core: Core, ui: Ui) -> impl IntoView {
         let name = core.peek_remote(|r| r.name.clone()).unwrap_or_default();
         let Some(made) = core.peek(|i| template::make(&name, i.device.world(), |c| gruppe_color(c).to_string())) else { return };
         if made.areas.is_empty() {
-            ui.say(t.aktion_vorlage_leer());
+            ui.tell(t.aktion_vorlage_leer());
             return;
         }
         crate::diag::download(&template::file_name(&made.name), &template::to_text(&made));

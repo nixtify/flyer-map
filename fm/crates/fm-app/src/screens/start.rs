@@ -152,6 +152,7 @@ fn Aktionen(core: Core, me: Me, list: Vec<AktionRow>, found: RwSignal<Found>) ->
     // signing out takes what this person kept off the device (it may be shared)
     let person = StoredValue::new(me.id.clone());
     let waiting = RwSignal::new(0usize);
+    let meldungen = RwSignal::new(0usize);
     // the Organisations in which this person may make Aktionen (owner, admin; P3): a new one goes into the first
     let mut orgs: Vec<String> = me.access.grants.iter().map(|g| g.scope.org().0.clone()).collect();
     orgs.sort();
@@ -159,6 +160,10 @@ fn Aktionen(core: Core, me: Me, list: Vec<AktionRow>, found: RwSignal<Found>) ->
     orgs.retain(|o| directory::may_manage(&me.access, o, None));
     let org_for_new = StoredValue::new(orgs.first().cloned().unwrap_or_default());
     let (creating, new_name, failed) = (RwSignal::new(false), RwSignal::new(String::new()), RwSignal::new(None::<String>));
+    let stay = move || {
+        waiting.set(0);
+        meldungen.set(0);
+    };
     let leave = move || {
         spawn_local(async move {
             directory::forget();
@@ -225,26 +230,36 @@ fn Aktionen(core: Core, me: Me, list: Vec<AktionRow>, found: RwSignal<Found>) ->
                 icon=IconName::Exit
                 on_click=move |()| {
                     // edits that are not at the server yet would go with what is taken off the device: ask first
-                    let n = crate::core::store::unsent(&person.get_value());
-                    if n > 0 {
-                        waiting.set(n);
-                    } else {
-                        leave()
-                    }
+                    spawn_local(async move {
+                        let edits = crate::core::store::unsent(&person.get_value());
+                        let reports = crate::core::meldung::unsent(&person.get_value()).await;
+                        if edits + reports > 0 {
+                            meldungen.set(reports);
+                            waiting.set(edits);
+                        } else {
+                            leave()
+                        }
+                    })
                 }
             />
             <Dialog
-                open=Signal::derive(move || waiting.get() > 0)
+                open=Signal::derive(move || waiting.get() + meldungen.get() > 0)
                 title="Noch nicht gesendet"
                 text=Signal::derive(move || {
-                    let n = waiting.get();
+                    let (n, reports) = (waiting.get(), meldungen.get());
+                    if n == 0 {
+                        return crate::text::t().meldung_beim_abmelden(reports);
+                    }
+                    if reports > 0 {
+                        return crate::text::t().meldung_beides_beim_abmelden(n, reports);
+                    }
                     let what = if n == 1 { "Eine Änderung ist".to_string() } else { format!("{n} Änderungen sind") };
                     format!("{what} noch nicht beim Server. Beim Abmelden wird alles von diesem Gerät gelöscht, auch sie. Öffne die Aktion mit Netz, dann gehen sie raus.")
                 })
-                on_close=move |()| waiting.set(0)
+                on_close=move |()| stay()
             >
-                <Button label="Abbrechen" tone=Tone::Text on_click=move |()| waiting.set(0) />
-                <Button label="Trotzdem abmelden" tone=Tone::Text on_click=move |()| { waiting.set(0); leave() } />
+                <Button label="Abbrechen" tone=Tone::Text on_click=move |()| stay() />
+                <Button label="Trotzdem abmelden" tone=Tone::Text on_click=move |()| { stay(); leave() } />
             </Dialog>
         </section>
     }

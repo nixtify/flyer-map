@@ -183,6 +183,28 @@ fn a_day_has_only_so_many_for_a_device_a_person_and_an_aktion() {
 }
 
 #[test]
+fn a_refused_report_does_not_count_against_the_others() {
+    let w = World::new();
+    let (owner, org) = w.organisation("anna");
+    let aktion = w.aktion(&owner, &org);
+    let n = std::cell::Cell::new(0);
+    let send = |cookie: &str| {
+        n.set(n.get() + 1);
+        w.post("/v6/meldungen", report(&format!("m{}", n.get()), &aktion), Some(cookie))
+    };
+    for _ in 0..api::PER_DEVICE {
+        assert_eq!(send(&owner).status, 201);
+    }
+    for _ in 0..api::PER_AKTION {
+        let refused = send(&owner);
+        assert_eq!((refused.status, refused.code()), (429, "rate_limited"), "this device is full");
+    }
+    assert_eq!(count(&w, "quota WHERE key LIKE 'meldung|%' AND used = 5"), 3, "device, person and Aktion");
+    assert_eq!(send(&w.guest(&owner, "member", gruppe(&org, &aktion))).status, 201, "the Aktion is still open");
+    assert_eq!(rows(&w), u64::from(api::PER_DEVICE) + 1);
+}
+
+#[test]
 fn after_ninety_days_it_is_gone() {
     let w = World::new();
     let (owner, org) = w.organisation("anna");
@@ -225,6 +247,34 @@ fn only_the_newest_keep_their_log_and_the_list_goes_on_page_by_page() {
     }
     let newest_first: Vec<String> = (0..kept + 5).rev().map(|n| format!("m{n:03}")).collect();
     assert_eq!(ids, newest_first);
+}
+
+#[test]
+fn what_is_open_comes_first_however_old_it_is() {
+    let w = World::new();
+    let (owner, org) = w.organisation("anna");
+    let aktion = w.aktion(&owner, &org);
+    for n in 0..120 {
+        // the oldest five are open
+        block_on(table::insert(&w.app.db, &row(format!("m{n:03}"), &aktion, w.clock.get() - 1000 + n), None)).unwrap();
+        if n >= 5 {
+            block_on(table::set_done(&w.app.db, &format!("m{n:03}"), Some(n))).unwrap();
+        }
+    }
+    let ids = |page: &Value| page["meldungen"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let first = list(&w, &owner, &aktion).json;
+    assert_eq!(ids(&first)[..7], ["m004", "m003", "m002", "m001", "m000", "m119", "m118"]);
+    let second = w.get(&format!("/v6/meldungen?aktion={aktion}&before={}", first["next"].as_str().unwrap()), &owner).json;
+    assert_eq!((ids(&second).len(), ids(&second)[0].as_str(), second["next"].is_null()), (20, "m024", true));
+    for wrong in ["", "1", "2.5.m001", "0.x.m001"] {
+        assert_eq!(w.get(&format!("/v6/meldungen?aktion={aktion}&before={wrong}"), &owner).status, 400, "{wrong}");
+    }
+    let plan = block_on(
+        w.app.db.all(&stmt(format!("EXPLAIN QUERY PLAN SELECT id {}", table::PAGE), params![aktion.as_str(), 0u32, 0u32, 0u32, 1u32, 1u32, "", 100u32])),
+    )
+    .unwrap();
+    let plan = serde_json::to_string(&plan).unwrap();
+    assert!(plan.contains("meldungen_open_first") && !plan.contains("TEMP B-TREE"), "a page must not sort all of them: {plan}");
 }
 
 #[test]
@@ -286,4 +336,22 @@ fn it_was_not_written_later_than_it_came_and_nothing_of_it_is_logged() {
     let audit = w.get(&format!("/v6/audit?org={org}"), &owner).json.to_string();
     let said = w.logs.borrow().join("\n") + &audit;
     assert!(!said.contains("Nordstadt") && !said.contains("events") && !said.contains("/v6/meldungen/m1"), "{said}");
+}
+
+#[test]
+fn once_a_day_all_that_is_over_goes_without_anybody_signing_in() {
+    let w = World::new();
+    let (owner, org) = w.organisation("anna");
+    let aktion = w.aktion(&owner, &org);
+    let now = w.clock.get();
+    for n in 0..1_200 {
+        block_on(table::insert(&w.app.db, &row(format!("old{n}"), &aktion, now - table::KEPT_MS - 1), None)).unwrap();
+    }
+    block_on(table::insert(&w.app.db, &row("new".into(), &aktion, now - table::KEPT_MS), None)).unwrap();
+    block_on(w.app.daily());
+    assert_eq!((rows(&w), count(&w, "meldungen WHERE id = 'new'")), (1, 1));
+    assert!(w.logs.borrow().last().unwrap().contains("\"meldungen\":1200"), "the log says how many, and nothing about them");
+    block_on(w.app.db.batch(&[stmt("DROP TABLE meldungen", params![])])).unwrap();
+    block_on(w.app.daily());
+    assert!(w.errors().last().unwrap().contains("daily"), "and says so when it did not work");
 }

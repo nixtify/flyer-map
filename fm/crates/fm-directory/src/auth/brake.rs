@@ -13,7 +13,7 @@ use crate::{
 };
 use fm_host::{db::Db, http::request::Request};
 use fm_identity::token::hash_token;
-use std::net::IpAddr;
+use std::{future::Future, net::IpAddr};
 
 /// Failures within ten minutes that lock a key for ten minutes.
 const NAME_AT_PLACE: u32 = 8;
@@ -73,28 +73,36 @@ pub fn name(request: &Request, env: &Env, what: &str, handle: &str, person: Opti
     ]
 }
 
-/// Refuses while any of the keys is locked.
-pub async fn check<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<()> {
+/// When it was counted.
+async fn take<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<u64> {
     let now = env.now();
-    for k in keys {
-        if throttle::locked_until(db, &k.id, now).await?.is_some() {
-            return Err(fail(Code::RateLimited, "too many attempts"));
+    let counted = keys.iter().map(|k| (k.id.as_str(), k.most)).collect::<Vec<_>>();
+    if !throttle::take(db, &counted, now).await? {
+        return Err(fail(Code::RateLimited, "too many attempts"));
+    }
+    Ok(now)
+}
+
+/// Lets `attempt` try a secret, unless one of the keys is locked. It counts as a failure from the start, and only a right secret, or an answer
+/// that says nothing about the secret, takes that back: so many attempts at once are no way around the count, nor is hanging up before the answer.
+pub async fn guard<D: Db, T>(db: &D, env: &Env, keys: &[Key], attempt: impl Future<Output = Done<T>>) -> Done<T> {
+    let taken = take(db, env, keys).await?;
+    let done = attempt.await;
+    let give_back = |k: &Key| throttle::give_back_stmt(&k.id, k.most, taken);
+    match &done {
+        // also the moment to throw away what nobody will ask for again: rare enough to read the whole table
+        Ok(_) => {
+            let taken_back = keys.iter().map(|k| if k.forgiven { throttle::clear_stmt(&k.id) } else { give_back(k) });
+            db.batch(&taken_back.chain([throttle::sweep_stmt(env.now())]).collect::<Vec<_>>()).await?;
         }
+        Err(f) if matches!(f.code, Code::InvalidCredentials | Code::InviteInvalid | Code::SignupClosed) => {}
+        // what went wrong is the answer, even when the count then stays one too high
+        Err(_) => drop(db.batch(&keys.iter().map(give_back).collect::<Vec<_>>()).await),
     }
-    Ok(())
+    done
 }
 
-pub async fn failed<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<()> {
-    for k in keys {
-        throttle::failed(db, &k.id, k.most, env.now()).await?;
-    }
-    Ok(())
-}
-
-/// The right secret came. Also the moment to throw away what nobody will ask for again: rare enough to read the whole table.
-pub async fn succeeded<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<()> {
-    for k in keys.iter().filter(|k| k.forgiven) {
-        throttle::clear(db, &k.id).await?;
-    }
-    Ok(throttle::sweep(db, env.now()).await?)
+/// Counts every request, right or wrong: for what costs something each time.
+pub async fn each<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<()> {
+    take(db, env, keys).await.map(|_| ())
 }

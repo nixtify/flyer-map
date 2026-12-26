@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: Liefert Flyer Map auf den stabilen oder den Testlink aus (GitHub Actions), geht bei einem Fehler zur vorigen Version zurück und prüft, dass die richtige Version läuft. Nur auf ausdrücklichen Wunsch des Eigentümers starten.
+description: Liefert Flyer Map auf den stabilen oder den Testlink aus (GitHub Actions), geht bei einem Fehler zur vorigen Version zurück, prüft, dass die richtige Version läuft, und erklärt die erste Einrichtung in der App. Nur auf ausdrücklichen Wunsch des Eigentümers starten.
 disable-model-invocation: true
 ---
 
@@ -58,6 +58,22 @@ Nach dem Rückweg auf Stabil den Fehler in `main` zurücknehmen, sonst liefert d
 Unstable hält der Rückweg nur, bis der nächste Pull Request mit Änderungen an der App grün ist. Bevor jemand Secrets setzt, erst wieder
 normal ausliefern.
 
+## Erste Einrichtung
+
+Einmal je Link nach der ersten Auslieferung, vom Eigentümer am eigenen Gerät. Regeln und Gründe: `docs/ARCHITEKTUR.md` §4.6.
+
+1. Den Link öffnen. Solange es dort keine Organisation gibt, zeigt die App „Einrichten“ statt der Anmeldung.
+2. Fehlen die Secrets des Workers, macht die App sie auf dem Gerät. Sie bei Cloudflare unter dem Worker dieses Links eintragen (Settings,
+   Variables and Secrets, Typ „Secret“) und den Einrichtungsschlüssel aufheben. Der Tab bleibt bis zum Ende offen.
+3. Konto, Organisation und erste Aktion anlegen. Danach öffnet der Schlüssel nichts mehr.
+
+Ob ein Link noch einzurichten ist und welche Secrets fehlen (nur Namen), sagt `GET /v6/setup`. Ging der Schlüssel vorher verloren:
+`SETUP_KEY_SHA256` bei Cloudflare löschen und die App neu laden. `SEAL_KEY` dabei stehen lassen: ein neuer macht jeden gespeicherten zweiten Faktor
+unlesbar.
+
+Ohne App geht es weiter vom eigenen Rechner: `SETUP_KEY_FILE=… SECRETS=only scripts/fm-edge-deploy.sh`, für Unstable mit `LINK=unstable` und
+einer eigenen Schlüsseldatei, denn das Skript überschreibt eine vorhandene.
+
 ## Geheimnisse
 
 Der Workflow braucht das Repo-Secret `FM8_CLOUDFLARE_API_TOKEN` (Cloudflare: Workers Scripts, D1 und Workers KV bearbeiten). Fehlt es, liefert er
@@ -65,9 +81,8 @@ nichts aus und sagt das als Warnung im Lauf. Setzen kann es nur der Eigentümer:
 
 `FM8_KARTEN_ORTE` trägt nur der Eigentümer ein, eine Zeile je Ort. Die Form steht im Kopf von `scripts/fm-karten-build.sh`.
 
-Die zwei Secrets jedes Workers (`SEAL_KEY`, `SETUP_KEY_SHA256`) setzt nur der Eigentümer auf seinem Rechner
-(`SETUP_KEY_FILE=… SECRETS=only scripts/fm-edge-deploy.sh`, für Unstable mit `LINK=unstable` und einer eigenen Schlüsseldatei: das Skript überschreibt eine vorhandene),
-einmal nach der ersten Auslieferung. Der Einrichtungsschlüssel geht nie durch einen Runner, ein Log oder diese Sitzung.
+Die zwei Secrets jedes Workers (`SEAL_KEY`, `SETUP_KEY_SHA256`) setzt nur der Eigentümer, im Normalfall mit der App (oben). Der
+Einrichtungsschlüssel geht nie durch einen Runner, ein Log oder diese Sitzung.
 
 `FM7_CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_API_TOKEN` hier nie anlegen: die alten Workflows auf `stable/v7.0` und `referenz/v5` lesen sie und
 würden damit Version 7 oder die Produktion treffen.

@@ -29,6 +29,8 @@ pub struct GrantRow {
 const COLUMNS: &str =
     "id, person_id, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, not_after, created_by, created_at, revoked_at, invite_id, plus, minus, lauf_id";
 
+const LIVE: &str = "revoked_at IS NULL AND (not_after IS NULL OR not_after > ?) ORDER BY created_at, id";
+
 /// Capabilities as they are stored: their names, separated by spaces.
 pub fn names(capabilities: &[Capability]) -> String {
     capabilities.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(" ")
@@ -85,10 +87,23 @@ pub async fn insert<D: Db>(db: &D, id: &str, person_id: &str, grant: &Grant, cre
 }
 
 /// The rows of a person that count now (not revoked, not expired).
-pub async fn live_rows<D: Db>(db: &D, person_id: &str, now: u64) -> Result<Vec<GrantRow>, DbError> {
-    let sql =
-        format!("SELECT {COLUMNS} FROM grants WHERE person_id = ? AND revoked_at IS NULL AND (not_after IS NULL OR not_after > ?) ORDER BY created_at, id");
-    decode(db.all(&stmt(sql, params![person_id, now])).await?)
+pub fn live_stmt(person_id: &str, now: u64) -> Stmt {
+    stmt(format!("SELECT {COLUMNS} FROM grants WHERE person_id = ? AND {LIVE}"), params![person_id, now])
+}
+
+/// [`live_stmt`] for the person behind a session token.
+pub fn live_by_token_stmt(token_hash: &str, now: u64) -> Stmt {
+    let sql = format!("SELECT {COLUMNS} FROM grants WHERE person_id = (SELECT person_id FROM sessions WHERE token_hash = ?) AND {LIVE}");
+    stmt(sql, params![token_hash, now])
+}
+
+/// [`live_stmt`] in one Organisation, for the people behind these sessions (a JSON list of ids). `+org_id` keeps it from the index over the
+/// Organisation: that one would read every grant there ever was, once a minute.
+pub fn live_among_stmt(sessions: &str, org_id: &str, now: u64) -> Stmt {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM grants WHERE person_id IN (SELECT person_id FROM sessions WHERE id IN (SELECT value FROM json_each(?))) AND +org_id = ? AND {LIVE}"
+    );
+    stmt(sql, params![sessions, org_id, now])
 }
 
 /// Everybody who holds a live grant in an Aktion (for the list of people), with who they are.

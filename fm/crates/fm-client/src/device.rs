@@ -2,6 +2,7 @@
 use crate::{
     pending::{of_world, Looking, Overlay},
     stored::{StoredBase, StoredOutbox},
+    turns::Turns,
     Config,
 };
 use fm_domain::{
@@ -94,6 +95,7 @@ pub struct Device {
     pub(crate) base: StoredBase,
     pub(crate) out: StoredOutbox,
     pub(crate) overlay: Overlay,
+    pub(crate) turns: Turns,
     /// The world with the pending world commands judged ahead.
     pub(crate) seen: World,
     /// Sheets that are being fetched, and the entries about them that came meanwhile.
@@ -118,6 +120,8 @@ pub struct Device {
     pub(crate) door: Door,
     /// The ended Lauf houses are being added to ([`Device::add_to`]).
     pub(crate) adding: Option<LaufId>,
+    /// Another tab leads (`tabs.rs`): the outbox as it last kept it, with what it was told since.
+    pub(crate) theirs: Option<StoredOutbox>,
 }
 
 impl Device {
@@ -128,6 +132,7 @@ impl Device {
         let out = out.unwrap_or_default();
         let mut device = Device {
             overlay: Overlay::of(&out),
+            turns: Turns::default(),
             link: Link::Down { retry_at: now },
             wait: 0,
             frame,
@@ -149,6 +154,7 @@ impl Device {
             online: Vec::new(),
             door: Door::Open,
             adding: None,
+            theirs: None,
         };
         // (what an app of before kept, until the server says it anew: whoever held a Gebiet marks on in it, also without a network)
         device.base.world.bring_up_to_date();
@@ -163,7 +169,9 @@ impl Device {
 
     /// The next stamp of this device.
     fn stamp(&mut self, now: u64) -> fm_domain::OpId {
-        let state = self.out.clock.as_ref().and_then(|c| decode_clock(c.as_str())).unwrap_or(ClockState { wall: 0, counter: 0, node: self.node.clone() });
+        let last = self.out.clock.as_ref().and_then(|c| decode_clock(c.as_str())).map_or((0, 0), |c| (c.wall, c.counter));
+        // under its own name, whoever kept the clock before: two tabs never give the same stamp
+        let state = ClockState { wall: last.0, counter: last.1, node: self.node.clone() };
         let next = encode_clock(&tick(&state, self.server_time(now)));
         self.out.clock = Some(next.clone());
         next
@@ -186,7 +194,8 @@ impl Device {
     }
 
     pub(crate) fn relay(&mut self) {
-        self.overlay = Overlay::of(&self.out);
+        let before = std::mem::replace(&mut self.overlay, Overlay::of(&self.out));
+        self.turns.follow(&before.marks, &self.overlay.marks);
     }
 
     /// Set the status of houses and street pieces, all of them or none. Shows at once; goes to the server with the next beat. However many they
@@ -210,9 +219,14 @@ impl Device {
         let (nachtrag, lauf) = (added.is_some(), added.or_else(|| self.lauf().filter(here).cloned()));
         for key in keys {
             let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf: lauf.clone(), nachtrag };
+            // (newer than all there is, so it lies on top: the many that wait already are not laid out again)
+            self.overlay.mark(blatt, &mark);
             self.out.marks.entry(blatt.clone()).or_default().insert(key.clone(), mark);
         }
-        self.relay();
+        if !keys.is_empty() {
+            self.turns.one(blatt);
+        }
+        debug_assert_eq!(self.overlay.marks, Overlay::of(&self.out).marks, "laid on top is laid out anew");
         Ok(vec![Do::SaveOutbox])
     }
 
@@ -297,6 +311,7 @@ impl Device {
         self.asked.remove(&Some(blatt.clone()));
         self.base.with_notes.remove(blatt);
         if self.base.sheets.remove(blatt).is_some() {
+            self.turns.one(blatt);
             return vec![Do::SaveBase];
         }
         Vec::new()

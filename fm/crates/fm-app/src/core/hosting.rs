@@ -1,5 +1,5 @@
 //! Opening an Aktion of the real server, and the ways the network host reaches the device and what it keeps.
-use super::{directory, now, remote, store, Core, Heard, Inner, Server, INNER};
+use super::{directory, now, remote, store, Core, Heard, Inner, Server, INNER, KEPT};
 use fm_client::{Device, Do};
 use leptos::prelude::*;
 use std::{cell::Cell, collections::HashMap};
@@ -24,17 +24,23 @@ impl Core {
             if JOINS.with(|j| j.get()) != ticket {
                 return;
             }
-            let out = remote.stored_outbox();
+            let out = remote.start_from();
             remote.stored_cursor = base.as_ref().map_or(0, |b| b.cursor);
-            remote.stored_settling = out.as_ref().map(|o| o.settling.clone()).unwrap_or_default();
+            remote.stored = out.clone().unwrap_or_default();
             let at = now();
             let frame = fm_domain::Frame {
                 org: fm_domain::OrgId::new(aktion.org_id),
                 aktion: fm_domain::AktionId::new(aktion.id),
                 limits: fm_domain::Limits::default(),
             };
-            let node = format!("w{}", at % 1_000_000_000);
-            let device = Device::new(frame, fm_domain::Caller::new(&me.id, me.access), &node, fm_client::Config::default(), base, out, at);
+            // a name of its own at every start: two tabs, or two starts, never give the same stamp
+            let node = format!("w{}x{}", at % 1_000_000_000, (js_sys::Math::random() * 1e6) as u32);
+            let mut device = Device::new(frame, fm_domain::Caller::new(&me.id, me.access), &node, fm_client::Config::default(), base, out, at);
+            // it follows until the browser says that no other tab leads, which it does at once if there is none
+            if remote.sit_down(self, &node) {
+                device.step_back(remote.stored.clone(), remote.stored.clone(), at);
+                remote.notes().iter().for_each(|(_, note)| device.heed(note));
+            }
             INNER.with(|i| {
                 *i.borrow_mut() = Some(Inner {
                     server: Server::Remote(Box::new(remote)),
@@ -42,10 +48,12 @@ impl Core {
                     grounds: HashMap::new(),
                     grounding: Default::default(),
                     unusable: HashMap::new(),
+                    holds: Default::default(),
                     next_beat: at,
                     minute: at / super::MINUTE_MS,
                 })
             });
+            KEPT.set(Some(true));
             self.persona.set(None);
             self.running.set(true);
             self.pulse();
@@ -86,6 +94,18 @@ impl Core {
         }
     }
 
+    /// The person did something in this tab: a new start of the app goes on with the Lauf they are out with here.
+    pub(super) fn keep_lauf(self) {
+        INNER.with(|i| {
+            if let Some(Inner { server: Server::Remote(r), device, .. }) = i.borrow_mut().as_mut() {
+                // (never ahead of the outbox, which may hold the command that starts it)
+                if store::outbox_safe() {
+                    r.keep_lauf(&device.outbox().lauf, true);
+                }
+            }
+        });
+    }
+
     pub fn with_remote(self, f: impl FnOnce(&mut remote::Remote)) {
         INNER.with(|i| {
             if let Some(Inner { server: Server::Remote(r), .. }) = i.borrow_mut().as_mut() {
@@ -104,11 +124,11 @@ impl Core {
     }
 
     pub fn say(self, text: &str) {
-        self.heard.set(Some((now(), Heard::Said(text.to_string()))));
+        self.hear(Heard::Said(text.to_string()));
     }
 
     /// Something went well: said quietly, not as a message (FEATURES.md U9).
     pub fn say_done(self, text: &str) {
-        self.heard.set(Some((now(), Heard::Done(text.to_string()))));
+        self.hear(Heard::Done(text.to_string()));
     }
 }

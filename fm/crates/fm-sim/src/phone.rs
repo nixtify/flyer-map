@@ -1,5 +1,6 @@
 //! One device in the simulation, and what lies between it and the server.
-use fm_client::{Device, Do, Notice, StoredBase, StoredOutbox};
+use crate::tabs::Tab;
+use fm_client::{Device, Do, Notice, StoredBase, StoredOutbox, Untold};
 use fm_domain::{Answer, BlattId, Body, Caller, CommandId, Frame, Key, OpId, Reason, Status, Verdict};
 use fm_protocol::{ClientMsg, ServerMsg, SheetPage, Snapshot};
 use fm_rights::AccessSet;
@@ -34,9 +35,13 @@ pub struct Phone {
     pub(crate) arriving: VecDeque<Arrival>,
     /// Without a network: nothing is sent, nothing arrives, no channel opens. The person works on.
     pub(crate) offline: bool,
+    /// This is another tab of the browser on that phone: they share its disk ([`Sim::share`]).
+    pub(crate) tabs: Option<Tab>,
     /// What is on the phone's disk.
     pub(crate) disk_out: StoredOutbox,
     pub(crate) disk_base: Option<StoredBase>,
+    /// Notes of tabs that do not lead, for the one that does (on the disk of both).
+    pub(crate) disk_notes: BTreeMap<(String, u64), Untold>,
     /// The last thing the person set each mark to here (unless they were told it is refused), and the stamp it got. What the server must hold in the
     /// end, or the phone still, if its person is out ([`Sim::prove`]).
     pub made: BTreeMap<(BlattId, Key), (OpId, Status)>,
@@ -49,6 +54,8 @@ pub struct Phone {
     asked_anew: BTreeSet<CommandId>,
     /// The marks that were refused on their own, with their stamps.
     pub refused: Vec<(BlattId, OpId, Reason)>,
+    /// What a map on this phone saw last: per sheet its turn, and every status that is not open.
+    pub(crate) looked: BTreeMap<BlattId, (u64, BTreeMap<Key, Status>)>,
     /// The sheets the person opened, did not close, and could read all the time since.
     pub open: BTreeSet<BlattId>,
 }
@@ -75,8 +82,10 @@ impl Phone {
             fetches: VecDeque::new(),
             arriving: VecDeque::new(),
             offline: false,
+            tabs: None,
             disk_out: StoredOutbox::default(),
             disk_base: None,
+            disk_notes: BTreeMap::new(),
             made: BTreeMap::new(),
             newest: None,
             notices: Vec::new(),
@@ -84,6 +93,31 @@ impl Phone {
             done: BTreeSet::new(),
             asked_anew: BTreeSet::new(),
             refused: Vec::new(),
+            looked: BTreeMap::new(),
+        }
+    }
+
+    /// A map that shows what the device holds looks again only at the sheets whose turn moved: where it did not move, every status is still the one
+    /// it saw last.
+    pub(crate) fn look(&mut self) {
+        let mut keys: BTreeMap<BlattId, BTreeSet<Key>> = BTreeMap::new();
+        for (blatt, key) in self.made.keys() {
+            keys.entry(blatt.clone()).or_default().insert(key.clone());
+        }
+        for (blatt, (_, last)) in &self.looked {
+            keys.entry(blatt.clone()).or_default().extend(last.keys().cloned());
+        }
+        for (blatt, sheet) in &self.device.base().sheets {
+            keys.entry(blatt.clone()).or_default().extend(sheet.marks.keys().cloned());
+        }
+        for (blatt, keys) in keys {
+            let turn = self.device.turn(&blatt);
+            let now: BTreeMap<Key, Status> =
+                keys.into_iter().map(|key| (key.clone(), self.device.status(&blatt, &key))).filter(|(_, status)| *status != Status::Open).collect();
+            if let Some((_, last)) = self.looked.get(&blatt).filter(|(before, _)| *before == turn) {
+                assert_eq!(*last, now, "{}: a status in {blatt} changed and nobody was told", self.name);
+            }
+            self.looked.insert(blatt, (turn, now));
         }
     }
 
@@ -129,30 +163,21 @@ impl Phone {
     }
 
     /// As the app does it: what is answered leaves the stored outbox only once the stored copy holds it.
-    pub(crate) fn save_outbox(&mut self) {
-        self.disk_out = self.to_keep();
-    }
-
     pub(crate) fn to_keep(&self) -> StoredOutbox {
         self.device.outbox().keeping(&self.disk_out.settling, self.disk_base.as_ref().map_or(0, |base| base.cursor))
     }
 
-    /// Is this very edit still on the phone, not answered?
+    /// Is this very edit still on the phone, not answered? (Of another tab the device may not have heard yet.)
     pub(crate) fn still_waits(&self, g: &BlattId, key: &Key, op: &OpId) -> bool {
-        let out = self.device.outbox();
-        let sent = out.inflight.iter().chain(&out.queue).filter_map(|c| match &c.body {
-            Body::Marks { blatt, marks } if blatt == g => Some(marks),
-            _ => None,
-        });
-        let gathered = out.marks.get(g).and_then(|marks| marks.get(key));
-        sent.flatten().chain(gathered).any(|m| m.key == *key && m.op == *op)
+        std::iter::once(self.device.outbox()).chain(self.disk_notes.values().map(Untold::edits)).any(|out| waits_in(out, g, key, op))
     }
+}
 
-    /// One mark was refused on its own, and the person was told: it need not stand. (Unless they have set it again since.)
-    pub(crate) fn told_of(&mut self, g: &BlattId, key: &Key, reason: &Reason) {
-        let at = (g.clone(), key.clone());
-        let Some((op, _)) = self.made.get(&at).filter(|(op, _)| !self.still_waits(g, key, op)) else { return };
-        self.refused.push((g.clone(), op.clone(), reason.clone()));
-        self.made.remove(&at);
-    }
+fn waits_in(out: &StoredOutbox, g: &BlattId, key: &Key, op: &OpId) -> bool {
+    let sent = out.inflight.iter().chain(&out.queue).filter_map(|c| match &c.body {
+        Body::Marks { blatt, marks } if blatt == g => Some(marks),
+        _ => None,
+    });
+    let gathered = out.marks.get(g).and_then(|marks| marks.get(key));
+    sent.flatten().chain(gathered).any(|m| m.key == *key && m.op == *op)
 }

@@ -74,8 +74,19 @@ pub enum Place {
     Install,
     /// What the app knows about itself (FEATURES.md P1, as v5).
     Diagnose,
-    /// Invite someone: role, place, then the code (P5; a window of its own, design manifest §3).
+    /// Report a problem or an idea, and what goes along (FEATURES.md W10).
+    Melden,
+    MeldenLog,
+    /// What was reported in this Aktion, one of it by its id, and its log.
+    Meldungen,
+    Meldung(String),
+    MeldungLog(String),
+    /// Invite people: whom, where to, how long the link holds, and the link (P5).
     Invite,
+    /// Its QR code and short code, to be held out to somebody.
+    InviteQr,
+    /// Join with a code, typed or scanned.
+    Join,
     /// Name and Gruppe of a Gebiet just drawn.
     SaveDrawing,
     /// Start a Lauf in a Gebiet, and go marking in it at once (FEATURES.md N5).
@@ -159,6 +170,8 @@ pub struct Ui {
     /// (`app/arrive.rs`).
     pub invited: RwSignal<Option<String>>,
     pub arriving: RwSignal<Option<super::arrive::Arriving>>,
+    /// Whom the person is inviting, and the links made for it.
+    pub inviting: super::inviting::Inviting,
     /// The drawing is a part of this collecting area (Abholen, P9).
     pub part_of: RwSignal<Option<GebietId>>,
     /// Strecke (as in v5): the street pieces tapped, in order, and houses tapped one by one (their keys). The way between the pieces and
@@ -177,6 +190,8 @@ pub struct Ui {
     pub form: RwSignal<Form>,
     /// The bar for working sits under the left thumb instead of the right one.
     pub left_hand: RwSignal<bool>,
+    /// The houses of every Gebiet on the screen are shown, not only of the one worked in (FEATURES.md N9).
+    pub all_houses: RwSignal<bool>,
     /// The street map under the Gebiete is shown (P1).
     pub basemap: RwSignal<bool>,
     /// The screen stays on while marking (P1).
@@ -228,6 +243,7 @@ impl Ui {
             reshaping: RwSignal::new(None),
             invited: RwSignal::new(None),
             arriving: RwSignal::new(None),
+            inviting: Default::default(),
             part_of: RwSignal::new(None),
             walk: RwSignal::new(Vec::new()),
             selected: RwSignal::new(None),
@@ -239,6 +255,7 @@ impl Ui {
             wide: RwSignal::new(false),
             form: RwSignal::new(Form::Phone),
             left_hand: RwSignal::new(crate::platform::kept("fm-hand").as_deref() == Some("left")),
+            all_houses: RwSignal::new(crate::platform::all_houses_wanted()),
             basemap: RwSignal::new(crate::platform::basemap_wanted()),
             awake: RwSignal::new(crate::platform::awake_wanted()),
             search: RwSignal::new(String::new()),
@@ -262,9 +279,14 @@ impl Ui {
         }
     }
 
-    /// A message: for what went wrong (and what can be taken back). It stays a few seconds and can be closed.
+    /// A message: for what went wrong. It can be reported, stays a few seconds and can be closed.
     pub fn say(self, text: impl Into<String>) {
         self.snack.set(Some(Snack::say(text)));
+    }
+
+    /// Something the person has to know, and no fault: nothing there to report.
+    pub fn tell(self, text: impl Into<String>) {
+        self.snack.set(Some(Snack::tell(text)));
     }
 
     /// Something went well: a small light bubble that leaves by itself, or, while working, a word over the bench (FEATURES.md U9: messages

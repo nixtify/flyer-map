@@ -3,9 +3,10 @@ use crate::{
     device::{Device, Door, Link},
     stored::{StoredBase, StoredOutbox},
 };
-use fm_domain::{BlattId, GebietId, Key, Mark, Notiz, Sheet, Status, Tally, World};
+use fm_domain::{BlattId, GebietId, Key, Mark, NoteId, Notiz, Sheet, Status, Tally, World};
 use fm_protocol::Online;
 use fm_rights::{Action, Capability};
+use std::collections::BTreeMap;
 
 impl Device {
     /// The Lauf the person is out with on this device, while it is under way.
@@ -122,6 +123,20 @@ impl Device {
         for mark in self.overlay.marks.get(blatt).into_iter().flat_map(|m| m.values()) {
             sheet.put_mark(&mark.key, Mark { status: mark.status, op: mark.op.clone(), by: by.clone(), lauf: mark.lauf.clone(), removed: false });
         }
+        self.lay_notes(blatt, &mut sheet);
+        Some(sheet)
+    }
+
+    /// The notes of an opened sheet, those of this device that wait among them (without a copy of its many marks); `None` while it is not held.
+    pub fn notes(&self, blatt: &BlattId) -> Option<BTreeMap<NoteId, Notiz>> {
+        let mut only = Sheet { notes: self.base.sheets.get(blatt)?.notes.clone(), ..Sheet::default() };
+        self.lay_notes(blatt, &mut only);
+        Some(only.notes)
+    }
+
+    /// Lay the pending notes over a sheet.
+    fn lay_notes(&self, blatt: &BlattId, sheet: &mut Sheet) {
+        let by = &self.me.principal;
         for n in self.overlay.notes.values().filter(|n| &n.blatt == blatt) {
             let (flag, text, pin) = if n.deleted { (None, String::new(), None) } else { (n.flag, n.text.clone(), n.pin.clone()) };
             sheet.put_note(Notiz {
@@ -136,13 +151,28 @@ impl Device {
                 pin,
             });
         }
-        Some(sheet)
+    }
+
+    /// Is the sheet here (opened, and brought by the server)?
+    pub fn holds_sheet(&self, blatt: &BlattId) -> bool {
+        self.base.sheets.contains_key(blatt)
+    }
+
+    /// Is there a mark of this device on it that the copy does not hold yet?
+    pub fn is_pending(&self, blatt: &BlattId, key: &Key) -> bool {
+        self.overlay.marks.get(blatt).is_some_and(|marks| marks.contains_key(key))
+    }
+
+    /// Another number once a status in this sheet may have changed: who shows many sheets looks only at those that did.
+    pub fn turn(&self, blatt: &BlattId) -> u64 {
+        self.turns.of(blatt)
     }
 
     /// How far a Gebiet is in one task: counted from its sheet when that is held (pending edits included), else as the server last said. `None`: the
     /// server said nothing of it, because it is not for the person to know.
     pub fn known_tally(&self, blatt: &BlattId) -> Option<Tally> {
-        self.sheet(blatt).map(|s| s.tally()).or_else(|| self.base.tallies.get(blatt).copied())
+        let Some(sheet) = self.base.sheets.get(blatt) else { return self.base.tallies.get(blatt).copied() };
+        Some(sheet.tally_with(self.overlay.marks.get(blatt).into_iter().flat_map(|m| m.values()).map(|m| (&m.key, &m.op, m.status))))
     }
 
     /// The same, with nothing done where nothing is known.

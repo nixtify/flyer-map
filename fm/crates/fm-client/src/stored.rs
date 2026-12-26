@@ -30,7 +30,7 @@ pub struct StoredOutbox {
 
 /// What an app keeps of what the server says. Raised when the app begins to keep more: an app of before, still running after the server was
 /// updated, dropped what it did not know and wrote the rest, so a copy of a lower form is fetched anew.
-pub const FORM: u32 = 5;
+pub const FORM: u32 = 6;
 
 /// The confirmed copy.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -57,10 +57,47 @@ pub struct StoredBase {
     pub tallies: BTreeMap<BlattId, Tally>,
 }
 
+/// The copy as it is written, without its own copy of what is in it.
+#[derive(Serialize)]
+struct Written<'a> {
+    stale: bool,
+    sight: u32,
+    form: u32,
+    access: &'a AccessSet,
+    cursor: u64,
+    world: &'a World,
+    sheets: BTreeMap<&'a BlattId, &'a Sheet>,
+    with_notes: BTreeSet<&'a BlattId>,
+    tallies: &'a BTreeMap<BlattId, Tally>,
+}
+
+impl StoredBase {
+    /// To be written: the copy with only those of its sheets that `keeps` names. What is only looked at in passing is fetched again.
+    pub fn keeping(&self, keeps: impl Fn(&BlattId) -> bool) -> impl Serialize + '_ {
+        let StoredBase { stale, sight, form, access, cursor, world, sheets, with_notes, tallies } = self;
+        Written {
+            stale: *stale,
+            sight: *sight,
+            form: *form,
+            access,
+            cursor: *cursor,
+            world,
+            sheets: sheets.iter().filter(|(b, _)| keeps(b)).collect(),
+            with_notes: with_notes.iter().filter(|b| keeps(b)).collect(),
+            tallies,
+        }
+    }
+}
+
 /// At most this many answered edits are held back for a stored copy that does not catch up (a device that cannot write its copy at all).
 pub const HOLD_MAX: usize = 1000;
 
 impl StoredOutbox {
+    /// How many edits the server has not answered.
+    pub fn waiting(&self) -> usize {
+        self.marks.values().map(BTreeMap::len).sum::<usize>() + self.notes.len() + self.queue.len() + self.inflight.len()
+    }
+
     /// What to store of the outbox while the stored copy reaches only `stored_cursor`. The device drops an edit answered with yes once its
     /// copy in memory holds it; the host may write the copy later than the outbox (a large copy is gathered, a small outbox is written at
     /// once). An edit that `stored_before` (the outbox as last stored) still held stays in it until the stored copy has reached it, so that

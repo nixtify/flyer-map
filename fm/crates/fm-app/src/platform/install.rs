@@ -34,7 +34,7 @@ impl Device {
 }
 
 /// Runs in a window of its own, not in a tab.
-fn installed() -> bool {
+pub fn installed() -> bool {
     let own_window = window().match_media("(display-mode: standalone)").ok().flatten().is_some_and(|m| m.matches());
     // Safari on an iPhone says it in its own way too
     own_window || js_sys::Reflect::get(&window().navigator(), &"standalone".into()).is_ok_and(|v| v.is_truthy())

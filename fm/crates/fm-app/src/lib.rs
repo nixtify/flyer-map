@@ -73,10 +73,20 @@ fn crashed() {
         None => "Die App muss neu laden.",
     };
     el.set_inner_html(&format!(
-        "<div class=\"crash-card\"><h2 id=\"crash-title\">Etwas ist schiefgelaufen</h2><p>{said}</p><a class=\"btn filled\" href=\"\">Neu laden</a></div>"
+        "<div class=\"crash-card\"><h2 id=\"crash-title\">Etwas ist schiefgelaufen</h2><p>{said}</p>\
+         <div class=\"crash-acts\"><a class=\"btn filled\" href=\"\">Neu laden</a></div></div>"
     ));
     if let Some(body) = doc.body() {
         let _ = body.append_child(&el);
+    }
+    // (last, so that nothing in it can keep the card away; what is reported goes to a real Aktion, and the log of this page is still there after the reload)
+    if core::kept_on_device() == Some(true) {
+        if let (Ok(Some(acts)), Ok(report)) = (el.query_selector(".crash-acts"), doc.create_element("a")) {
+            report.set_class_name("btn text");
+            report.set_text_content(Some(&text::t().meldung_titel()));
+            let _ = report.set_attribute("href", &screens::meldung::address_to_report());
+            let _ = acts.prepend_with_node_1(&report);
+        }
     }
 }
 

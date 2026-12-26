@@ -90,9 +90,10 @@ Gerät (Browser)                                       Cloudflare
 - **Neue Versionen** (`fm-app/src/app/update.rs`): Eine Seite startet immer ganz aus einem Build, nie halb aus zweien. Nach einem neuen
   sieht sie beim Start, beim Zurückkommen und alle zehn Minuten. Er wird im Hintergrund geladen (nur, was sich geändert hat), Datei für
   Datei am SHA-256 geprüft und wartet dann. Gewechselt wird von selbst, wenn niemand markiert, zeichnet oder schreibt, sonst auf „Jetzt
-  aktualisieren“. Wer in den Einstellungen selbst sucht, bekommt den neuen Build sofort angeboten. Fehlt eine Datei, bleibt der alte
-  Build. Solange etwas verloren ginge (Text in einem Feld, Änderungen, für die auf dem Gerät kein Platz war), wechselt auch ein Tipp
-  nicht. Kann ein Build nicht starten, übernimmt der nächste sofort.
+  aktualisieren“. Wechselt die offene App von selbst, sagt sie danach einmal „Aktualisiert“, sobald jemand die Karte sieht. Wer in
+  den Einstellungen selbst sucht, bekommt den neuen Build sofort angeboten. Fehlt eine Datei, bleibt der alte Build. Solange etwas verloren
+  ginge (Text in einem Feld, Änderungen, für die auf dem Gerät kein Platz war), wechselt auch ein Tipp nicht. Kann ein Build nicht starten,
+  übernimmt der nächste sofort.
 - **Texte**: `fm-app/build.rs` macht mit `fluent-typed` aus jedem Text in `fm-app/i18n/<sprache>/` eine Funktion, die Ansichten rufen `t().…` auf
   (`fm-app/src/text`). Fehlt ein Text in einer Sprache, baut die App nicht.
 - **Was die Seite darf**, steht in `fm-app/web/index.html` (Content-Security-Policy: nur eigene Skripte, Verbindungen nur zu den dort
@@ -160,6 +161,11 @@ Gerät (Browser)                                       Cloudflare
   dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende
   eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
   Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
+- **Abhol-Link** (`GET` und `POST /v6/aktionen/:id/abhollink`): ein Link je Aktion für alle, die einsammeln, ohne Gruppe (Rolle Helfer am Ort Aktion). Wer
+  Helfer für die ganze Aktion ohne Ende vergeben darf (ein befristetes Recht reicht nicht), bekommt immer denselben, auf jedem Gerät. Darum liegt sein Code
+  verschlüsselt im Verzeichnis (`code_sealed`, `seal.rs`), als einziger, und höchstens einer je Aktion (Index); zurückgezogen wird er gelöscht. Er gilt
+  90 Tage und für 10.000 Geräte. Gezeigt wird er nur, solange er noch jemanden hereinlässt. Wer das Recht eines Links schon hat, wird beim Öffnen nur
+  hingeführt und belegt keinen weiteren Platz; das gilt für jede Einladung, solange sie selbst noch Plätze hat.
 - **Gast eines Laufs**: ein Recht am Ort „Lauf“. Es gilt, solange der Lauf läuft, dort wo der Lauf ist, und nur in dessen
   Aufgabe; das folgt aus dem Zustand (`rights::effective`), niemand muss es beenden. Endet der Lauf, trennt der Akteur den Gast im selben Takt.
   Geht der Lauf weiter, gilt es wieder. Ein Recht als Gast wird nie für mehr als 24 Stunden vergeben, auch nicht auf Wunsch (`GUEST_MS`).
@@ -169,7 +175,8 @@ Gerät (Browser)                                       Cloudflare
 - **Wer einen Lauf sieht** (`Join`, `Ctx::sees_lauf`): solange er läuft bei „privat“ nur wer ihn begonnen hat, wer hereingelassen wurde und wer die Aktion
   leitet, dazu wer darin einsammelt oder eingesammelt hat (sonst erführe sein Gerät nicht, dass es gegangen ist), bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in
   dem Gebiet, ohne gespeichertes Recht: es folgt aus dem Zustand und endet mit dem Lauf. Ein beendeter Lauf gehört zum Fortschritt, ihn sieht jeder, der die
-  Aktion und das Gebiet kennt. Ebenso, wie weit ein Gebiet in jeder Aufgabe ist (`Ctx::sees_progress`, nur Zahlen je Status und ob es als Ganzes fertig gemeldet ist), auch das einer anderen Gruppe.
+  Aktion und das Gebiet kennt. Wer ihn begonnen oder beendet, darin eingesammelt oder das Gebiet
+  fertig gemeldet hat, erfährt nur, wer das Blatt lesen darf, und jeder seinen eigenen Teil (`Ctx::lauf_for`, `Ctx::told`). Ebenso, wie weit ein Gebiet in jeder Aufgabe ist (`Ctx::sees_progress`, nur Zahlen je Status und ob es als Ganzes fertig gemeldet ist), auch das einer anderen Gruppe.
   Gäste eines Laufs erfahren davon nichts. Beendete Läufe bleiben für immer im Schnappschuss und in der Kopie, mit Gebiet und Gruppe, auch wenn diese gelöscht sind. Von einem privaten Lauf erfahren andere höchstens die Kennung an seinen Markierungen, nicht wer darin unterwegs ist.
 - **Nachreichen**: War das Gerät eines Gastes beim Ende ohne Netz, nimmt der Akteur noch 2 Stunden lang (`LATE_MS`) an, was es davor markiert oder
   notiert hat, sonst nichts. Es zählt der Stempel der Änderung; was danach liegt, wird einzeln abgelehnt. Lesen und Verbinden bleiben zu. Das Gerät
@@ -192,8 +199,19 @@ Gerät (Browser)                                       Cloudflare
   höchstens 1 MB und sieben Tage. Was der Schlüssel eines Stücks sagt (Seite, Nummer, Zeit, Größe), genügt zum Aufräumen. Weil IndexedDB beim
   Neuladen nicht mehr fertig wird, liegen Warnungen sofort und beim Weglegen alles Ungeschriebene (die neuesten 200 Zeilen) in `localStorage`, bis IndexedDB
   den Empfang bestätigt.
-- **Ein Schreiber je Gerät**: der Stempel enthält die Geräte-Id; zwei Tabs mit derselben Id würden gleiche Stempel für verschiedene
-  Änderungen erzeugen. Eine Sperre dagegen (Web Lock, „hier übernehmen“) ist noch nicht gebaut (`docs/FEATURES.md`, Abschnitt I).
+- **Meldung** (`fm-app/src/core/meldung.rs`, `fm-diag/src/sent.rs`): sie liegt ganz in IndexedDB, bis der Server sie hat, höchstens fünf auf einmal. Gesendet
+  wird gleich und jedes Mal, wenn die Live-Verbindung aufgeht. Die Id vergibt das Gerät, deshalb kommt nichts doppelt an. Mit geht der Bericht
+  dieser Seite und so viel vom aufgehobenen Log, wie in 200 kB passt, das Älteste fällt weg. Wer das Log vorher ansieht, sendet genau dieses.
+  `scripts/fm-e2e/meldung-flow.mjs` füllt die App mit erkennbaren Namen, Orten, Codes und Passwörtern und sucht sie im angekommenen Log.
+- **Ein Schreiber je Browser** (`fm-client/src/tabs.rs`, `fm-app/src/core/tabs.rs`): ist die App mehrfach offen, führt ein Tab. Nur er sendet und nur er
+  schreibt Ausgang und Kopie; welcher es ist, regelt ein Web Lock, den der Browser beim Schließen sofort weitergibt. Die anderen hören den Server über
+  einen eigenen Kanal, zeigen den Ausgang des führenden Tabs und legen ihm ihre Änderungen als Zettel in `localStorage`. Er nimmt sie in den Ausgang,
+  speichert ihn und räumt den Zettel weg. Es führt der Tab, den die Person sieht: Browser
+  lassen einen verdeckten nur einmal je Minute laufen. Er übernimmt, sobald der führende sagt, dass er verdeckt ist oder nicht mehr senden kann, oder
+  einen Zettel 1,5 s liegen lässt.
+  Mit welchem Lauf die Person unterwegs ist, hält jeder Tab für sich. Ein neuer Start macht mit dem des Tabs weiter, in
+  dem die Person zuletzt losgegangen ist, markiert oder eine Notiz geschrieben hat; ein Tab, in dem niemand etwas tut, ändert daran nichts.
+  Jeder Tab hat bei jedem Start einen eigenen Namen in seinen Stempeln. Ohne Web Locks (alte Browser) führt jeder Tab für sich.
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
 
 ### 4.3 Der Weg zum Server
@@ -225,6 +243,10 @@ Gerät (Browser)                                       Cloudflare
   Schnappschuss andere Rechte als der Kanal, verbindet es sich neu. Erst wenn auch der Schnappschuss verweigert wird (auch: abgemeldet), ist der Zugang zu.
   Kommt gar kein Kanal zustande, sagt der Browser nicht, warum; darum fragt das Gerät bei den nächsten Versuchen auch nach dem Schnappschuss.
   Dabei zählt nur, ob er verweigert wird; was das Gerät hält, bleibt.
+- **Wer verbunden ist, wird nachgefragt** (`fm-aktion/src/channel/standing.rs`): Die Nachricht, dass eine Sitzung oder ein Recht endet, trennt sofort.
+  Verlassen darf sich darauf niemand, deshalb fragt der Akteur das Verzeichnis einmal je Minute nach allen Verbundenen (eine Rundreise zu D1), bevor er
+  etwas ausliefert oder annimmt. Wer nicht mehr angemeldet ist oder andere Rechte hat, wird getrennt. Schläft der Akteur, fragt er beim Aufwachen.
+  Antwortet das Verzeichnis nicht, gilt sein letztes Wort höchstens fünf Minuten, danach arbeiten die Geräte ohne Netz weiter.
 - **Verbinden** wird nach jedem Versuch seltener (1 s bis 60 s), bis der Strom wieder läuft, auch wenn der Kanal aufgeht und dann nichts passt.
 - **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.
 - **Format**: JSON über serde, Protokollversion in jedem Rahmen; neue Felder sind verträglich, weil ein gespeicherter Ausgang auch die nächste
@@ -233,20 +255,26 @@ Gerät (Browser)                                       Cloudflare
 
 ### 4.4 Was der Server gegen Missbrauch tut
 
-- **Raten** (`fm-directory/src/auth/brake.rs`): Nur Fehlversuche zählen, je zehn Minuten. Ein Gerät, das schon einmal als diese Person
-  angemeldet war, trägt dafür ein eigenes Cookie und zählt für sich (8), alle solchen Geräte einer Person zusammen 60. Fremde zählen je Name
-  und Ort (8), je Name (60) und je Ort (40). So sperrt niemand eine andere Person von ihrem Gerät aus. Ein Browser merkt sich nur die zuletzt
-  angemeldete Person. Ein Ort ist eine IPv4-Adresse oder ein IPv6-/64; wer ein größeres Netz besitzt, hat entsprechend mehr Versuche.
+- **Raten** (`fm-directory/src/auth/brake.rs`): Nur Fehlversuche zählen, je zehn Minuten. Gezählt wird, bevor das Geheimnis geprüft wird,
+  in einem Schritt mit der Frage, ob gesperrt ist; war es richtig, wird der Versuch zurückgenommen. So bringen viele Anfragen zugleich
+  nicht mehr Versuche. Bricht die Anfrage vorher ab, zählt auch ein richtiger. Das gilt für Passwort, Codes, Passkeys, Einladungen, den
+  Einrichtungsschlüssel und den zweiten Faktor, auch wenn jemand Angemeldetes ihn abschalten oder neue Wiederherstellungscodes will. Ein
+  Gerät, das schon einmal als diese Person angemeldet war, trägt dafür ein eigenes Cookie und zählt für sich (8), alle solchen Geräte
+  einer Person zusammen 60. Fremde zählen je Name und Ort (8), je Name (60) und je Ort (40). So sperrt niemand eine andere Person von
+  ihrem Gerät aus. Ein Browser merkt sich nur die zuletzt angemeldete Person. Ein Ort ist eine IPv4-Adresse oder ein IPv6-/64; wer ein
+  größeres Netz besitzt, hat entsprechend mehr Versuche.
 - **Nicht gelöst**: Eine Flut von Anfragen kann die Tagesgrenzen des ganzen Kontos (§5a) aufbrauchen. Dagegen hilft nur eine Bremse vor dem
   Worker.
 - **Größe**: Ein Inhalt wird nur bis zur erlaubten Größe gelesen (2 MB, Kartenstück 8 MB), ein Kartenstück erst nach der Rechteprüfung.
 - **Menge** (`fm-directory/src/pieces.rs`): höchstens 200 neue Kartenstücke am Tag je Person und 400 je Organisation, damit niemand die 1 000
   Schreibvorgänge des ganzen Kontos verbraucht (§5a).
 - **Meldungen aus der App** (`fm-directory/src/api/meldungen.rs`): Melden darf, wer die Aktion betreten darf, lesen und abhaken nur, wer sie verwaltet.
-  Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB.
-  Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie,
-  sobald sich jemand anmeldet oder etwas meldet: nach der Uhr läuft hier nichts. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
-  steht in ihnen, welche Person und welche Sitzung an dem Tag gemeldet hat, lesbar nur mit Zugriff auf die Datenbank. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.
+  Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB
+  (`fm-protocol/src/meldung.rs`, für App und Server). Die Liste beginnt mit dem Offenen, auch wenn es alt ist.
+  Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie
+  einmal am Tag nach der Uhr (`App::daily`, Cron in `scripts/fm-edge-deploy.sh`; ein kostenloses Konto hat fünf davon), ein Teil schon, wenn sich jemand
+  anmeldet oder etwas meldet. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
+  steht in ihnen, welche Person und welche Sitzung an dem Tag gemeldet hat, lesbar nur mit Zugriff auf die Datenbank. Die Sicherung von D1 (Time Travel) hält Gelöschtes im kostenlosen Tarif noch sieben Tage. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.
 
 ### 4.5 Zwei Links und der Weg zurück
 
@@ -303,6 +331,10 @@ Gerät (Browser)                                       Cloudflare
   nach denen die Karte fragt (`fm://z/x/y`): bis Zoom 15 Punkte, ab 16 Umrisse, Straßen ab 14. Ein Haus hat auf der Karte eine Zahl: Platz
   des Gebiets mal 2^20 plus Stelle im `Field`. Die Kachel trägt den Status, den es beim Auslegen hatte; was sich danach ändert, sagt die App
   der Karte je Haus (`fm-app/src/map/paint.rs`), ohne dass eine Kachel neu gemacht wird.
+- **Häuser aller Gebiete** (`fm-app/src/map/city.rs`): Geladen wird nur, was im Bild ist, bei mehr als 40 Gebieten oder unter Zoom 12 nichts; 60
+  bleiben für den Weg zurück. `Device::turn` sagt je Blatt, ob sich ein Status geändert haben kann, also sieht die Karte bei einer Markierung nur
+  ein Gebiet durch. Wer ein Blatt braucht, hält es (`core/holds.rs`), es geht mit dem Letzten. Was nur zum Ansehen da ist, kommt nicht in die Kopie
+  auf dem Gerät: eine beendete App sagt niemandem, dass sie fertig ist, und die Blätter blieben für immer.
 - **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
   übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist
   sein ganzer Umriss ein Weg, der selbst schon Gebäude ist, zählt nur dieser und übernimmt Adresse, Art und Innenhöfe. Innenhöfe (`holes`)
@@ -343,7 +375,9 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Zeilen gelesen, Durable Objects | 5 Mio. | Blöcke statt Zeilen |
 | Wache Zeit, Durable Objects | 13 000 GB-s (rund 28 h bei 128 MB) | WebSocket-Hibernation, Takt statt Dauerbetrieb, keine Timer, die wach halten |
 | Anfragen, Worker und Durable Objects | je 100 000 | Sync über den WebSocket (20 Nachrichten zählen als eine Anfrage), App als statische Dateien |
-| Rechenzeit je Anfrage | 10 ms | Ableiten auf dem Gerät, schlanker Rand ohne Engine |
+| Rechenzeit je Anfrage, Worker | 10 ms (Warten zählt nicht) | Ableiten auf dem Gerät, schlanker Rand ohne Engine, wenige Rundreisen zu D1 |
+| Rechenzeit je Anfrage oder Nachricht, Durable Objects | 30 s | kein Engpass |
+| Zeilen gelesen, D1 | 5 Mio. | der Akteur fragt einmal je Minute nach allen Verbundenen (§4.3), nur solange er wach ist; ohne Antwort enden Live-Verbindungen nach fünf Minuten, die Geräte arbeiten offline weiter |
 | Zeilen geschrieben, D1 | 100 000 | keine Schreibzugriffe im Normalbetrieb einer Sitzung |
 | Speicher, D1 | 500 MB je Datenbank | nur kleine Zeilen; allein Logs von Meldungen sind groß und zusammen auf 200 MB begrenzt (§4.4) |
 | Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |
@@ -354,7 +388,13 @@ liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschrieb
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Schnappschüsse, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Im simulierten Tag mit
 50 Geräten, die ständig kommen und gehen (`fm-sim/tests/einsatz.rs`), sind es im Mittel 1,2 Zeilen je aktivem Takt; der Test bricht über 1,33 ab. Dazu kommt
-dort alle 32 Takte eine Sicherung von bis zu 43 Zeilen, weil in allen Gebieten zugleich gearbeitet wird. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
+dort alle 32 Takte eine Sicherung von bis zu 43 Zeilen, weil in allen Gebieten zugleich gearbeitet wird.
+
+**Rundreisen zu D1**: Jede kostet den Worker eigene Rechenzeit, egal wie viel sie fragt; lokal in workerd sind es rund 1,8 ms. Darum gehen Fragen,
+die einander nicht brauchen, zusammen (`Db::read`), beim Anmelden, Anlegen und Einlösen auch Geschriebenes und sein Protokoll-Eintrag (`Db::batch`).
+Wer fragt und was er darf, ist eine Rundreise. `fm-directory/tests/trips.rs` hält die Zahl je Anfrage fest, `server-timing` und die Logzeile nennen
+sie. Über 10 ms bleibt das Anmelden mit Passwort: allein die Ableitung des Schlüssels braucht lokal rund 18 ms, und weniger Runden wären weniger
+Schutz. Wie viel Rechenzeit Cloudflare wirklich zählt, ist nicht gemessen.
 
 ## 5b. QR-Codes und Kamera
 
@@ -441,12 +481,14 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 | Im Stillstand ruht die App | `measure-city.mjs` (`?stadt`: 100 Gebiete, rund 40 000 Häuser): die Karte bekommt keine neuen Daten, solange nichts geschieht |
 | Die Suche bleibt flüssig | `measure-city.mjs`: Obergrenze für die Rechenzeit je Buchstabe bei rund 40 000 Adressen; `model/addresses.rs` findet dasselbe wie die einfache Suche (Test) |
 | Eine volle Stadt bleibt leicht | `measure-map.mjs`: 39 000 Häuser und 96 000 Straßenstücke auf der Karte; Obergrenzen für Eckpunkte je Bild und für die Rechenzeit nach dem Loslassen, im Stillstand kein Bild |
+| Alle Häuser einblenden bleibt leicht | `measure-all-houses.mjs`: Obergrenzen für das Einschalten, eine Markierung mit allen Gebieten im Bild und das Weiterziehen, im Stillstand Ruhe; `fm-sim`: ändert sich ein Status, bewegt sich `Device::turn` |
 | Größe spielt keine Rolle | Übersicht ohne Markierungen; Gebiete laden nach Bedarf |
 | Der Gratis-Tarif hält | Tests halten geschriebene und gelesene Zeilen je Takt und je Aufwachen fest |
 
 ## 9. Offene Risiken
 
-1. **Rechenzeit im Worker**: einige Anfragen liegen über 10 ms (Anmelden, Aktion anlegen). Cloudflare hat bisher nichts abgewiesen.
+1. **Rechenzeit im Worker**: Anmelden mit Passwort liegt über 10 ms (§5a). Cloudflare hat bisher nichts abgewiesen. Kommt es dazu, kann die Ableitung in
+   ein Durable Object, dort sind 30 s erlaubt.
    Passwörter werden mit PBKDF2 und 100 000 Runden abgeleitet: mehr lehnt Cloudflare ab, ein lokales workerd dagegen nicht
    (`fm-directory/src/kdf.rs`). OWASP empfiehlt 600 000; Passkeys sind deshalb der bessere Weg.
 2. **Echte Geräte**: fast alles ist nur in der Sandbox geprüft (nativ, workerd, Headless-Chromium). iOS (Speicher, Schlafen der PWA),

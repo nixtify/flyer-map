@@ -2,8 +2,8 @@
 //! server: `fm_rights::may_grant`.
 use crate::{aktion, org, Local};
 use fm_domain::{Caller, GruppeId, Reason, Why};
-use fm_protocol::{Invite, People, PeopleAsk, Person};
-use fm_rights::{may_grant, may_take, AccessSet, Action, Grant, Resource, Role, Scope};
+use fm_protocol::{Invite, Offer, People, PeopleAsk, Person};
+use fm_rights::{hand_out, may_grant, may_take, AccessSet, Action, Grant, Resource, Role, Scope};
 
 /// As whom the app is tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,8 +69,7 @@ fn name_of(label: &str) -> String {
     label.trim().chars().filter(|c| !c.is_control()).take(60).collect()
 }
 
-/// An invitation is good for a week.
-const INVITE_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 impl Local {
     fn manages(&self, scope: &Scope, now: u64) -> bool {
@@ -86,22 +85,41 @@ impl Local {
         }
     }
 
+    /// Make an invitation. (Nobody can join the try-out, so how many may is not kept.)
+    pub fn invite(&mut self, offer: Offer, now: u64) -> Result<Invite, Reason> {
+        let Offer { role, scope, label, valid_days, .. } = offer;
+        if let Scope::Lauf { lauf, .. } = &scope {
+            fm_domain::judge::guest(self.server.world(), &self.server.ctx(self.me(), now), lauf)?;
+        } else if !may_grant(&self.me().access, now, role, &scope).is_allowed() {
+            return Err(Reason::Forbidden { why: Why::MissingCapability });
+        }
+        let letters = fm_protocol::CODE_LETTERS.as_bytes();
+        let code: String = (0..fm_protocol::CODE_LEN).map(|_| letters[self.roll(letters.len() as u64) as usize] as char).collect();
+        let by = self.me().principal.clone();
+        let invite = Invite { id: code.clone(), code, role, scope, not_after: now + u64::from(valid_days) * DAY_MS, by, label: name_of(&label) };
+        self.invites.push(invite.clone());
+        Ok(invite)
+    }
+
+    /// The Abhol-Link: the one there is, or the first, as the directory has it.
+    pub fn abhollink(&mut self, now: u64) -> Result<Invite, Reason> {
+        let given = hand_out(&self.me().access, now, Grant::new(Role::Helper, in_aktion()));
+        if !given.is_ok_and(|g| g.not_after.is_none()) {
+            return Err(Reason::Forbidden { why: Why::MissingCapability });
+        }
+        if let Some(there) = self.invites.iter().find(|i| Some(&i.id) == self.abhollink.as_ref() && i.not_after > now) {
+            return Ok(there.clone());
+        }
+        let first = self.invite(Offer { role: Role::Helper, scope: in_aktion(), label: "Abhol-Link".into(), valid_days: 90, max_uses: 10_000 }, now)?;
+        self.abhollink = Some(first.id.clone());
+        Ok(first)
+    }
+
     /// What the device asks about the people of the Aktion. The answer is the list as it is afterwards, cut to what the caller may know.
     pub fn people(&mut self, ask: PeopleAsk, now: u64) -> Result<People, Reason> {
         let no = || Reason::Forbidden { why: Why::MissingCapability };
         match ask {
             PeopleAsk::List => {}
-            PeopleAsk::Invite { role, scope, label } => {
-                if let Scope::Lauf { lauf, .. } = &scope {
-                    fm_domain::judge::guest(self.server.world(), &self.server.ctx(self.me(), now), lauf)?;
-                } else if !may_grant(&self.me().access, now, role, &scope).is_allowed() {
-                    return Err(no());
-                }
-                let letters = fm_protocol::CODE_LETTERS.as_bytes();
-                let code: String = (0..fm_protocol::CODE_LEN).map(|_| letters[self.roll(letters.len() as u64) as usize] as char).collect();
-                let by = self.me().principal.clone();
-                self.invites.push(Invite { id: code.clone(), code, role, scope, not_after: now + INVITE_MS, by, label: name_of(&label) });
-            }
             PeopleAsk::Change { id, label, valid_days } => {
                 let Some(at) = self.invites.iter().position(|i| i.id == id && i.not_after > now) else { return Err(Reason::NotFound) };
                 if !self.manages(&self.invites[at].scope, now) {
@@ -110,7 +128,7 @@ impl Local {
                 let invite = &mut self.invites[at];
                 invite.label = name_of(&label);
                 if let Some(days) = valid_days.filter(|d| (1..=365).contains(d)) {
-                    invite.not_after = now + u64::from(days) * 24 * 60 * 60 * 1000;
+                    invite.not_after = now + u64::from(days) * DAY_MS;
                 }
             }
             PeopleAsk::Withdraw { id } => {
@@ -143,6 +161,18 @@ impl Local {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn there_is_one_abhol_link_until_it_is_withdrawn() {
+        let now = 1_800_000_000_000;
+        let mut admin = Local::new(Persona::Admin, now);
+        let first = admin.abhollink(now).unwrap();
+        admin.people(PeopleAsk::Change { id: first.id.clone(), label: "Aushang".into(), valid_days: None }, now).unwrap();
+        assert_eq!((admin.abhollink(now + 1).unwrap().code, first.role), (first.code.clone(), Role::Helper), "whatever it is called");
+        admin.people(PeopleAsk::Withdraw { id: first.id }, now + 2).unwrap();
+        assert_ne!(admin.abhollink(now + 3).unwrap().code, first.code);
+        assert!(Local::new(Persona::Member, now).abhollink(now).is_err());
+    }
 
     #[test]
     fn an_invitation_in_another_gruppe_is_not_the_leads_to_change() {

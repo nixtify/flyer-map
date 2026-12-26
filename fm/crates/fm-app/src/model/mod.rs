@@ -2,10 +2,12 @@
 pub mod activity;
 pub mod addresses;
 pub mod bilanz;
+pub mod einladen;
 pub mod help;
 pub mod kacheln;
 pub mod lauf;
 pub mod making;
+pub mod meldung;
 pub mod overview;
 #[cfg(test)]
 pub mod probe;

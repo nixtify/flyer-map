@@ -14,7 +14,7 @@ pub struct Entry {
     diagnosed: bool,
     /// All of the Aktion has been shown, and who was out with a Lauf is back in it.
     arrived: bool,
-    /// When what was heard last has been said.
+    /// The number of what was heard and said last.
     heard: Option<u64>,
     /// What the map showed when it was taken away: longitude, latitude, zoom, bearing.
     pub view: Option<[f64; 4]>,
@@ -22,6 +22,12 @@ pub struct Entry {
 
 /// For the frame of an Aktion, each time it is made.
 pub fn watch(core: Core, ui: Ui) {
+    // out of the Aktion, however it came to that (also a sign-in that ran out): the next one starts from the start
+    on_cleanup(move || {
+        if !core.running.get_untracked() {
+            ui.entry.set_value(Entry::default());
+        }
+    });
     // with `?diag=1` the panel once at the start (as v5)
     let asked = web_sys::window().and_then(|w| w.location().search().ok()).is_some_and(|s| s.contains("diag=1"));
     if asked && !ui.entry.get_value().diagnosed {
@@ -29,11 +35,11 @@ pub fn watch(core: Core, ui: Ui) {
         ui.show(Place::Diagnose);
     }
     Effect::new(move |_| {
-        let Some((at, heard)) = core.heard.get() else { return };
-        if ui.entry.get_value().heard == Some(at) {
+        let Some((number, heard)) = core.heard.get() else { return };
+        if ui.entry.get_value().heard == Some(number) {
             return;
         }
-        ui.entry.update_value(|e| e.heard = Some(at));
+        ui.entry.update_value(|e| e.heard = Some(number));
         // what went well is said quietly; a message is for what went wrong (FEATURES.md U9)
         match heard {
             Heard::Done(text) => ui.note(text),

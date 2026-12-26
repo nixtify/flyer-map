@@ -44,11 +44,13 @@ struct Seen {
 }
 
 fn seen(core: Core, ui: Ui, g: &GebietId) -> Option<Seen> {
-    let houses = core.ground(g).map_or(0, |gr| gr.field.houses.len() as u32);
+    // its houses are fetched now: whoever goes on to mark finds them there
+    let _ = core.ground(g);
     let working = ui.working.get().as_ref() == Some(g);
     core.read(|i| {
         let world = i.device.world();
         let gebiet = world.gebiet(g)?;
+        let houses = overview::houses(gebiet);
         let now = crate::core::now();
         let run = overview::running_in(world, g).map(|l| (l.id.clone(), l.started_at, l.persons, l.houses, l.join));
         let out_there = run.as_ref().map_or(0, |(id, ..)| i.device.online().iter().filter(|o| o.lauf.as_ref() == Some(id)).count());
@@ -57,7 +59,7 @@ fn seen(core: Core, ui: Ui, g: &GebietId) -> Option<Seen> {
             line: overview::gebiet_line(world, gebiet, houses),
             art: gebiet.art,
             rev: gebiet.rev,
-            progress: Progress::of(&i.device.tally(&BlattId::own(g)), houses),
+            progress: overview::progress(&i.device, gebiet).unwrap_or(Progress { houses, ..Progress::default() }),
             joins: {
                 let mine = i.device.lauf().filter(|l| world.laeufe.get(*l).is_some_and(|x| x.blatt == BlattId::own(g)));
                 mine.or(run.as_ref().map(|r| &r.0)).filter(|l| i.device.may_join(l, now)).cloned()
@@ -95,7 +97,7 @@ pub(crate) fn act_ok(core: Core, ui: Ui, body: Body) -> bool {
     }
 }
 
-pub(crate) fn act(core: Core, ui: Ui, body: Body, done: &'static str) {
+pub(crate) fn act(core: Core, ui: Ui, body: Body, done: &str) {
     match core.check(&body) {
         Ok(()) => {
             core.act(body);

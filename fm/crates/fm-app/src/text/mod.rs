@@ -78,6 +78,7 @@ fn speak(language: L10n) -> &'static L10nLanguage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::words;
 
     #[test]
     fn numbers_choose_their_words_in_each_language() {
@@ -88,6 +89,7 @@ mod tests {
         assert_eq!((en.allgemein_haeuser(1), en.allgemein_haeuser(12)), ("1 house".into(), "12 houses".into()));
         assert_eq!(t().navigation_lauf_in("Nordstadt"), "Run in Nordstadt", "the language stays once chosen");
         assert!(std::ptr::eq(speak(L10n::En), en), "a language is loaded once");
+        assert_eq!((words::metres(12_440.0), words::ground(1_824_000.0)), ("12.4 km".into(), "1.82 km²".into()), "a comma would be thousands");
         // the thread may run another test after this one
         speak(L10n::De);
     }

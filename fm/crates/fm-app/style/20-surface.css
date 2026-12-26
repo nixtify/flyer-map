@@ -28,6 +28,7 @@ button.list-item:active, .list-item[aria-selected="true"], .list-item[aria-curre
 .list-lead.primary { background: var(--primary-container); color: var(--on-primary-container); }
 .list-lead.tertiary { background: var(--tertiary-container); color: var(--on-tertiary-container); }
 .list-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+button.list-text { text-align: start; }
 .list-headline { font: var(--type-body-l); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* one line under the headline: rows of one kind are equally high however long the words (manifest §2.1); a longer text belongs elsewhere */
 .list-support { font: var(--type-body); color: var(--on-surface-variant); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

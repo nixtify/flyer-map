@@ -20,6 +20,7 @@ pub(super) const SEARCH_FROM: usize = 8;
 struct Seen {
     percent: Option<u32>,
     line: String,
+    groesse: String,
     /// How many Gebiete are not in it.
     missing: u32,
     gebiete: usize,
@@ -32,6 +33,7 @@ fn seen(core: Core, aufgabe: Aufgabe, query: &str) -> Option<Seen> {
         Seen {
             percent: (feed.gesamt.houses > 0).then(|| feed.gesamt.percent()),
             line: bilanz::feed_line(&feed),
+            groesse: bilanz::groesse(&feed.groesse),
             missing: feed.unbekannt as u32,
             gebiete: feed.gebiete.iter().map(|z| 1 + z.teile.len()).sum(),
             rows: bilanz::feed_rows(&feed, aufgabe, query, moment),
@@ -59,6 +61,7 @@ pub fn Fortschritt(core: Core, ui: Ui) -> impl IntoView {
                 <Stand
                     percent=Signal::derive(move || info.with(|s| s.as_ref().and_then(|s| s.percent)))
                     line=Signal::derive(move || info.with(|s| s.as_ref().map(|s| s.line.clone()).unwrap_or_default()))
+                    groesse=Signal::derive(move || info.with(|s| s.as_ref().map(|s| s.groesse.clone()).unwrap_or_default()))
                 />
                 <Show when=move || missing.get() != 0>
                     <p class="body muted">{move || t().bilanz_fehlen(missing.get())}</p>

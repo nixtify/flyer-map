@@ -183,15 +183,31 @@ await mio.context.route(/\/v7\/pieces\//, async (r) => { await held; await r.con
 ok(true, 'the code leads right into its Aktion');
 const looked = mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
 await looked.click(); await looked.fill('Lindenweg');
-const missing = await mio.page.locator('.search-none').textContent();
+const none = mio.page.locator('.search-none');
+// (the Gebiete come a moment after the shell: until then there is nothing to be missing)
+await none.filter({ hasText: 'fehlen hier die Adressen' }).waitFor({ timeout: 15000 }).catch(() => {});
+const missing = await none.textContent();
 ok(missing.includes('fehlen hier die Adressen'), `the search says that addresses are still missing (${missing.trim()})`);
 give();
 const turned = await mio.page.waitForSelector('.search-results li:has-text("Lindenweg")', { timeout: 15000 }).then(() => true, () => false);
 ok(turned, 'the address turns up once its map is there');
 await looked.fill('Xqzzw');
 ok(await mio.page.locator('.search-none').textContent().then((t) => t.trim()) === 'Nichts gefunden.', 'with every map there, nothing found is all it says');
-await looked.fill(''); await mio.page.keyboard.press('Escape');
 await mio.context.unroute(/\/v7\/pieces\//);
+// a Gebiet his Gruppe collects in, and then no longer: its addresses leave the open search and its sign the map, without a reload
+const lager = { id: 'lager', art: 'abholen', einsammeln: 'nord', name: 'Lager', ring: PIECE.beside, base_rev: 0 };
+const edited = async (...bodies) => assert.ok((await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: bodies.map(command) } })).json.answers.every((a) => a.verdict.t === 'accepted'), 'the edit is taken');
+const sight = () => mio.page.evaluate(() => ({ found: document.querySelectorAll('.search-results li').length, signs: (window.__fmMap.getSource('fm-signs')?.serialize().data.features ?? []).map((f) => f.properties.key).sort().join() }));
+const comes = async (right) => { let s; for (let i = 0; i < 75; i++) { s = await sight(); if (right(s)) break; await sleep(200); } return [right(s), JSON.stringify(s)]; };
+await looked.fill('Lager 1');
+await edited({ t: 'gebiet', gebiet: lager }, { t: 'map-pin', gebiet: 'lager', base_rev: 1, map: { pins: [{ cell: PIECE.cell, name: PIECE.name }], engine: 'e2e', houses: 0 } });
+const [given, withIt] = await comes((s) => s.found > 1 && s.signs === 'lager,nordstadt');
+ok(given, `a Gebiet given to his Gruppe is there with its addresses and its sign (${withIt})`);
+await edited({ t: 'gebiet', gebiet: { ...lager, einsammeln: undefined, base_rev: 2 } });
+const [taken, without] = await comes((s) => !s.found && s.signs === 'nordstadt');
+ok(taken, `taken from it, both are gone and the other Gebiet stays (${without})`);
+await edited({ t: 'gebiet-remove', id: 'lager', base_rev: 3 });
+await looked.fill(''); await mio.page.keyboard.press('Escape');
 // once Mio is in the Aktion, Lea's open list shows him without a reload (B9: someone who joined by invitation was missing)
 const joined = await lea.page.waitForFunction(() => [...document.querySelectorAll('.panel .list-headline')].some((h) => h.textContent.startsWith('Mio')), null, { timeout: 30000 }).then(() => true, () => false);
 ok(joined, `who joins by invitation shows in the open list of people (${(await lea.page.locator('.panel .list-headline').allTextContents()).join(', ')})`);
@@ -295,12 +311,23 @@ ok(shown, 'the open page of the Gebiet shows the Lauf at once, without a reload'
 await mio.page.keyboard.press('Escape');
 // the link to it (FEATURES.md P6): who is in the team marks in it at once, with the app open and without a question, and stays a member; somebody
 // new says their name and is a guest, marking as well
-const link = (await call('POST', '/v6/invites', { body: { role: 'guest', scope: { kind: 'lauf', org, aktion, lauf: lauf.id }, max_uses: 5 }, cookie: owner })).json;
+// (the member hands it on, on the page of the Lauf)
+await mio.page.getByRole('button', { name: 'Fertig' }).click();
+await mio.page.locator('.bench').waitFor({ state: 'detached' });
+await mio.context.grantPermissions(['clipboard-read', 'clipboard-write']);
+await mio.page.evaluate(() => { delete Navigator.prototype.share; });
+await tile(mio.page, 'Läufe');
+await mio.page.locator('.under .page .list-item').first().click();
+await mio.page.locator('.acts button[aria-label="Link teilen"]:enabled').click();
+await mio.page.locator('.snackbar.open', { hasText: 'Link kopiert' }).waitFor({ timeout: 10000 }).catch(() => {});
+const link = { code: /#code=([A-Z0-9-]+)$/.exec(await mio.page.evaluate(() => navigator.clipboard.readText()))?.[1] };
+ok(link.code, 'a member hands on the link to the Lauf in the app');
+// (over the list of the Läufe to the map)
+await mio.page.locator('.shell ~ .page').getByRole('button', { name: 'Zurück' }).click();
+await mio.page.locator('.under .page').getByRole('button', { name: 'Zurück' }).click();
 const follows = (page) => page.evaluate((c) => { location.hash = `#code=${c}`; }, link.code);
 const rights = (page) => page.evaluate(async () => (await (await fetch('/v6/me')).json()).grants.map((g) => g.role).join());
 const inLauf = (page) => page.waitForFunction(() => !!document.querySelector('.bench') && window.__field.all('houses').length > 20, null, { timeout: 20000 }).then(() => true, () => false);
-await mio.page.getByRole('button', { name: 'Fertig' }).click();
-await mio.page.locator('.bench').waitFor({ state: 'detached' });
 const typed = mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
 await typed.fill('Markt');
 await follows(mio.page);
@@ -315,8 +342,19 @@ ok(await nia.page.getByLabel('Einladungscode').inputValue() === link.code, 'on a
 await nia.page.getByLabel('Dein Name').fill('Nia');
 await nia.page.locator('.start-card .btn.filled:has-text("Beitreten")').click();
 ok(await inLauf(nia.page) && await rights(nia.page) === 'guest', `and leads a guest into the Lauf with one more tap (${await rights(nia.page)})`);
-const { uses } = (await call('GET', `/v6/invites?aktion=${aktion}`, { cookie: owner })).json.invites.find((i) => i.id === link.invite.id);
+const { uses } = (await call('GET', `/v6/invites?aktion=${aktion}`, { cookie: owner })).json.invites.find((i) => JSON.stringify(i.scope).includes(lauf.id));
 ok(uses === 1, `only the guest took a place (${uses})`);
+await mio.page.getByRole('button', { name: 'Fertig' }).click();
+await mio.page.locator('.bench').waitFor({ state: 'detached' });
+// the same code by hand, from inside the app: over the list of the Läufe
+await tile(mio.page, 'Läufe');
+await mio.page.locator('.acts').getByRole('button', { name: 'Beitreten' }).click();
+await mio.page.getByLabel('Einladungscode').fill(link.code);
+if (process.env.SHOTS) await mio.page.waitForTimeout(500).then(() => mio.page.screenshot({ path: `${process.env.SHOTS}/join-page-${mio.page.viewportSize().width}.png` }));
+await mio.page.locator('.join-card .btn.filled:has-text("Beitreten")').click();
+const typedIn = await inLauf(mio.page);
+const stands = (await mio.page.locator('.page, .snackbar.open').allTextContents()).join(' | ');
+ok(typedIn && !stands, `a code typed inside the app leads into the Lauf as well, and nothing is left standing (${stands})`);
 await mio.page.getByRole('button', { name: 'Fertig' }).click();
 await mio.page.locator('.bench').waitFor({ state: 'detached' });
 await tile(mio.page, 'Gebiete');
@@ -357,6 +395,41 @@ const netText = await mio.page.locator('.diag').textContent();
 ok(/net\.(GET|POST|PUT) \/v\d+\/[a-z]+\/:id/.test(netText) && !netText.includes(aktion), `the network part times the routes as templates, without the id of the Aktion (${netText.includes(aktion) ? 'id found' : 'no id'})`);
 await mio.page.keyboard.press('Escape');
 await mio.page.waitForTimeout(300);
+
+// a code typed inside the app (`Place::Join`) without a Lauf: for the open Aktion it says that one is in; for no single one it leads to the list
+// of all, but not over something begun
+const typeCode = async (page, code) => {
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Beitreten');
+  await page.locator('.search-results .list-item', { hasText: 'Beitreten' }).first().click();
+  await page.getByLabel('Einladungscode').fill(code);
+  if (process.env.SHOTS) await page.waitForTimeout(500); // the page has come in
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/join-page-${page.viewportSize().width}.png` });
+  await page.locator('.join-card .btn.filled:has-text("Beitreten")').click();
+};
+const codeFor = async (scope) => (await call('POST', '/v6/invites', { body: { role: 'viewer', scope }, cookie: owner })).json.code;
+await typeCode(lea.page, await codeFor({ kind: 'aktion', org, aktion }));
+ok(await lea.page.getByText('Du bist dabei.').waitFor({ timeout: 10000 }).then(() => true, () => false) && !(await lea.page.getByLabel('Einladungscode').count()), 'a code for the open Aktion says that one is in, and its page closes');
+// another Aktion: right into it, its own field with the code does not hold it up
+const { aktion: autumn } = (await call('POST', '/v6/aktionen', { body: { org_id: org, name: 'Herbst' }, cookie: owner })).json;
+await typeCode(lea.page, await codeFor({ kind: 'aktion', org, aktion: autumn.id }));
+const inAutumn = await lea.page.waitForFunction(() => !document.querySelector('.start, .join-card') && !!document.querySelector('.top .searchbar'), null, { timeout: 10000 }).then(() => true, () => false);
+await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Nordstadt');
+await lea.page.waitForTimeout(500);
+ok(inAutumn && !(await lea.page.locator('.search-results .list-item', { hasText: 'Nordstadt' }).count()) && !(await lea.page.locator('.snackbar.open').count()), 'a code for another Aktion leads right into it');
+await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
+await lea.page.locator('.search-results .list-item', { hasText: 'Aktion verlassen' }).first().click();
+await lea.page.locator('.start .list-item:has-text("Frühjahr")').click();
+await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).waitFor();
+await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Neues Gebiet');
+await lea.page.locator('.search-results .list-item', { hasText: 'Neues Gebiet' }).first().click();
+await lea.page.mouse.click(900, 400);
+await typeCode(lea.page, await codeFor({ kind: 'organisation', org }));
+const heldUp = lea.page.locator('.snackbar.open', { hasText: 'Eine Einladung wartet' });
+ok(await heldUp.waitFor({ timeout: 10000 }).then(() => true, () => false) && (await lea.page.locator('.bench-count').textContent()).trim() === '1', 'a code for no single Aktion does not take away the drawing');
+await heldUp.getByRole('button', { name: 'Öffnen' }).click();
+ok(await lea.page.locator('.start .list-item:has-text("Frühjahr")').waitFor({ timeout: 10000 }).then(() => true, () => false), 'and leads to the list of all when the person says so');
+await lea.page.locator('.start .list-item:has-text("Frühjahr")').click();
+await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).waitFor();
 
 // renaming the Aktion, on its page (FEATURES.md P3), and back
 const renameTo = async (name) => {
@@ -403,6 +476,15 @@ await sleep(1200);
 const renamed = (await call('GET', `/v6/invites?aktion=${aktion}`, { cookie: owner })).json.invites.find((i) => i.id === named.json.invite.id)?.label;
 ok(renamed === 'Treppenhaus', `an invitation renamed from the team list, kept by the directory (${renamed})`);
 ok(await lea.page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Treppenhaus' }).count() === 1, 'and the list shows it');
+
+// the Abhol-Link (FEATURES.md P9b): the app shows the one the directory keeps, on whatever device it was first asked for
+const theOne = (await call('POST', `/v6/aktionen/${aktion}/abhollink`, { body: {}, cookie: owner })).json.abhollink.code;
+await lea.page.locator('.panel').getByRole('button', { name: 'Einladen' }).click();
+await lea.page.getByRole('radio', { name: 'Helfer' }).click();
+await lea.page.getByRole('button', { name: 'QR-Code zeigen' }).click();
+const abholen = await lea.page.locator('.invite-code').textContent({ timeout: 8000 });
+ok(abholen === theOne, 'the Abhol-Link is the one the directory keeps');
+for (let i = 0; i < 2; i++) await lea.page.keyboard.press('Escape');
 
 // the street map of a new Gebiet, made on this device (as v5; on the owner's phone, 2026-11-30, the one Overpass server answered 502, no
 // map was made and nothing was said): our own server never answers whether its cell is prepared, the first map server answers 502, the next

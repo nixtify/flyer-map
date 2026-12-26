@@ -81,7 +81,8 @@ impl Device {
             *at = now;
             out.push(what.clone().map_or(Do::FetchSnapshot, Do::FetchSheet));
         }
-        if self.link != Link::Live || now < self.hold_until {
+        // (what another tab sends is its own to repeat)
+        if self.link != Link::Live || now < self.hold_until || !self.leads() {
             return out;
         }
         // the beat: everybody sends when the server's clock passes a multiple of the pace
@@ -117,7 +118,12 @@ impl Device {
         self.hand_in(now)
     }
 
-    fn hand_in(&mut self, now: u64) -> Vec<Do> {
+    pub(crate) fn hand_in(&mut self, now: u64) -> Vec<Do> {
+        // (another tab does that)
+        if !self.leads() {
+            self.door = Door::Shut;
+            return vec![Do::Tell(Notice::Shut)];
+        }
         if self.out.inflight.is_empty() {
             let commands = self.gather();
             self.out.inflight.extend(commands);
@@ -166,7 +172,7 @@ impl Device {
                 }
                 self.live();
                 self.asked.remove(&None);
-                self.resend = !self.out.inflight.is_empty();
+                self.resend = self.leads() && !self.out.inflight.is_empty();
                 let mut out = self.subscribe();
                 // (an app that was killed while a sheet was on its way)
                 out.extend(self.notes_come_or_go(now));
@@ -181,6 +187,8 @@ impl Device {
                 }
             }
             ServerMsg::Entries { entries, head, .. } => self.entries(entries, head, now),
+            // (to what this tab sent while it still led: the one that leads now asks again)
+            ServerMsg::Answers { .. } if !self.leads() => Vec::new(),
             ServerMsg::Answers { answers, head } => {
                 let mut out = vec![Do::SaveOutbox];
                 for answer in answers {
@@ -262,6 +270,11 @@ impl Device {
                 }
             }
             world_changed |= entry.event.sheet().is_none();
+            match &entry.event {
+                // (what is handed over leaves one sheet and comes to another)
+                Event::HandedOver { .. } => self.turns.all(),
+                event => event.sheet().into_iter().for_each(|blatt| self.turns.one(blatt)),
+            }
             apply(&mut self.base.world, &mut self.base.sheets, &entry);
         }
         self.base.cursor = self.base.cursor.max(head);
@@ -373,6 +386,7 @@ impl Device {
         let readable = |b: &BlattId| self.base.world.gebiet(&b.gebiet).is_some_and(|gebiet| cx.may_in(Action::Read, gebiet, b));
         let again: Vec<_> = self.base.sheets.keys().chain(self.opening.keys()).filter(|b| readable(b)).cloned().collect();
         self.base.sheets.clear();
+        self.turns.all();
         self.base.with_notes.clear();
         self.opening.clear();
         self.asked.clear();
@@ -382,7 +396,7 @@ impl Device {
         // connected, whatever arrives: it comes back on its own and then asks for the feed from here.
         if matches!(self.link, Link::Greeted | Link::Live) {
             self.live();
-            self.resend = !self.out.inflight.is_empty();
+            self.resend = self.leads() && !self.out.inflight.is_empty();
             out.extend(self.subscribe());
         }
         for blatt in again {
@@ -411,6 +425,7 @@ impl Device {
             sheet.apply(&entry.by, &entry.event);
         }
         self.base.sheets.insert(blatt.clone(), sheet);
+        self.turns.one(&blatt);
         if notes && gap.is_none_or(|gap| head >= gap) {
             self.base.with_notes.insert(blatt);
         } else {

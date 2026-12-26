@@ -2,6 +2,10 @@
 //! way to every place (each a page of its own, FEATURES.md N) and what can be done on the map; a desktop a navigation rail, a list panel that stays, the map,
 //! and details in a column at the end. One sheet at a time, at the object it is about.
 use super::{
+    beitreten::{
+        einladen::{Einladen, EinladenQr},
+        JoinPage,
+    },
     bench::{Bench, DrawBench},
     bilanz::{Auswertung, Fortschritt, Zeitleiste},
     controls::Rail,
@@ -57,11 +61,16 @@ fn title(core: Core, place: &Place) -> String {
         Place::Help => t().navigation_hilfe(),
         Place::Install => t().installieren_titel(),
         Place::Diagnose => t().navigation_diagnose(),
+        Place::Melden => t().meldung_titel(),
+        Place::MeldenLog | Place::MeldungLog(_) => t().meldung_technische_logs(),
+        Place::Meldungen => t().meldung_liste(),
+        Place::Meldung(_) => t().meldung_eine(),
         Place::Notes(_) => t().navigation_hinweise(),
         Place::Gruppe(g) => {
             core.read(|i| i.device.world().gruppe(g).map(|x| t().navigation_gruppe_name(&x.name))).flatten().unwrap_or_else(|| t().navigation_gruppe())
         }
-        Place::Invite => t().allgemein_einladen(),
+        Place::Invite | Place::InviteQr => t().allgemein_einladen(),
+        Place::Join => t().beitreten_titel(),
         Place::SaveDrawing => t().navigation_neues_gebiet(),
         Place::Fortschritt => t().bilanz_fortschritt(),
         Place::Verlauf(blatt) => {
@@ -82,9 +91,16 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::Help => view! { <Help core=core ui=ui /> }.into_any(),
         Place::Install => view! { <Install /> }.into_any(),
         Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
+        Place::Melden => view! { <crate::screens::meldung::Melden core=core ui=ui /> }.into_any(),
+        Place::MeldenLog => view! { <crate::screens::meldung::MeldenLog core=core ui=ui /> }.into_any(),
+        Place::Meldungen => view! { <crate::screens::meldung::Meldungen core=core ui=ui /> }.into_any(),
+        Place::Meldung(id) => view! { <crate::screens::meldung::Meldung core=core ui=ui id=id /> }.into_any(),
+        Place::MeldungLog(id) => view! { <crate::screens::meldung::MeldungLog core=core ui=ui id=id /> }.into_any(),
         Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
         Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
-        Place::Invite => view! { <crate::screens::access::InviteSheet core=core ui=ui /> }.into_any(),
+        Place::Invite => view! { <Einladen core=core ui=ui /> }.into_any(),
+        Place::Join => view! { <JoinPage core=core ui=ui /> }.into_any(),
+        Place::InviteQr => view! { <EinladenQr core=core ui=ui /> }.into_any(),
         Place::SaveDrawing => view! { <SaveDrawing core=core ui=ui /> }.into_any(),
         Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
         Place::Fortschritt => view! { <Fortschritt core=core ui=ui /> }.into_any(),
@@ -97,11 +113,13 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
 pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     // a new outline of a Gebiet ends with the drawing (P4)
     crate::app::reshape::watch(ui);
+    crate::app::inviting::watch(ui);
     // the screen stays on while marking, as long as that is wanted (P1, as v5)
     Effect::new(move |_| crate::platform::keep_awake(ui.awake.get() && ui.working.with(Option::is_some)));
     // diagnose mode (`?diag=1` or kept on): the readout on the map
     let diag_mode = crate::diag::mode();
     crate::app::entry::watch(core, ui);
+    crate::screens::meldung::asked_for(core, ui);
     // the device's clock: it sends on its beat, and the try-out server stores on its own
     let pulse = set_interval_with_handle(
         move || {
@@ -215,6 +233,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             ui.menu.set(false);
         }
     });
+    let sheet_was = StoredValue::new(false);
     // on a phone a list is a page over the map
     let listed = Memo::new(move |_| phone.get() && ui.studio.get() && !ui.busy());
     // where the keyboard was before a place opened: there it goes on when the place is gone
@@ -296,6 +315,11 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         </Show>
         {move || {
             let Some(place) = ui.place.get() else {
+                // only a sheet that was open folds away: one put in anew would slide out of the screen, empty
+                if !sheet_was.get_value() {
+                    return ().into_any();
+                }
+                sheet_was.set_value(false);
                 return view! { <Sheet open=false title="" on_close=move |()| ui.close() side=sheet_side.get() end=true>""</Sheet> }.into_any();
             };
             let heading = Signal::derive({
@@ -304,6 +328,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             });
             let side = sheet_side.get();
             // a house is looked at on the map: a sheet leaves it in view. Everything else has the whole screen of a phone
+            sheet_was.set_value(side || matches!(place, Place::House(..)));
             if !side && !matches!(place, Place::House(..)) {
                 return view! { <Page title=heading on_back=move |()| ui.back()>{body(core, ui, place)}</Page> }.into_any();
             }
@@ -314,7 +339,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 view! { <Sheet open=true title=heading on_close=move |()| ui.close() on_back=move |()| ui.back() side=side end=true>{body}</Sheet> }.into_any()
             }
         }}
-        <Snackbar snack=ui.snack />
+        <Snackbar snack=ui.snack on_failed=crate::screens::meldung::on_failed(core, ui) />
         <Note noted=ui.noted />
         {diag_mode.then(|| view! { <crate::screens::diag::Readout core=core ui=ui /> })}
     }

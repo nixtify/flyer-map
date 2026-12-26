@@ -12,8 +12,10 @@ pub const KEPT_MS: u64 = 90 * 86_400_000;
 pub const LOGS: u32 = 200;
 /// And so many of all Aktionen together. With the largest logs that is 200 MB of the 500 MB a free D1 holds, and signing in needs the same D1.
 pub const LOGS_OF_ALL: u32 = 1_000;
-/// So many whose time is over are deleted at once: signing in after a long pause does not pay for all of them.
+/// So many whose time is over are deleted when somebody signs in: they do not pay for all of them after a long pause.
 const SWEPT: u32 = 100;
+/// So many at once, and so often, by the clock.
+const SWEPT_DAILY: (u32, u32) = (500, 10);
 /// The kind under which [`quota`] counts them.
 pub const COUNTED: &str = "meldung";
 
@@ -69,11 +71,16 @@ pub async fn log_of<D: Db>(db: &D, id: &str) -> Result<Option<String>, DbError> 
     Ok(decode_one::<L>(db.first(&stmt("SELECT log FROM meldungen WHERE id = ?", params![id])).await?)?.and_then(|l| l.log))
 }
 
-/// Newest first; `before` is the time and the id of the last one seen.
-pub async fn of_aktion<D: Db>(db: &D, aktion_id: &str, before: Option<(u64, &str)>, limit: u32, now: u64) -> Result<Vec<MeldungRow>, DbError> {
-    let (at, id) = before.unwrap_or((u64::MAX >> 1, ""));
-    let sql = format!("SELECT {COLUMNS} FROM meldungen WHERE aktion_id = ? AND at >= ? AND (at < ? OR (at = ? AND id < ?)) ORDER BY at DESC, id DESC LIMIT ?");
-    decode(db.all(&stmt(sql, params![aktion_id, now.saturating_sub(KEPT_MS), at, at, id, limit])).await?)
+/// A page of the list of an Aktion, from the place `(done, at, id)` on.
+pub const PAGE: &str =
+    "FROM meldungen WHERE aktion_id = ? AND at >= ? AND ((done_at IS NOT NULL) > ? OR ((done_at IS NOT NULL) = ? AND (at < ? OR (at = ? AND id < ?)))) \
+     ORDER BY (done_at IS NOT NULL), at DESC, id DESC LIMIT ?";
+
+/// The open ones first, each kind the newest first; `before` is whether the last one seen was done, its time and its id.
+pub async fn of_aktion<D: Db>(db: &D, aktion_id: &str, before: Option<(bool, u64, &str)>, limit: u32, now: u64) -> Result<Vec<MeldungRow>, DbError> {
+    let (done, at, id) = before.unwrap_or((false, u64::MAX >> 1, ""));
+    let p = params![aktion_id, now.saturating_sub(KEPT_MS), u32::from(done), u32::from(done), at, at, id, limit];
+    decode(db.all(&stmt(format!("SELECT {COLUMNS} {PAGE}"), p)).await?)
 }
 
 pub async fn set_done<D: Db>(db: &D, id: &str, done_at: Option<u64>) -> Result<(), DbError> {
@@ -82,6 +89,25 @@ pub async fn set_done<D: Db>(db: &D, id: &str, done_at: Option<u64>) -> Result<(
 
 /// Delete those whose time is over, and the counts of earlier days: with the day of a Meldung they would tell who reported it.
 pub async fn sweep<D: Db>(db: &D, now: u64) -> Result<(), DbError> {
+    delete_over(db, now, SWEPT).await.map(|_| ())
+}
+
+/// [`sweep`] until nothing is left that is over; how many went. What is more than a day can take goes with the next one.
+pub async fn sweep_all<D: Db>(db: &D, now: u64) -> Result<u64, DbError> {
+    let (at_once, times) = SWEPT_DAILY;
+    let mut gone = 0;
+    for _ in 0..times {
+        let n = delete_over(db, now, at_once).await?;
+        gone += n;
+        if n < u64::from(at_once) {
+            break;
+        }
+    }
+    Ok(gone)
+}
+
+async fn delete_over<D: Db>(db: &D, now: u64, most: u32) -> Result<u64, DbError> {
     let over = "DELETE FROM meldungen WHERE id IN (SELECT id FROM meldungen WHERE at < ? ORDER BY at LIMIT ?)";
-    db.batch(&[stmt(over, params![now.saturating_sub(KEPT_MS), SWEPT]), quota::forget_earlier(COUNTED, now)]).await.map(|_| ())
+    let done = db.batch(&[stmt(over, params![now.saturating_sub(KEPT_MS), most]), quota::forget_earlier(COUNTED, now)]).await?;
+    Ok(done.first().copied().unwrap_or(0))
 }
