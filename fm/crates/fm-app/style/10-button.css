@@ -45,6 +45,7 @@
 .btn.icon-only.narrow { width: calc(var(--h) * 0.8); }
 .btn.icon-only.wide { width: calc(var(--h) * 1.35); }
 .btn.icon-only:not(.filled):not(.tonal):not(.outlined):not(.elevated):not(.danger) { --bg: transparent; --ink: var(--on-surface-variant); }
+.btn.icon-only:not(.filled):not(.tonal):not(.outlined):not(.elevated):not(.danger)[aria-pressed="true"] { --bg: var(--secondary-container); --ink: var(--on-secondary-container); }
 .btn.block { display: flex; width: 100%; }
 
 /* Button group: neighbours that know of each other. Pressing one makes it wider and its neighbours give way. */
