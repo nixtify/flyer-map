@@ -1,11 +1,16 @@
 ### Beitreten mit einer Einladung: Code, QR-Scanner.
 
 beitreten-titel = Beitreten
+beitreten-mit-code = Mit Code beitreten
 beitreten-code = Einladungscode
 # so sieht ein Code aus
 beitreten-code-muster = ABCDE-FGHJK
 beitreten-dein-name = Dein Name
 beitreten-los = Beitreten
+beitreten-habe-app = Ich habe die App
+# unter dem Knopf: so kommt der Code hinüber in die App
+beitreten-app-weg = Kopiere den Code, öffne die App und füge ihn unter „Beitreten“ ein.
+beitreten-hier = Hier mitmachen
 beitreten-scannen = QR scannen
 beitreten-eintippen = Code eingeben
 beitreten-andrer-code = Keine Einladung

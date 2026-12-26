@@ -12,7 +12,7 @@ use crate::{
         overview::{self, Progress},
         search, words,
     },
-    screens::{bilanz::moment, nav::tab_name, people::People},
+    screens::{beitreten::can_join, bilanz::moment, nav::tab_name, people::People},
     text::t,
     ui::*,
 };
@@ -30,6 +30,10 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
             return Vec::new();
         }
         vec![Act::new(IconName::Link, t().allgemein_einladen(), move || crate::screens::access::open(ui))]
+    });
+    let join = Signal::derive(move || {
+        let open = move || ui.show(Place::Join);
+        can_join(core).then(|| Act::new(IconName::Qr, t().beitreten_mit_code(), open)).into_iter().collect::<Vec<_>>()
     });
     let back = move || {
         ui.filter.set(String::new());
@@ -71,7 +75,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
     };
     let list = move || match ui.studio_tab.get() {
         StudioTab::Gebiete => view! { <Gebiete core=core ui=ui /> }.into_any(),
-        StudioTab::Laeufe => view! { <Laeufe core=core ui=ui /> }.into_any(),
+        StudioTab::Laeufe => view! { <Laeufe core=core ui=ui /> <Acts acts=join /> }.into_any(),
         StudioTab::Personen => view! { <People core=core ui=ui /> <Acts acts=invite /> }.into_any(),
     };
     move || {

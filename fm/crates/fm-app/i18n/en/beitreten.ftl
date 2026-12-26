@@ -1,10 +1,14 @@
 ### beitreten.ftl
 
 beitreten-titel = Join
+beitreten-mit-code = Join with a code
 beitreten-code = Invitation code
 beitreten-code-muster = ABCDE-FGHJK
 beitreten-dein-name = Your name
 beitreten-los = Join
+beitreten-habe-app = I have the app
+beitreten-app-weg = Copy the code, open the app and paste it under “Join”.
+beitreten-hier = Join here
 beitreten-scannen = Scan QR
 beitreten-eintippen = Type the code
 beitreten-andrer-code = Not an invitation

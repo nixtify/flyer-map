@@ -325,6 +325,15 @@ const { uses } = (await call('GET', `/v6/invites?aktion=${aktion}`, { cookie: ow
 ok(uses === 1, `only the guest took a place (${uses})`);
 await mio.page.getByRole('button', { name: 'Fertig' }).click();
 await mio.page.locator('.bench').waitFor({ state: 'detached' });
+// the same code by hand, from inside the app: over the list of the Läufe
+await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+await mio.page.locator('.start-place', { hasText: 'Läufe' }).click();
+await mio.page.getByRole('button', { name: 'Mit Code beitreten' }).click();
+await mio.page.getByLabel('Einladungscode').fill(link.code);
+await mio.page.locator('.join-card .btn.filled:has-text("Beitreten")').click();
+ok(await inLauf(mio.page) && !(await mio.page.locator('.page').count()), 'a code typed inside the app leads into the Lauf as well');
+await mio.page.getByRole('button', { name: 'Fertig' }).click();
+await mio.page.locator('.bench').waitFor({ state: 'detached' });
 await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'run-end', id: lauf.id })] } });
 const gone = await mio.page.waitForFunction(() => !document.querySelector('.top .searchbar .live-pill'), null, { timeout: 20000 }).then(() => true, () => false);
 ok(gone, 'and nobody once it has ended');

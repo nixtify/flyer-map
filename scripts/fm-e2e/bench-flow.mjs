@@ -2167,10 +2167,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 
   /** The first screen of a server where nobody is signed in, on a phone with this camera (`null`: the person does not allow it). */
-  const first = async (camera, { signedIn = false, refuses = false, hash = '' } = {}) => {
+  const first = async (camera, { signedIn = false, refuses = false, hash = '', userAgent = undefined } = {}) => {
     const args = ['--use-fake-device-for-media-stream', ...(camera ? ['--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${camera}`] : ['--use-fake-ui-for-media-stream=deny'])];
     const own = await chromium.launch({ args });
-    const ctx = await own.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const ctx = await own.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block', userAgent });
     const p = await ctx.newPage();
     const [errors, sent] = [[], []];
     p.on('pageerror', (e) => errors.push(String(e)));
@@ -2295,6 +2295,24 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     await p.evaluate(() => { for (const t of window.__tracks) t.stop(); });
     await scanner.getByText('Keine freie Kamera gefunden.').waitFor({ timeout: 3000 }).catch(() => {});
     ok(await scanner.getByText('Keine freie Kamera gefunden.').isVisible() && errors.length === 0, `scan: a camera that goes away is named: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    // a link on an iPhone opens in Safari, never in the app on the home screen: both ways are offered, and the code goes over by hand
+    const userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+    const { own, p, field, errors, sent } = await first(without, { hash: `#code=${code}`, userAgent });
+    await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await p.getByLabel('Dein Name').fill('Mio');
+    await p.getByRole('button', { name: 'Ich habe die App' }).click();
+    ok((await p.locator('.join-code').textContent()).trim() === code && await field.count() === 0, 'join: who has the app sees the code to take along');
+    await shot(p, 'join-app');
+    await p.getByRole('button', { name: 'Code kopieren' }).click();
+    await p.getByRole('button', { name: 'Code kopiert' }).waitFor({ timeout: 3000 });
+    ok(await p.evaluate(() => navigator.clipboard.readText()) === code && sent.length === 0, 'join: one tap copies it, and nothing is redeemed here');
+    await p.getByRole('button', { name: 'Hier mitmachen' }).click();
+    ok(await field.inputValue() === code && await p.getByLabel('Dein Name').inputValue() === 'Mio', 'join: back to joining here, as it was');
+    await shot(p, 'join-iphone');
+    ok(errors.length === 0, `join: no errors on an iPhone: ${errors.join(' | ')}`);
     await own.close();
   }
   {
