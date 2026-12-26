@@ -1,18 +1,33 @@
 //! How a person proves who they are: password, passkeys, TOTP, recovery codes.
+use super::grants::{self, GrantRow};
 use fm_host::{
-    db::{decode, decode_one, stmt, Db, DbError, Stmt},
+    db::{decode, decode_one, one, stmt, Db, DbError, Row, Stmt},
     params,
 };
 use serde::Deserialize;
 
 // ---------- password ----------
 
-pub async fn password_hash<D: Db>(db: &D, person_id: &str) -> Result<Option<String>, DbError> {
+fn password_stmt(person_id: &str) -> Stmt {
+    stmt("SELECT hash FROM passwords WHERE person_id = ?", params![person_id])
+}
+
+fn hash_in(rows: Vec<Row>) -> Result<Option<String>, DbError> {
     #[derive(Deserialize)]
     struct H {
         hash: String,
     }
-    Ok(decode_one::<H>(db.first(&stmt("SELECT hash FROM passwords WHERE person_id = ?", params![person_id])).await?)?.map(|h| h.hash))
+    Ok(one::<H>(rows)?.map(|h| h.hash))
+}
+
+pub async fn password_hash<D: Db>(db: &D, person_id: &str) -> Result<Option<String>, DbError> {
+    hash_in(db.all(&password_stmt(person_id)).await?)
+}
+
+/// What signing in with a password compares with: the hash, and the second factor.
+pub async fn password_and_totp<D: Db>(db: &D, person_id: &str) -> Result<(Option<String>, Option<TotpRow>), DbError> {
+    let [password, totp] = db.read([password_stmt(person_id), totp_stmt(person_id)]).await?;
+    Ok((hash_in(password)?, one(totp)?))
 }
 
 pub fn set_password_stmt(person_id: &str, hash: &str, now: u64) -> Stmt {
@@ -44,8 +59,12 @@ pub async fn passkey_by_credential<D: Db>(db: &D, credential_id: &str) -> Result
     decode_one(db.first(&stmt(format!("SELECT {PASSKEY} FROM passkeys WHERE credential_id = ?"), params![credential_id])).await?)
 }
 
+fn passkeys_stmt(person_id: &str) -> Stmt {
+    stmt(format!("SELECT {PASSKEY} FROM passkeys WHERE person_id = ? ORDER BY created_at, id"), params![person_id])
+}
+
 pub async fn passkeys_of<D: Db>(db: &D, person_id: &str) -> Result<Vec<PasskeyRow>, DbError> {
-    decode(db.all(&stmt(format!("SELECT {PASSKEY} FROM passkeys WHERE person_id = ? ORDER BY created_at, id"), params![person_id])).await?)
+    decode(db.all(&passkeys_stmt(person_id)).await?)
 }
 
 /// `Ok(false)` when this credential is registered already.
@@ -84,8 +103,12 @@ pub struct TotpRow {
     pub last_step: Option<u64>,
 }
 
+fn totp_stmt(person_id: &str) -> Stmt {
+    stmt("SELECT secret_sealed, confirmed_at, last_step FROM totp WHERE person_id = ?", params![person_id])
+}
+
 pub async fn totp_of<D: Db>(db: &D, person_id: &str) -> Result<Option<TotpRow>, DbError> {
-    decode_one(db.first(&stmt("SELECT secret_sealed, confirmed_at, last_step FROM totp WHERE person_id = ?", params![person_id])).await?)
+    one(db.all(&totp_stmt(person_id)).await?)
 }
 
 /// A new, not yet confirmed secret replaces any unconfirmed one; a confirmed one is never replaced this way.
@@ -123,11 +146,35 @@ pub async fn use_recovery_code<D: Db>(db: &D, person_id: &str, hash: &str, now: 
     Ok(db.batch(&[stmt(sql, params![now, hash, person_id])]).await?.first() == Some(&1))
 }
 
-pub async fn unused_recovery_codes<D: Db>(db: &D, person_id: &str) -> Result<u32, DbError> {
+fn unused_stmt(person_id: &str) -> Stmt {
+    stmt("SELECT COUNT(*) AS n FROM recovery_codes WHERE person_id = ? AND used_at IS NULL", params![person_id])
+}
+
+fn count_in(rows: Vec<Row>) -> Result<u32, DbError> {
     #[derive(Deserialize)]
     struct N {
         n: u32,
     }
-    Ok(decode_one::<N>(db.first(&stmt("SELECT COUNT(*) AS n FROM recovery_codes WHERE person_id = ? AND used_at IS NULL", params![person_id])).await?)?
-        .map_or(0, |r| r.n))
+    Ok(one::<N>(rows)?.map_or(0, |r| r.n))
+}
+
+pub async fn unused_recovery_codes<D: Db>(db: &D, person_id: &str) -> Result<u32, DbError> {
+    count_in(db.all(&unused_stmt(person_id)).await?)
+}
+
+// ---------- all of it ----------
+
+/// What a person holds: their live grants, and every way they can prove who they are.
+pub struct Holds {
+    pub grants: Vec<GrantRow>,
+    pub password: Option<String>,
+    pub passkeys: Vec<PasskeyRow>,
+    pub totp: Option<TotpRow>,
+    pub recovery_codes: u32,
+}
+
+pub async fn holds<D: Db>(db: &D, person_id: &str, now: u64) -> Result<Holds, DbError> {
+    let [grants, password, passkeys, totp, codes] =
+        db.read([grants::live_stmt(person_id, now), password_stmt(person_id), passkeys_stmt(person_id), totp_stmt(person_id), unused_stmt(person_id)]).await?;
+    Ok(Holds { grants: decode(grants)?, password: hash_in(password)?, passkeys: decode(passkeys)?, totp: one(totp)?, recovery_codes: count_in(codes)? })
 }
