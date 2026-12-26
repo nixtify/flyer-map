@@ -73,7 +73,7 @@ pub const DARK: Colors = Colors {
     halo: "#0f1513",
     me: "#7aa7ff",
     sign: "#1b211f",
-    sign_text: "#dee4e1",
+    sign_text: "#ffffff",
 };
 
 /// The colours of the Gruppen: twelve to choose from by sight, then twenty hues every 18° for a colour of one's own (U7: a colour field picks

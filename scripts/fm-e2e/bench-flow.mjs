@@ -2958,6 +2958,32 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await context.close();
 }
 
+// 36. the words on the Gebiete are drawn as they are meant: from afar the percent alone, from nearer the name over it. And they stay when the
+//     server of the letters does not have them: the map draws them itself
+{
+  const { context, page, errors } = await open(390, 760, 'Leitung der Aktion', true);
+  // what the map has drawn, not what it was given
+  const words = (zoom) => page.evaluate(async (zoom) => {
+    const m = window.__fmMap; const at = m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === 'suedviertel');
+    m.jumpTo({ center: at.geometry.coordinates, zoom });
+    await m.once('idle');
+    const drawn = m.queryRenderedFeatures({ layers: ['signs'] }).find((f) => f.properties.key === 'suedviertel');
+    return { said: drawn?.layer.layout['text-field'].sections.map((s) => s.text).join(''), name: at.properties.name, share: at.properties.share, named: at.properties.named };
+  }, zoom);
+  const first = await words(16);
+  const [far, near] = [await words(first.named - 0.5), await words(first.named + 0.1)];
+  ok(far.said === far.share, `words: from afar the percent alone (${JSON.stringify(far)})`);
+  ok(near.said === `${near.name}\n${near.share}` && near.name === 'Südviertel', `words: from nearer the name over it (${JSON.stringify(near)})`);
+  let asked = 0;
+  await page.route(/openfreemap\.org\/none\//, (r) => { asked++; return r.fulfill({ status: 404, body: '' }); });
+  await page.evaluate(() => { const m = window.__fmMap; m.setGlyphs('https://tiles.openfreemap.org/none/{fontstack}/{range}.pbf'); const s = m.getSource('fm-signs'); s.setData(s.serialize().data); });
+  for (let i = 0; i < 50 && !asked; i++) await page.waitForTimeout(100);
+  const alone = await words(first.named + 0.2);
+  ok(asked > 0 && alone.said === near.said, `words: without the letters of the street map they are there all the same (asked ${asked} times, ${JSON.stringify(alone.said)})`);
+  ok(errors.length === 0, `words: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
 await browser.close();
 server.close();
 if (failed.length) {

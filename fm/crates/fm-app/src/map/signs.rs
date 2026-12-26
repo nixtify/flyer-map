@@ -46,7 +46,7 @@ impl Spot {
         let word = name.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0);
         let widest = name.chars().count().min(LINE).max(word) as f64 * LETTER;
         // (a name is to fit: over a percent alone nobody wonders which Gebiet it means, a name that sticks out does not tell)
-        Spot { key, name: name.trim().into(), at, rank, from: from(PERCENT), named: (from(widest) + 1).clamp(*NAMES.start(), *NAMES.end()).max(from(PERCENT)) }
+        Spot { key, name: name.trim().into(), at, rank, from: from(PERCENT), named: (from(widest) + 1).max(from(PERCENT)).clamp(*NAMES.start(), *NAMES.end()) }
     }
 }
 
@@ -63,7 +63,7 @@ pub(super) fn layer(c: &Colors) -> Value {
         "layout": {"text-field": words, "text-font": [HEAVY], "text-size": size, "text-max-width": LINE as f64 * 0.6, "text-line-height": 1.15,
             "text-padding": 3, "symbol-sort-key": ["get", "rank"]},
         // close in, the words of the Gebiet worked in would lie on its houses
-        "paint": {"text-color": c.sign_text, "text-halo-color": c.sign, "text-halo-width": 1.6, "text-halo-blur": 0.6,
+        "paint": {"text-color": c.sign_text, "text-halo-color": c.sign, "text-halo-width": 1.8, "text-halo-blur": 0.6,
             "text-opacity": ["step", ["zoom"], 1, areas::HOUSES_FROM[1], areas::near(json!(0), json!(1))]}})
 }
 
@@ -137,8 +137,8 @@ mod tests {
         assert_eq!((named("Nord"), named("Alt Nord"), named("Donaudampfschifffahrt")), (11, 12, 14));
         // a long name is broken into lines, so it needs no more room than its longest word or one line
         assert_eq!(named("Altstadt am alten Hafen"), named("Altstadt Hafen"));
-        // never before the percent, and close enough every one
-        assert_eq!((of("N", 0.0029).named, of("Nordstadt", 0.0001).named), (13, 18));
+        // never before the percent, and close enough every one, however small
+        assert_eq!((of("N", 0.0029).named, of("Nordstadt", 0.0001).named), (13, 16));
     }
 
     #[test]
