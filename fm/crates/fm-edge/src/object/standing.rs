@@ -39,7 +39,7 @@ impl Akteur {
                 self.with_host(None, |h| h.channel.confirm(&standing, now()))?
             }
             Err(cause) => {
-                worker::console_error!("the directory was not to be asked who is connected: {cause}");
+                worker::console_error!("the directory did not say who may be connected: {cause}");
                 self.with_host(None, |h| h.channel.unanswered(now()))?
             }
         };

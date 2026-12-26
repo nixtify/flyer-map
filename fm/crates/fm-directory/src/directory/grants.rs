@@ -97,10 +97,11 @@ pub fn live_by_token_stmt(token_hash: &str, now: u64) -> Stmt {
     stmt(sql, params![token_hash, now])
 }
 
-/// [`live_stmt`] in one Organisation, for the people behind these sessions (a JSON list of ids).
+/// [`live_stmt`] in one Organisation, for the people behind these sessions (a JSON list of ids). `+org_id` keeps it from the index over the
+/// Organisation: that one would read every grant there ever was, once a minute.
 pub fn live_among_stmt(sessions: &str, org_id: &str, now: u64) -> Stmt {
     let sql = format!(
-        "SELECT {COLUMNS} FROM grants WHERE person_id IN (SELECT person_id FROM sessions WHERE id IN (SELECT value FROM json_each(?))) AND org_id = ? AND {LIVE}"
+        "SELECT {COLUMNS} FROM grants WHERE person_id IN (SELECT person_id FROM sessions WHERE id IN (SELECT value FROM json_each(?))) AND +org_id = ? AND {LIVE}"
     );
     stmt(sql, params![sessions, org_id, now])
 }

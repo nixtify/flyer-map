@@ -355,6 +355,7 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Anfragen, Worker und Durable Objects | je 100 000 | Sync über den WebSocket (20 Nachrichten zählen als eine Anfrage), App als statische Dateien |
 | Rechenzeit je Anfrage, Worker | 10 ms (Warten zählt nicht) | Ableiten auf dem Gerät, schlanker Rand ohne Engine, wenige Rundreisen zu D1 |
 | Rechenzeit je Anfrage oder Nachricht, Durable Objects | 30 s | kein Engpass |
+| Zeilen gelesen, D1 | 5 Mio. | der Akteur fragt einmal je Minute nach allen Verbundenen (§4.3), nur solange er wach ist; ohne Antwort enden Live-Verbindungen nach fünf Minuten, die Geräte arbeiten offline weiter |
 | Zeilen geschrieben, D1 | 100 000 | keine Schreibzugriffe im Normalbetrieb einer Sitzung |
 | Speicher, D1 | 500 MB je Datenbank | nur kleine Zeilen; allein Logs von Meldungen sind groß und zusammen auf 200 MB begrenzt (§4.4) |
 | Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |

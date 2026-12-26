@@ -3,7 +3,7 @@
 mod support;
 
 use fm_directory::akteur::Link;
-use fm_host::http::request::Request;
+use fm_host::{db::Db, http::request::Request};
 use serde_json::json;
 use support::{World, ORIGIN};
 
@@ -169,6 +169,10 @@ fn an_aktion_is_told_who_is_still_signed_in_and_what_they_may_do_there() {
     let now = ask(&s.aktion);
     assert_eq!((now.len(), now.get(&anna), now.get(&gast)), (2, link(&s.owner).as_ref(), link(&nord).as_ref()), "the rights a new connection would bring");
     assert!(ask("a_other")[&gast].grants.is_empty(), "a right in one Aktion is none in another");
+    let mut plan = fm_directory::directory::grants::live_among_stmt("[]", &s.org, 0);
+    plan.sql.insert_str(0, "EXPLAIN QUERY PLAN ");
+    let plan = serde_json::to_string(&futures::executor::block_on(s.w.app.db.all(&plan)).unwrap()).unwrap();
+    assert!(plan.contains("grants_person") && !plan.contains("grants_aktion"), "only the grants of who is connected are read: {plan}");
     // a kick that fails does not matter here
     s.w.app.akteure.set_down(true);
     assert_eq!(s.w.call("DELETE", &format!("/v6/grants/{}", grant_of_guest(&s)), None, Some(&s.owner)).status, 200);
