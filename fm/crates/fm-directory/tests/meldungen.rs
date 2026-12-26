@@ -183,6 +183,28 @@ fn a_day_has_only_so_many_for_a_device_a_person_and_an_aktion() {
 }
 
 #[test]
+fn a_refused_report_does_not_count_against_the_others() {
+    let w = World::new();
+    let (owner, org) = w.organisation("anna");
+    let aktion = w.aktion(&owner, &org);
+    let n = std::cell::Cell::new(0);
+    let send = |cookie: &str| {
+        n.set(n.get() + 1);
+        w.post("/v6/meldungen", report(&format!("m{}", n.get()), &aktion), Some(cookie))
+    };
+    for _ in 0..api::PER_DEVICE {
+        assert_eq!(send(&owner).status, 201);
+    }
+    for _ in 0..api::PER_AKTION {
+        let refused = send(&owner);
+        assert_eq!((refused.status, refused.code()), (429, "rate_limited"), "this device is full");
+    }
+    assert_eq!(count(&w, "quota WHERE key LIKE 'meldung|%' AND used = 5"), 3, "device, person and Aktion");
+    assert_eq!(send(&w.guest(&owner, "member", gruppe(&org, &aktion))).status, 201, "the Aktion is still open");
+    assert_eq!(rows(&w), u64::from(api::PER_DEVICE) + 1);
+}
+
+#[test]
 fn after_ninety_days_it_is_gone() {
     let w = World::new();
     let (owner, org) = w.organisation("anna");

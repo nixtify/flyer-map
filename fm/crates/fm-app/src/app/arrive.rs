@@ -120,8 +120,7 @@ fn go(core: Core, ui: Ui, wanted: bool) {
     if elsewhere && !wanted && core.running.get_untracked() && unsaved::any(core, ui) {
         if !told {
             ui.arriving.set(Some(Arriving { step, told: true }));
-            let open = Callback::new(move |()| go(core, ui, true));
-            ui.snack.set(Some(Snack { text: t().beitreten_wartet(), action: Some((t().beitreten_oeffnen(), open)) }));
+            ui.snack.set(Some(Snack::with(t().beitreten_wartet(), t().beitreten_oeffnen(), move || go(core, ui, true))));
         }
         return;
     }
