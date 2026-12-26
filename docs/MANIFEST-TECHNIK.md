@@ -77,4 +77,6 @@ Eigentümers, mit Begründung. Wie das System gebaut ist, steht in `docs/ARCHITE
 2. Codes in Links stehen hinter `#`, damit sie in keinem Server-Log landen.
 3. Die Produktion und alle alten Instanzen werden nie angefasst: Worker `flyer-map`, D1 `flyer-map-db` und alles mit
    `flyer-map-7*`, `flyer-map-unstable*`, `-beta`, `-staging`, `-admin-*`. Diese App läuft nur als `flyer-map-8` und
-   `flyer-map-8-unstable` (je Worker, D1 `…-db`, KV `…-pieces`). Die Ziele legt nur `scripts/fm-edge-target.sh` fest.
+   `flyer-map-8-unstable` (je Worker, D1 `…-db`, KV `…-pieces`), dazu `flyer-map-8-unstable-karten` als Worker nur mit Kartendateien und
+   ohne eigene Adresse. `flyer-map-8-karten` für Stabil entsteht erst, wenn der Eigentümer ihm eigens zugestimmt hat. Die Ziele legt nur
+   `scripts/fm-edge-target.sh` fest.

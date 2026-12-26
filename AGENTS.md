@@ -18,7 +18,7 @@ Der Eigentümer spricht Deutsch und testet auf dem Telefon. Antworte deutsch, ku
 - **Keine Geheimnisse im Repo**, keine Standorte, Namen, Adressen, Tokens oder freien Texte in Logs, Diagnose und Berichten.
 - **Produktion und alte Instanzen bleiben unberührt**: Worker `flyer-map`, D1 `flyer-map-db`, Version 7 (`flyer-map-7*`), alles mit
   `flyer-map-unstable*`, `-beta`, `-staging`, `-admin-*`. Diese App läuft als `flyer-map-8` (Stabil, aus `main`)
-  und `flyer-map-8-unstable` (Testlink, aus dem zuletzt geprüften Pull Request).
+  und `flyer-map-8-unstable` (Testlink, aus dem zuletzt geprüften Pull Request), dazu `flyer-map-8-unstable-karten` nur mit Kartendateien.
 - **Ehrlich melden**: Geprüftes und Ungeprüftes trennen. „Flake“ ist keine Ursache.
 - **Fragen**, wenn etwas schwer rückgängig zu machen ist oder Bedienung, Aussehen oder Umfang betrifft. Sonst entscheiden und es sagen.
 
