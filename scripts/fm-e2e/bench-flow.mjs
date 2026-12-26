@@ -2604,6 +2604,13 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     await page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).click();
     await page.locator('.shell ~ .page .zeitleiste').waitFor();
     ok((await settles((s) => s.told === 0))[0] && (await byColour()).told === 0, `bilanz ${persona}: back in the timeline, the map shows the statuses again`);
+    await page.getByRole('button', { name: 'Läufe auf der Karte' }).click();
+    ok((await settles(same))[0], `bilanz ${persona}: and once more on the map`);
+    await page.locator('.sheet.open').getByRole('button', { name: 'Schließen' }).click();
+    ok((await settles((s) => s.told === 0))[0], `bilanz ${persona}: closed, it leaves no colour behind`);
+    await feed();
+    await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).click();
+    await page.locator('.zeit-plus').first().waitFor();
   }
   await page.locator('.zeit').nth(1).click();
   ok(await page.locator('.lauf-sheet').waitFor({ timeout: 4000 }).then(() => true, () => false), `bilanz ${persona}: a point opens its Lauf`);
@@ -2785,6 +2792,14 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await feed();
   await beside.locator('.zeit-plus').first().waitFor();
   ok((await chosen()).join() === 'Nordstadt', 'bilanz desktop: the Gebiet one works in stands beside the feed');
+  {
+    // its houses stay on the map: they go to the colours and back to their statuses
+    const drawn = () => page.evaluate(() => window.__fmMap.queryRenderedFeatures({ layers: ['houses-fill', 'dots'] }).length);
+    await colours.click();
+    ok((await settles((s) => s.map !== '{}' && s.map === s.points))[0], 'bilanz desktop: the Gebiet one works in takes the colours too');
+    await colours.click();
+    ok((await settles((s) => s.told === 0))[0] && await drawn() > 0, 'bilanz desktop: and its houses go back to their statuses');
+  }
   await row('Südviertel').click();
   await beside.locator('h3', { hasText: 'Südviertel' }).waitFor();
   await beside.locator('button.zeit').first().click();
