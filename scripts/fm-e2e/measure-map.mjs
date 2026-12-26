@@ -74,7 +74,14 @@ for (const [name, path] of Object.entries(paths)) {
   moving[name] = await journey(page, path);
 }
 await page.waitForTimeout(1500);
-const idleFrames = await page.evaluate(async () => { window.__frames = []; await new Promise((ok) => setTimeout(ok, 3000)); return window.__frames.length; });
+// (the others of the try-out go on marking: a Gebiet that is further by a percent is a reason to draw, so three seconds in which none was)
+const idleFrames = await page.evaluate(async () => {
+  const m = window.__fmMap; let moved = true; const real = m.setFeatureState;
+  m.setFeatureState = function (...a) { moved = true; return real.apply(this, a); };
+  for (let i = 0; i < 20 && moved; i++) { await new Promise((ok) => setTimeout(ok, 300)); moved = false; window.__frames = []; await new Promise((ok) => setTimeout(ok, 3000)); }
+  if (moved) throw new Error('the others never rested for three seconds');
+  return window.__frames.length;
+});
 await cdp.send('HeapProfiler.collectGarbage');
 const heapMb = Math.round((await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'JSHeapUsedSize').value / 1048576);
 await close();
