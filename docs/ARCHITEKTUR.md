@@ -236,7 +236,7 @@ Gerät (Browser)                                       Cloudflare
   mehr erfahren, kommt ebenfalls `Resync`. Ändern sich die Regeln der Sicht mit einer neuen Version, zählt `SIGHT` hoch: der Server nennt den Stand beim Verbinden, und jedes Gerät holt
   seine Kopie einmal neu.
 - **Ein Blatt kommt als eigene Anfrage** und kann den Strom überholen oder von ihm überholt werden. Das Gerät merkt sich, wo seine Kopie bei der Frage
-  stand, sammelt, was seitdem kam, und nimmt keine Seite an, die älter ist.
+  stand, sammelt, was seitdem kam, und nimmt keine Seite an, die älter ist. Ein hier gezeichnetes Gebiet beginnt leer, ohne Anfrage.
 - **Rechtewechsel**: jedes Gerät, dessen Sicht sich ändert, startet neu. Ändert jemand Rechte, trennt der Server die Verbindungen der Person; das Gerät
   verbindet sich neu und hört dabei, was jetzt gilt. Jeder Schnappschuss nennt die Rechte, nach denen er zugeschnitten ist, und die Kopie
   behält sie: passt das nicht zu den Rechten von jetzt (geändert, abgelaufen, aus einer überholten Antwort), holt das Gerät einen neuen. Nennt der
