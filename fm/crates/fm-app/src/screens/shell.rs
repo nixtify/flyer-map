@@ -126,6 +126,8 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     }
     crate::screens::meldung::asked_for(core, ui);
     // the device's clock: it sends on its beat, and the try-out server stores on its own
+    let look = crate::screens::ausgang::watch(core, ui);
+    look();
     let pulse = set_interval_with_handle(
         move || {
             core.pulse();
@@ -133,6 +135,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             if ui.second.get_untracked() != second {
                 ui.second.set(second);
             }
+            look();
         },
         std::time::Duration::from_millis(250),
     )

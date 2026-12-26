@@ -15,6 +15,7 @@ define_icons! {
     House "house" => r#"<path d="M4 11.5L12 4.5l8 7M6.5 10v9.5h11V10"/>"#,
     Road "road" => r#"<path d="M8.5 4L5 20M15.5 4L19 20M12 5.5v2.5M12 11v2M12 16v2.5"/>"#,
     CloudOk "cloudOk" => r#"<path d="M7 18.5a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9.2a4.7 4.7 0 0 1 0 9.3H7z"/><path d="M9.6 13.8l1.9 1.9 3.3-3.6"/>"#,
+    CloudUp "cloudUp" => r#"<path d="M7 18.5a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9.2a4.7 4.7 0 0 1 0 9.3H7z"/><path d="M12 16v-4.800M9.800 13.200l2.200-2.200 2.200 2.200"/>"#,
     CloudOff "cloudOff" => r#"<path d="M7 18.5a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9.2a4.7 4.7 0 0 1 0 9.3H7z"/><path d="M4 4l16 16"/>"#,
     Sync "sync" => r#"<path d="M20 11a8 8 0 0 0-14.5-3M4 4v4h4M4 13a8 8 0 0 0 14.5 3M20 20v-4h-4"/>"#,
     Download "download" => r#"<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14"/>"#,

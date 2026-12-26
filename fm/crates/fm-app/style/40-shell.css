@@ -59,6 +59,11 @@
 .searchbar:has(.stand) input { flex-basis: 4.5rem; }
 .stand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--on-surface-variant); }
 .stand-percent { flex: none; font-variant-numeric: tabular-nums; }
+/* how much of what was done here the server has not confirmed, before it (src/screens/ausgang.rs) */
+.outgoing { display: flex; align-items: center; justify-content: center; gap: 0.25rem; flex: none; min-width: 3rem; height: 3rem; padding-inline: 0.5rem; border-radius: var(--shape-full); --ink: var(--on-surface); color: var(--later); font: var(--type-label-l); animation: outgoing-in var(--move-fast); }
+.outgoing.arrived { color: var(--done); }
+.outgoing-count { font-variant-numeric: tabular-nums; }
+@keyframes outgoing-in { from { opacity: 0; transform: scale(0.8); } }
 .top .searchbar { position: relative; }
 .stand-line { --value: 0; position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
 .stand-line::after {

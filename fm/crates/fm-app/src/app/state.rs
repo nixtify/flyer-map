@@ -217,6 +217,10 @@ pub struct Ui {
     pub menu: RwSignal<bool>,
     /// The whole seconds on the clock of the own Lauf (`model/uhr.rs`): changes exactly when what counts on the screen has to.
     pub second: RwSignal<Option<u64>>,
+    /// Whether what was done here is with the server yet (`model/ausgang.rs`).
+    pub outgoing: RwSignal<crate::model::ausgang::Sign>,
+    /// What of it is not, right now; `None` before the first look.
+    pub rest: RwSignal<Option<crate::model::ausgang::Rest>>,
     /// The words that filter the list on show (FEATURES.md U11); empty: all of it.
     pub filter: RwSignal<String>,
     /// The marking bar is unfolded into the statuses or the tools.
@@ -273,6 +277,8 @@ impl Ui {
             choosing: RwSignal::new(false),
             menu: RwSignal::new(false),
             second: RwSignal::new(None),
+            outgoing: Default::default(),
+            rest: RwSignal::new(None),
             rotated: RwSignal::new(false),
             bare: RwSignal::new(false),
             gesture: RwSignal::new(false),

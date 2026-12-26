@@ -60,7 +60,7 @@ impl Device {
 
     /// Edits of this device the server has not answered yet (gathered or sent).
     pub fn waiting(&self) -> usize {
-        self.out.marks.values().map(|m| m.len()).sum::<usize>() + self.out.notes.len() + self.out.queue.len() + self.out.inflight.len()
+        self.out.waiting()
     }
 
     /// How many things the host was asked to fetch and has not brought.

@@ -8,6 +8,7 @@ use crate::{
     core::Core,
     model::search::{Cmd, Kind, Target},
     screens::{
+        ausgang::Ausgang,
         finding::Finder,
         live::{self, LiveStrip},
         stand::Stand,
@@ -137,6 +138,7 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
                     when=move || ui.searching.get()
                     fallback=move || {
                         view! {
+                            <Ausgang ui=ui />
                             <Show when=move || !phone.get() fallback=move || view! { <Stand core=core ui=ui /> }>
                                 <button type="button" class="avatar-btn state" aria-label=t().navigation_konto() title=t().navigation_konto() on:click=move |_| ui.enter(Place::Settings)>
                                     <Avatar name=my_name />

@@ -5,7 +5,7 @@ use crate::{
         update::{Found, Updates},
     },
     core::Core,
-    model::words,
+    model::{ausgang::Rest, words},
     text::t,
     ui::*,
 };
@@ -20,7 +20,6 @@ pub fn Settings(core: Core, ui: Ui) -> impl IntoView {
     let accent = RwSignal::new(crate::ui::theme::stored_accent());
     let who =
         Memo::new(move |_| core.read(|i| (i.device.me().principal.clone(), i.device.me().access.grants.iter().map(|g| g.role).min())).unwrap_or_default());
-    let live = Memo::new(move |_| core.read(|i| (i.device.is_live(), i.device.waiting())).unwrap_or((false, 0)));
     view! {
         <div class="stack">
             <div class="card stack">
@@ -34,11 +33,7 @@ pub fn Settings(core: Core, ui: Ui) -> impl IntoView {
                         }}</p>
                     </div>
                 </div>
-                <p class="body muted">{move || match live.get() {
-                    (true, 0) => "Verbunden. Alles ist gespeichert.".to_string(),
-                    (true, n) => format!("Verbunden. {n} Änderungen gehen mit dem nächsten Takt raus."),
-                    (false, n) => format!("Nicht verbunden. {n} Änderungen warten auf dem Gerät."),
-                }}</p>
+                <p class="body muted">{move || ui.rest.get().map(Rest::words)}</p>
                 <Button
                     label=Signal::derive(move || if core.is_remote() { "Andere Aktion wählen".to_string() } else { "Andere Rolle ausprobieren".to_string() })
                     tone=Tone::Tonal

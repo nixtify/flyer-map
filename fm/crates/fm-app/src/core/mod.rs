@@ -83,6 +83,8 @@ pub struct Core {
     pub rev: RwSignal<u64>,
     /// The last thing heard (for the snackbar and the banner).
     pub heard: RwSignal<Option<(u64, Heard)>>,
+    /// When the server last said no to something the person did, whatever else was heard since.
+    pub refused: StoredValue<Option<u64>>,
     /// The persona the app is tried as (the try-out only).
     pub persona: RwSignal<Option<Persona>>,
     /// An Aktion is open (tried or real).
@@ -102,6 +104,7 @@ impl Core {
         let core = Core {
             rev: RwSignal::new(0),
             heard: RwSignal::new(None),
+            refused: StoredValue::new(None),
             persona: RwSignal::new(None),
             running: RwSignal::new(false),
             making: RwSignal::new(Default::default()),
@@ -198,6 +201,9 @@ impl Core {
     }
 
     fn tell(self, heard: Vec<Heard>) {
+        if heard.iter().any(|h| matches!(h, Heard::No(_))) {
+            self.refused.set_value(Some(now()));
+        }
         if let Some(last) = heard.into_iter().last() {
             self.heard.set(Some((now(), last)));
         }

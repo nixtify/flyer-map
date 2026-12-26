@@ -1,6 +1,7 @@
 //! The places of the app.
 pub mod abholen;
 pub mod access;
+pub mod ausgang;
 pub mod beitreten;
 pub mod bench;
 pub mod bilanz;
