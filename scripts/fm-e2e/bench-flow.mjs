@@ -2300,6 +2300,34 @@ const hitTitles = (page) => page.locator('.hits .list-headline').allTextContents
   ok(await page.locator('.bench-go').count() === 1, 'back: without a corner it still draws');
   await back('the drawing', '.bench-go');
   await steps(0);
+  // more corners than have a step of their own: every one is gone back all the same, and none of them ends the drawing
+  await drawNew(page);
+  const corners = async () => Number((await page.locator('.bench-count').textContent()).replace(/\D/g, ''));
+  for (let i = 0; i < 35; i++) { await page.mouse.click(180 + 110 * Math.cos(i * 0.18), 380 + 110 * Math.sin(i * 0.18)); await page.waitForTimeout(40); }
+  await steps(31);
+  const set = await corners();
+  await page.goBack({ waitUntil: 'commit' }).catch(() => {});
+  await steps(30);
+  // another language makes the screens anew: the corners are still the person's own
+  await page.evaluate(() => { window.__oldMap = window.__fmMap; });
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.hits').getByRole('button', { name: 'Einstellungen' }).click();
+  await page.getByRole('radio', { name: 'English' }).click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  await page.getByRole('radio', { name: 'Deutsch' }).click();
+  await page.getByRole('heading', { name: 'Einstellungen' }).waitFor();
+  await page.waitForFunction(() => window.__fmMap !== window.__oldMap && window.__fmMap.loaded());
+  await page.locator('.page-back').click();
+  await page.locator('.bench-count').waitFor();
+  await steps(30);
+  let gone = 1;
+  for (; gone < set && await page.locator('.bench-count').count(); gone++) {
+    await page.goBack({ waitUntil: 'commit' }).catch(() => {});
+    await page.waitForFunction((n) => (document.querySelector('.bench-count')?.textContent ?? '0').replace(/\D/g, '') === String(n), set - gone - 1, { timeout: 2000 }).catch(() => {});
+  }
+  ok(set === 35 && gone === set && await corners() === 0, `back: ${gone} of ${set} corners are gone back one by one`);
+  await back('the drawing after its last corner', '.bench-go');
+  await steps(0);
   // the tiles are left for a page: their step becomes the one of the page
   await tile(page, 'Gebiete');
   await page.locator('.page').waitFor();

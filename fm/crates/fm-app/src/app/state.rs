@@ -198,6 +198,9 @@ pub struct Ui {
     pub locate: RwSignal<Locate>,
     /// The device's position while it is shown.
     pub me: RwSignal<Option<super::locate::Fix>>,
+    /// What was tapped while drawing and for a Strecke, for the way back (`app/way_back.rs`).
+    pub drawing_taps: StoredValue<Option<super::way_back::Taps>>,
+    pub walk_taps: StoredValue<Option<super::way_back::Taps>>,
     /// What was done once in this Aktion (`app/entry.rs`).
     pub entry: StoredValue<super::entry::Entry>,
 }
@@ -250,6 +253,8 @@ impl Ui {
             studio: RwSignal::new(false),
             locate: RwSignal::new(Locate::Off),
             me: RwSignal::new(None),
+            drawing_taps: StoredValue::new(None),
+            walk_taps: StoredValue::new(None),
             entry: StoredValue::new(Default::default()),
         }
     }
