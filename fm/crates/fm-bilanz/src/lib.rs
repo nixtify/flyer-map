@@ -57,8 +57,8 @@ pub fn vergessen(lauf: &Lauf) -> bool {
     })
 }
 
-/// The ended Läufe of a task, each with its end; also those in a Gebiet that has been deleted since: the work was done.
+/// The ended Läufe of a task that count (none that was taken back), each with its end; also those in a Gebiet that has been deleted since: the work was done.
 fn ended(world: &World, aufgabe: Aufgabe) -> impl Iterator<Item = (&Lauf, u64)> {
-    let over = |l: &'_ Lauf| l.ended_at.filter(|_| l.status == LaufStatus::Ended);
+    let over = |l: &'_ Lauf| l.ended_at.filter(|_| l.status == LaufStatus::Ended && l.zurueck.is_none());
     world.laeufe.values().filter_map(move |l| Some((l, over(l)?))).filter(move |(l, _)| world.aufgabe(&l.blatt) == Some(aufgabe))
 }

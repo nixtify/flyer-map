@@ -121,7 +121,10 @@ impl Device {
         let mut sheet = self.base.sheets.get(blatt)?.clone();
         let by = &self.me.principal;
         for mark in self.overlay.marks.get(blatt).into_iter().flat_map(|m| m.values()) {
-            sheet.put_mark(&mark.key, Mark { status: mark.status, op: mark.op.clone(), by: by.clone(), lauf: mark.lauf.clone(), removed: false });
+            sheet.put_mark(
+                &mark.key,
+                Mark { status: mark.status, op: mark.op.clone(), by: by.clone(), lauf: mark.lauf.clone(), removed: false, darunter: Vec::new() },
+            );
         }
         self.lay_notes(blatt, &mut sheet);
         Some(sheet)

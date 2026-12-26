@@ -71,6 +71,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   Link eingefügt oder gescannt; ohne Kamera oder ohne Erlaubnis bleibt das Feld.
 - W7a Schalter je Team: die Teamleitung stellt ein, was Mitglieder dürfen (Markieren, Notizen, Läufe starten, Personenzahl, Gäste einladen, beendete
   Läufe berichtigen). Im Kern und am Server gebaut, die Bedienung fehlt noch.
+- W7b Läufe verwalten: die Teamleitung benennt einen Lauf, nimmt einen beendeten ganz zurück (jedes Haus ist dann wie ohne ihn), lässt ihn wieder zählen
+  oder löscht ihn. Im Kern und am Server gebaut, die Bedienung fehlt noch.
 - Ein Einladungslink führt ohne Umweg in seine Aktion, ein Lauf-Link gleich in den Lauf, auch bei offener App. Wer schon mitmachen darf, bleibt
   Mitglied, alle anderen sind Gast bis zum Ende des Laufs. Wer angemeldet ist, wird nichts gefragt. Was angefangen
   ist (Zeichnung, Strecke, Text), geht dabei nicht verloren: der Link wartet, bis es fertig ist.

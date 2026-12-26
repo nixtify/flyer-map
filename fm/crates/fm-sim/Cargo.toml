@@ -12,6 +12,8 @@ fm-domain = { path = "../fm-domain" }
 fm-protocol = { path = "../fm-protocol" }
 fm-testkit = { path = "../fm-testkit" }
 fm-rights = { path = "../fm-rights" }
+serde.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true
