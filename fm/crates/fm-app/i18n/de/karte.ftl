@@ -30,3 +30,6 @@ karte-daten-zaehlen = Häuser zählen
 # $prozent (Number) - wie weit das Gebiet ist, 0 bis 100
 karte-fortschritt = { $prozent } %
 karte-fortschritt-unbekannt = ? %
+karte-haeuser-alle = Häuser aller Gebiete zeigen
+karte-haeuser-aus = Häuser aller Gebiete ausblenden
+karte-haeuser-naeher = Zum Anzeigen näher heran

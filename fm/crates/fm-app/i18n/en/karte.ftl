@@ -25,3 +25,6 @@ karte-daten-hochladen = Uploading
 karte-daten-zaehlen = Counting houses
 karte-fortschritt = { $prozent }%
 karte-fortschritt-unbekannt = ?%
+karte-haeuser-alle = Show houses of all areas
+karte-haeuser-aus = Hide houses of all areas
+karte-haeuser-naeher = Zoom in to see them

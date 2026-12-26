@@ -186,6 +186,8 @@ pub struct Ui {
     pub form: RwSignal<Form>,
     /// The bar for working sits under the left thumb instead of the right one.
     pub left_hand: RwSignal<bool>,
+    /// The houses of every Gebiet on the screen are shown, not only of the one worked in (FEATURES.md N9).
+    pub all_houses: RwSignal<bool>,
     /// The street map under the Gebiete is shown (P1).
     pub basemap: RwSignal<bool>,
     /// The screen stays on while marking (P1).
@@ -243,6 +245,7 @@ impl Ui {
             wide: RwSignal::new(false),
             form: RwSignal::new(Form::Phone),
             left_hand: RwSignal::new(crate::platform::kept("fm-hand").as_deref() == Some("left")),
+            all_houses: RwSignal::new(crate::platform::all_houses_wanted()),
             basemap: RwSignal::new(crate::platform::basemap_wanted()),
             awake: RwSignal::new(crate::platform::awake_wanted()),
             search: RwSignal::new(String::new()),

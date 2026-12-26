@@ -47,9 +47,8 @@ fn parts(core: Core, main: &GebietId) -> Vec<(GebietId, String, String, u32)> {
 /// Every open house of a Gebiet set to done, in one step that can be taken back ("Gebiet erledigt").
 fn all_done(core: Core, ui: Ui, g: &GebietId) {
     let blatt = BlattId::own(g);
-    let held = core.peek(|i| i.device.sheet(&blatt).is_some()).unwrap_or(false);
+    let held = core.peek(|i| i.device.holds_sheet(&blatt)).unwrap_or(false);
     let Some(ground) = core.ground(g).filter(|_| held) else {
-        core.open(g);
         ui.say("Die Häuser werden noch geladen. Gleich noch einmal.");
         return;
     };
@@ -72,15 +71,9 @@ fn all_done(core: Core, ui: Ui, g: &GebietId) {
 #[component]
 pub fn Abholen(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     // the marks of the part while its sheet is open (how far it is, and "Gebiet erledigt" sets what is still open)
-    if !core.peek(|i| i.device.opened().contains(&BlattId::own(&gebiet))).unwrap_or(true) {
-        core.open(&gebiet);
-        let g = gebiet.clone();
-        on_cleanup(move || {
-            if ui.working.get_untracked().as_ref() != Some(&g) {
-                core.close(&g);
-            }
-        });
-    }
+    core.open(&gebiet);
+    let held = gebiet.clone();
+    on_cleanup(move || core.close(&held));
     let g = StoredValue::new(gebiet);
     let facts = Memo::new(move |_| {
         core.rev.track();
