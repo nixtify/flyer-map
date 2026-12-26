@@ -38,6 +38,8 @@ pub struct Local {
     unheard: Vec<ServerMsg>,
     pub(crate) people: Vec<Person>,
     pub(crate) invites: Vec<Invite>,
+    /// Which of them is the Abhol-Link.
+    pub(crate) abhollink: Option<String>,
     pub(crate) others: Vec<others::Other>,
     pub(crate) dice: u64,
     pub(crate) cids: u64,
@@ -78,6 +80,7 @@ impl Local {
             unheard: Vec::new(),
             people,
             invites: Vec::new(),
+            abhollink: None,
             others: Vec::new(),
             dice: now | 1,
             cids: 0,

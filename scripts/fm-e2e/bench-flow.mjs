@@ -1062,8 +1062,9 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForTimeout(300);
   ok(short === stood && await tile() === stood, `invite: the tiles stay under the finger when another is tapped (${stood}, ${short}, ${await tile()})`);
   const helpers = await says(page);
+  ok((await choices(page, 'Link gilt')).length === 0, 'invite: how long the Abhol-Link holds is not asked');
   await pick('Wer', 'Leitung');
-  ok(helpers === 'Helfer in der ganzen Aktion, 1 Woche gültig' && await says(page) === 'Leitung in Süd, für eine Person, 1 Woche gültig', `invite: who has only the whole Aktion does not take the place along (${helpers}, then ${await says(page)})`);
+  ok(helpers === 'Helfer in der ganzen Aktion, für alle derselbe Link' && await says(page) === 'Leitung in Süd, für eine Person, 1 Woche gültig', `invite: who has only the whole Aktion does not take the place along (${helpers}, then ${await says(page)})`);
   await pick('Link gilt', '4 Wochen');
   await shot(page, 'invite-choice');
   const acts = page.locator('.shell ~ .page .acts');
@@ -1122,6 +1123,20 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await named.getByRole('button', { name: 'Einladung zurückziehen' }).click();
   await page.waitForTimeout(400);
   ok(await openOnes.count() === before + 2, 'invite: withdrawn');
+  // the Abhol-Link: another time, the same one again
+  const abhollink = async () => {
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await page.locator('.page').getByRole('button', { name: 'Einladen' }).click();
+    await pick('Wer', 'Helfer');
+    await acts.getByRole('button', { name: 'Link kopieren' }).click();
+    const text = await copied();
+    await shot(page, 'invite-abhollink');
+    await back();
+    return text;
+  };
+  const once = await abhollink();
+  ok(/#code=/.test(once) && await abhollink() === once, 'invite: there is one Abhol-Link, whenever it is asked for');
+  ok(await openOnes.count() === before + 3, 'invite: and one row for it');
   ok(errors.length === 0, `invite: no errors: ${errors.join(' | ')}`);
   await context.close();
   // on a computer the map and the list stay in reach beside it: something else opened over the QR code leads back to it, and a link that is
