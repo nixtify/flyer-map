@@ -139,6 +139,8 @@ fn send(core: Core, ui: Ui) {
         return;
     }
     draft.set(Draft::default());
+    // (sent by the person, it is theirs: should it come back, it stays)
+    now.quoted.clear();
     // what went wrong last time is over
     ui.snack.set(None);
     ui.note(t().meldung_wird_gesendet());

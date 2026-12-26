@@ -421,16 +421,42 @@ async function fromAnError(l, s) {
   const { width } = l.viewportSize();
   const field = s.locator('textarea');
   await away(l);
-  await l.getByRole('button', { name: 'Mein Standort' }).click();
   const bar = l.locator('.snackbar.open');
-  const words = (await bar.locator('.grow').textContent()).trim();
+  const button = bar.getByRole('button', { name: 'Melden', exact: true });
+  const locate = async (fails) => {
+    if (fails) await l.evaluate(() => { navigator.geolocation.watchPosition = (_, failed) => { setTimeout(() => failed({ code: 2 })); return 1; }; });
+    await l.getByRole('button', { name: 'Mein Standort' }).click();
+    await bar.waitFor();
+    await l.waitForTimeout(400);
+    return (await bar.locator('.grow').textContent()).trim();
+  };
+  await locate(false);
+  is(await button.count(), 0, 'what the person themselves has to allow is no fault to report');
+  const words = await locate(true);
   if (SHOTS) await l.screenshot({ path: `${SHOTS}/meldung-fehlermeldung-${width}.png` });
-  await bar.getByRole('button', { name: 'Melden', exact: true }).click();
+  await bar.getByRole('button', { name: 'Schließen' }).click();
+  await l.waitForFunction(() => !document.activeElement.closest('.snackbar'));
+  ok(await l.locator('.snackbar').evaluate((b) => [...b.querySelectorAll('button')].every((x) => { x.focus(); return document.activeElement !== x; })), 'closed, none of its buttons can be reached');
+  await locate(true);
+  await button.click();
   ok(words.length > 10 && (await field.inputValue()).trim() === words, `the report begins with what the message said (${words})`);
   await away(l);
   await settings(l);
   await s.getByText('Problem melden').click();
   is(await field.inputValue(), '', 'left as it was, nothing of it stays');
+  // sent and refused, it is what the person wanted to say
+  await away(l);
+  await locate(true);
+  await button.click();
+  await l.unroute('**/v6/meldungen');
+  await l.route('**/v6/meldungen', (r) => r.fulfill({ status: 400, json: {} }));
+  await s.getByRole('button', { name: 'Senden' }).click();
+  for (const again of [1, 2]) {
+    if (again === 1) await bar.getByRole('button', { name: 'Zur Meldung' }).click();
+    else { await settings(l); await s.getByText('Problem melden').click(); }
+    is((await field.inputValue()).trim(), words, `refused: it is there again (${again})`);
+  }
+  await field.fill('');
   await away(l);
   await l.evaluate(() => { try { window.__fmFail(); } catch { /* the fault itself */ } });
   await l.locator('#crash').waitFor();

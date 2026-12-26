@@ -23,12 +23,16 @@ use fm_local::{Local, Persona};
 pub use ground::Ground;
 pub use heard::{snack_of, Heard};
 use leptos::prelude::*;
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+};
 
-/// Does the running Aktion keep its edits on this device (a real one), or not (the try-out)? `None` when nothing runs or it cannot be told
-/// now (asked from inside a fault).
+/// Does the running Aktion keep its edits on this device (a real one), or not (the try-out)? `None` when nothing runs. It can be told from
+/// inside a fault too, while the Aktion itself is borrowed.
 pub fn kept_on_device() -> Option<bool> {
-    INNER.with(|i| i.try_borrow().ok()?.as_ref().map(|inner| matches!(inner.server, Server::Remote(_))))
+    KEPT.get()
 }
 
 /// The server the device talks to.
@@ -60,6 +64,7 @@ impl Inner {
 
 thread_local! {
     pub(super) static INNER: RefCell<Option<Inner>> = const { RefCell::new(None) };
+    pub(super) static KEPT: Cell<Option<bool>> = const { Cell::new(None) };
 }
 
 /// The handle the interface holds. It is `Copy`: every closure can have one.
@@ -127,6 +132,7 @@ impl Core {
                 minute: at / MINUTE_MS,
             })
         });
+        KEPT.set(Some(false));
         self.persona.set(Some(persona));
         self.running.set(true);
         self.pulse();
@@ -139,6 +145,7 @@ impl Core {
             }
             *i.borrow_mut() = None
         });
+        KEPT.set(None);
         self.persona.set(None);
         self.running.set(false);
         self.rev.update(|r| *r += 1);

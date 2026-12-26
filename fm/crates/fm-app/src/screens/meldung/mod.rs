@@ -26,11 +26,12 @@ pub fn can_report(core: Core) -> bool {
 }
 
 /// What can be done about an error message: reporting it, where that is possible and not being done already.
-pub fn on_failed(core: Core, ui: Ui) -> Callback<String, Option<SnackAction>> {
-    Callback::new(move |said: String| {
-        let there = ui.place.with_untracked(|p| matches!(p, Some(Place::Melden | Place::MeldenLog)));
-        (can_report(core) && !there).then(|| (t().meldung_titel(), Callback::new(move |()| about(core, ui, &said))))
-    })
+pub fn on_failed(core: Core, ui: Ui) -> OnFailed {
+    OnFailed {
+        label: Callback::new(|()| t().meldung_titel()),
+        when: Signal::derive(move || can_report(core) && !ui.place.with(|p| matches!(p, Some(Place::Melden | Place::MeldenLog)))),
+        run: Callback::new(move |said: String| about(core, ui, &said)),
+    }
 }
 
 /// After a fault the app was loaded anew to report it (`crashed` in lib.rs asks for it in the address): once, then the address is as it was.
@@ -38,7 +39,7 @@ pub fn asked_for(core: Core, ui: Ui) {
     let address = window().location();
     let (Ok(search), Ok(path)) = (address.search(), address.pathname()) else { return };
     let Ok(asked) = web_sys::UrlSearchParams::new_with_str(&search) else { return };
-    if asked.get(ASKED).is_none() || !can_report(core) {
+    if asked.get(ASKED).is_none() {
         return;
     }
     asked.delete(ASKED);
@@ -47,7 +48,9 @@ pub fn asked_for(core: Core, ui: Ui) {
     if let Ok(history) = window().history() {
         let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&clean));
     }
-    ui.show(Place::Melden);
+    if can_report(core) {
+        ui.show(Place::Melden);
+    }
 }
 
 /// The address that loads the app anew and opens the page for reporting.

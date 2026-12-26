@@ -263,9 +263,14 @@ impl Ui {
         }
     }
 
-    /// A message: for what went wrong (and what can be taken back). It stays a few seconds and can be closed.
+    /// A message: for what went wrong. It can be reported, stays a few seconds and can be closed.
     pub fn say(self, text: impl Into<String>) {
         self.snack.set(Some(Snack::say(text)));
+    }
+
+    /// Something the person has to know, and no fault: nothing there to report.
+    pub fn tell(self, text: impl Into<String>) {
+        self.snack.set(Some(Snack::tell(text)));
     }
 
     /// Something went well: a small light bubble that leaves by itself, or, while working, a word over the bench (FEATURES.md U9: messages

@@ -86,7 +86,7 @@ pub fn Vorlage(core: Core, ui: Ui) -> impl IntoView {
         let name = core.peek_remote(|r| r.name.clone()).unwrap_or_default();
         let Some(t) = core.peek(|i| template::make(&name, i.device.world(), |c| gruppe_color(c).to_string())) else { return };
         if t.areas.is_empty() {
-            ui.say("Noch kein Gebiet für eine Vorlage.");
+            ui.tell("Noch kein Gebiet für eine Vorlage.");
             return;
         }
         crate::diag::download(&template::file_name(&t.name), &template::to_text(&t));

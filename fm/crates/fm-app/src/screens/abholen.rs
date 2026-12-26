@@ -50,7 +50,7 @@ fn all_done(core: Core, ui: Ui, g: &GebietId) {
     let held = core.peek(|i| i.device.sheet(&blatt).is_some()).unwrap_or(false);
     let Some(ground) = core.ground(g).filter(|_| held) else {
         core.open(g);
-        ui.say("Die Häuser werden noch geladen. Gleich noch einmal.");
+        ui.tell("Die Häuser werden noch geladen. Gleich noch einmal.");
         return;
     };
     let keys: Vec<_> = core

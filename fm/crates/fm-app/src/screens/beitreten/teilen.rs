@@ -33,8 +33,8 @@ fn pass(ui: Ui, url: String, title: String, way: Way) {
         // too long after the tap (the link had to be made first): a fresh tap does it
         Handed::Refused => {
             let words = if way == Way::Share { t().einladen_teilen() } else { t().einladen_link_kopieren() };
-            let again = Callback::new(move |()| pass(ui, u.clone(), s.clone(), way));
-            ui.snack.set(Some(Snack { text: t().einladen_link_bereit(), action: Some((words, again)) }));
+            let again = move || pass(ui, u.clone(), s.clone(), way);
+            ui.snack.set(Some(Snack::with(t().einladen_link_bereit(), words, again)));
         }
     };
     match way {

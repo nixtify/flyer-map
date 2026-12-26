@@ -210,7 +210,17 @@ pub struct Snack {
     pub failed: bool,
 }
 
-pub type SnackAction = (String, Callback<()>);
+type SnackAction = (String, Callback<()>);
+
+/// What a [`Snackbar`] offers where something failed.
+#[derive(Clone, Copy)]
+pub struct OnFailed {
+    pub label: Callback<(), String>,
+    /// Whether it can be done now.
+    pub when: Signal<bool>,
+    /// Given what the message said.
+    pub run: Callback<String>,
+}
 
 impl Snack {
     /// Something did not work.
@@ -233,19 +243,16 @@ impl Snack {
 #[component]
 pub fn Snackbar(
     snack: RwSignal<Option<Snack>>,
-    /// What can be done about something that failed (its words) and says nothing itself: reporting it.
+    /// What can be done about something that failed and says nothing itself.
     #[prop(optional)]
-    on_failed: Option<Callback<String, Option<SnackAction>>>,
+    on_failed: Option<OnFailed>,
 ) -> impl IntoView {
     // the last words stay while it moves out
     let shown = RwSignal::new(None::<Snack>);
     let turn = StoredValue::new(0u32);
     Effect::new(move |_| {
-        if let Some(mut now) = snack.get() {
-            if now.failed && now.action.is_none() {
-                now.action = on_failed.and_then(|f| f.run(now.text.clone()));
-            }
-            let long = now.action.is_some();
+        if let Some(now) = snack.get() {
+            let long = now.action.is_some() || now.failed && on_failed.is_some_and(|f| f.when.get_untracked());
             shown.set(Some(now));
             turn.update_value(|t| *t += 1);
             let mine = turn.get_value();
@@ -260,28 +267,27 @@ pub fn Snackbar(
             );
         }
     });
+    let button = move |label: String, run: Box<dyn Fn()>| {
+        let press = move |_| {
+            snack.set(None);
+            run()
+        };
+        view! { <button type="button" class="btn state text" on:click=press>{label}</button> }
+    };
+    let action = move || {
+        let now = shown.get()?;
+        match (now.action, on_failed) {
+            (Some((label, run)), _) => Some(button(label, Box::new(move || run.run(())))),
+            (None, Some(f)) if now.failed && f.when.get_untracked() => Some(button(f.label.run(()), Box::new(move || f.run.run(now.text.clone())))),
+            _ => None,
+        }
+    };
+    let open = move || snack.with(Option::is_some);
     view! {
-        <div class="snackbar" class:open=move || snack.get().is_some() role="status" aria-live="polite">
+        // (closed it is only out of sight: nothing in it can be reached)
+        <div class="snackbar" class:open=open inert=move || !open() role="status" aria-live="polite">
             <span class="grow">{move || shown.get().map(|s| s.text)}</span>
-            {move || {
-                shown
-                    .get()
-                    .and_then(|s| s.action)
-                    .map(|(label, run)| {
-                        view! {
-                            <button
-                                type="button"
-                                class="btn state text"
-                                on:click=move |_| {
-                                    snack.set(None);
-                                    run.run(())
-                                }
-                            >
-                                {label}
-                            </button>
-                        }
-                    })
-            }}
+            {action}
             <IconButton icon=IconName::Close label=t().allgemein_schliessen() on_click=move |()| snack.set(None) />
         </div>
     }
