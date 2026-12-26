@@ -62,7 +62,7 @@ async function device(width, height, more = {}) {
   await context.route('https://tiles.openfreemap.org/**', (r) => r.abort());
   await context.addInitScript(readField);
   const page = await context.newPage();
-  page.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) faults.push(m.text()); });
+  page.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text()) && !m.text().includes('asked to fail')) faults.push(m.text()); });
   // (with the diagnose mode on, more is recorded: the harder case)
   await page.goto(`${pageBase}/?debug&diag=1`);
   await page.waitForSelector('#splash', { state: 'detached' });
@@ -396,6 +396,7 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
     await view(l, name);
   }
   if (wide) await leftWithTheLogOpen(l, s);
+  await fromAnError(l, s);
   await lead.context.close();
 }
 // the Aktion is left while the log is read (beside a sheet the search is there): a fault after that is in the log of the next report
@@ -413,6 +414,34 @@ async function leftWithTheLogOpen(l, s) {
   await s.getByText('Problem melden').click();
   await s.getByText('Logs ansehen').click();
   await s.locator('.diag-line', { hasText: 'RangeError' }).first().waitFor();
+  checks++;
+}
+// an error message can be reported where it stands, and so can a fault that stopped the app
+async function fromAnError(l, s) {
+  const { width } = l.viewportSize();
+  const field = s.locator('textarea');
+  await away(l);
+  await l.getByRole('button', { name: 'Mein Standort' }).click();
+  const bar = l.locator('.snackbar.open');
+  const words = (await bar.locator('.grow').textContent()).trim();
+  if (SHOTS) await l.screenshot({ path: `${SHOTS}/meldung-fehlermeldung-${width}.png` });
+  await bar.getByRole('button', { name: 'Melden', exact: true }).click();
+  ok(words.length > 10 && (await field.inputValue()).trim() === words, `the report begins with what the message said (${words})`);
+  await away(l);
+  await settings(l);
+  await s.getByText('Problem melden').click();
+  is(await field.inputValue(), '', 'left as it was, nothing of it stays');
+  await away(l);
+  await l.evaluate(() => { try { window.__fmFail(); } catch { /* the fault itself */ } });
+  await l.locator('#crash').waitFor();
+  is(await l.evaluate(audit, '#crash'), [], 'the card of a fault');
+  if (SHOTS) await l.screenshot({ path: `${SHOTS}/meldung-absturz-${width}.png` });
+  await l.locator('#crash').getByRole('link', { name: 'Melden', exact: true }).click();
+  await l.locator('.start .list-item', { hasText: SECRET.aktion }).click();
+  await field.waitFor();
+  is([...new URL(l.url()).searchParams.keys()], ['debug', 'diag'], 'the address is as it was: the next start opens nothing');
+  await s.getByText('Logs ansehen').click();
+  await s.locator('.diag-line.error').first().waitFor();
   checks++;
 }
 // 9. English has to fit into the same places (manifest §4.6)

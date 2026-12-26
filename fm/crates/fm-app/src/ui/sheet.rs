@@ -205,23 +205,46 @@ pub fn Menu(open: RwSignal<bool>, items: Vec<MenuItem>, #[prop(default = "top ri
 #[derive(Clone)]
 pub struct Snack {
     pub text: String,
-    pub action: Option<(String, Callback<()>)>,
+    pub action: Option<SnackAction>,
+    /// It tells of something that did not work: that can be reported, when there is nothing else to do about it.
+    pub failed: bool,
 }
 
+pub type SnackAction = (String, Callback<()>);
+
 impl Snack {
+    /// Something did not work.
     pub fn say(text: impl Into<String>) -> Snack {
-        Snack { text: text.into(), action: None }
+        Snack { text: text.into(), action: None, failed: true }
+    }
+
+    /// Something the person has to know, and no fault.
+    pub fn tell(text: impl Into<String>) -> Snack {
+        Snack { text: text.into(), action: None, failed: false }
+    }
+
+    /// The one thing that can be done about it.
+    pub fn with(text: impl Into<String>, label: impl Into<String>, run: impl Fn() + Send + Sync + 'static) -> Snack {
+        Snack { text: text.into(), action: Some((label.into(), Callback::new(move |()| run()))), failed: false }
     }
 }
 
 /// One line about something that just happened. It leaves by itself after a while, or when it is closed.
 #[component]
-pub fn Snackbar(snack: RwSignal<Option<Snack>>) -> impl IntoView {
+pub fn Snackbar(
+    snack: RwSignal<Option<Snack>>,
+    /// What can be done about something that failed (its words) and says nothing itself: reporting it.
+    #[prop(optional)]
+    on_failed: Option<Callback<String, Option<SnackAction>>>,
+) -> impl IntoView {
     // the last words stay while it moves out
     let shown = RwSignal::new(None::<Snack>);
     let turn = StoredValue::new(0u32);
     Effect::new(move |_| {
-        if let Some(now) = snack.get() {
+        if let Some(mut now) = snack.get() {
+            if now.failed && now.action.is_none() {
+                now.action = on_failed.and_then(|f| f.run(now.text.clone()));
+            }
             let long = now.action.is_some();
             shown.set(Some(now));
             turn.update_value(|t| *t += 1);

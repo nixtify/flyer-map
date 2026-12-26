@@ -11,8 +11,8 @@
 .page-title { padding-inline: 0.25rem; font: var(--type-headline-l); letter-spacing: -0.01em; overflow-wrap: anywhere; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 /* The end of what scrolls: room to bring the last line free of the buttons, and until then a strip under them that covers the lines and takes
    the taps beside the buttons (nobody hits what cannot be seen); it belongs to what scrolls, so a finger on it still scrolls. */
-:is(.page-scroll, .sheet:has(.acts) .sheet-body, .panel:has(.acts) .studio-body) { padding-bottom: 0; scroll-padding-bottom: calc(var(--safe-bottom) + 6.5rem); }
-:is(.page-scroll, .sheet:has(.acts) .sheet-body, .panel:has(.acts) .studio-body)::after {
+:is(.page-scroll, .sheet:has(.acts) .sheet-body, .panel:has(.acts) .studio-body, .meldungen.wide > .meldungen-one:has(.acts)) { padding-bottom: 0; scroll-padding-bottom: calc(var(--safe-bottom) + 6.5rem); }
+:is(.page-scroll, .sheet:has(.acts) .sheet-body, .panel:has(.acts) .studio-body, .meldungen.wide > .meldungen-one:has(.acts))::after {
   content: ""; flex: none; position: sticky; z-index: 1; bottom: 0; height: calc(var(--safe-bottom) + 4rem); margin: 1.5rem -1rem 0;
   background: var(--sheet-bg); box-shadow: 0 -0.5rem 1rem 0.5rem var(--sheet-bg);
 }

@@ -8,17 +8,52 @@ mod melden;
 
 pub use eine::{Meldung, MeldungLog};
 pub use liste::Meldungen;
-pub use melden::{Melden, MeldenLog};
+pub use melden::{about, Melden, MeldenLog};
 
 use crate::{
+    app::state::{Place, Ui},
     core::{directory, Core},
+    text::t,
     ui::*,
 };
 use leptos::prelude::*;
 
+const ASKED: &str = "melden";
+
 /// Can something be reported here? Only in an Aktion of a server: it goes to who manages that Aktion.
 pub fn can_report(core: Core) -> bool {
     core.is_remote()
+}
+
+/// What can be done about an error message: reporting it, where that is possible and not being done already.
+pub fn on_failed(core: Core, ui: Ui) -> Callback<String, Option<SnackAction>> {
+    Callback::new(move |said: String| {
+        let there = ui.place.with_untracked(|p| matches!(p, Some(Place::Melden | Place::MeldenLog)));
+        (can_report(core) && !there).then(|| (t().meldung_titel(), Callback::new(move |()| about(core, ui, &said))))
+    })
+}
+
+/// After a fault the app was loaded anew to report it (`crashed` in lib.rs asks for it in the address): once, then the address is as it was.
+pub fn asked_for(core: Core, ui: Ui) {
+    let address = window().location();
+    let (Ok(search), Ok(path)) = (address.search(), address.pathname()) else { return };
+    let Ok(asked) = web_sys::UrlSearchParams::new_with_str(&search) else { return };
+    if asked.get(ASKED).is_none() || !can_report(core) {
+        return;
+    }
+    asked.delete(ASKED);
+    let rest = String::from(asked.to_string());
+    let clean = if rest.is_empty() { path } else { format!("{path}?{rest}") };
+    if let Ok(history) = window().history() {
+        let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&clean));
+    }
+    ui.show(Place::Melden);
+}
+
+/// The address that loads the app anew and opens the page for reporting.
+pub fn address_to_report() -> String {
+    let search = window().location().search().unwrap_or_default();
+    format!("{search}{}{ASKED}=1", if search.is_empty() { "?" } else { "&" })
 }
 
 /// May this person read the Meldungen of the open Aktion? (A hint for what is offered; the server decides.)
@@ -48,8 +83,8 @@ fn Blank(icon: IconName, #[prop(into)] text: String, #[prop(optional)] children:
 #[component]
 fn Failed(#[prop(into)] again: Callback<()>) -> impl IntoView {
     view! {
-        <Blank icon=IconName::CloudOff text=crate::text::t().meldung_laedt_nicht()>
-            <Button label=crate::text::t().meldung_nochmal() tone=Tone::Tonal icon=IconName::Repeat on_click=again />
+        <Blank icon=IconName::CloudOff text=t().meldung_laedt_nicht()>
+            <Button label=t().meldung_nochmal() tone=Tone::Tonal icon=IconName::Repeat on_click=again />
         </Blank>
     }
 }

@@ -31,9 +31,28 @@ struct Draft {
     read: Option<String>,
     /// It was sent before and came back: under the same id the server takes it only once, should it have it after all.
     id: Option<String>,
+    /// The error message it was begun from, as it was put into the text.
+    quoted: String,
 }
 
 impl Draft {
+    /// Begun from an error message: its words come first, the person adds theirs. What they have written already stays as it is.
+    fn quote(&mut self, said: &str) {
+        self.unquote();
+        if self.text.trim().is_empty() {
+            let quoted = format!("{said}\n");
+            *self = Draft { text: quoted.clone(), quoted, ..Draft::default() };
+        }
+    }
+
+    /// Nothing was added to the message: it is not something the person wrote.
+    fn unquote(&mut self) {
+        if !self.quoted.is_empty() && self.text == self.quoted {
+            self.text.clear();
+        }
+        self.quoted.clear();
+    }
+
     /// The person changes it: from now on it is another Meldung than the one that came back.
     fn change(&mut self, f: impl FnOnce(&mut Draft)) {
         f(self);
@@ -80,13 +99,22 @@ fn whose(core: Core) -> Option<(String, String)> {
     core.peek_remote(|r| (r.person.clone(), r.aktion.clone()))
 }
 
+/// Report what an error message `said`.
+pub fn about(core: Core, ui: Ui, said: &str) {
+    draft(core).update(|d| d.quote(said));
+    ui.show(Place::Melden);
+}
+
 /// Once the page and its log are left, the log that was read is an old one: a fault may come after it that the next Meldung is about.
 fn forget_the_log_on_leaving(core: Core, ui: Ui) {
     // (taken now: when the Aktion itself is left, it is not the open one any more by then)
     let draft = draft(core);
     on_cleanup(move || {
         if !matches!(ui.place.get_untracked(), Some(Place::Melden | Place::MeldenLog)) {
-            draft.update_untracked(|d| d.read = None);
+            draft.update_untracked(|d| {
+                d.read = None;
+                d.unquote();
+            });
         }
     });
 }
@@ -139,8 +167,7 @@ fn send(core: Core, ui: Ui) {
         draft.update(|d| d.take_back(now));
         // (it is there again in its Aktion, not in another one opened meanwhile)
         let here = whose(core) == Some((person, aktion_id));
-        let open = here.then(|| (t().meldung_ansehen(), Callback::new(move |()| ui.show(Place::Melden))));
-        ui.snack.set(Some(Snack { text: why, action: open }));
+        ui.snack.set(Some(if here { Snack::with(why, t().meldung_ansehen(), move || ui.show(Place::Melden)) } else { Snack::tell(why) }));
     });
 }
 
@@ -232,6 +259,22 @@ mod tests {
         now.text = "Etwas Neues".into();
         now.take_back(written("Karte leer"));
         assert_eq!((now.text.as_str(), now.id), ("Karte leer\n\nEtwas Neues", None));
+    }
+
+    #[test]
+    fn an_error_message_begins_a_report_and_takes_nothing_from_one() {
+        let mut now = Draft::default();
+        now.quote("Geht nicht");
+        assert_eq!(now.text, "Geht nicht\n");
+        now.quote("Geht wieder nicht");
+        assert_eq!(now.text, "Geht wieder nicht\n", "nothing was added to the first one");
+        now.text.push_str("beim Teilen");
+        now.quote("Noch etwas");
+        assert_eq!(now.text, "Geht wieder nicht\nbeim Teilen", "what somebody wrote stays");
+        let mut left = Draft::default();
+        left.quote("Geht nicht");
+        left.unquote();
+        assert_eq!(left, Draft::default(), "left as it was, it is no draft");
     }
 
     #[test]
