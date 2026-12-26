@@ -2788,10 +2788,10 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const seen = await page.evaluate(() => {
     const m = window.__fmMap;
     const rows = Object.fromEntries([...document.querySelectorAll('.panel .list-item')].map((r) => [r.querySelector('.list-headline').textContent, Number(r.textContent.match(/(\d+) % fertig/)?.[1])]));
-    const signs = Object.fromEntries(m.getSource('fm-signs').serialize().data.features.map((f) => [f.properties.key, f.properties.icon]));
+    const signs = Object.fromEntries(m.getSource('fm-signs').serialize().data.features.map((f) => [f.properties.key, [f.properties.name, f.properties.share].join(' ')]));
     return Array.from({ length: 100 }, (_, n) => ({ list: rows[`Stadt ${n + 1}`], green: m.getFeatureState({ source: 'fm-areas', id: `stadt-${n}` }).p, sign: signs[`stadt-${n}`] }));
   });
-  ok(seen.every((g) => g.list === g.green && g.sign === `fm-sign-${g.list}`) && new Set(seen.map((g) => g.list)).size > 5, `green: all 100 Gebiete have the percent of the list as green and sign (${seen.filter((g) => g.list === g.green).length})`);
+  ok(seen.every((g, n) => g.list === g.green && g.sign === `Stadt ${n + 1} ${g.list} %`) && new Set(seen.map((g) => g.list)).size > 5, `green: all 100 Gebiete have the percent of the list as green and sign (${seen.filter((g) => g.list === g.green).length})`);
   // the signs on screen at three distances: none covers another, and there are some
   const box = await page.evaluate(() => {
     const at = window.__fmMap.getSource('fm-areas').serialize().data.features.flatMap((f) => f.geometry.coordinates[0]);
@@ -2799,21 +2799,28 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     return [mid(0), mid(1)];
   });
   const counts = {};
-  for (const zoom of [10.5, 11, 11.7, 13]) {
+  const sizes = [];
+  for (const zoom of [10.5, 11, 12, 13]) {
     await page.evaluate(([center, zoom]) => window.__fmMap.jumpTo({ center, zoom }), [box, zoom]);
     await page.waitForTimeout(500);
     const signs = await page.evaluate(() => {
-      const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+      const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const pen = new OffscreenCanvas(1, 1).getContext('2d');
+      const wide = Object.fromEntries(m.getSource('fm-areas').serialize().data.features.map((f) => { const xs = f.geometry.coordinates[0].map((p) => m.project(p).x); return [f.properties.key, Math.max(...xs) - Math.min(...xs)]; }));
       return [...new Map(m.queryRenderedFeatures({ layers: ['signs'] }).map((f) => [f.properties.key, f])).values()].map((f) => {
-        const p = m.project(f.geometry.coordinates); const { data, pixelRatio } = m.getImage(f.properties.icon);
-        return { x: p.x, y: p.y, w: data.width / pixelRatio, h: data.height / pixelRatio, on: p.x > 0 && p.x < c.width && p.y > 0 && p.y < c.height };
+        const p = m.project(f.geometry.coordinates); const size = f.layer.layout['text-size']; pen.font = `bold ${size}px sans-serif`;
+        const lines = f.layer.layout['text-field'].sections.map((s) => s.text).join('').split('\n');
+        return { x: p.x, y: p.y, size, named: lines.length > 1, wide: wide[f.properties.key], w: Math.max(...lines.map((l) => pen.measureText(l).width)), h: size * lines.length, on: p.x > 0 && p.x < c.width && p.y > 0 && p.y < c.height };
       });
     });
     const covered = signs.filter((a, i) => signs.some((b, k) => k > i && Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2)).length;
     ok(covered === 0, `green: at zoom ${zoom} no sign covers another (${signs.length} signs, ${covered} covered)`);
     counts[zoom] = signs.length;
+    const [names, tight] = [signs.filter((s) => s.named), signs.filter((s) => s.named && s.w * 1.2 > s.wide)];
+    ok(zoom < 13 ? names.length === 0 : names.length === signs.length && tight.length === 0, `green: at zoom ${zoom} a name stands only where it leaves clear room (${names.length} names, ${tight.length} tight)`);
+    if (signs.length) sizes.push(signs[0].size);
   }
-  ok(counts[10.5] === 0 && counts[11] >= 20 && counts[11.7] >= 45, `green: too far out the green alone, then the signs (${JSON.stringify(counts)})`);
+  ok(counts[10.5] === 0 && counts[11] >= 20 && counts[12] >= 45, `green: too far out the green alone, then the signs (${JSON.stringify(counts)})`);
+  ok(sizes.length === 3 && sizes[0] < sizes[1] && sizes[1] < sizes[2], `green: the words grow with the map (${sizes.map((s) => s.toFixed(1)).join(', ')} px)`);
   await page.evaluate((center) => window.__fmMap.jumpTo({ center, zoom: 11.7 }), box);
   await shot(page, 'green-1280');
   await page.waitForTimeout(600);
@@ -2847,19 +2854,19 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   ok(!opened.data.length && !opened.one.length && opened.state.every(([, id, v]) => id === 'stadt-45' && v.on === true) && opened.state.length === 2, `green: opening a Gebiet only says which (${JSON.stringify({ ...opened, frames: 0 })})`);
   const strength = await page.evaluate(() => Object.fromEntries(window.__fmMap.queryRenderedFeatures({ layers: ['areas-fill'] }).map((f) => [f.properties.key, f.layer.paint['fill-opacity']])));
   ok(strength['stadt-45'] < 0.1 && strength['stadt-44'] > 0.1, `green: the green of the opened Gebiet makes way for its houses (${strength['stadt-45']}, beside it ${strength['stadt-44']})`);
-  // is the sign to be seen? how much of the place where it stands is its white
-  const white = async (key) => {
+  // is the sign to be seen? how much of the place where it stands is the dark of its letters
+  const letters = async (key) => {
     const [px, py] = await page.evaluate((key) => { const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const p = m.project(m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === key).geometry.coordinates); return [c.x + p.x, c.y + p.y]; }, key);
     const png = (await page.screenshot({ clip: { x: px - 16, y: py - 8, width: 32, height: 16 } })).toString('base64');
     return page.evaluate(async (png) => {
       const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))])); const g = new OffscreenCanvas(image.width, image.height).getContext('2d');
       g.drawImage(image, 0, 0); const d = g.getImageData(0, 0, image.width, image.height).data; let n = 0;
-      for (let i = 0; i < d.length; i += 4) n += d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255;
+      for (let i = 0; i < d.length; i += 4) n += d[i] < 90 && d[i + 1] < 90 && d[i + 2] < 90;
       return Math.round((n / (d.length / 4)) * 100);
     }, png);
   };
-  const signs = [await white('stadt-45'), await white('stadt-55')];
-  ok(signs[0] < 10 && signs[1] > 30, `green: and so does its sign (white where it stands: ${signs[0]} %, on the next one ${signs[1]} %)`);
+  const signs = [await letters('stadt-45'), await letters('stadt-55')];
+  ok(signs[0] < 1 && signs[1] > 4, `green: and so does its sign (letters where it stands: ${signs[0]} %, on the next one ${signs[1]} %)`);
 
   // a loop of the lasso around many houses: that Gebiet alone, its sign alone
   const was = await page.evaluate(() => window.__fmMap.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p);
@@ -2873,20 +2880,18 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.waitForFunction((p) => window.__fmMap.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p > p, was, { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(2500);
   const marked = await told();
-  const now = await page.evaluate(() => { const m = window.__fmMap; return { p: m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p, sign: m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === 'stadt-45').properties.icon }; });
-  ok(now.p > was && now.sign === `fm-sign-${now.p}`, `green: marks make it greener and its sign says so (${was} -> ${JSON.stringify(now)})`);
+  const now = await page.evaluate(() => { const m = window.__fmMap; return { p: m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p, sign: m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === 'stadt-45').properties.share }; });
+  ok(now.p > was && now.sign === `${now.p} %`, `green: marks make it greener and its sign says so (${was} -> ${JSON.stringify(now)})`);
   ok(!marked.data.length && marked.one.length === 1 && marked.one[0] === 'fm-signs stadt-45' && marked.state.length === 1 && marked.state[0][1] === 'stadt-45', `green: many marks at once tell the map of one Gebiet, once (${JSON.stringify({ ...marked, frames: 0 })})`);
 
   // another colour scheme: everything is there again
+  const before = await page.evaluate(() => window.__fmMap.getPaintProperty('signs', 'text-color'));
   await page.emulateMedia({ colorScheme: 'dark' });
-  // (the map keeps the pictures of the old style: they are drawn anew in the colours of this one. Read is the ground of a sign, left of its words)
-  const back = await page.waitForFunction((p) => {
+  const back = await page.waitForFunction(([p, before]) => {
     const m = window.__fmMap; const { p: percent, on } = m.getSource('fm-areas') ? m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }) : {};
-    const sign = m.getSource('fm-signs') && m.getImage(`fm-sign-${p}`);
-    if (!sign || percent !== p || !on) return false;
-    const { data, width, height } = sign.data; const at = (Math.floor(height / 2) * width + Math.floor(height / 4)) * 4;
-    return data.slice(at, at + 3).every((c) => c < 80);
-  }, now.p, { timeout: 8000 }).then(() => true, () => false);
+    if (percent !== p || !on || !m.getLayer('signs') || m.getPaintProperty('signs', 'text-color') === before) return false;
+    return m.getSource('fm-signs').serialize().data.features.some((f) => f.properties.key === 'stadt-45' && f.properties.share === `${p} %`);
+  }, [now.p, before], { timeout: 8000 }).then(() => true, () => false);
   ok(back, 'green: in the other colour scheme every Gebiet has its green again, and its sign in the colours of that scheme');
   ok(errors.length === 0, `green: no errors: ${errors.join(' | ')}`);
   await context.close();
@@ -2895,10 +2900,10 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
 // 32. how far the others are is no secret: a member has the number of every Gebiet, also of another Gruppe's
 {
   const { context, page, errors } = await open(360, 740, 'Mitglied');
-  const of = () => page.evaluate(() => Object.fromEntries(window.__fmMap.getSource('fm-signs').serialize().data.features.map((f) => [f.properties.key, [f.properties.icon, window.__fmMap.getFeatureState({ source: 'fm-areas', id: f.properties.key }).p]])));
+  const of = () => page.evaluate(() => Object.fromEntries(window.__fmMap.getSource('fm-signs').serialize().data.features.map((f) => [f.properties.key, [f.properties.share, window.__fmMap.getFeatureState({ source: 'fm-areas', id: f.properties.key }).p]])));
   const all = await of();
-  ok(/^fm-sign-\d+$/.test(all.nordstadt[0]) && all.nordstadt[1] > 0, `green: the own Gruppe has its number (${all.nordstadt})`);
-  ok(/^fm-sign-\d+$/.test(all.suedviertel[0]) && all.suedviertel[1] !== null, `green: so has another Gruppe (${all.suedviertel})`);
+  ok(/^\d+ %$/.test(all.nordstadt[0]) && all.nordstadt[1] > 0, `green: the own Gruppe has its number (${all.nordstadt})`);
+  ok(/^\d+ %$/.test(all.suedviertel[0]) && all.suedviertel[1] !== null, `green: so has another Gruppe (${all.suedviertel})`);
   ok(errors.length === 0, `green, member: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
@@ -2942,14 +2947,10 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     return [c.x + (Math.min(...ps.map((p) => p.x)) + Math.max(...ps.map((p) => p.x))) / 2 - 30, c.y + (Math.min(...ps.map((p) => p.y)) + Math.max(...ps.map((p) => p.y))) / 2 - 30];
   });
   await draw(at, 60, 'Teilwest');
-  // the pictures of the signs are there already: one Gebiet more draws none of them again
-  await page.evaluate(() => { const m = window.__fmMap; const there = new Set(m.listImages()); window.__drawn = []; for (const f of ['addImage', 'updateImage']) { const real = m[f]; m[f] = function (id, ...a) { if (there.has(id)) window.__drawn.push(id); return real.call(this, id, ...a); }; } });
   await page.getByRole('button', { name: 'Speichern' }).click();
   const part = await until('teilwest', (g) => g?.sign);
   const main = await of('sammelwest');
   ok(part?.sign && main.p === null && !main.sign, `green: collected in parts, it has neither green nor sign left (${JSON.stringify(main)}, its part ${JSON.stringify(part)})`);
-  const drawn = await page.evaluate(() => window.__drawn);
-  ok(drawn.length === 0, `green: a new Gebiet draws no sign again that the map has (${drawn.join(', ')})`);
   // a Gebiet that is gone from this device takes its green and sign along, and the one around it says its own again
   await page.getByRole('button', { name: 'Fertig', exact: true }).click();
   await page.locator('.bench').waitFor({ state: 'detached' });
@@ -3112,6 +3113,32 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.waitForFunction(() => window.__fmMap.querySourceFeatures('fm-field', { sourceLayer: 'dots' }).length > 20, null, { timeout: 15000 });
   ok(far === 0 && await held() > 0, `all houses: few Gebiete from afar: nothing is loaded until the map is near (${far}, ${await held()})`);
   ok(errors.length === 0, `all houses, few: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 36. the words on the Gebiete are drawn as they are meant: from afar the percent alone, from nearer the name over it. And they stay when the
+//     server of the letters does not have them: the map draws them itself
+{
+  const { context, page, errors } = await open(390, 760, 'Leitung der Aktion', true, { alone: true });
+  // what the map has drawn, not what it was given
+  const words = (zoom) => page.evaluate(async (zoom) => {
+    const m = window.__fmMap; const at = m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === 'suedviertel');
+    m.jumpTo({ center: at.geometry.coordinates, zoom });
+    await m.once('idle');
+    const drawn = m.queryRenderedFeatures({ layers: ['signs'] }).find((f) => f.properties.key === 'suedviertel');
+    return { said: drawn?.layer.layout['text-field'].sections.map((s) => s.text).join(''), name: at.properties.name, share: at.properties.share, named: at.properties.named };
+  }, zoom);
+  const first = await words(16);
+  const [far, near] = [await words(first.named - 0.5), await words(first.named + 0.1)];
+  ok(far.said === far.share, `words: from afar the percent alone (${JSON.stringify(far)})`);
+  ok(near.said === `${near.name}\n${near.share}` && near.name === 'Südviertel', `words: from nearer the name over it (${JSON.stringify(near)})`);
+  let asked = 0;
+  await page.route(/openfreemap\.org\/none\//, (r) => { asked++; return r.fulfill({ status: 404, body: '' }); });
+  await page.evaluate(() => { const m = window.__fmMap; m.setGlyphs('https://tiles.openfreemap.org/none/{fontstack}/{range}.pbf'); const s = m.getSource('fm-signs'); s.setData(s.serialize().data); });
+  for (let i = 0; i < 50 && !asked; i++) await page.waitForTimeout(100);
+  const alone = await words(first.named + 0.2);
+  ok(asked > 0 && alone.said === near.said, `words: without the letters of the street map they are there all the same (asked ${asked} times, ${JSON.stringify(alone.said)})`);
+  ok(errors.length === 0, `words: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

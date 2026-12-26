@@ -39,10 +39,9 @@ pub struct Colors {
     pub halo: &'static str,
     /// The device's own position.
     pub me: &'static str,
-    /// The sign that says how far a Gebiet is, its edge and what is written on it.
-    pub sign: &'static str,
-    pub sign_edge: &'static str,
+    /// What is written on a Gebiet, and the glow of the ground around it.
     pub sign_text: &'static str,
+    pub sign: &'static str,
 }
 
 pub const LIGHT: Colors = Colors {
@@ -58,7 +57,6 @@ pub const LIGHT: Colors = Colors {
     halo: "#ffffff",
     me: "#1a6dff",
     sign: "#ffffff",
-    sign_edge: "#bfc9c4",
     sign_text: "#171d1b",
 };
 
@@ -75,8 +73,7 @@ pub const DARK: Colors = Colors {
     halo: "#0f1513",
     me: "#7aa7ff",
     sign: "#1b211f",
-    sign_edge: "#3f4945",
-    sign_text: "#dee4e1",
+    sign_text: "#ffffff",
 };
 
 /// The colours of the Gruppen: twelve to choose from by sight, then twenty hues every 18° for a colour of one's own (U7: a colour field picks
@@ -183,7 +180,7 @@ pub fn layers(c: &Colors) -> Vec<Value> {
             "paint": {"fill-antialias": false, "fill-color": by_status(c), "fill-opacity": ["case", ["==", status(), 0], 0.45, 0.92]}}),
         json!({"id": "houses-line", "type": "line", "source": FIELD, "source-layer": fm_tiles::HOUSES, "minzoom": fm_tiles::RINGS_FROM,
             "paint": {"line-color": ["case", ["any", flag("sel"), flag("hint")], c.ink, flag("note"), NOTE, c.halo], "line-width": ["case", flag("sel"), 3.5, ["case", flag("hint"), 2.5, flag("note"), 2.5, 1]]}}),
-        signs::layer(),
+        signs::layer(c),
         json!({"id": "pins", "type": "circle", "source": PINS,
             "paint": {"circle-color": ["get", "color"], "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 5, 18, 9],
                 "circle-stroke-color": c.halo, "circle-stroke-width": 2.5}}),

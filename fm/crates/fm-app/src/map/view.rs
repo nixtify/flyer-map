@@ -208,7 +208,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
 
     // the Gebiete whose houses are shown besides those of the one worked in
     let city = super::city::follow(core, ui, screen);
-    super::areas::follow(core, ui, dark, epoch, city);
+    super::areas::follow(core, ui, epoch, city);
 
     // the houses and streets on the map and their colours, those of the Gebiet being worked in and of the others that are shown: every change
     // the device knows of
