@@ -6,18 +6,18 @@ use crate::{
         sessions::{self, Session},
     },
     env::Env,
-    error::Done,
 };
-use fm_host::db::Db;
+use fm_host::db::{Db, Stmt};
 use fm_identity::token;
 
-/// The new session and the `Set-Cookie` value that carries its token.
-pub struct Opened {
+/// A new session, the statement that writes it (it goes with whatever else is written then), and the `Set-Cookie` value that carries its token.
+pub struct Opening {
     pub session: Session,
+    pub insert: Stmt,
     pub set_cookie: String,
 }
 
-pub async fn open<D: Db>(db: &D, env: &Env, person_id: &str, via: &str, label: &str) -> Done<Opened> {
+pub fn new(env: &Env, person_id: &str, via: &str, label: &str) -> Opening {
     let now = env.now();
     let ttl_ms = env.config.session_days * 86_400_000;
     let secret = token::new_token(&(env.random)());
@@ -31,11 +31,13 @@ pub async fn open<D: Db>(db: &D, env: &Env, person_id: &str, via: &str, label: &
         expires_at: now + ttl_ms,
         revoked_at: None,
     };
-    sessions::insert(db, &session, &token::hash_token(&secret)).await?;
-    // nothing runs here by the clock: somebody signing in is the moment that comes even when nobody looks at the Meldungen any more
-    if let Err(e) = meldungen::sweep(db, now).await {
+    Opening { insert: sessions::insert_stmt(&session, &token::hash_token(&secret)), session, set_cookie: cookie(&secret, ttl_ms / 1000) }
+}
+
+/// Nothing runs here by the clock: somebody signing in is the moment that comes even when nobody looks at the Meldungen any more.
+pub async fn opened<D: Db>(db: &D, env: &Env) {
+    if let Err(e) = meldungen::sweep(db, env.now()).await {
         // the person is signed in all the same, and the next one tries again
         (env.log)(&serde_json::json!({ "lvl": "error", "msg": "meldungen not swept", "cause": e.message }).to_string());
     }
-    Ok(Opened { session, set_cookie: cookie(&secret, ttl_ms / 1000) })
 }

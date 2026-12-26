@@ -43,6 +43,11 @@ pub async fn by_handle<D: Db>(db: &D, handle: &str) -> Result<Option<Person>, Db
     decode_one(db.first(&stmt(format!("SELECT {COLUMNS} FROM persons WHERE handle = ?"), params![handle])).await?)
 }
 
+/// The person behind a session token, whether or not the session still holds.
+pub fn by_token_stmt(token_hash: &str) -> Stmt {
+    stmt(format!("SELECT {COLUMNS} FROM persons WHERE id = (SELECT person_id FROM sessions WHERE token_hash = ?)"), params![token_hash])
+}
+
 pub fn insert_stmt(person: &Person) -> Stmt {
     stmt(
         "INSERT INTO persons (id, kind, handle, display_name, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -52,16 +57,6 @@ pub fn insert_stmt(person: &Person) -> Stmt {
 
 pub fn is_unique_violation(e: &DbError) -> bool {
     e.message.to_lowercase().contains("unique")
-}
-
-/// `Ok(false)` when the sign-in name is taken.
-pub async fn insert<D: Db>(db: &D, person: &Person) -> Result<bool, DbError> {
-    let result = db.batch(&[insert_stmt(person)]).await;
-    match result {
-        Ok(_) => Ok(true),
-        Err(e) if e.message.to_lowercase().contains("unique") => Ok(false),
-        Err(e) => Err(e),
-    }
 }
 
 pub async fn rename<D: Db>(db: &D, id: &str, name: &str) -> Result<(), DbError> {

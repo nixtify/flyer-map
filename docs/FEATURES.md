@@ -49,7 +49,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P11 Vorlagen: Karte der Aktion als Datei speichern und laden (v5-Format), Plan als Liste vor dem Übernehmen.
 
 **Läufe**
-- P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen, beenden. B10: Mitglieder starten Läufe.
+- P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen (auch Mitglieder), beenden. B10: Mitglieder starten Läufe.
 - P6b Sichtbarkeit eines Laufs: nur mit Einladung, die Gruppe (Standard) oder alle Gruppen. Ein Link lädt in jeden davon Gäste ein.
 - D1 Fortsetzen: ein beendeter Lauf lässt sich einen Tag lang fortsetzen; die Zeit dazwischen gilt als Pause.
   Beim Verteilen ruht ein Lauf von selbst, wenn sich eine Stunde lang nichts ändert, und endet nach einem Tag. Im Kern gebaut, in der App noch ohne
@@ -61,7 +61,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - B11 Läufe erscheinen ohne Neuladen. B15: Listen zeigen nachkommende Zahlen.
 
 **Team und Zugang**
-- P5 Einladen: Fenster über das Plus der Team-Seite, Rolle und Ort als Listen, Name, ändern, teilen, zurückziehen. B9: Beigetretene
+- P5 Einladen in einem Bildschirm: wer, wohin und wie lange der Link gilt, vorbelegt und direkt zu sehen. Der Link entsteht erst beim Teilen,
+  Kopieren oder als QR-Code, je Auswahl einer, für die Leitung auf Wunsch ein weiterer. Offene Einladungen lassen sich benennen, verlängern, teilen und zurückziehen. B9: Beigetretene
   erscheinen sofort.
 - P7 Aktivität: je Person „heute N Häuser“ und wann zuletzt, die letzten Änderungen.
 - Anmelden mit Passwort oder Passkey; Beitreten per Code oder Link (`#code=…`).
@@ -121,17 +122,20 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   Ende, dazu die neuen Fähigkeiten Nachrichten schreiben, Marker setzen und geteilte Standorte sehen. Gäste eines einzelnen Laufs: der Link eines
   Laufs lässt nur in diesen Lauf, und der Zugang endet mit ihm; was ohne Netz davor markiert wurde, reicht das Gerät noch 2 Stunden lang nach.
   Kam davon etwas zu spät, zeigt die App das noch nicht, nur dass der Zugang beendet ist.
-  Es fehlen die Oberfläche für die Fähigkeiten und der Knopf „Link teilen“ für Mitglieder: der Server lässt sie einladen, die App zeigt ihn bisher nur denen, die Personen verwalten.
+  Es fehlt die Oberfläche für die Fähigkeiten.
 - W8 Sicherheit mit Angriffstests prüfen und verbessern.
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.
-- W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig am Server: annehmen, Liste für die Leitung, abhaken
-  (`/v6/meldungen`). Fertig auf dem Gerät: das Log (P1). Es fehlen: Senden ohne Netz und die Ansichten.
+- W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig: melden mit einem Satz, Logs vorher ansehen
+  oder weglassen, ohne Netz warten lassen, Liste für die Leitung (Offenes zuerst) mit Suche und Abhaken. Es fehlt: „Melden“ direkt an jeder Fehlermeldung.
 - W11 Statistik: Fortschritt aller Gebiete mit ihren beendeten Läufen, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung (Personenstunden, Häuser je
   Personenstunde je Gruppe und Gebiet, Personen je Lauf), CSV. Gerechnet wird in `fm-bilanz`. Beendete Läufe bleiben für immer im Schnappschuss.
   Läuft ein Einsammel-Lauf 12 Stunden ohne Pause, gilt er als vergessen: seine Häuser zählen, seine Zeit nicht. Ein als fertig gemeldetes Gebiet steht bei
   100 % mit dem Hinweis, dass es als Ganzes gemeldet ist. Seine geschätzte Dauer steht nur in der Zeitleiste, weil niemand sagt, wie viele unterwegs waren.
-  Es fehlen Kilometer und Fläche, die Karte mit einer Farbe je Lauf, am PC Liste und Verlauf nebeneinander und der genaue Stand
+  Fortschritt und Zeitleiste sagen auch, wie lang die Straßen und wie groß die Fläche sind. Gezählt werden die Straßen beim Anheften der Karte
+  (`MapPins.streets_m`): Gebiete von vorher sagen nur ihre Fläche, bis ihre Karte neu gemacht wird,
+  also bis ihr Umriss sich ändert. Eine Straße auf der Grenze zählt in beiden Gebieten, wenn in beiden Häuser daran stehen.
+  Es fehlen die Karte mit einer Farbe je Lauf, am PC Liste und Verlauf nebeneinander und der genaue Stand
   eines Sammelgebiets: Häuser, die in ihm und in einem Teilgebiet erledigt sind, lassen sich nicht unterscheiden. Gezählt wird der höhere Stand, der Fortschritt
   sagt dann „mindestens“, und die Zeitleiste kennt nur die Häuser des Gebiets selbst.
 
@@ -142,14 +146,13 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - Erste Einrichtung in der App: gebaut (`docs/ARCHITEKTUR.md` §4.6). Offen: auf einem echten Telefon und gegen das echte Cloudflare bestätigen.
 - Fortschrittszeile „Karte wird gemacht“ (Overpass, Server nacheinander) auf einem echten Telefon bestätigen.
 - Live-Verbindung riss laut einem Bericht siebenmal ab (Code 1006) und kam erst nach gut sechs Minuten wieder; Ursache ungeklärt.
-- P5 Wie oft eine Einladung benutzt werden darf, kann der Server ändern, die App bietet es noch nicht an.
+- P5 Ein Link für die Leitung gilt für eine Person, jeder andere für hundert. Der Server kann die Zahl ändern, die App bietet es noch nicht an.
 - P9 Ungeprüft: ob „Gebiet erledigt“ wartet, bis das Blatt des Gebiets geladen ist.
 - Prüfen, ob es Passwort ändern und Aktion archivieren in der App gibt; Fehlendes nachziehen.
 
 ## I. Infrastruktur und Messen
 
-- Rechenzeit über 10 ms auf einigen Anfragen (Aktion anlegen, `GET /v6/me`, Anmelden). Klären: Kaltstart gegen Arbeit je Anfrage;
-  PBKDF2 über die Kryptografie der Plattform.
+- Rechenzeit je Anfrage auf Cloudflare nachmessen, auch direkt nach einem Kaltstart: bisher nur lokal gemessen (`docs/ARCHITEKTUR.md` §5a).
 - Auf echten Telefonen messen: Antippen bis Farbe, Ableiten einer dichten Zelle, Overpass aus dem Browser (CORS), Offline-Start auf iOS.
   Für die Karte sagt es der Diagnose-Bericht: Link mit `?stadt&diag=1` öffnen, „Leitung der Aktion“ ausprobieren, das Diagnose-Blatt schließen,
   Karte 20 Sekunden bewegen, in einem Gebiet mit „Tippen“ zehn Häuser antippen, Bericht kopieren. Darin: Anteil langsamer Bilder beim Bewegen =

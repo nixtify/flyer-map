@@ -200,6 +200,10 @@ Gerät (Browser)                                       Cloudflare
   höchstens 1 MB und sieben Tage. Was der Schlüssel eines Stücks sagt (Seite, Nummer, Zeit, Größe), genügt zum Aufräumen. Weil IndexedDB beim
   Neuladen nicht mehr fertig wird, liegen Warnungen sofort und beim Weglegen alles Ungeschriebene (die neuesten 200 Zeilen) in `localStorage`, bis IndexedDB
   den Empfang bestätigt.
+- **Meldung** (`fm-app/src/core/meldung.rs`, `fm-diag/src/sent.rs`): sie liegt ganz in IndexedDB, bis der Server sie hat, höchstens fünf auf einmal. Gesendet
+  wird gleich und jedes Mal, wenn die Live-Verbindung aufgeht. Die Id vergibt das Gerät, deshalb kommt nichts doppelt an. Mit geht der Bericht
+  dieser Seite und so viel vom aufgehobenen Log, wie in 200 kB passt, das Älteste fällt weg. Wer das Log vorher ansieht, sendet genau dieses.
+  `scripts/fm-e2e/meldung-flow.mjs` füllt die App mit erkennbaren Namen, Orten, Codes und Passwörtern und sucht sie im angekommenen Log.
 - **Ein Schreiber je Gerät**: der Stempel enthält die Geräte-Id; zwei Tabs mit derselben Id würden gleiche Stempel für verschiedene
   Änderungen erzeugen. Eine Sperre dagegen (Web Lock, „hier übernehmen“) ist noch nicht gebaut (`docs/FEATURES.md`, Abschnitt I).
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
@@ -251,7 +255,8 @@ Gerät (Browser)                                       Cloudflare
 - **Menge** (`fm-directory/src/pieces.rs`): höchstens 200 neue Kartenstücke am Tag je Person und 400 je Organisation, damit niemand die 1 000
   Schreibvorgänge des ganzen Kontos verbraucht (§5a).
 - **Meldungen aus der App** (`fm-directory/src/api/meldungen.rs`): Melden darf, wer die Aktion betreten darf, lesen und abhaken nur, wer sie verwaltet.
-  Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB.
+  Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB
+  (`fm-protocol/src/meldung.rs`, für App und Server). Die Liste beginnt mit dem Offenen, auch wenn es alt ist.
   Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie,
   sobald sich jemand anmeldet oder etwas meldet: nach der Uhr läuft hier nichts. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
   steht in ihnen, welche Person und welche Sitzung an dem Tag gemeldet hat, lesbar nur mit Zugriff auf die Datenbank. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.
@@ -351,7 +356,8 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Zeilen gelesen, Durable Objects | 5 Mio. | Blöcke statt Zeilen |
 | Wache Zeit, Durable Objects | 13 000 GB-s (rund 28 h bei 128 MB) | WebSocket-Hibernation, Takt statt Dauerbetrieb, keine Timer, die wach halten |
 | Anfragen, Worker und Durable Objects | je 100 000 | Sync über den WebSocket (20 Nachrichten zählen als eine Anfrage), App als statische Dateien |
-| Rechenzeit je Anfrage | 10 ms | Ableiten auf dem Gerät, schlanker Rand ohne Engine |
+| Rechenzeit je Anfrage, Worker | 10 ms (Warten zählt nicht) | Ableiten auf dem Gerät, schlanker Rand ohne Engine, wenige Rundreisen zu D1 |
+| Rechenzeit je Anfrage oder Nachricht, Durable Objects | 30 s | kein Engpass |
 | Zeilen geschrieben, D1 | 100 000 | keine Schreibzugriffe im Normalbetrieb einer Sitzung |
 | Speicher, D1 | 500 MB je Datenbank | nur kleine Zeilen; allein Logs von Meldungen sind groß und zusammen auf 200 MB begrenzt (§4.4) |
 | Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |
@@ -362,7 +368,13 @@ liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschrieb
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Schnappschüsse, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Im simulierten Tag mit
 50 Geräten, die ständig kommen und gehen (`fm-sim/tests/einsatz.rs`), sind es im Mittel 1,2 Zeilen je aktivem Takt; der Test bricht über 1,33 ab. Dazu kommt
-dort alle 32 Takte eine Sicherung von bis zu 43 Zeilen, weil in allen Gebieten zugleich gearbeitet wird. Auf `flyer-map-7` liegen einige Anfragen über 10 ms Rechenzeit (`docs/FEATURES.md`, Abschnitt I).
+dort alle 32 Takte eine Sicherung von bis zu 43 Zeilen, weil in allen Gebieten zugleich gearbeitet wird.
+
+**Rundreisen zu D1**: Jede kostet den Worker eigene Rechenzeit, egal wie viel sie fragt; lokal in workerd sind es rund 1,8 ms. Darum gehen Fragen,
+die einander nicht brauchen, zusammen (`Db::read`), beim Anmelden, Anlegen und Einlösen auch Geschriebenes und sein Protokoll-Eintrag (`Db::batch`).
+Wer fragt und was er darf, ist eine Rundreise. `fm-directory/tests/trips.rs` hält die Zahl je Anfrage fest, `server-timing` und die Logzeile nennen
+sie. Über 10 ms bleibt das Anmelden mit Passwort: allein die Ableitung des Schlüssels braucht lokal rund 18 ms, und weniger Runden wären weniger
+Schutz. Wie viel Rechenzeit Cloudflare wirklich zählt, ist nicht gemessen.
 
 ## 5b. QR-Codes und Kamera
 
@@ -454,7 +466,8 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 
 ## 9. Offene Risiken
 
-1. **Rechenzeit im Worker**: einige Anfragen liegen über 10 ms (Anmelden, Aktion anlegen). Cloudflare hat bisher nichts abgewiesen.
+1. **Rechenzeit im Worker**: Anmelden mit Passwort liegt über 10 ms (§5a). Cloudflare hat bisher nichts abgewiesen. Kommt es dazu, kann die Ableitung in
+   ein Durable Object, dort sind 30 s erlaubt.
    Passwörter werden mit PBKDF2 und 100 000 Runden abgeleitet: mehr lehnt Cloudflare ab, ein lokales workerd dagegen nicht
    (`fm-directory/src/kdf.rs`). OWASP empfiehlt 600 000; Passkeys sind deshalb der bessere Weg.
 2. **Echte Geräte**: fast alles ist nur in der Sandbox geprüft (nativ, workerd, Headless-Chromium). iOS (Speicher, Schlafen der PWA),

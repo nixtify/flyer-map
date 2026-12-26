@@ -74,7 +74,7 @@ fn the_feed_puts_what_is_open_first_and_says_what_it_does_not_know() {
         ring: Vec::new(),
         rev: 1,
         uebernommen: None,
-        map: houses.map(|houses| MapPins { pins: Vec::new(), engine: String::new(), houses }),
+        map: houses.map(|houses| MapPins { pins: Vec::new(), engine: String::new(), houses, streets_m: None }),
     };
     let all = [gebiet("1", "West", Some(10)), gebiet("2", "alt", None), gebiet("3", "Ost", Some(1_300)), gebiet("4", "Teil", Some(5))];
     let zeile = |i: usize, stand, mindestens, teile| Zeile {
@@ -158,4 +158,12 @@ fn the_comparison_names_what_was_left_out() {
     assert!(!line(1, 0).contains("vergessen"));
     assert!(line(1, 1).ends_with(" · 1 vergessener Lauf ohne Zeit"));
     assert_eq!(line(0, 2), "2 vergessene Läufe ohne Zeit", "no row of zeros");
+}
+
+#[test]
+fn how_large_it_is_in_words() {
+    let line = |streets_m, area_m2| groesse(&Groesse { area_m2, streets_m });
+    assert_eq!(line(Some(12_440), 1_824_000.0), "12,4\u{a0}km Straßen · 1,82\u{a0}km²");
+    assert_eq!(line(Some(840), 34_000.0), "840\u{a0}m Straßen · 3,4\u{a0}ha");
+    assert_eq!(line(None, 34_000.0), "3,4\u{a0}ha", "nobody counted them: no 0 m");
 }

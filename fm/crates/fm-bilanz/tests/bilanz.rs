@@ -2,7 +2,7 @@
 #[path = "../../fm-domain/tests/support/mod.rs"]
 mod support;
 
-use fm_bilanz::{auswertung, feed, laeufe_csv, vergessen, verlauf, Anteil, Basis, Feed, Koepfe, Meldung, Progress, Verlauf, SPALTEN};
+use fm_bilanz::{auswertung, feed, laeufe_csv, vergessen, verlauf, Anteil, Basis, Feed, Groesse, Koepfe, Meldung, Progress, Verlauf, SPALTEN};
 use fm_domain::{map::MapPins, Aufgabe, Body, Change, LaufId, Status, Tally};
 use support::*;
 
@@ -14,7 +14,7 @@ fn known(houses: &[(&str, u32)]) -> Bench {
     let mut b = Bench::furnished();
     b.world.laeufe.clear();
     for (id, houses) in houses {
-        b.world.gebiete.get_mut(&gebiet(id)).unwrap().value.map = Some(MapPins { pins: Vec::new(), engine: String::new(), houses: *houses });
+        b.world.gebiete.get_mut(&gebiet(id)).unwrap().value.map = Some(MapPins { pins: Vec::new(), engine: String::new(), houses: *houses, streets_m: None });
     }
     b
 }
@@ -402,4 +402,22 @@ fn what_is_said_to_be_done_as_a_whole_is_done() {
     b.ok(&admin(), fertig("h1", false));
     let v = of(&b, "h1", 10);
     assert_eq!((v.stand, v.meldung), (before.stand, None), "taken back everything is as it was");
+}
+
+/// Two Gebiete lie side by side; what is cut out of one for collecting adds no ground.
+#[test]
+fn how_large_all_is_together() {
+    let mut b = known(&[("a1", 10), ("a2", 10), ("h", 10), ("h1", 5)]);
+    let mut streets = |id: &str, m: Option<u32>| b.world.gebiete.get_mut(&gebiet(id)).unwrap().value.map.as_mut().unwrap().streets_m = m;
+    streets("a1", Some(1_500));
+    streets("a2", Some(700));
+    let one = |b: &Bench, id: &str| Groesse::of(b.world.gebiet(&gebiet(id)).unwrap());
+    let all = the_feed(&b).groesse;
+    assert_eq!(all.streets_m, Some(2_200));
+    assert!((all.area_m2 - one(&b, "a1").area_m2 - one(&b, "a2").area_m2).abs() < 1.0 && one(&b, "a1").area_m2 > 1_000.0);
+    b.world.gebiete.get_mut(&gebiet("a2")).unwrap().value.map.as_mut().unwrap().streets_m = None;
+    assert_eq!(the_feed(&b).groesse.streets_m, None, "a sum that lacks one would be too small");
+    let collected = feed(&b.world, Aufgabe::Einsammeln, tally(&b)).groesse.area_m2;
+    let main: f64 = ["a1", "a2", "h"].map(|id| one(&b, id).area_m2).iter().sum();
+    assert!((collected - main).abs() < 1.0, "its sub-areas lie inside it");
 }

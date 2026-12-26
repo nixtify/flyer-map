@@ -2,7 +2,7 @@
 //! `x-request-id` (taken from the client or made here) and `Server-Timing`.
 use serde_json::json;
 
-/// Database work during one request.
+/// Database work during one request: trips there that read (`queries`) and that write (`batches`), however many statements each carries.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DbStats {
     pub queries: u32,
