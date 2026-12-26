@@ -118,6 +118,8 @@ pub struct Device {
     pub(crate) door: Door,
     /// The ended Lauf houses are being added to ([`Device::add_to`]).
     pub(crate) adding: Option<LaufId>,
+    /// Another tab leads (`tabs.rs`): the outbox as it last kept it, with what it was told since.
+    pub(crate) theirs: Option<StoredOutbox>,
 }
 
 impl Device {
@@ -149,6 +151,7 @@ impl Device {
             online: Vec::new(),
             door: Door::Open,
             adding: None,
+            theirs: None,
         };
         // (what an app of before kept, until the server says it anew: whoever held a Gebiet marks on in it, also without a network)
         device.base.world.bring_up_to_date();
@@ -163,7 +166,9 @@ impl Device {
 
     /// The next stamp of this device.
     fn stamp(&mut self, now: u64) -> fm_domain::OpId {
-        let state = self.out.clock.as_ref().and_then(|c| decode_clock(c.as_str())).unwrap_or(ClockState { wall: 0, counter: 0, node: self.node.clone() });
+        let last = self.out.clock.as_ref().and_then(|c| decode_clock(c.as_str())).map_or((0, 0), |c| (c.wall, c.counter));
+        // under its own name, whoever kept the clock before: two tabs never give the same stamp
+        let state = ClockState { wall: last.0, counter: last.1, node: self.node.clone() };
         let next = encode_clock(&tick(&state, self.server_time(now)));
         self.out.clock = Some(next.clone());
         next

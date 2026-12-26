@@ -7,13 +7,13 @@ use crate::{
     model::{bilanz, lauf, overview},
     screens::{
         beitreten::lauf::{Beitreten, LaufLink},
-        bilanz::moment,
+        bilanz::{hold, moment},
         gebiet::act,
     },
     text::t,
     ui::*,
 };
-use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
+use fm_domain::{Action, Body, GebietId, Join, LaufId, LaufStatus};
 use fm_protocol::PeopleAsk;
 use leptos::prelude::*;
 
@@ -102,18 +102,9 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     let id = lauf.clone();
     let info = Memo::new(move |_| seen(core, ui, &id));
     // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
-    let gebiet = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.gebiet.clone())).flatten();
-    if let Some(g) = gebiet {
-        let own = BlattId::own(&g);
-        let wanted = core.peek(|i| !i.device.opened().contains(&own) && i.device.may_in(Action::Read, &own, crate::core::now())).unwrap_or(false);
-        if wanted {
-            core.open(&g);
-            on_cleanup(move || {
-                if ui.working.get_untracked().as_ref() != Some(&g) {
-                    core.close(&g);
-                }
-            });
-        }
+    let blatt = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.clone())).flatten();
+    if let Some(blatt) = blatt {
+        hold(core, ui, blatt);
     }
     let link = LaufLink::new(core, ui, lauf.clone());
     let ending = RwSignal::new(false);

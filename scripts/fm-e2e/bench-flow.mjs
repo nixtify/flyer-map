@@ -2731,8 +2731,15 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
 
   // another colour scheme: everything is there again
   await page.emulateMedia({ colorScheme: 'dark' });
-  const back = await page.waitForFunction((p) => { const m = window.__fmMap; return m.getSource('fm-signs') && m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p === p && m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).on && m.hasImage(`fm-sign-${p}`); }, now.p, { timeout: 8000 }).then(() => true, () => false);
-  ok(back, 'green: in the other colour scheme every Gebiet has its green and sign again');
+  // (the map keeps the pictures of the old style: they are drawn anew in the colours of this one. Read is the ground of a sign, left of its words)
+  const back = await page.waitForFunction((p) => {
+    const m = window.__fmMap; const { p: percent, on } = m.getSource('fm-areas') ? m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }) : {};
+    const sign = m.getSource('fm-signs') && m.getImage(`fm-sign-${p}`);
+    if (!sign || percent !== p || !on) return false;
+    const { data, width, height } = sign.data; const at = (Math.floor(height / 2) * width + Math.floor(height / 4)) * 4;
+    return data.slice(at, at + 3).every((c) => c < 80);
+  }, now.p, { timeout: 8000 }).then(() => true, () => false);
+  ok(back, 'green: in the other colour scheme every Gebiet has its green again, and its sign in the colours of that scheme');
   ok(errors.length === 0, `green: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
@@ -2787,10 +2794,24 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     return [c.x + (Math.min(...ps.map((p) => p.x)) + Math.max(...ps.map((p) => p.x))) / 2 - 30, c.y + (Math.min(...ps.map((p) => p.y)) + Math.max(...ps.map((p) => p.y))) / 2 - 30];
   });
   await draw(at, 60, 'Teilwest');
+  // the pictures of the signs are there already: one Gebiet more draws none of them again
+  await page.evaluate(() => { const m = window.__fmMap; const there = new Set(m.listImages()); window.__drawn = []; for (const f of ['addImage', 'updateImage']) { const real = m[f]; m[f] = function (id, ...a) { if (there.has(id)) window.__drawn.push(id); return real.call(this, id, ...a); }; } });
   await page.getByRole('button', { name: 'Speichern' }).click();
   const part = await until('teilwest', (g) => g?.sign);
   const main = await of('sammelwest');
   ok(part?.sign && main.p === null && !main.sign, `green: collected in parts, it has neither green nor sign left (${JSON.stringify(main)}, its part ${JSON.stringify(part)})`);
+  const drawn = await page.evaluate(() => window.__drawn);
+  ok(drawn.length === 0, `green: a new Gebiet draws no sign again that the map has (${drawn.join(', ')})`);
+  // a Gebiet that is gone from this device takes its green and sign along, and the one around it says its own again
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await page.locator('.bench').waitFor({ state: 'detached' });
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Teilwest');
+  await page.locator('.search-results').getByRole('button', { name: /^Teilwest/ }).first().click();
+  await page.locator('ul[aria-label="Verwalten"]').getByRole('button', { name: 'Löschen' }).click();
+  await page.locator('.dialog.open').getByRole('button', { name: 'Löschen' }).click();
+  const back = await until('sammelwest', (g) => g?.sign);
+  const left = await page.evaluate((key) => window.__fmMap.getSource('fm-signs').serialize().data.features.some((f) => f.properties.key.startsWith(key)), 'teilwest');
+  ok(await of('teilwest') === undefined && !left && back?.sign && back.p === 0, `green: a Gebiet that is gone leaves no sign (${left}, the one around it ${JSON.stringify(back)})`);
   ok(errors.length === 0, `green, parts: no errors: ${errors.join(' | ')}`);
   await context.close();
 }

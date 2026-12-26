@@ -78,17 +78,14 @@ pub async fn change_password<D: Db>(c: &Ctx<'_, D>) -> Done {
     let (current, new) = (text(&body, "current", PASSWORD_MAX)?, text(&body, "new", PASSWORD_MAX)?);
     check_password(&new)?;
     let keys = [brake::own("password-change", &me.person.id)];
-    brake::check(c.db, c.env, &keys).await?;
-    let stored = credentials::password_hash(c.db, &me.person.id).await?;
-    let ok = match stored {
-        Some(hash) => kdf::verify_password(c.env.kdf.as_ref(), &c.env.config, &current, &hash).await?,
-        None => false,
-    };
-    if !ok {
-        brake::failed(c.db, c.env, &keys).await?;
-        return Err(fail(Code::InvalidCredentials, "current password wrong"));
-    }
-    brake::succeeded(c.db, c.env, &keys).await?;
+    brake::guard(c.db, c.env, &keys, async {
+        let right = match credentials::password_hash(c.db, &me.person.id).await? {
+            Some(hash) => kdf::verify_password(c.env.kdf.as_ref(), &c.env.config, &current, &hash).await?,
+            None => false,
+        };
+        right.then_some(()).ok_or_else(|| fail(Code::InvalidCredentials, "current password wrong"))
+    })
+    .await?;
     let hash = kdf::hash_password(c.env.kdf.as_ref(), &c.env.config, &new, &c.env.bytes::<16>()).await?;
     credentials::set_password(c.db, &me.person.id, &hash, c.now()).await?;
     let others = revoke_other_sessions(c, &me.person.id, &me.session.id).await?;
