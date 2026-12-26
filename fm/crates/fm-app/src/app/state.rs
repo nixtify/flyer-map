@@ -72,6 +72,13 @@ pub enum Place {
     Install,
     /// What the app knows about itself (FEATURES.md P1, as v5).
     Diagnose,
+    /// Report a problem or an idea, and what goes along (FEATURES.md W10).
+    Melden,
+    MeldenLog,
+    /// What was reported in this Aktion, one of it by its id, and its log.
+    Meldungen,
+    Meldung(String),
+    MeldungLog(String),
     /// Invite people: whom, where to, how long the link holds, and the link (P5).
     Invite,
     /// Its QR code and short code, to be held out to somebody.

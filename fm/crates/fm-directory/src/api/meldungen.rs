@@ -12,15 +12,12 @@ use crate::{
 };
 use fm_host::{db::Db, http::response::Response};
 use fm_identity::{Action, AktionId, OrgId, Resource};
+pub use fm_protocol::meldung::{MAX_LOG, MAX_TEXT, PER_DEVICE};
 use serde_json::json;
 
-pub const MAX_TEXT: usize = 1_000;
-/// The log of a device as the app sends it, in bytes: that is what the database pays for.
-pub const MAX_LOG: usize = 200_000;
 /// A log is JSON inside JSON: every quotation mark in it is escaped on the way.
 const MAX_BODY: usize = 2 * MAX_LOG + 10_000;
-/// How many a day.
-pub const PER_DEVICE: u32 = 5;
+/// How many a day, besides those of one device.
 pub const PER_PERSON: u32 = 10;
 pub const PER_AKTION: u32 = 50;
 const PAGE: u32 = 100;
@@ -79,17 +76,33 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
     Ok(Response::json(201, &json!({ "ok": true })))
 }
 
-/// `GET /v6/meldungen?aktion=<id>&before=<at>.<id>`: newest first, without the logs. `next` continues, if there are more.
+/// Where a page of the list ends, and the next one begins: `<0 open, 1 done>.<at>.<id>`.
+fn cursor(row: &MeldungRow) -> String {
+    format!("{}.{}.{}", u8::from(row.done_at.is_some()), row.at, row.id)
+}
+
+fn after(cursor: &str) -> Option<(bool, u64, &str)> {
+    let (done, rest) = cursor.split_once('.')?;
+    let (at, id) = rest.split_once('.')?;
+    let done = match done {
+        "0" => false,
+        "1" => true,
+        _ => return None,
+    };
+    Some((done, at.parse().ok()?, id))
+}
+
+/// `GET /v6/meldungen?aktion=<id>&before=<next>`: the open ones first, then the done ones, each the newest first, without the logs. `next` continues, if there are more.
 pub async fn list<D: Db>(c: &Ctx<'_, D>) -> Done {
     let aktion = c.request.query("aktion").ok_or_else(|| fail(Code::InvalidRequest, "aktion missing"))?;
     allowed(c, Action::ManageAktion, &aktion).await?;
     let before = c.request.query("before");
     let before = match before.as_deref() {
         None => None,
-        Some(b) => Some(b.split_once('.').and_then(|(at, id)| Some((at.parse().ok()?, id))).ok_or_else(|| fail(Code::InvalidRequest, "before: <at>.<id>"))?),
+        Some(b) => Some(after(b).ok_or_else(|| fail(Code::InvalidRequest, "before: what `next` said"))?),
     };
     let rows = meldungen::of_aktion(c.db, &aktion, before, PAGE, c.now()).await?;
-    let next = rows.last().filter(|_| rows.len() == PAGE as usize).map(|r| format!("{}.{}", r.at, r.id));
+    let next = rows.last().filter(|_| rows.len() == PAGE as usize).map(cursor);
     Ok(Response::json(200, &json!({ "meldungen": rows, "next": next })))
 }
 

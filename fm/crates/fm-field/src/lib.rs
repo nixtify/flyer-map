@@ -7,7 +7,10 @@ mod route;
 pub use geo::{LngLat, Metres};
 pub use index::{bare, Index};
 
-use fm_domain::Key;
+use fm_domain::{
+    map::{MapPins, Pin},
+    Key,
+};
 use serde::{Deserialize, Serialize};
 
 /// A piece of a street between two crossings (or a path houses stand on).
@@ -111,6 +114,21 @@ impl Field {
             }
         }
         out
+    }
+
+    /// How long the streets are together, in metres; footways and tracks are none. A piece outside the outline is in
+    /// the field of a Gebiet when one of its houses stands on it, so a street on the border may count for both sides.
+    pub fn streets_m(&self) -> u32 {
+        let length = |line: &[LngLat]| {
+            let Some(frame) = line.first().map(|at| geo::Frame::at(*at)) else { return 0.0 };
+            line.windows(2).map(|w| (frame.xy(w[0]), frame.xy(w[1]))).map(|(a, b)| (b[0] - a[0]).hypot(b[1] - a[1])).sum::<f64>()
+        };
+        self.streets.iter().filter(|s| !s.path).map(|s| length(&s.line)).sum::<f64>().round() as u32
+    }
+
+    /// What is pinned to a Gebiet whose ground this is: the pieces it was put together from, and what was counted in it.
+    pub fn pinned(&self, pins: Vec<Pin>, engine: String) -> MapPins {
+        MapPins { pins, engine, houses: self.houses.len() as u32, streets_m: Some(self.streets_m()) }
     }
 
     /// The street of a house: the one its address names, else its piece's; empty when neither has a name.

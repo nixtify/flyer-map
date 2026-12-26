@@ -67,7 +67,7 @@ pub fn route(path: &str) -> String {
     }
     let path = path.split(['?', '#']).next().unwrap_or("");
     // only the words of our own paths stay; whatever else stands in a path (an id, a name) becomes ":id"
-    const WORDS: [&str; 32] = [
+    const WORDS: [&str; 33] = [
         "v6",
         "v7",
         "aktionen",
@@ -100,6 +100,7 @@ pub fn route(path: &str) -> String {
         "recovery-codes",
         "audit",
         "grants",
+        "meldungen",
     ];
     path.split('/').map(|part| if part.is_empty() || WORDS.contains(&part) { part } else { ":id" }).collect::<Vec<_>>().join("/")
 }
@@ -238,6 +239,7 @@ mod tests {
         assert_eq!(super::route("/v6/invites/redeem"), "/v6/invites/redeem");
         // an id that looks like a word is an id all the same
         assert_eq!(super::route("/v6/aktionen/fruehjahr/snapshot"), "/v6/aktionen/:id/snapshot");
+        assert_eq!(super::route("/v6/meldungen/m-8f3k2"), "/v6/meldungen/:id");
         assert_eq!(super::route("/v7/karte/b/27_160.json"), "/v7/karte/:id/:id", "it names a place");
         assert_eq!(super::route("/pieces/c12.34.fm"), "/pieces/:id");
         assert_eq!(super::route("https://example.org/api/interpreter"), "extern");

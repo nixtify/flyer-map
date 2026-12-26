@@ -6,6 +6,7 @@ pub mod directory;
 mod ground;
 mod heard;
 mod hosting;
+pub mod meldung;
 pub(crate) mod net;
 pub mod passkey;
 mod prepared;
@@ -429,7 +430,7 @@ impl Core {
         let (ground, engine) = derive::ground(named, ring).await.map_err(|_| Reason::BadValue)?;
         let houses = ground.field.houses.len() as u32;
         let pins = cells.into_iter().zip(named).map(|(cell, (name, _))| fm_domain::map::Pin { cell, name: name.clone() }).collect();
-        let body = Body::MapPin { gebiet: gebiet.clone(), base_rev: rev, map: fm_domain::map::MapPins { pins, engine, houses } };
+        let body = Body::MapPin { gebiet: gebiet.clone(), base_rev: rev, map: ground.field.pinned(pins, engine) };
         self.check(&body)?;
         self.act(body);
         self.keep_ground(gebiet, named.iter().map(|(n, _)| n.clone()).collect(), ground);

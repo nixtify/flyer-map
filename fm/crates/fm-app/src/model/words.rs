@@ -1,4 +1,5 @@
 //! The app's words for the codes of the server and the names of things. German, in one place.
+use crate::text::t;
 use fm_domain::{note::Flag, Reason, RingFault, Status};
 use fm_rights::Role;
 
@@ -94,6 +95,21 @@ pub fn houses(n: u32) -> String {
     } else {
         format!("{n} Häuser")
     }
+}
+
+/// How long a way is: "840 m", "12,4 km".
+pub fn metres(m: f64) -> String {
+    if m >= 1000.0 {
+        format!("{:.1} km", m / 1000.0).replace('.', &t().allgemein_komma())
+    } else {
+        format!("{} m", (m / 10.0).round() as u32 * 10)
+    }
+}
+
+/// How much ground that is: "3,4 ha", "1,82 km²" (as v5 said it).
+pub fn ground(m2: f64) -> String {
+    let (n, unit) = if m2 >= 1_000_000.0 { (format!("{:.2}", m2 / 1_000_000.0), "km²") } else { (format!("{:.1}", m2 / 10_000.0), "ha") };
+    format!("{} {unit}", n.replace('.', &t().allgemein_komma()))
 }
 
 #[cfg(test)]

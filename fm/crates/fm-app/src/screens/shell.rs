@@ -56,6 +56,10 @@ fn title(core: Core, place: &Place) -> String {
         Place::Help => t().navigation_hilfe(),
         Place::Install => t().installieren_titel(),
         Place::Diagnose => t().navigation_diagnose(),
+        Place::Melden => t().meldung_titel(),
+        Place::MeldenLog | Place::MeldungLog(_) => t().meldung_technische_logs(),
+        Place::Meldungen => t().meldung_liste(),
+        Place::Meldung(_) => t().meldung_eine(),
         Place::Notes(_) => t().navigation_hinweise(),
         Place::Gruppe(g) => {
             core.read(|i| i.device.world().gruppe(g).map(|x| t().navigation_gruppe_name(&x.name))).flatten().unwrap_or_else(|| t().navigation_gruppe())
@@ -80,6 +84,11 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::Help => view! { <Help core=core ui=ui /> }.into_any(),
         Place::Install => view! { <Install /> }.into_any(),
         Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
+        Place::Melden => view! { <crate::screens::meldung::Melden core=core ui=ui /> }.into_any(),
+        Place::MeldenLog => view! { <crate::screens::meldung::MeldenLog core=core ui=ui /> }.into_any(),
+        Place::Meldungen => view! { <crate::screens::meldung::Meldungen core=core ui=ui /> }.into_any(),
+        Place::Meldung(id) => view! { <crate::screens::meldung::Meldung core=core ui=ui id=id /> }.into_any(),
+        Place::MeldungLog(id) => view! { <crate::screens::meldung::MeldungLog core=core ui=ui id=id /> }.into_any(),
         Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
         Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
         Place::Invite => view! { <Einladen core=core ui=ui /> }.into_any(),
