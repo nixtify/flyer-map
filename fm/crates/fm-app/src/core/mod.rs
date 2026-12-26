@@ -10,7 +10,7 @@ mod heard;
 mod holds;
 mod hosting;
 mod locks;
-mod making;
+pub mod making;
 pub mod meldung;
 pub(crate) mod net;
 pub mod passkey;

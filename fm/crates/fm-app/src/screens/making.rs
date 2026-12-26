@@ -1,7 +1,13 @@
 //! The maps of the Gebiete under the search bar (as v5): while one is made, which step of which part, as a bar; when it failed, why, and a
 //! way to try again; Gebiete that have no map yet, for who may make it, with "Kartendaten laden" (one after another: the map source is a
 //! shared service).
-use crate::{app::state::Ui, core::Core, model::making::Making, text::t, ui::*};
+use crate::{
+    app::state::Ui,
+    core::{making::Made, Core},
+    model::making::Making,
+    text::t,
+    ui::*,
+};
 use fm_domain::{Action, GebietId};
 use leptos::prelude::*;
 
@@ -13,7 +19,7 @@ fn make_all(core: Core, ui: Ui, mut ids: Vec<GebietId>) {
     let first = ids.remove(0);
     let which = first.clone();
     core.prepare_map(&which, move |done| {
-        if let Ok(houses) = done {
+        if let Ok(Made::Houses(houses)) = done {
             let name = core.peek(|i| i.device.world().gebiet(&first).map(|g| g.name.clone())).flatten().unwrap_or_default();
             ui.note(t().karte_daten_bereit(name, t().allgemein_haeuser(houses)));
         }

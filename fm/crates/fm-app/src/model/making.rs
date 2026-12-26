@@ -1,6 +1,7 @@
 //! Making the map of a Gebiet, step by step, as the person sees it (as v5: "Kartendaten werden geladen · 2/5"): which part of map, which
 //! step, which server is asked; and when it failed, why. Pure, tested without a browser.
 use crate::text::t;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -32,6 +33,8 @@ impl Step {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Making {
+    /// Which run it is: the same Gebiet can be begun anew while the one before is still under way.
+    pub run: u32,
     /// The name of the Gebiet.
     pub name: String,
     /// Where each part is: several are under way at a time.
@@ -40,7 +43,8 @@ pub struct Making {
 
 impl Making {
     pub fn new(name: String, parts: u32) -> Making {
-        Making { name, parts: vec![Step::Loading; parts.max(1) as usize] }
+        static RUNS: AtomicU32 = AtomicU32::new(0);
+        Making { run: RUNS.fetch_add(1, Ordering::Relaxed), name, parts: vec![Step::Loading; parts.max(1) as usize] }
     }
 
     /// The part (from 1) has come to this step.
@@ -89,7 +93,7 @@ mod tests {
     use super::*;
 
     fn at(steps: &[Step]) -> Making {
-        Making { name: "Nord".into(), parts: steps.to_vec() }
+        Making { parts: steps.to_vec(), ..Making::new("Nord".into(), 1) }
     }
 
     #[test]

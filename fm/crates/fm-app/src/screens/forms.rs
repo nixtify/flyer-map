@@ -2,7 +2,7 @@
 //! the device while they are filled in, so a reason shows before anything is sent.
 use crate::{
     app::{actions, state::Ui},
-    core::Core,
+    core::{making::Made, Core},
     model::words,
     screens::beitreten::lauf::join_options,
     ui::*,
@@ -87,8 +87,9 @@ pub fn SaveDrawing(core: Core, ui: Ui) -> impl IntoView {
         ui.to_map();
         // this device makes the map once; every other one loads it. The houses show on the map as they come; when all are there it is said
         // quietly over the bench (FEATURES.md U9)
-        core.prepare_map(&id, move |done: Result<u32, fm_domain::Reason>| match done {
-            Ok(houses) => ui.note(format!("Gebiet angelegt · {}", words::houses(houses))),
+        core.prepare_map(&id, move |done| match done {
+            Ok(Made::Overtaken) => {}
+            Ok(Made::Houses(houses)) => ui.note(format!("Gebiet angelegt · {}", words::houses(houses))),
             Err(reason) => ui.say(format!("Gebiet angelegt, die Häuser noch nicht: {}", words::reason(&reason))),
         });
         actions::work_in(core, ui, &id);
