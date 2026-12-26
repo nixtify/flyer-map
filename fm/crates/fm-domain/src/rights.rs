@@ -197,25 +197,43 @@ impl<'a> Ctx<'a> {
         self.may_in(Action::Read, &held.value, &lauf.blatt)
             && (lauf.status == LaufStatus::Ended || lauf.join != Join::Privat || self.invited(lauf) || self.was_in(lauf))
     }
-    /// The Lauf as the caller may see it (asked when they may, [`Ctx::sees_lauf`]): who collected along, and from when until when, is for those who read
-    /// its sheet. Everybody knows their own part.
+    fn reads(&self, world: &World, blatt: &BlattId) -> bool {
+        world.gebiete.get(&blatt.gebiet).is_some_and(|held| self.may_in(Action::Read, &held.value, blatt))
+    }
+    /// The Lauf as the caller may see it (asked when they may, [`Ctx::sees_lauf`]): who opened it and who collected along, from when until when, is for
+    /// those who read its sheet. Everybody knows their own part.
     pub fn lauf_for(&self, world: &World, lauf: &Lauf) -> Lauf {
         let mut lauf = lauf.clone();
-        if !lauf.mit.is_empty() && !world.gebiete.get(&lauf.blatt.gebiet).is_some_and(|held| self.may_in(Action::Read, &held.value, &lauf.blatt)) {
+        if !self.reads(world, &lauf.blatt) {
             lauf.mit.retain(|m| m.wer == self.principal);
+            self.unless_own(&mut lauf.by);
         }
         lauf
     }
-    /// The entry as it is told to the caller, if they may be told of it ([`Ctx::sees`]).
+    /// The entry as it is told to the caller, if they may be told of it ([`Ctx::sees`]). That a Lauf ended, or a Gebiet is done, is part of how far all
+    /// are; who said so is not.
     pub fn told(&self, world: &World, entry: &Entry) -> Option<Entry> {
         if !self.sees(world, &entry.event) {
             return None;
         }
         let mut entry = entry.clone();
-        if let Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } = &mut entry.event {
-            *lauf = self.lauf_for(world, lauf);
+        let hidden = match &mut entry.event {
+            Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => {
+                *lauf = self.lauf_for(world, lauf);
+                !self.reads(world, &lauf.blatt)
+            }
+            Event::FertigSet { blatt, .. } => !self.reads(world, blatt),
+            _ => false,
+        };
+        if hidden {
+            self.unless_own(&mut entry.by);
         }
         Some(entry)
+    }
+    fn unless_own(&self, who: &mut String) {
+        if who != self.principal {
+            who.clear();
+        }
     }
     /// May the caller be told how far this sheet is? Whoever may read it; and whoever knows the Aktion as a whole, of every Gebiet they know: the number
     /// is part of how far all are together, like the ended Läufe. Not which houses, and by whom.

@@ -1,5 +1,6 @@
 //! The live channel of an Aktion, without sockets: who is connected, what each one is told, and when one must start over. The host carries the
-//! frames; every decision is here, and every "may this device see it" is `Ctx::sees`.
+//! frames; every decision is here, and every "may this device see it" is `Ctx::sees`,
+//! how much of it `Ctx::told`.
 //!
 //! A server that sleeps forgets this. What it must know again on waking is one [`ConnState`] per connection, which the host keeps with the socket
 //! (not in the storage: nothing is written for a connection).

@@ -93,34 +93,41 @@ fn a_lauf_that_ended_long_ago_is_still_in_the_snapshot() {
     }
 }
 
-/// Everybody is told of a Lauf that ended, but who collected along in it only those who read its sheet, and each their own part. In a snapshot as by
-/// an event.
+/// Everybody is told of a Lauf that ended and of a Gebiet that is done, but who collected there only those who read its sheet, and each their own
+/// part. In a snapshot as by an entry, and nowhere in what goes out.
 #[test]
-fn who_collected_along_is_for_those_who_work_there() {
+fn who_collected_is_for_those_who_work_there() {
     let mut a = furnished(Config::default());
     beat(&mut a, "give", &admin(), collected_by(area("a1", Art::Austeilen, Some("nord"), None, square(0, 0), 1), "nord"));
     let before = a.head();
     beat(&mut a, "c1", &anna(), collect("s1", "a1"));
     beat(&mut a, "c2", &lead(), collect("s1", "a1"));
     let id = fm_domain::LaufId::new("s1");
-    beat(&mut a, "e1", &lead(), Body::RunEnd { id: id.clone(), at: None });
-    let along = |a: &mut Aktion<MemJournal>, who: &Caller| {
-        let names = |l: &fm_domain::Lauf| l.mit.iter().map(|m| m.wer.clone()).collect::<Vec<_>>();
-        let shown = names(&a.snapshot(who, NOW).expect("snapshot").world.laeufe[&id]);
-        if let Catchup::Entries { entries, .. } = a.catchup(who, before, 100, NOW).expect("entries") {
-            let told = entries.iter().rev().find_map(|e| if let Event::LaufEnded { lauf } = &e.event { Some(names(lauf)) } else { None });
-            assert_eq!(told.as_ref(), Some(&shown), "{who:?}");
-        }
-        shown
+    let blatt = a.world().laeufe[&id].blatt.clone();
+    beat(&mut a, "done", &anna(), Body::Fertig(FertigIn { blatt, fertig: true, at: None, geschaetzt: 0 }));
+    assert_eq!(a.world().laeufe[&id].status, fm_domain::LaufStatus::Ended);
+    // whose names are in what the caller gets, once in the snapshot and once in the entries
+    let told = |a: &mut Aktion<MemJournal>, who: &Caller| {
+        let world = serde_json::to_string(&a.snapshot(who, NOW).expect("snapshot").world).expect("json");
+        let Ok(Catchup::Entries { entries, .. }) = a.catchup(who, before, 100, NOW) else { panic!("{who:?} starts over") };
+        assert!(entries.iter().any(|e| matches!(e.event, Event::LaufEnded { .. })) && entries.iter().any(|e| matches!(e.event, Event::FertigSet { .. })));
+        let entries = serde_json::to_string(&entries).expect("json");
+        [world, entries].map(|text| [anna(), lead()].map(|p| text.contains(&format!("\"{}\"", p.principal))))
     };
-    let all = [anna().principal, lead().principal];
     for who in [anna(), lead(), admin(), viewer()] {
-        assert_eq!(along(&mut a, &who), all, "{who:?}");
+        assert_eq!(told(&mut a, &who), [[true; 2]; 2], "{who:?}");
     }
-    assert_eq!(along(&mut a, &ben()), [""; 0]);
-    // now it is collected by the others: they read who was there, and Anna knows no more than her part.
+    assert_eq!(told(&mut a, &ben()), [[false; 2]; 2]);
+    // now it is collected by the others: they read who was there, and Anna knows no more than her part
     beat(&mut a, "pass", &admin(), collected_by(area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 2), "sued"));
-    assert_eq!((along(&mut a, &ben()), along(&mut a, &anna())), (all.to_vec(), vec![anna().principal]));
+    let along = |a: &mut Aktion<MemJournal>, who: &Caller| {
+        let lauf = a.snapshot(who, NOW).expect("snapshot").world.laeufe[&id].clone();
+        (lauf.by, lauf.mit.into_iter().map(|m| m.wer).collect::<Vec<_>>())
+    };
+    let (anna, lead) = (anna(), lead());
+    assert_eq!(along(&mut a, &ben()), (anna.principal.clone(), vec![anna.principal.clone(), lead.principal.clone()]));
+    assert_eq!(along(&mut a, &anna), (anna.principal.clone(), vec![anna.principal.clone()]));
+    assert_eq!(along(&mut a, &lead), (String::new(), vec![lead.principal.clone()]));
 }
 
 /// Who comes later counts the same Läufe under the same names as who was there: the Gebiet and the Gruppe of a Lauf come along when they are gone.

@@ -5,7 +5,10 @@ use crate::{
     app::{actions, rights::may_manage_people, state::Ui},
     core::Core,
     model::{bilanz, lauf, overview, words},
-    screens::{bilanz::moment, gebiet::act},
+    screens::{
+        bilanz::{hold, moment},
+        gebiet::act,
+    },
     ui::*,
 };
 use fm_domain::{Action, Body, GebietId, Join, LaufId, LaufStatus};
@@ -131,15 +134,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
     let blatt = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.clone())).flatten();
     if let Some(blatt) = blatt {
-        let wanted = core.peek(|i| !i.device.opened().contains(&blatt) && i.device.may_in(Action::Read, &blatt, crate::core::now())).unwrap_or(false);
-        if wanted {
-            core.open_blatt(&blatt);
-            on_cleanup(move || {
-                if ui.working.get_untracked().as_ref() != Some(&blatt.gebiet) {
-                    core.close_blatt(&blatt);
-                }
-            });
-        }
+        hold(core, ui, blatt);
     }
     let ending = RwSignal::new(false);
     let lauf_id = StoredValue::new(lauf.clone());

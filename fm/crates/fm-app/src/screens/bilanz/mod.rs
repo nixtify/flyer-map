@@ -6,7 +6,7 @@ mod zeitleiste;
 
 pub use auswertung::Auswertung;
 pub use fortschritt::Fortschritt;
-pub use zeitleiste::Zeitleiste;
+pub use zeitleiste::{hold, Zeitleiste};
 
 use crate::{model::bilanz::Moment, text::t, ui::*};
 use fm_domain::{Aufgabe, World};
