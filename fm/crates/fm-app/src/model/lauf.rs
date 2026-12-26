@@ -2,10 +2,12 @@
 //! set it last.
 use fm_domain::{EntityKind, LaufId, Sheet, Status};
 
-/// Per person (as the log names them, `by`): houses set in the Lauf, most first, then by name.
-pub fn who_did(sheet: &Sheet, lauf: &LaufId) -> Vec<(String, u32)> {
+/// Per person (as the log names them, `by`): houses set in the Lauf, most first, then by name. A house that is open again was put right in a
+/// Sonderänderung (`sonder`) and is nothing done in a Lauf.
+pub fn who_did(sheet: &Sheet, lauf: &LaufId, sonder: bool) -> Vec<(String, u32)> {
     let mut by: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
-    for (_, mark) in sheet.live_marks().filter(|(key, m)| m.lauf.as_ref() == Some(lauf) && m.status != Status::Open && key.kind() == Some(EntityKind::House)) {
+    let counts = |status| sonder || status != Status::Open;
+    for (_, mark) in sheet.live_marks().filter(|(key, m)| m.lauf.as_ref() == Some(lauf) && counts(m.status) && key.kind() == Some(EntityKind::House)) {
         *by.entry(mark.by.as_str()).or_default() += 1;
     }
     let mut v: Vec<(String, u32)> = by.into_iter().map(|(p, n)| (p.to_string(), n)).collect();
@@ -44,7 +46,9 @@ mod tests {
         mark(Key::house("6"), Status::Open, "ben", Some("l"), false);
         mark(Key::house("7"), Status::Completed, "ben", Some("l"), true);
         // most first; the same number by name
-        assert_eq!(who_did(&s, &LaufId::new("l")), [("anna".to_string(), 2), ("aaron".to_string(), 1), ("ben".to_string(), 1)]);
+        let l = LaufId::new("l");
+        assert_eq!(who_did(&s, &l, false), [("anna".to_string(), 2), ("aaron".to_string(), 1), ("ben".to_string(), 1)]);
+        assert_eq!(who_did(&s, &l, true), [("anna".to_string(), 2), ("ben".to_string(), 2), ("aaron".to_string(), 1)], "to open one again is what it was for");
     }
 
     #[test]

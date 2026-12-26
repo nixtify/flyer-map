@@ -1,6 +1,6 @@
 //! What each kind of person does on such a day. A new thing people can do gets a line in [`Sim::handgriff`] and a function here; what must hold in the
 //! end (`proof.rs`) does not change with it.
-use crate::Sim;
+use crate::{people::go_out, Sim};
 use fm_domain::{note::Flag, Action, BlattId, Body, CollectIn, FertigIn, GebietId, GebietIn, Join, Key, LaufId, LaufIn, LaufStatus, Sammelstand, Status};
 use fm_rights::Role;
 use fm_testkit::house;
@@ -58,6 +58,10 @@ impl Sim {
     fn go_from_house_to_house(&mut self, p: usize) {
         let mine = self.mine(p, Action::Mark);
         if mine.is_empty() {
+            // a Helper has nowhere to go before they have taken a sub-area over
+            if self.phones[p].first.grants[0].role == Role::Helper {
+                self.collect_or_leave(p);
+            }
             return;
         }
         let device = &self.phones[p].device;
@@ -70,7 +74,9 @@ impl Sim {
         let n = 1 + self.rng.below(3);
         let keys: Vec<Key> = (0..n).map(|_| self.a_house(p)).collect();
         let now = self.clock(p);
-        let dos = self.phones[p].mark(&blatt, &keys, status, now);
+        let run = LaufId::new(format!("{}-{}", self.phones[p].who.principal, self.now));
+        let mut dos = go_out(&mut self.phones[p].device, &blatt, run, now);
+        dos.extend(self.phones[p].mark(&blatt, &keys, status, now));
         self.perform(p, dos);
     }
 
@@ -98,7 +104,8 @@ impl Sim {
         let there = self.laeufe(p);
         if !there.is_empty() {
             let lauf = self.rng.pick(&there).clone();
-            let dos = self.phones[p].device.join(Some(lauf));
+            let now = self.clock(p);
+            let dos = self.phones[p].device.join(Some(lauf), now);
             self.perform(p, dos);
         }
     }
@@ -114,9 +121,10 @@ impl Sim {
                 return;
             }
             let id = LaufId::new(format!("{me}-{}", self.now));
-            let run = LaufIn { id: id.clone(), blatt: self.rng.pick(&places).clone(), persons: 2, join: Join::Team, at: None };
+            let run = LaufIn { id: id.clone(), blatt: self.rng.pick(&places).clone(), persons: 2, join: Join::Team, sonder: false, at: None };
             self.command(p, Body::RunStart { run });
-            let dos = self.phones[p].device.join(Some(id));
+            let now = self.clock(p);
+            let dos = self.phones[p].device.join(Some(id), now);
             return self.perform(p, dos);
         }
         let id = self.rng.pick(&mine).clone();
@@ -168,7 +176,8 @@ impl Sim {
             self.command(p, Body::Collect(CollectIn { gebiet, lauf: lauf.clone(), persons, at: None }));
             // out with it: the one that was there already, if there was one
             let lauf = self.phones[p].device.world().sammelt(&me).map_or(lauf, |l| l.id.clone());
-            let dos = self.phones[p].device.join(Some(lauf));
+            let now = self.clock(p);
+            let dos = self.phones[p].device.join(Some(lauf), now);
             self.perform(p, dos);
         }
     }

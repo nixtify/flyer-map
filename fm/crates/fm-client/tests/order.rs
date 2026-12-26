@@ -59,7 +59,7 @@ fn a_clean_up_counts_the_marks_made_just_before_it() {
 fn a_lauf_begun_and_ended_without_a_network_keeps_the_houses_done_in_it() {
     let mut rig = Rig::live(anna());
     act(&mut rig, run_start("l1", "a1"));
-    let dos = rig.device.join(Some(LaufId::new("l1")));
+    let dos = rig.device.join(Some(LaufId::new("l1")), rig.now);
     rig.run(dos);
     rig.mark("a1", 1, Status::Completed);
     rig.mark("a1", 2, Status::Completed);

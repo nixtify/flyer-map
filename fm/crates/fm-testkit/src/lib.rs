@@ -115,11 +115,17 @@ pub fn mark(key: Key, status: Status, op: OpId) -> MarkIn {
 pub fn in_lauf(id: &str, mark: MarkIn) -> MarkIn {
     MarkIn { lauf: Some(LaufId::new(id)), ..mark }
 }
+/// Marks in a sheet. Those of a Gebiet that is distributed in belong to a Lauf: where a mark names none, to the one of the furniture ([`out_in`]).
 pub fn marks(g: &str, marks: Vec<MarkIn>) -> Body {
-    Body::Marks { blatt: blatt(g), marks }
+    let named = |m: MarkIn| MarkIn { lauf: m.lauf.or_else(|| out_in(g)), ..m };
+    Body::Marks { blatt: blatt(g), marks: marks.into_iter().map(named).collect() }
+}
+/// The Lauf that is under way in `a1` or `a2` from the start.
+pub fn out_in(g: &str) -> Option<LaufId> {
+    ["a1", "a2"].contains(&g).then(|| LaufId::new(format!("da-{g}")))
 }
 pub fn run_start(id: &str, g: &str) -> Body {
-    Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Team, at: None } }
+    Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt(g), persons: 3, join: Join::Team, sonder: false, at: None } }
 }
 /// Take a Gebiet over to collect in it, with the Lauf `id` if none is under way there.
 pub fn collect(id: &str, g: &str) -> Body {
@@ -139,7 +145,7 @@ pub fn command(cid: &str, body: Body) -> Command {
 }
 
 /// The commands that furnish the small Aktion most tests start from: two Gruppen, `a1` (Austeilen, nord), `a2` (Austeilen, sued), `h` (Abholen, a
-/// main area) with the sub-areas `h1` and `h2`. To be sent by the admin.
+/// main area) with the sub-areas `h1` and `h2`, and a Lauf of its Gruppe under way in `a1` and in `a2` ([`out_in`]). To be sent by the admin.
 pub fn furniture() -> Vec<Body> {
     vec![
         new_gruppe("nord"),
@@ -149,5 +155,7 @@ pub fn furniture() -> Vec<Body> {
         area("h", Art::Abholen, None, None, square(0, 2), 0),
         area("h1", Art::Abholen, None, Some("h"), inner(0, 2, 0), 0),
         area("h2", Art::Abholen, None, Some("h"), inner(0, 2, 1), 0),
+        run_start("da-a1", "a1"),
+        run_start("da-a2", "a2"),
     ]
 }

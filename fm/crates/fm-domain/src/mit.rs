@@ -4,7 +4,7 @@ use crate::{
     model::{Lauf, LaufStatus},
     world::World,
 };
-use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, GebietId, Grant, OrgId, Resource, Scope};
+use fm_rights::{decide, AccessSet, Action, AktionId, Aufgabe, Capability, GebietId, Grant, OrgId, Resource, Scope};
 use serde::{Deserialize, Serialize};
 
 /// One who collects along, once per Lauf: whoever comes back is the same one.
@@ -90,7 +90,8 @@ fn there(grants: &[Grant], world: &World, lauf: &Lauf, org: &OrgId, aktion: &Akt
         return Vec::new();
     }
     let lets = |own: &&Grant| decide(&AccessSet::new(vec![(*own).clone()]), now, Action::Collect, &resource).is_allowed();
-    grants.iter().filter(lets).map(|own| own.taken_over(scope.clone())).collect()
+    // (whom marking was taken from gets nothing by it: as a Helper they would only see the outlines the Helpers see)
+    grants.iter().filter(lets).map(|own| own.taken_over(scope.clone())).filter(|grant| grant.has(Capability::Mark)).collect()
 }
 
 /// The grants that follow from collecting along.

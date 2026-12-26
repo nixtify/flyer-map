@@ -205,11 +205,14 @@ impl<'a> Ctx<'a> {
     }
     /// Does the caller lose sight of something with this event, which they may not see (asked when [`Ctx::sees`] said no)? What their device holds of it
     /// must go.
-    pub fn loses(&self, event: &Event) -> bool {
+    pub fn loses(&self, world: &World, event: &Event) -> bool {
         match event {
             Event::GebietSet { moved, .. } => *moved,
-            // (of one that is new nobody holds anything)
-            Event::LaufSet { lauf, moved } => *moved && lauf.rev > 1 && self.overview(),
+            // (of one that is new nobody holds anything; one that had ended was seen by whoever reads the sheet, also without the overview)
+            Event::LaufSet { lauf, moved } => {
+                let reads = || world.gebiet(&lauf.blatt.gebiet).is_some_and(|g| self.may_in(Action::Read, g, &lauf.blatt));
+                *moved && lauf.rev > 1 && (self.overview() || reads())
+            }
             _ => false,
         }
     }

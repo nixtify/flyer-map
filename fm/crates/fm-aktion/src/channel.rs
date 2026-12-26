@@ -268,7 +268,7 @@ impl Channel {
                 }
             }
             let cx = aktion.ctx(&conn.caller, now);
-            if done.entries.iter().any(|e| cx.loses(&e.event) && !cx.sees(aktion.world(), &e.event)) {
+            if done.entries.iter().any(|e| cx.loses(aktion.world(), &e.event) && !cx.sees(aktion.world(), &e.event)) {
                 out.push(Out::Send(*id, ServerMsg::Resync { head: done.head, floor: aktion.floor() }));
                 continue;
             }

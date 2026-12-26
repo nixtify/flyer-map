@@ -45,6 +45,8 @@ impl World {
                 gruppe: gruppe.clone(),
                 persons: 1,
                 join: Join::Team,
+                sonder: false,
+                touched: false,
                 status: LaufStatus::Active,
                 started_at: old.at,
                 ended_at: None,

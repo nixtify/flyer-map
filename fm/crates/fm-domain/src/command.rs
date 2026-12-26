@@ -132,6 +132,9 @@ pub struct LaufIn {
     pub blatt: BlattId,
     pub persons: u16,
     pub join: Join,
+    /// Not an outing but a Sonderänderung: marks put right outside every Lauf, by one person. How many are out and who may join is not asked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sonder: bool,
     /// When it began, by the server's clock as the device knows it (ms): a device can have been offline. Likewise in the other commands of a Lauf.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<u64>,

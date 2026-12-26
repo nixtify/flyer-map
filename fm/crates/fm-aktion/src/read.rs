@@ -140,7 +140,7 @@ impl<J: Journal> Aktion<J> {
                 entries.push(entry.clone());
             } else {
                 // it may be gone from the caller's sight with this very change: what the device holds of it must go
-                lost |= cx.loses(&entry.event);
+                lost |= cx.loses(&self.state.world, &entry.event);
             }
         };
         // the beats the saved world includes are read from the log; the ones after it are held

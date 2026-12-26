@@ -120,20 +120,25 @@ fn collecting_rests_only_when_somebody_says_so() {
 #[test]
 fn a_forgotten_lauf_is_over_after_a_day() {
     let mut b = Bench::furnished();
+    // (the Läufe of the furniture would be forgotten too; what somebody else does meanwhile is collecting, which needs none)
+    for own in ["da-a1", "da-a2"] {
+        b.ok(&admin(), Body::RunEnd { id: LaufId::new(own), at: None });
+    }
     b.ok(&anna(), run_start("l1", "a1"));
     house_done(&mut b, 1, HOUR);
     b.now = NOW + HOUR + FORGOTTEN_AFTER_MS - 1;
-    assert!(b.run(&ben(), one("a2", 1, Status::Completed, b.now, "ben")).events.len() == 1);
+    let other = |b: &mut Bench, n: usize| b.run(&admin(), one("h1", n, Status::Completed, b.now, "adm"));
+    assert!(other(&mut b, 1).events.len() == 1);
     b.now += 1;
-    let done = b.run(&ben(), one("a2", 2, Status::Completed, b.now, "ben"));
+    let done = other(&mut b, 2);
     assert!(done.rights_moved && matches!(&done.events[..], [Event::MarkSet { .. }, Event::LaufEnded { .. }]), "{:?}", done.events);
     assert_eq!((lauf(&b).status, lauf(&b).ended_at, ran(&b)), (LaufStatus::Ended, Some(b.now), 60));
-    assert_eq!(b.run(&ben(), one("a2", 3, Status::Completed, b.now, "ben")).events.len(), 1, "once");
+    assert_eq!(other(&mut b, 3).events.len(), 1, "once");
     // a phone that was out longer still brings its houses, and their time
     house_done(&mut b, 2, 90 * MIN);
     assert_eq!((lauf(&b).houses, ran(&b)), (2, 90));
     b.now += 3 * FORGOTTEN_AFTER_MS;
-    assert_eq!(b.run(&ben(), one("a2", 4, Status::Completed, b.now, "ben")).events.len(), 1, "for good");
+    assert_eq!(other(&mut b, 4).events.len(), 1, "for good");
 }
 
 /// A house brought to the forgotten Lauf itself wakes it.
@@ -177,10 +182,11 @@ fn houses_are_added_to_an_ended_lauf_on_purpose_and_say_nothing_about_its_time()
     b.ok(&anna(), add(2, "anna", true));
     assert_eq!((lauf(&b).houses, ran(&b), lauf(&b).status), (2, 30, LaufStatus::Ended));
     assert_eq!(lauf(&b).clock(b.now), clock, "nothing after its end");
-    let as_shown = Body::RunCorrect { id: id(), seen: lauf(&b).changes(), uhr: clock, ended_at: lauf(&b).ended_at };
+    let as_shown = Body::RunCorrect { id: id(), seen: lauf(&b).changes(), uhr: clock.clone(), ended_at: lauf(&b).ended_at };
     b.ok(&lead(), as_shown);
     b.ok(&anna(), add(3, "anna", false));
-    assert_eq!(lauf(&b).houses, 2, "not on purpose: only a mark");
+    assert_eq!((lauf(&b).houses, ran(&b)), (3, 30), "not on purpose, within a day: a phone that had not heard of the end");
+    assert_eq!((lauf(&b).clock(b.now), lauf(&b).ended_at), (clock, Some(NOW + 30 * MIN)), "nothing after its end");
     b.ok(&anna(), estimate(45 * MIN));
     let time = lauf(&b).time(b.now);
     assert_eq!((time.ran, time.geschaetzt, time.persons), (75 * MIN, 45 * MIN, 75 * MIN * u64::from(lauf(&b).persons)));
@@ -188,6 +194,10 @@ fn houses_are_added_to_an_ended_lauf_on_purpose_and_say_nothing_about_its_time()
     assert_eq!(b.no(&anna(), estimate(24 * HOUR + 1)), Reason::BadValue);
     b.ok(&anna(), estimate(0));
     assert_eq!(ran(&b), 30);
+    b.now = NOW + 30 * HOUR;
+    let late = in_lauf("l1", mark(house(4), Status::Completed, stamp(b.now, "anna")));
+    assert_eq!(b.refused(&anna(), marks("a1", vec![late])), [Reason::RunEnded], "a day later only on purpose");
+    assert_eq!(lauf(&b).houses, 3);
 }
 
 /// Adding is for whoever may start a Lauf there; a guest who hands in late does not reach it.

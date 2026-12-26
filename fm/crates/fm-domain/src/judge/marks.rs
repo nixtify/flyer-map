@@ -6,13 +6,14 @@ use crate::{
     blatt::BlattId,
     command::MarkIn,
     event::Event,
+    ids::LaufId,
     key::Key,
     limits::MAX_MARKS,
     rights::Ctx,
     state::Sheets,
     world::World,
 };
-use fm_rights::Action;
+use fm_rights::{Action, Aufgabe};
 use std::collections::BTreeMap;
 
 pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId, marks: &[MarkIn]) -> J<Judged> {
@@ -31,7 +32,7 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
     let stored = sheet(sheets, blatt)?;
     // judge each edit on its own; of several for one key in the batch only the newest is looked at
     let mut done = Judged::default();
-    let mut newest: BTreeMap<&Key, (usize, &MarkIn)> = BTreeMap::new();
+    let mut newest: BTreeMap<&Key, (&MarkIn, Option<LaufId>)> = BTreeMap::new();
     for (index, mark) in marks.iter().enumerate() {
         let refuse = |reason| Refused { index: index as u32, reason };
         if !mark.key.is_wire_valid() {
@@ -42,16 +43,26 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
             done.refused.push(refuse(Reason::RunEnded));
         } else if !mark.op.decode().is_some_and(|c| world.rahmen.takes(aufgabe, c.wall)) {
             done.refused.push(refuse(Reason::AufgabeRuht));
-        } else if newest.get(&mark.key).is_some_and(|(_, prior)| prior.op >= mark.op) {
-            done.stale += 1;
         } else {
-            done.stale += u32::from(newest.insert(&mark.key, (index, mark)).is_some());
+            // what is distributed is distributed in a Lauf (a claim that does not hold costs a mark of the other task only the Lauf)
+            let lauf = match lauf::of_mark(world, cx, blatt, &resource, mark) {
+                Err(reason) if aufgabe == Aufgabe::Verteilen => {
+                    done.refused.push(refuse(reason));
+                    continue;
+                }
+                lauf => lauf.ok(),
+            };
+            if newest.get(&mark.key).is_some_and(|(prior, _)| prior.op >= mark.op) {
+                done.stale += 1;
+            } else {
+                done.stale += u32::from(newest.insert(&mark.key, (mark, lauf)).is_some());
+            }
         }
     }
     // against what is held (a tombstone is held too: an edit older than the removal stays removed)
-    let mut winners: Vec<&MarkIn> = Vec::new();
+    let mut winners: Vec<(&MarkIn, Option<LaufId>)> = Vec::new();
     let mut new_rows = 0u32;
-    for (_, mark) in newest.values() {
+    for (mark, lauf) in newest.into_values() {
         match stored.marks.get(&mark.key) {
             Some(current) if current.op >= mark.op => {
                 done.stale += 1;
@@ -60,23 +71,17 @@ pub(super) fn run(world: &World, sheets: &impl Sheets, cx: &Ctx, blatt: &BlattId
             Some(_) => {}
             None => new_rows += 1,
         }
-        winners.push(mark);
+        winners.push((mark, lauf));
     }
     if new_rows > 0 && (stored.marks.len() as u32).saturating_add(new_rows) > cx.limits.max_marks_per_gebiet {
         return Err(Reason::LimitReached { limit: cx.limits.max_marks_per_gebiet }.into());
     }
     // oldest stamp first: the order in the log is the order of the race
-    winners.sort_by(|a, b| a.op.cmp(&b.op));
-    let set = |m: &&MarkIn| Event::MarkSet {
-        blatt: blatt.clone(),
-        key: m.key.clone(),
-        status: m.status,
-        op: m.op.clone(),
-        by: None,
-        lauf: lauf::of_mark(world, cx, blatt, &resource, m),
-    };
-    done.events = winners.iter().map(set).collect();
+    winners.sort_by(|(a, _), (b, _)| a.op.cmp(&b.op));
     done.applied = winners.len() as u32;
+    let set =
+        |(m, lauf): (&MarkIn, Option<LaufId>)| Event::MarkSet { blatt: blatt.clone(), key: m.key.clone(), status: m.status, op: m.op.clone(), by: None, lauf };
+    done.events = winners.into_iter().map(set).collect();
     done.refused.sort_by_key(|r| r.index);
     Ok(done)
 }

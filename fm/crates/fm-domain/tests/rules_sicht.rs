@@ -10,7 +10,7 @@ fn id() -> LaufId {
 }
 fn open_for(join: Join) -> Bench {
     let mut b = Bench::furnished();
-    b.ok(&anna(), Body::RunStart { run: LaufIn { id: id(), blatt: blatt("a1"), persons: 2, join, at: None } });
+    b.ok(&anna(), Body::RunStart { run: LaufIn { id: id(), blatt: blatt("a1"), persons: 2, join, sonder: false, at: None } });
     b
 }
 fn open_to(join: Join) -> Body {
@@ -46,9 +46,23 @@ fn a_private_lauf_is_there_for_who_was_let_in_and_who_runs_the_aktion() {
     assert_eq!(b.world.laeufe[&id()].houses, 0, "a mark of theirs is none of it");
     // what is told of it goes to nobody else either
     let start = Event::LaufSet { lauf: b.world.laeufe[&id()].clone(), moved: true };
-    assert!(with(&b, &anna(), |cx| cx.sees(&b.world, &start)) && with(&b, &lead(), |cx| !cx.sees(&b.world, &start) && !cx.loses(&start)));
+    assert!(with(&b, &anna(), |cx| cx.sees(&b.world, &start)) && with(&b, &lead(), |cx| !cx.sees(&b.world, &start) && !cx.loses(&b.world, &start)));
     b.ok(&anna(), end());
     assert!(there(&b, &lead()).0 && there(&b, &ben()).0, "it is part of how far the Aktion is");
+}
+
+/// The guest of another Lauf in the same Gebiet reads the sheet, and with it the Läufe that ended there. When one goes on it is private again.
+#[test]
+fn whoever_saw_a_private_lauf_when_it_had_ended_loses_it_when_it_goes_on() {
+    let mut b = open_for(Join::Privat);
+    b.ok(&anna(), run_start("l2", "a1"));
+    b.ok(&anna(), end());
+    let gast = guest("gast", &["l2"]);
+    assert!(there(&b, &gast).0);
+    let on = b.run(&anna(), Body::RunResume { id: id(), at: None }).events;
+    let loses = |who: &Caller| with(&b, who, |cx| on.iter().any(|e| cx.loses(&b.world, e) && !cx.sees(&b.world, e)));
+    assert!(!there(&b, &gast).0 && loses(&gast), "what the device holds of it must go: {on:?}");
+    assert!(loses(&lead()) && !loses(&anna()) && !loses(&guest("fern", &["l9"])));
 }
 
 #[test]
@@ -116,7 +130,7 @@ fn only_who_is_let_in_from_elsewhere_comes_and_goes() {
 fn a_lauf_open_to_all_is_for_those_who_work_in_its_task() {
     let mut b = Bench::furnished();
     b.ok(&admin(), collected_by(area("a1", fm_domain::Art::Austeilen, Some("nord"), None, square(0, 0), 1), "nord"));
-    b.ok(&anna(), Body::RunStart { run: LaufIn { id: id(), blatt: blatt("a1!e"), persons: 2, join: Join::Alle, at: None } });
+    b.ok(&anna(), Body::RunStart { run: LaufIn { id: id(), blatt: blatt("a1!e"), persons: 2, join: Join::Alle, sonder: false, at: None } });
     let mut one = ben();
     one.access.grants = vec![Grant::new(Role::Member, Scope::Gebiet { org: org(), aktion: aktion(), gebiet: gebiet("a2") })];
     assert_eq!((there(&b, &ben()).1, there(&b, &one).1), (true, false));

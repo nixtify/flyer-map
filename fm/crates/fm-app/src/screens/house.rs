@@ -1,11 +1,15 @@
 //! The sheet of a house: its address, its status in three big buttons, and the notes on it (a flag in one tap, or a few words).
 use crate::{
-    app::{actions, state::Ui},
+    app::{
+        actions,
+        state::{Place, Ui},
+    },
     core::Core,
     model::words,
+    text::t,
     ui::*,
 };
-use fm_domain::{note::Flag, Action, BlattId, GebietId, Key, NoteId, Notiz, Status};
+use fm_domain::{note::Flag, Action, Aufgabe, BlattId, GebietId, Key, NoteId, Notiz, Status};
 use leptos::prelude::*;
 
 use crate::screens::notes::flag_icon;
@@ -16,7 +20,18 @@ pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoVi
     let status = Memo::new(move |_| core.read(|i| i.device.status(&g, &k)).unwrap_or(Status::Open));
     let g = gebiet.clone();
     let may = Memo::new(move |_| {
-        core.read(|i| (i.device.may(Action::Mark, &g, crate::core::now()), i.device.may(Action::Annotate, &g, crate::core::now()))).unwrap_or((false, false))
+        core.read(|i| (i.device.marks_in(&BlattId::own(&g), crate::core::now()), i.device.may(Action::Annotate, &g, crate::core::now())))
+            .unwrap_or((false, false))
+    });
+    let (g, home) = (gebiet.clone(), StoredValue::new(gebiet.clone()));
+    let starts = Memo::new(move |_| core.read(|i| i.device.may_in(Action::StartRun, &BlattId::own(&g), crate::core::now())).unwrap_or(false));
+    let g = gebiet.clone();
+    let right = Memo::new(move |_| {
+        core.read(|i| {
+            let waits = |own: Aufgabe| own == Aufgabe::Verteilen && i.device.world().rahmen.runs(own);
+            i.device.world().gebiet(&g).is_some_and(|x| waits(x.own())) && i.device.may(Action::Mark, &g, crate::core::now())
+        })
+        .unwrap_or(false)
     });
     let (g, k2) = (gebiet.clone(), key.clone());
     let notes = Memo::new(move |_| {
@@ -64,7 +79,15 @@ pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoVi
                 {big(Status::Later, "Später", IconName::Later, Tone::Later)}
                 {big(Status::NotDeliverable, "Geht nicht", IconName::Blocked, Tone::Nope)}
             </ButtonGroup>
-            <Show when=move || !may.get().0>
+            // who may mark is missing only the Lauf
+            <Show when=move || !may.get().0 && right.get()>
+                <Banner icon=IconName::Flag text=t().laeufe_keiner_hier() kind=BannerKind::Quiet>
+                    <Show when=move || starts.get()>
+                        <Button label=t().laeufe_starten() tone=Tone::Text on_click=move |()| ui.show(Place::StartLauf(home.get_value())) />
+                    </Show>
+                </Banner>
+            </Show>
+            <Show when=move || !may.get().0 && !right.get()>
                 <Banner icon=IconName::Eye text="Nur ansehen: hier darfst du nichts markieren." kind=BannerKind::Quiet />
             </Show>
             <h3 class="title" hidden=move || !may.get().1 && notes.with(Vec::is_empty)>"Hinweise"</h3>

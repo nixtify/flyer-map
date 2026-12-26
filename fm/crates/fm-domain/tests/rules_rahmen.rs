@@ -66,7 +66,8 @@ fn a_task_takes_marks_and_laeufe_while_it_runs() {
     assert_eq!(mark_at(&mut b, "a1", 1, NOW + 2 * HOUR), Ok(()));
     assert_eq!(mark_at(&mut b, "a1!e", 1, NOW + 2 * HOUR), Err(Reason::AufgabeRuht));
     assert_eq!(mark_at(&mut b, "a1!e", 1, NOW + HOUR), Ok(()), "a phone that was offline");
-    let start = |id: &str, at| Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt("a1!e"), persons: 1, join: fm_domain::Join::Team, at } };
+    let start =
+        |id: &str, at| Body::RunStart { run: LaufIn { id: LaufId::new(id), blatt: blatt("a1!e"), persons: 1, join: fm_domain::Join::Team, sonder: false, at } };
     assert_eq!(b.no(&admin(), start("l3", None)), Reason::AufgabeRuht);
     assert_eq!(b.ok(&admin(), start("l3", Some(NOW))), (1, 0), "begun before the end, offline");
     assert_eq!(status(&b, "l3"), (LaufStatus::Ended, Some(NOW + HOUR)), "and it ended with the task");

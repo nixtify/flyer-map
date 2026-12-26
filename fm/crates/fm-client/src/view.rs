@@ -115,6 +115,10 @@ impl Device {
         }
     }
 
+    /// Does this device still bring marks to this Lauf that the server has not counted?
+    pub fn brings_to(&self, lauf: &fm_domain::LaufId) -> bool {
+        self.overlay.marks.values().flat_map(|m| m.values()).any(|m| m.lauf.as_ref() == Some(lauf))
+    }
     /// The marks and notes of an opened sheet with the pending edits laid over them; `None` while the sheet is not held.
     pub fn sheet(&self, blatt: &BlattId) -> Option<Sheet> {
         let mut sheet = self.base.sheets.get(blatt)?.clone();

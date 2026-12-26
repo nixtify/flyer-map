@@ -38,12 +38,14 @@ pub enum Capability {
     LetIn,
     /// Put the people and times of a Lauf right after it has ended.
     EditEnded,
+    /// Put marks right outside every Lauf (Sonderänderung).
+    Sonderaenderung,
 }
 
 use Capability::*;
 
 impl Capability {
-    pub const ALL: [Capability; 17] = [
+    pub const ALL: [Capability; 18] = [
         Read,
         ReadNotes,
         Mark,
@@ -61,10 +63,11 @@ impl Capability {
         CountPersons,
         LetIn,
         EditEnded,
+        Sonderaenderung,
     ];
 
     /// What the lead of a Gruppe switches on and off for its Members. None of them lets anybody see more.
-    pub const OF_A_TEAM: [Capability; 6] = [Mark, Annotate, StartRun, CountPersons, LetIn, EditEnded];
+    pub const OF_A_TEAM: [Capability; 7] = [Mark, Annotate, StartRun, CountPersons, LetIn, EditEnded, Sonderaenderung];
 
     /// The name it is stored and sent under.
     pub fn as_str(self) -> &'static str {
@@ -86,6 +89,7 @@ impl Capability {
             CountPersons => "count-persons",
             LetIn => "let-in",
             EditEnded => "edit-ended",
+            Sonderaenderung => "sonderaenderung",
         }
     }
 
@@ -152,6 +156,7 @@ impl Role {
                 CountPersons,
                 LetIn,
                 EditEnded,
+                Sonderaenderung,
             ],
             Role::Lead => &[
                 Read,
@@ -169,6 +174,7 @@ impl Role {
                 CountPersons,
                 LetIn,
                 EditEnded,
+                Sonderaenderung,
             ],
             // members start their own Läufe (owner, 2026-11-29): a Lauf is the work of the group, not of its lead. What the lead of their Gruppe has
             // switched differently comes on top ([`crate::Grant::switched`]).

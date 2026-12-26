@@ -39,7 +39,7 @@ pub fn feed<'w>(world: &'w World, aufgabe: Aufgabe, tally: impl Fn(&BlattId) -> 
         laeufe.entry(&lauf.blatt).or_default().push(lauf);
     }
     let mut unterwegs: BTreeMap<&BlattId, u16> = BTreeMap::new();
-    for lauf in world.laeufe.values().filter(|l| l.status == LaufStatus::Active) {
+    for lauf in world.laeufe.values().filter(|l| l.status == LaufStatus::Active && !l.sonder) {
         let out = unterwegs.entry(&lauf.blatt).or_default();
         *out = out.saturating_add(lauf.persons);
     }

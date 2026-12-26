@@ -147,7 +147,7 @@ pub fn StartLauf(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     let id = new_lauf();
     let g = gebiet.clone();
     let body = Memo::new(move |_| Body::RunStart {
-        run: LaufIn { id: id.clone(), blatt: BlattId::own(&g), persons: persons.get() as u16, join: join.get(), at: None },
+        run: LaufIn { id: id.clone(), blatt: BlattId::own(&g), persons: persons.get() as u16, join: join.get(), sonder: false, at: None },
     });
     let verdict = Memo::new(move |_| {
         core.rev.track();

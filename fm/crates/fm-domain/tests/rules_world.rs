@@ -102,6 +102,8 @@ fn changing_a_gebiet_needs_its_revision_and_giving_it_away_the_right_in_both_gru
     assert!(moved.rights_moved && matches!(moved.verdict, Verdict::Accepted { applied: 1, .. }));
     assert!(!b.run(&admin(), edit("sued", "Altstadt Süd", 3)).rights_moved);
     assert_eq!(b.no(&lead(), edit("nord", "zurück", 4)), forbidden(Why::OutOfScope), "it is no longer the Lead's to change");
+    // (a Gebiet somebody is out in is not deleted)
+    b.ok(&admin(), Body::RunEnd { id: fm_domain::LaufId::new("da-a1"), at: None });
     assert_eq!(b.ok(&admin(), Body::GebietRemove { id: gebiet("a1"), base_rev: 4 }), (1, 0));
     assert_eq!(b.no(&admin(), edit("sued", "x", 5)), Reason::Deleted);
     assert_eq!(b.no(&admin(), area("a1", Art::Austeilen, None, None, square(7, 7), 0)), Reason::Exists);

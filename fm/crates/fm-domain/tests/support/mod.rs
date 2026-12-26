@@ -74,6 +74,14 @@ impl Bench {
         }
     }
 
+    /// Run a command that is accepted as a whole; returns why single marks of it were refused.
+    pub fn refused(&mut self, caller: &Caller, body: Body) -> Vec<Reason> {
+        match self.run(caller, body).verdict {
+            Verdict::Accepted { refused, .. } => refused.into_iter().map(|r| r.reason).collect(),
+            rejected => panic!("{rejected:?}"),
+        }
+    }
+
     pub fn rev(&self, g: &str) -> u64 {
         self.world.gebiete[&gebiet(g)].value.rev
     }

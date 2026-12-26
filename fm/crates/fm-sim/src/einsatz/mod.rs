@@ -44,7 +44,8 @@ impl Einsatz {
         let mut sim = Sim::furnished(seed, people(), things(), Config::default());
         for p in 0..sim.phones.len() {
             if let Some(lauf) = out_with(p) {
-                let dos = sim.phones[p].device.join(Some(lauf));
+                let now = sim.clock(p);
+                let dos = sim.phones[p].device.join(Some(lauf), now);
                 sim.perform(p, dos);
             }
         }

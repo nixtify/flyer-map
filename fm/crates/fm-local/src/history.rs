@@ -18,7 +18,7 @@ struct Past {
     ago: u64,
     minutes: u64,
     persons: u16,
-    /// Its part of what is done there, in percent.
+    /// Its part of what is done there, in percent (at most what the ones before it left).
     share: usize,
     /// Minutes somebody added afterwards, by guess.
     guessed: u64,
@@ -29,8 +29,8 @@ const PAST: [Past; 6] = [
     Past { id: "nord-2", gebiet: "nordstadt", ago: 6 * DAY + 5 * 60 * MIN, minutes: 130, persons: 4, share: 30, guessed: 0 },
     Past { id: "nord-3", gebiet: "nordstadt", ago: 3 * DAY + 2 * 60 * MIN, minutes: 40, persons: 2, share: 20, guessed: 60 },
     Past { id: "sued-1", gebiet: "suedviertel", ago: 7 * DAY + 4 * 60 * MIN, minutes: 150, persons: 5, share: 45, guessed: 0 },
-    Past { id: "sued-2", gebiet: "suedviertel", ago: 2 * DAY + 6 * 60 * MIN, minutes: 110, persons: 3, share: 35, guessed: 0 },
-    Past { id: "hang-1", gebiet: "am-hang", ago: DAY + 4 * 60 * MIN, minutes: 50, persons: 2, share: 70, guessed: 0 },
+    Past { id: "sued-2", gebiet: "suedviertel", ago: 2 * DAY + 6 * 60 * MIN, minutes: 110, persons: 3, share: 100, guessed: 0 },
+    Past { id: "hang-1", gebiet: "am-hang", ago: DAY + 4 * 60 * MIN, minutes: 50, persons: 2, share: 100, guessed: 0 },
 ];
 
 /// The past Läufe of a Gebiet: each takes its houses out of what is done there.
@@ -41,7 +41,7 @@ pub(crate) fn go_out(local: &mut Local, done: &mut Done, now: u64) {
     let Some(lead) = workers.last() else { return };
     for past in PAST.iter().filter(|p| p.gebiet == done.plan.id) {
         let (began, id) = (now - past.ago, LaufId::new(past.id));
-        let run = LaufIn { id: id.clone(), blatt: blatt.clone(), persons: past.persons, join: Join::Team, at: None };
+        let run = LaufIn { id: id.clone(), blatt: blatt.clone(), persons: past.persons, join: Join::Team, sonder: false, at: None };
         put(local, lead, Body::RunStart { run }, began);
         let houses: Vec<_> = done.houses.drain(..(all * past.share / 100).min(done.houses.len())).collect();
         let step = past.minutes * MIN / (houses.len() as u64 + 1);

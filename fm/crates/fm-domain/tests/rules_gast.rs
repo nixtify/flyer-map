@@ -1,26 +1,19 @@
 //! Guests of a Lauf: in by its link, while it is under way, where it is, and nowhere else.
 mod support;
 
-use fm_domain::{judge, Body, Caller, Ctx, Join, LaufId, NoteId, NoteIn, Reason, Status, Verdict, Why, LATE_MS};
+use fm_domain::{judge, Body, Caller, Ctx, Join, LaufId, NoteId, NoteIn, Reason, Status, Why, LATE_MS};
 use fm_rights::{AktionId, Capability, Grant, Role, Scope};
 use support::*;
 
+/// A house marked in the Lauf of the guest.
 fn one(g: &str, wall: u64) -> Body {
-    marks(g, vec![mark(house(1), Status::Completed, stamp(wall, "gast"))])
+    marks(g, vec![in_lauf("l1", mark(house(1), Status::Completed, stamp(wall, "gast")))])
 }
 fn update(join: Option<Join>) -> Body {
     Body::RunUpdate { id: LaufId::new("l1"), persons: None, join, paused: None, at: None }
 }
 fn end() -> Body {
     Body::RunEnd { id: LaufId::new("l1"), at: None }
-}
-
-/// Why single marks of an accepted command were refused.
-fn refused(b: &mut Bench, who: &Caller, body: Body) -> Vec<Reason> {
-    match b.run(who, body).verdict {
-        Verdict::Accepted { refused, .. } => refused.into_iter().map(|r| r.reason).collect(),
-        rejected => panic!("{rejected:?}"),
-    }
 }
 
 /// With a Lauf `l1` in `a1`.
@@ -56,7 +49,7 @@ fn the_access_ends_with_the_lauf_and_is_there_again_when_it_goes_on() {
     let ended = b.run(&anna(), end());
     assert!(ended.rights_moved);
     b.now += 60_000;
-    assert_eq!(refused(&mut b, &gast, one("a1", NOW + 1)), [Reason::RunEnded]);
+    assert_eq!(b.refused(&gast, one("a1", NOW + 1)), [Reason::RunEnded]);
     assert!(b.run(&anna(), Body::RunResume { id: LaufId::new("l1"), at: None }).rights_moved);
     assert_eq!(b.ok(&gast, one("a1", NOW + 1)), (1, 0));
     b.ok(&anna(), update(Some(Join::Privat)));
@@ -96,13 +89,11 @@ fn a_guest_is_in_the_own_lauf_and_in_no_other_of_the_same_gebiet() {
     let mut both = gast.clone();
     both.access.grants.extend(anna().access.grants);
     assert!(joins(&b, &both, "l2"), "who works there anyway is not only a guest");
-    // a mark that claims the other Lauf counts, but not for it
-    let claim = |id: &str, n: usize| {
-        let mark = fm_domain::MarkIn { lauf: Some(LaufId::new(id)), ..mark(house(n), Status::Completed, stamp(NOW + n as u64, "gast")) };
-        marks("a1", vec![mark])
-    };
-    b.ok(&gast, claim("l2", 1));
-    b.ok(&gast, claim("l1", 2));
+    // a mark that claims the other Lauf is not taken at all
+    let claim = |id: &str, n: usize| marks("a1", vec![in_lauf(id, mark(house(n), Status::Completed, stamp(NOW + n as u64, "gast")))]);
+    assert_eq!(b.refused(&gast, claim("l2", 1)), [Reason::Forbidden { why: Why::OutOfScope }]);
+    assert!(!b.sheets.get(&blatt("a1")).is_some_and(|s| s.marks.contains_key(&house(1))));
+    assert_eq!(b.ok(&gast, claim("l1", 2)), (1, 0));
     let houses = |id: &str| b.world.laeufe[&LaufId::new(id)].houses;
     assert_eq!((houses("l1"), houses("l2")), (1, 0));
 }
@@ -133,8 +124,8 @@ fn a_guest_hands_in_for_two_hours_what_was_done_before_the_end() {
     let end_at = b.now;
     b.ok(&anna(), end());
     b.now = end_at + LATE_MS;
-    let own = |n: usize, wall: u64| fm_domain::MarkIn { lauf: Some(LaufId::new("l1")), ..mark(house(n), Status::Completed, stamp(wall, "gast")) };
-    assert_eq!(refused(&mut b, &gast, marks("a1", vec![own(1, end_at), own(2, end_at + 1)])), [Reason::RunEnded]);
+    let own = |n: usize, wall: u64| in_lauf("l1", mark(house(n), Status::Completed, stamp(wall, "gast")));
+    assert_eq!(b.refused(&gast, marks("a1", vec![own(1, end_at), own(2, end_at + 1)])), [Reason::RunEnded]);
     assert_eq!(b.world.laeufe[&LaufId::new("l1")].houses, 1, "it counts for the Lauf");
     let note = |wall: u64| {
         let (id, rev, text) = (NoteId::new(format!("n{wall}")), stamp(wall, "gast"), "Klingel kaputt".into());
@@ -168,11 +159,13 @@ fn who_works_there_anyway_is_not_held_to_the_end_of_the_lauf() {
     b.now += 60_000;
     let mut both = guest("gast", &["l1"]);
     both.access.grants.extend(anna().access.grants);
-    assert_eq!(b.ok(&both, one("a1", b.now)), (1, 0));
+    // (in the Lauf of the Gruppe, which still runs)
+    let after = marks("a1", vec![mark(house(1), Status::Completed, stamp(b.now, "gast"))]);
+    assert_eq!(b.ok(&both, after), (1, 0));
     // and one who works elsewhere still hands in
     let mut elsewhere = guest("gast", &["l1"]);
     elsewhere.access.grants.extend(ben().access.grants);
-    assert_eq!(b.ok(&elsewhere, marks("a1", vec![mark(house(2), Status::Completed, stamp(NOW, "gast"))])), (1, 0));
-    let late = marks("a1", vec![mark(house(3), Status::Completed, stamp(b.now, "gast"))]);
-    assert_eq!(refused(&mut b, &elsewhere, late), [Reason::RunEnded]);
+    assert_eq!(b.ok(&elsewhere, marks("a1", vec![in_lauf("l1", mark(house(2), Status::Completed, stamp(NOW, "gast")))])), (1, 0));
+    let late = marks("a1", vec![in_lauf("l1", mark(house(3), Status::Completed, stamp(b.now, "gast")))]);
+    assert_eq!(b.refused(&elsewhere, late), [Reason::RunEnded]);
 }
