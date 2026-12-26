@@ -2305,6 +2305,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     await p.getByLabel('Dein Name').fill('Mio');
     await p.getByRole('button', { name: 'Ich habe die App' }).click();
     ok((await p.locator('.join-code').textContent()).trim() === code && await field.count() === 0, 'join: who has the app sees the code to take along');
+    ok(await p.waitForFunction(() => document.activeElement?.classList.contains('join-card'), null, { timeout: 3000 }).then(() => true, () => false), 'join: the keyboard and a screen reader go on there');
     await shot(p, 'join-app');
     await p.getByRole('button', { name: 'Code kopieren' }).click();
     await p.getByRole('button', { name: 'Code kopiert' }).waitFor({ timeout: 3000 });

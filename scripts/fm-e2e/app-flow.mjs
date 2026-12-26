@@ -330,6 +330,7 @@ await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
 await mio.page.locator('.start-place', { hasText: 'Läufe' }).click();
 await mio.page.locator('.acts').getByRole('button', { name: 'Beitreten' }).click();
 await mio.page.getByLabel('Einladungscode').fill(link.code);
+if (process.env.SHOTS) await mio.page.waitForTimeout(500).then(() => mio.page.screenshot({ path: `${process.env.SHOTS}/join-page-${mio.page.viewportSize().width}.png` }));
 await mio.page.locator('.join-card .btn.filled:has-text("Beitreten")').click();
 const typedIn = await inLauf(mio.page);
 const stands = (await mio.page.locator('.page, .snackbar.open').allTextContents()).join(' | ');

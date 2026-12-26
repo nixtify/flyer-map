@@ -8,6 +8,7 @@ pub mod teilen;
 use crate::{
     app::{arrive, state::Ui},
     core::{scan, Core},
+    platform::focus::focus_on,
     text::t,
     ui::*,
 };
@@ -35,6 +36,13 @@ pub fn Join(
     // by a link, on a phone: they may have the app already, which the link did not find
     let (both_ways, in_app) = (!known && !code.with_untracked(String::is_empty) && beside_the_app(), RwSignal::new(false));
     let card = NodeRef::<html::Section>::new();
+    // the button that was tapped goes with its way: the keyboard and a screen reader go on in the card
+    let show_app = move |on: bool| {
+        in_app.set(on);
+        if let Some(card) = card.get_untracked() {
+            focus_on(card);
+        }
+    };
     let valid = Memo::new(move |_| code.with(|c| code_in(c).is_some()));
     let ready = Signal::derive(move || valid.get() && (known || name.with(|n| !n.trim().is_empty())));
     let take = move |text: String| {
@@ -84,15 +92,15 @@ pub fn Join(
                 <Button label=t().beitreten_los() tone=Tone::Filled busy=busy disabled=Signal::derive(move || !ready.get()) on_click=go />
             </div>
             <Show when=move || both_ways && valid.get()>
-                <Button label=t().beitreten_habe_app() tone=Tone::Text block=true icon=IconName::AddHome on_click=move |()| in_app.set(true) />
+                <Button label=t().beitreten_habe_app() tone=Tone::Text block=true icon=IconName::AddHome on_click=move |()| show_app(true) />
             </Show>
         }
     };
     view! {
-        <section class="start-card join-card" node_ref=card aria-label=t().beitreten_titel()>
+        <section class="join-card" class:start-card=!inside tabindex="-1" node_ref=card aria-label=t().beitreten_titel()>
             {(!inside).then(|| view! { <h2 class="title-l">{t().beitreten_titel()}</h2> })}
             <Show when=move || in_app.get() fallback=here>
-                <InTheApp code=code.get_untracked() on_here=move |()| in_app.set(false) />
+                <InTheApp code=code.get_untracked() on_here=move |()| show_app(false) />
             </Show>
             <Show when=move || scanning.get()>
                 <Scanner
