@@ -143,9 +143,10 @@ Gerät (Browser)                                       Cloudflare
   mehr. Eine Markierung, die gegen die eines anderen Laufs verliert, kommt deshalb trotzdem ins Protokoll.
 - **Einen Lauf zurücknehmen, wieder zählen lassen, löschen** (`judge/lauf_pflege.rs`, nur beendet, nur die Leitung): Ein einziges Ereignis (`LaufGilt`) sagt
   dem Blatt, ob der Lauf zählt, egal wie viele Häuser er hat. Auch das ist ein Register, das spätere Wort gilt, also bleibt verspätet Eintreffendes eines
-  zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Der Befehl zum Löschen sagt selbst, ob die Häuser
-  stehen bleiben oder mitgehen, egal was vorher umgeschaltet war. Gehen sie mit, sind sie endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Mit ihm gehen alle Häuser, die der Server ihm beim Eintreffen zugeordnet hat;
-  ein nachträglich früher gesetztes Ende ändert die Zuordnung nicht, auch ein zweites Eintreffen derselben Markierung nicht. Was erst nach dem Löschen
+  zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Der Befehl zum Löschen sagt selbst, ob die Häuser stehen
+  bleiben oder mitgehen, egal was vorher umgeschaltet war, und nennt das Ende, das die Leitung gesehen hat (ging der Lauf inzwischen weiter, wird er
+  abgelehnt). Gehen sie mit, sind sie endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Mit ihm gehen alle Häuser, die der Server
+  ihm beim Eintreffen zugeordnet hat; ein nachträglich früher gesetztes Ende ändert die Zuordnung nicht, auch ein zweites Eintreffen derselben Markierung nicht. Was erst nach dem Löschen
   eintrifft und nach seinem Ende markiert wurde, zählt ohne Lauf. Die Statistik lässt zurückgenommene Läufe aus. Zieht ein Haus in ein anderes Gebiet um,
   nimmt es seine Schichten mit. Der Lauf merkt sich das Blatt (`Lauf.auch`) und wird auch dort zurückgenommen. Aufräumen entfernt auch, was gerade nicht
   zählt. Die Grenze der Markierungen je Gebiet zählt jede Schicht. Grenzen: Markiert ein Gerät dasselbe Haus ohne Netz in zwei Läufen, kommt nur die letzte
@@ -313,6 +314,9 @@ Gerät (Browser)                                       Cloudflare
 - **Zurück**: GitHub Actions, „Zurück zu einer früheren Version“, Link wählen, Commit oder Tag angeben (leer: die Version davor). Es wird nichts
   gebaut, Cloudflare hält die letzten 100 Versionen vor. Der nächste Merge liefert wieder die neueste aus: den Fehler vorher in `main`
   zurücknehmen.
+- **Hinter das Zurücknehmen von Läufen führt kein Weg zurück.** Sobald in einer Aktion ein Lauf zurückgenommen, wieder gezählt oder gelöscht wurde,
+  stehen `lauf-gilt`, `lauf-verworfen` oder `lauf-removed` in ihrem Log. Ein Server vor Protokoll 14 kennt diese Ereignisse nicht und kann die Aktion
+  dann nicht mehr laden (`OpenError::Unreadable`). Also nicht auf eine Version davor zurückgehen, sondern nach vorn berichtigen.
 - **Daten gehen nicht mit zurück.** Migrationen ergänzen deshalb nur, damit ein älterer Worker weiterläuft. Über eine Änderung an den Secrets oder
   den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
 - **Ein neues Format der Kartenstücke geht auch nicht mit zurück.** Eine App von vor Format 2 (§5) öffnet kein Gebiet, das inzwischen damit

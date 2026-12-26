@@ -107,6 +107,8 @@ pub enum Place {
     Invite,
     /// Its QR code and short code, to be held out to somebody.
     InviteQr,
+    /// Join with a code, typed or scanned.
+    Join,
     /// Name and Gruppe of a Gebiet just drawn.
     SaveDrawing,
     /// Start a Lauf in a Gebiet, and go marking in it at once (FEATURES.md N5).

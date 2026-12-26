@@ -147,16 +147,29 @@ pub async fn invite(core: Core, offer: Offer) -> Result<Invite, String> {
     let Offer { role, scope, label, valid_days, max_uses } = offer;
     let body = json!({ "role": role, "scope": scope, "label": label, "valid_hours": valid_days * 24, "max_uses": max_uses });
     match net::json("POST", "/v6/invites", Some(body)).await {
-        Ok((201, v)) => {
-            let code = v["code"].as_str().and_then(fm_protocol::normalize_code);
-            let made = invite_of(&v["invite"], |_| code).filter(|i| !i.code.is_empty()).ok_or_else(|| words(&Value::Null))?;
-            keep_code(core, &v["invite"], made.code.clone());
-            refresh(core);
-            Ok(made)
-        }
+        Ok((201, v)) => made(core, &v),
         Ok((_, v)) => Err(words(&v)),
         Err(_) => Err(words(&Value::Null)),
     }
+}
+
+/// The Abhol-Link of the Aktion. The directory keeps its code and shows it to everybody who may hand it on.
+pub async fn abhollink(core: Core) -> Result<Invite, String> {
+    let aktion = core.peek_remote(|r| r.aktion.clone()).ok_or_else(|| words(&Value::Null))?;
+    match net::json("POST", &format!("/v6/aktionen/{aktion}/abhollink"), Some(json!({}))).await {
+        Ok((200 | 201, v)) => made(core, &v["abhollink"]),
+        Ok((_, v)) => Err(words(&v)),
+        Err(_) => Err(words(&Value::Null)),
+    }
+}
+
+/// An invitation as the directory answers it, `{invite, code}`; its code is kept for the list.
+fn made(core: Core, v: &Value) -> Result<Invite, String> {
+    let code = v["code"].as_str().and_then(fm_protocol::normalize_code);
+    let made = invite_of(&v["invite"], |_| code).filter(|i| !i.code.is_empty()).ok_or_else(|| words(&Value::Null))?;
+    keep_code(core, &v["invite"], made.code.clone());
+    refresh(core);
+    Ok(made)
 }
 
 /// Load the people of the Aktion and the open invitations, and keep them for the screens.

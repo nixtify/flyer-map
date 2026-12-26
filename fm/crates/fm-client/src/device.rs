@@ -219,9 +219,14 @@ impl Device {
         let (nachtrag, lauf) = (added.is_some(), added.or_else(|| self.lauf().filter(here).cloned()));
         for key in keys {
             let mark = MarkIn { key: key.clone(), status, op: self.stamp(now), lauf: lauf.clone(), nachtrag };
+            // (newer than all there is, so it lies on top: the many that wait already are not laid out again)
+            self.overlay.mark(blatt, &mark);
             self.out.marks.entry(blatt.clone()).or_default().insert(key.clone(), mark);
         }
-        self.relay();
+        if !keys.is_empty() {
+            self.turns.one(blatt);
+        }
+        debug_assert_eq!(self.overlay.marks, Overlay::of(&self.out).marks, "laid on top is laid out anew");
         Ok(vec![Do::SaveOutbox])
     }
 

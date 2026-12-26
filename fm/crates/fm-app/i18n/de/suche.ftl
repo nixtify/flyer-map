@@ -8,6 +8,7 @@ suche-neues-gebiet = Neues Gebiet zeichnen
 suche-neues-gebiet-auch = anlegen erstellen umriss
 suche-gebiete-auch = liste übersicht studio verwalten
 suche-einladen-auch = leute einladung code zugang personen
+suche-beitreten-auch = code qr scannen link lauf mitmachen
 suche-einstellungen-auch = vibration design
 suche-hilfe-auch = anleitung erklärung wie
 suche-dunkel = Dunkles Design

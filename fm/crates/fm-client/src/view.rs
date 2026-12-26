@@ -3,9 +3,10 @@ use crate::{
     device::{Device, Door, Link},
     stored::{StoredBase, StoredOutbox},
 };
-use fm_domain::{BlattId, GebietId, Key, Mark, Notiz, Sheet, Status, Tally, World};
+use fm_domain::{BlattId, GebietId, Key, Mark, NoteId, Notiz, Sheet, Status, Tally, World};
 use fm_protocol::Online;
 use fm_rights::{Action, Capability};
+use std::collections::BTreeMap;
 
 impl Device {
     /// The Lauf the person is out with on this device, while it is under way.
@@ -133,6 +134,20 @@ impl Device {
                 Mark { status: mark.status, op: mark.op.clone(), by: by.clone(), lauf: mark.lauf.clone(), removed: false, darunter: Vec::new() },
             );
         }
+        self.lay_notes(blatt, &mut sheet);
+        Some(sheet)
+    }
+
+    /// The notes of an opened sheet, those of this device that wait among them (without a copy of its many marks); `None` while it is not held.
+    pub fn notes(&self, blatt: &BlattId) -> Option<BTreeMap<NoteId, Notiz>> {
+        let mut only = Sheet { notes: self.base.sheets.get(blatt)?.notes.clone(), ..Sheet::default() };
+        self.lay_notes(blatt, &mut only);
+        Some(only.notes)
+    }
+
+    /// Lay the pending notes over a sheet.
+    fn lay_notes(&self, blatt: &BlattId, sheet: &mut Sheet) {
+        let by = &self.me.principal;
         for n in self.overlay.notes.values().filter(|n| &n.blatt == blatt) {
             let (flag, text, pin) = if n.deleted { (None, String::new(), None) } else { (n.flag, n.text.clone(), n.pin.clone()) };
             sheet.put_note(Notiz {
@@ -147,7 +162,6 @@ impl Device {
                 pin,
             });
         }
-        Some(sheet)
     }
 
     /// Is the sheet here (opened, and brought by the server)?
