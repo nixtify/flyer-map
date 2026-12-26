@@ -143,8 +143,7 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 
 ## I. Infrastruktur und Messen
 
-- Rechenzeit über 10 ms auf einigen Anfragen (Aktion anlegen, `GET /v6/me`, Anmelden). Klären: Kaltstart gegen Arbeit je Anfrage;
-  PBKDF2 über die Kryptografie der Plattform.
+- Rechenzeit je Anfrage auf Cloudflare nachmessen, auch direkt nach einem Kaltstart: bisher nur lokal gemessen (`docs/ARCHITEKTUR.md` §5a).
 - Auf echten Telefonen messen: Antippen bis Farbe, Ableiten einer dichten Zelle, Overpass aus dem Browser (CORS), Offline-Start auf iOS.
   Für die Karte sagt es der Diagnose-Bericht: Link mit `?stadt&diag=1` öffnen, „Leitung der Aktion“ ausprobieren, das Diagnose-Blatt schließen,
   Karte 20 Sekunden bewegen, in einem Gebiet mit „Tippen“ zehn Häuser antippen, Bericht kopieren. Darin: Anteil langsamer Bilder beim Bewegen =

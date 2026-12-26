@@ -9,6 +9,7 @@ use crate::{
         grants::{self, names},
         invites::{self, InviteRow},
         persons::{self, clean_name, Person},
+        sessions::Session,
     },
     error::{fail, Code, Done},
 };
@@ -93,20 +94,15 @@ pub async fn create<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
         minus: names(&grant.minus),
         lauf_id: columns.lauf,
     };
-    invites::insert(c.db, &row).await?;
-    audit::record(
-        c.db,
-        now,
-        &Event {
-            actor: Some(&me.person.id),
-            org: Some(&row.org_id),
-            aktion: row.aktion_id.as_deref(),
-            action: "invite.create",
-            target: Some(&row.id),
-            detail: Some(&row.role),
-        },
-    )
-    .await?;
+    let event = Event {
+        actor: Some(&me.person.id),
+        org: Some(&row.org_id),
+        aktion: row.aktion_id.as_deref(),
+        action: "invite.create",
+        target: Some(&row.id),
+        detail: Some(&row.role),
+    };
+    c.db.batch(&[invites::insert_stmt(&row), audit::record_stmt(now, &event)]).await?;
     Ok(Response::json(201, &json!({ "invite": public(&row), "code": invite::display(&code), "link": format!("/beitreten/{code}") })))
 }
 
@@ -200,12 +196,12 @@ pub async fn change<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
 }
 
 /// The answer to who redeemed `row`: who they are now, and where the invitation leads.
-async fn redeemed<D: Db>(c: &Ctx<'_, D>, row: &InviteRow, grant_id: Option<&str>) -> Done<Value> {
+async fn redeemed<D: Db>(c: &Ctx<'_, D>, row: &InviteRow, who: (&Person, &Session), grant_id: Option<&str>) -> Done<Value> {
     let aktion = match row.aktion_id.as_deref() {
         Some(id) => aktionen::get(c.db, id).await?.map(|a| json!({ "id": a.id, "org_id": a.org_id, "name": a.name })),
         None => None,
     };
-    Ok(json!({ "me": super::accounts::me_json(c).await?, "aktion": aktion, "lauf": row.lauf_id, "grant_id": grant_id }))
+    Ok(json!({ "me": super::accounts::me_json(c, who.0, who.1).await?, "aktion": aktion, "lauf": row.lauf_id, "grant_id": grant_id }))
 }
 
 /// `POST /v6/invites/redeem` `{code, label?, display_name?}`: no sign-in needed. A device without account becomes a guest; a signed-in person
@@ -235,7 +231,7 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     if let (Some(e), Scope::Lauf { org, aktion, lauf }) = (existing, &invitation.scope) {
         if akteur::may_join(c, akteure, (&e.person.id, &e.access), (&org.0, &aktion.0, lauf)).await? {
             brake::succeeded(c.db, c.env, &keys).await?;
-            return Ok(Response::json(200, &redeemed(c, &row, None).await?));
+            return Ok(Response::json(200, &redeemed(c, &row, (&e.person, &e.session), None).await?));
         }
     }
     // it is worth what its maker may hand out now: somebody whose rights ended has no way back in, nor for others, through a link of theirs
@@ -246,19 +242,20 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
         return Err(invalid());
     }
     // a signed-in device keeps its person and session; a device without account becomes a guest with a new session
+    let mut writes = Vec::new();
     let (person, session, set_cookie) = match existing {
         Some(e) => (e.person.clone(), e.session.clone(), None),
         None => {
             let name = clean_name(&opt_text(&body, "display_name", 60)?.unwrap_or_default(), "Gast");
             let guest = Person { id: c.env.id("p"), kind: "guest".into(), handle: None, display_name: name, created_at: now, disabled_at: None };
-            persons::insert(c.db, &guest).await?;
             let label = opt_text(&body, "label", 60)?.unwrap_or_default();
-            let opened = session::open(c.db, c.env, &guest.id, "invite", &label).await?;
-            (guest, opened.session, Some(opened.set_cookie))
+            let opening = session::new(c.env, &guest.id, "invite", &label);
+            writes.extend([persons::insert_stmt(&guest), opening.insert]);
+            (guest, opening.session, Some(opening.set_cookie))
         }
     };
     let grant_id = c.env.id("g");
-    c.db.batch(&[
+    writes.extend([
         grants::insert_stmt(&grant_id, &person.id, &grant, Some(&row.created_by), Some(&row.id), now),
         audit::record_stmt(
             now,
@@ -271,16 +268,16 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
                 detail: Some(&row.role),
             },
         ),
-    ])
-    .await?;
+    ]);
+    c.db.batch(&writes).await?;
     brake::succeeded(c.db, c.env, &keys).await?;
-    // a person who was here already: their open connections still have the rights of before
-    if set_cookie.is_none() {
+    if set_cookie.is_some() {
+        session::opened(c.db, c.env).await;
+    } else {
+        // a person who was here already: their open connections still have the rights of before
         super::akteur::kick_grant(c, &row.org_id, row.aktion_id.as_deref(), &person.id).await?;
     }
-    let caller = Caller { access: access_of(c.db, &person.id, now).await?, person, session };
-    let inner = Ctx::new(c.db, c.env, c.request, Some(caller));
-    let mut response = Response::json(200, &redeemed(&inner, &row, Some(&grant_id)).await?);
+    let mut response = Response::json(200, &redeemed(c, &row, (&person, &session), Some(&grant_id)).await?);
     if let Some(cookie) = set_cookie {
         response.set_header("set-cookie", &cookie);
     }

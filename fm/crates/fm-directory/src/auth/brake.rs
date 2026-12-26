@@ -75,26 +75,21 @@ pub fn name(request: &Request, env: &Env, what: &str, handle: &str, person: Opti
 
 /// Refuses while any of the keys is locked.
 pub async fn check<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<()> {
-    let now = env.now();
-    for k in keys {
-        if throttle::locked_until(db, &k.id, now).await?.is_some() {
-            return Err(fail(Code::RateLimited, "too many attempts"));
-        }
+    if throttle::locked(db, &keys.iter().map(|k| k.id.as_str()).collect::<Vec<_>>(), env.now()).await? {
+        return Err(fail(Code::RateLimited, "too many attempts"));
     }
     Ok(())
 }
 
 pub async fn failed<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<()> {
-    for k in keys {
-        throttle::failed(db, &k.id, k.most, env.now()).await?;
-    }
+    let now = env.now();
+    db.batch(&keys.iter().map(|k| throttle::failed_stmt(&k.id, k.most, now)).collect::<Vec<_>>()).await?;
     Ok(())
 }
 
 /// The right secret came. Also the moment to throw away what nobody will ask for again: rare enough to read the whole table.
 pub async fn succeeded<D: Db>(db: &D, env: &Env, keys: &[Key]) -> Done<()> {
-    for k in keys.iter().filter(|k| k.forgiven) {
-        throttle::clear(db, &k.id).await?;
-    }
-    Ok(throttle::sweep(db, env.now()).await?)
+    let forgiven = keys.iter().filter(|k| k.forgiven).map(|k| throttle::clear_stmt(&k.id));
+    db.batch(&forgiven.chain([throttle::sweep_stmt(env.now())]).collect::<Vec<_>>()).await?;
+    Ok(())
 }

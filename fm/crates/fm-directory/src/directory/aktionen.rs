@@ -33,10 +33,6 @@ pub fn insert_stmt(row: &AktionRow) -> Stmt {
     stmt(sql, params![row.id.as_str(), row.org_id.as_str(), row.name.as_str(), row.created_by.as_str(), row.created_at])
 }
 
-pub async fn insert<D: Db>(db: &D, row: &AktionRow) -> Result<(), DbError> {
-    db.batch(&[insert_stmt(row)]).await.map(|_| ())
-}
-
 pub async fn get<D: Db>(db: &D, id: &str) -> Result<Option<AktionRow>, DbError> {
     decode_one(db.first(&stmt(format!("SELECT {COLUMNS} FROM aktionen WHERE id = ?"), params![id])).await?)
 }
