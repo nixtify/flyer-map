@@ -74,9 +74,11 @@ pub enum Place {
     Diagnose,
     /// Report a problem or an idea, and what goes along (FEATURES.md W10).
     Melden,
+    MeldenBereich,
     MeldenLog,
-    /// What was reported in this Aktion, one of it by its id, and its log.
+    /// What was reported in this Aktion, only of one Bereich if wanted, one of it by its id, and its log.
     Meldungen,
+    MeldungenBereich,
     Meldung(String),
     MeldungLog(String),
     /// Invite people: whom, where to, how long the link holds, and the link (P5).

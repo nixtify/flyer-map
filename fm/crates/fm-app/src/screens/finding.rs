@@ -54,6 +54,9 @@ fn entries(core: Core) -> Vec<Entry> {
     }
     out.push(cmd(t.navigation_einstellungen(), t.suche_einstellungen_auch(), Cmd::Settings));
     out.push(cmd(t.navigation_hilfe(), t.suche_hilfe_auch(), Cmd::Help));
+    if crate::screens::meldung::can_report(core) {
+        out.push(cmd(t.meldung_melden(), t.hilfe_melden_auch(), Cmd::Report));
+    }
     out.push(cmd(t.suche_dunkel(), t.suche_dunkel_auch(), Cmd::Dark));
     out.push(cmd(t.suche_hell(), t.suche_hell_auch(), Cmd::Light));
     out.push(cmd(t.karte_alle_gebiete(), t.suche_alle_gebiete_auch(), Cmd::ShowAll));

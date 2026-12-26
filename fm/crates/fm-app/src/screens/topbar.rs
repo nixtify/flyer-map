@@ -43,6 +43,7 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
         }
         Cmd::Progress => ui.enter(Place::Fortschritt),
         Cmd::Settings => ui.enter(Place::Settings),
+        Cmd::Report => ui.enter(Place::MeldenBereich),
         Cmd::Help => ui.enter(Place::Help),
         Cmd::Dark => ui.theme.set(Theme::Dark),
         Cmd::Light => ui.theme.set(Theme::Light),

@@ -20,6 +20,7 @@ pub enum Cmd {
     People,
     Settings,
     Help,
+    Report,
     Dark,
     Light,
     ShowAll,

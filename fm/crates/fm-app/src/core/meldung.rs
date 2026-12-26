@@ -2,7 +2,7 @@
 //! server has it: without the network that is later. The server decides whether it takes one; the id is made here, so that sending it again after a
 //! lost answer reports nothing twice.
 use super::{net, Core};
-use fm_protocol::meldung::PER_DEVICE;
+use fm_protocol::meldung::{BEREICHE, PER_DEVICE};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{cell::RefCell, collections::HashSet};
@@ -30,6 +30,29 @@ pub enum Art {
     Idee,
 }
 
+/// Where it hurts, by the names of [`fm_protocol::meldung::BEREICHE`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Bereich {
+    Karte,
+    Markieren,
+    Lauf,
+    Abgleich,
+    Einladen,
+    Anmelden,
+    /// Also one that only a newer server knows.
+    #[serde(other)]
+    Sonst,
+}
+
+impl Bereich {
+    pub const ALL: [Bereich; 7] = [Bereich::Karte, Bereich::Markieren, Bereich::Lauf, Bereich::Abgleich, Bereich::Einladen, Bereich::Anmelden, Bereich::Sonst];
+
+    pub fn key(self) -> &'static str {
+        BEREICHE[self as usize]
+    }
+}
+
 /// As the server takes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Meldung {
@@ -41,6 +64,11 @@ pub struct Meldung {
     pub geraet: String,
     pub written_at: u64,
     pub log: Option<String>,
+    // (one that has waited since before these two were there does not have them)
+    #[serde(default)]
+    pub bereich: Option<Bereich>,
+    #[serde(default)]
+    pub schwer: bool,
 }
 
 /// What became of a Meldung.
@@ -170,6 +198,26 @@ pub struct Reported {
     pub version: String,
     pub geraet: String,
     pub done_at: Option<u64>,
+    pub bereich: Option<Bereich>,
+    pub schwer: bool,
+}
+
+/// Which Meldungen are asked for; `None` is all of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Filter {
+    pub art: Option<Art>,
+    pub bereich: Option<Bereich>,
+}
+
+impl Filter {
+    fn query(self) -> String {
+        let art = self.art.map(|a| match a {
+            Art::Fehler => "&art=fehler",
+            Art::Idee => "&art=idee",
+        });
+        let bereich = self.bereich.map(|b| format!("&bereich={}", b.key())).unwrap_or_default();
+        format!("{}{bereich}", art.unwrap_or_default())
+    }
 }
 
 /// Why nothing came.
@@ -187,10 +235,10 @@ async fn ask(method: &str, path: &str, body: Option<Value>) -> Result<Value, Not
     }
 }
 
-/// The Meldungen of an Aktion, the newest first, from `before` on (what the page before said), and where the next page begins.
-pub async fn page(aktion: &str, before: Option<&str>) -> Result<(Vec<Reported>, Option<String>), Not> {
+/// The Meldungen of an Aktion that `filter` lets through, the serious open ones first, then the open, then the done, from `before` on (what the page before said), and where the next page begins.
+pub async fn page(aktion: &str, filter: Filter, before: Option<&str>) -> Result<(Vec<Reported>, Option<String>), Not> {
     let more = before.map(|b| format!("&before={b}")).unwrap_or_default();
-    let v = ask("GET", &format!("/v6/meldungen?aktion={aktion}{more}"), None).await?;
+    let v = ask("GET", &format!("/v6/meldungen?aktion={aktion}{}{more}", filter.query()), None).await?;
     let list = serde_json::from_value(v["meldungen"].clone()).map_err(|_| Not::Reached)?;
     Ok((list, v["next"].as_str().map(Into::into)))
 }
@@ -245,9 +293,23 @@ mod tests {
             geraet: "Firefox".into(),
             written_at: 7,
             log: None,
+            bereich: Some(Bereich::Abgleich),
+            schwer: false,
         };
         let v = serde_json::to_value(&m).unwrap();
         assert_eq!(v["art"], "idee");
         assert!(v["log"].is_null(), "none, not empty");
+        assert_eq!(v["bereich"], "abgleich");
+        let mut old = v;
+        old.as_object_mut().unwrap().retain(|k, _| k != "bereich" && k != "schwer");
+        assert_eq!(serde_json::from_value::<Meldung>(old).unwrap().aktion_id, "a", "one that waited through an update still goes");
+    }
+
+    #[test]
+    fn a_bereich_has_the_same_name_here_and_there() {
+        assert_eq!(Bereich::ALL.map(|b| serde_json::to_value(b).unwrap()), BEREICHE.map(Value::from));
+        assert_eq!(Bereich::ALL.map(Bereich::key), BEREICHE);
+        assert_eq!(serde_json::from_value::<Bereich>(json!("wetter")).unwrap(), Bereich::Sonst);
+        assert_eq!(Filter { art: Some(Art::Fehler), bereich: Some(Bereich::Lauf) }.query(), "&art=fehler&bereich=lauf");
     }
 }
