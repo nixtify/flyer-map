@@ -353,9 +353,9 @@ impl Ui {
         self.studio.get() && !(self.form.get() == Form::Desktop && feed())
     }
 
-    /// What a finger on the map does now: where the map only shows what a sheet says of it, and the bench lies under that sheet, it looks.
+    /// What a finger on the map does now. On a phone a sheet over the map covers the bench and what it says of a mark, so there it only looks.
     pub fn hand(self) -> Tool {
-        if self.place.with(|p| matches!(p, Some(Place::VerlaufKarte(_)))) {
+        if self.form.get() == Form::Phone && self.place.with(|p| p.as_ref().is_some_and(Place::on_map)) {
             Tool::Look
         } else {
             self.tool.get()

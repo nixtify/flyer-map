@@ -317,6 +317,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             class:working=move || ui.working.with(Option::is_some)
             class:left-hand=move || ui.left_hand.get()
             class:bare=move || ui.bare.get()
+            class:unter-verlauf=move || ui.place.with(|p| matches!(p, Some(Place::VerlaufKarte(_))))
             inert=move || ui.covered() || listed.get() && !open.get()
             on:focusin=remember_on_map
             class:moving=move || ui.gesture.get() && ui.working.with(Option::is_none)

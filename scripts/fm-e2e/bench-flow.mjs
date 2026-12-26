@@ -2599,6 +2599,12 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
       return [Math.min(...ys), document.querySelector('.sheet.open').getBoundingClientRect().top - Math.max(...ys)].map(Math.round);
     });
     ok(Math.min(...inView) >= 0, `bilanz ${persona}: the whole Gebiet stands over the timeline (${inView})`);
+    const covered = await page.evaluate(() => {
+      const m = window.__fmMap;
+      const all = ['dots', 'houses'].flatMap((s) => window.__field.all(s)).filter((h) => h.l != null).map(({ geometry: g }) => m.project(g.type === 'Point' ? g.coordinates : g.coordinates[0][0]));
+      return [all.length, all.filter((p) => document.elementFromPoint(p.x, p.y)?.tagName !== 'CANVAS').length];
+    });
+    ok(covered[0] > 0 && covered[1] === 0, `bilanz ${persona}: no button lies over a house of the Gebiet (${covered[1]} of ${covered[0]})`);
     const last = page.locator('.zeitleiste button.zeit').last();
     await last.click();
     const [alone] = await settles((s) => Object.keys(JSON.parse(s.map)).length === 1);
@@ -2682,7 +2688,8 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
 }
 // while marking, on a phone: the bench lies under the timeline, so the map above it is only looked at, whatever tool is in the hand
 {
-  const { context, page, errors } = await open(360, 780, 'Mitglied');
+  // (so tall that the sheet of a house leaves some of the map to tap on)
+  const { context, page, errors } = await open(420, 1180, 'Mitglied');
   await work(page);
   const onMap = async () => {
     await page.locator('.bench').getByRole('button', { name: /^Nordstadt, / }).click();
@@ -2691,33 +2698,41 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     await page.locator('.sheet.open .zeitleiste').waitFor();
     await page.waitForTimeout(1300);
   };
-  const house = () => page.evaluate(() => {
+  const houses = () => page.evaluate(() => {
     const m = window.__fmMap;
     const all = ['dots', 'houses'].flatMap((s) => window.__field.all(s)).map(({ geometry: g }) => m.project(g.type === 'Point' ? g.coordinates : g.coordinates[0][0]));
-    return all.filter((p) => p.x > 60 && p.x < 280 && p.y > 160 && p.y < 340).map((p) => [p.x, p.y])[0];
+    return all.filter((p) => document.elementFromPoint(p.x, p.y)?.tagName === 'CANVAS').map((p) => [p.x, p.y]);
   });
+  // nothing of one's own to take back: only what this device marked can be
+  const untouched = () => page.locator('.bench').getByRole('button', { name: 'Zurück', exact: true }).isDisabled();
   await onMap();
-  await page.mouse.click(...await house());
-  ok(await page.locator('.sheet.open').getByText(/^Jetzt: /).waitFor({ timeout: 4000 }).then(() => true, () => false) && await page.locator('.flash').count() === 0, 'bilanz marking: a tap on a coloured house opens it and marks nothing');
+  await page.mouse.click(...(await houses())[0]);
+  ok(await page.locator('.sheet.open').getByText(/^Jetzt: /).waitFor({ timeout: 4000 }).then(() => true, () => false), 'bilanz marking: a tap on a coloured house opens it');
+  // the next one while the sheet of the first is open
+  const first = await page.locator('.sheet.open h2').first().textContent();
+  await page.waitForTimeout(600);
+  await page.mouse.click(...(await houses()).at(-1));
+  ok(await page.waitForFunction((was) => document.querySelector('.sheet.open h2')?.textContent !== was, first, { timeout: 4000 }).then(() => true, () => false), `bilanz marking: and so does the next, over the sheet of the first (${first})`);
   await home(page);
+  ok(await untouched(), 'bilanz marking: neither the first nor the second tapped house was marked');
   await page.locator('.bench-tool').click();
   await page.getByRole('radio', { name: 'Wischen' }).click();
   await onMap();
   const centre = () => page.evaluate(() => window.__fmMap.getCenter().toArray());
-  const [from, [x, y]] = [await centre(), await house()];
+  const [from, [x, y]] = [await centre(), (await houses())[0]];
   await page.mouse.move(x, y);
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(x + i * 8, y + i * 4);
   await page.mouse.up();
   await page.waitForTimeout(600);
   const to = await centre();
-  ok(Math.hypot(to[0] - from[0], to[1] - from[1]) > 1e-5 && await page.locator('.flash').count() === 0, `bilanz marking: with Wischen in the hand a stroke moves the map and marks nothing (${from} to ${to})`);
+  ok(Math.hypot(to[0] - from[0], to[1] - from[1]) > 1e-5, `bilanz marking: with Wischen in the hand a stroke moves the map (${from} to ${to})`);
   await home(page);
+  ok(await untouched(), 'bilanz marking: and the stroke marked nothing');
   ok(await page.locator('.bench').getByRole('button', { name: 'Werkzeug: Wischen' }).count() === 1, 'bilanz marking: and back at the bench the tool is still in the hand');
   ok(errors.length === 0, `bilanz marking: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
-
 
 // the same on a desktop: the feed and beside it the timeline of one Gebiet, which a click changes; the map shows the Gebiet
 {

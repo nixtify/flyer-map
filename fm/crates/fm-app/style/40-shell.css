@@ -139,7 +139,8 @@
 .shell .rail { transition: inset-inline-end var(--move), top var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s; }
 .shell .workbar.idle { transition: inset-inline var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s; }
 .shell.bare .top { opacity: 0; transform: translateY(-1.5rem); visibility: hidden; transition: inset-inline-start var(--move), width var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s linear 200ms; }
-.shell.bare .rail { opacity: 0; transform: translateX(1.5rem); visibility: hidden; transition: inset-inline-end var(--move), top var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s linear 200ms; }
+/* (over the timeline the narrow map belongs to the houses: two fingers move it) */
+.shell.bare .rail, .shell.unter-verlauf .rail { opacity: 0; transform: translateX(1.5rem); visibility: hidden; transition: inset-inline-end var(--move), top var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s linear 200ms; }
 .shell.bare .workbar.idle { opacity: 0; transform: translateY(1.5rem); visibility: hidden; transition: inset-inline var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s linear 200ms; }
 .shell.moving .rail { opacity: 0; transform: translateX(0.75rem); }
 .shell.moving .workbar.idle { opacity: 0; transform: translateY(0.75rem); }

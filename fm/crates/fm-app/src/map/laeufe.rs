@@ -11,7 +11,7 @@ use crate::{
     model::lauffarben::{self, Gefaerbt},
 };
 use fm_bilanz::Reihe;
-use fm_domain::BlattId;
+use fm_domain::{BlattId, LaufId};
 use leptos::prelude::*;
 use std::collections::BTreeMap;
 use wasm_bindgen::JsValue;
@@ -34,14 +34,14 @@ fn changes(before: &BTreeMap<u64, u8>, now: &BTreeMap<u64, u8>) -> BTreeMap<Opti
 
 /// What the colours of a sheet hang on, apart from what is asked for: whether its marks are here and when they changed, its Läufe, whether it was said
 /// to be done as a whole, and the place of its houses.
-type State = (bool, u64, usize, bool, Option<u32>);
+type State = (bool, u64, Vec<LaufId>, bool, Option<u32>);
 
 fn state(core: Core, blatt: &BlattId) -> Option<State> {
     core.rev.track();
     let place = core.ground(&blatt.gebiet).map(|g| g.place);
     core.peek(|i| {
         let world = i.device.world();
-        let laeufe = world.laeufe.values().filter(|l| l.blatt == *blatt).count();
+        let laeufe = world.laeufe.values().filter(|l| l.blatt == *blatt).map(|l| l.id.clone()).collect();
         (i.device.holds_sheet(blatt), i.device.turn(blatt), laeufe, world.fertig.contains_key(blatt), place)
     })
 }
