@@ -1,7 +1,7 @@
 //! Invitations. The code is not stored, only its hash (but for the Abhol-Link, whose code is kept sealed); redeeming is one guarded update, so two devices cannot use the last place together.
 use super::grants::capabilities;
 use fm_host::{
-    db::{decode, decode_one, stmt, Db, DbError},
+    db::{decode, decode_one, stmt, Db, DbError, Param, Stmt},
     params,
 };
 use fm_identity::{invite::Invite, Role, Scope};
@@ -58,9 +58,10 @@ impl InviteRow {
     }
 }
 
-pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
-    let sql = "INSERT INTO invites (id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, plus, minus, lauf_id, code_sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-    let p = params![
+/// The one INSERT of an invitation: stored if `condition` holds, whose placeholders take `more`.
+fn insert_stmt(row: &InviteRow, condition: &str, more: Vec<Param>) -> Stmt {
+    let sql = format!("INSERT INTO invites (id, code_hash, role, scope_kind, org_id, aktion_id, gruppe_id, gebiet_id, max_uses, uses, not_after, grant_ttl_ms, label, created_by, created_at, plus, minus, lauf_id, code_sealed) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE {condition}");
+    let mut p = params![
         row.id.as_str(),
         row.code_hash.as_str(),
         row.role.as_str(),
@@ -80,7 +81,21 @@ pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
         row.lauf_id.clone(),
         row.code_sealed.clone()
     ];
-    db.batch(&[stmt(sql, p)]).await.map(|_| ())
+    p.extend(more);
+    stmt(sql, p)
+}
+
+pub async fn insert<D: Db>(db: &D, row: &InviteRow) -> Result<(), DbError> {
+    db.batch(&[insert_stmt(row, "true", Vec::new())]).await.map(|_| ())
+}
+
+/// Stores `row` as the Abhol-Link of its Aktion, unless another one is there. The `stale` ones give up their sealed code first (they are not
+/// withdrawn). One batch, so of two requests at once one wins. `true`: it was this one.
+pub async fn insert_abhollink<D: Db>(db: &D, row: &InviteRow, stale: &[String]) -> Result<bool, DbError> {
+    let mut batch: Vec<Stmt> = stale.iter().map(|id| stmt("UPDATE invites SET code_sealed = NULL WHERE id = ?", params![id])).collect();
+    let none_yet = "NOT EXISTS (SELECT 1 FROM invites WHERE org_id = ? AND aktion_id = ? AND code_sealed IS NOT NULL)";
+    batch.push(insert_stmt(row, none_yet, params![row.org_id.as_str(), row.aktion_id.clone()]));
+    Ok(db.batch(&batch).await?.last() == Some(&1))
 }
 
 pub async fn by_code_hash<D: Db>(db: &D, hash: &str) -> Result<Option<InviteRow>, DbError> {

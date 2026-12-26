@@ -1,5 +1,7 @@
 //! The link everybody collects with: always the same one, for those who may let people collect.
 mod support;
+use fm_host::db::{stmt, Db, Row};
+use futures::executor::block_on;
 use serde_json::{json, Value};
 use support::*;
 
@@ -32,6 +34,21 @@ impl Setup {
     }
     fn redeem(&self, code: &str, cookie: Option<&str>) -> Reply {
         self.w.post("/v6/invites/redeem", json!({ "code": code }), cookie)
+    }
+    fn rows(&self, sql: &str) -> Vec<Row> {
+        block_on(self.w.app.db.all(&stmt(sql, Vec::new()))).expect("the query")
+    }
+    fn count(&self, what: &str) -> u64 {
+        self.rows(&format!("SELECT count(*) AS n FROM {what}"))[0]["n"].as_u64().expect("a number")
+    }
+    /// Somebody with an account who leads the Aktion, for so many hours or without an end.
+    fn admin(&self, handle: &str, hours: Option<u64>) -> String {
+        let (person, _) = self.w.organisation(handle);
+        let made = self.w.post("/v6/invites", json!({ "role": "admin", "scope": self.whole(), "grant_hours": hours }), Some(&self.owner));
+        assert_eq!(made.status, 201, "{:?}", made.json);
+        let joined = self.redeem(made.json["code"].as_str().expect("a code"), Some(&person));
+        assert_eq!(joined.status, 200, "{:?}", joined.json);
+        person
     }
     fn whole(&self) -> Value {
         json!({ "kind": "aktion", "org": self.org, "aktion": self.aktion })
@@ -76,7 +93,7 @@ fn whoever_comes_with_it_collects_and_learns_nobodys_name() {
     assert_ne!(s.w.get(&format!("/v6/aktionen/{}/people", s.aktion), &helper).status, 200);
     // nor do they hand the way in on from here
     for reply in [s.w.get(&s.path(), &helper), s.ensure(&helper)] {
-        assert!(reply.status >= 400 && !reply.json.to_string().contains(&link), "{:?}", reply.json);
+        assert!(reply.status == 403 && !reply.json.to_string().contains(&link), "{:?}", reply.json);
     }
 }
 
@@ -104,8 +121,8 @@ fn only_those_who_may_let_people_collect_everywhere_see_it() {
     let lead = s.w.guest(&s.owner, "lead", json!({ "kind": "gruppe", "org": s.org, "aktion": s.aktion, "gruppe": "nord" }));
     let viewer = s.w.guest(&s.owner, "viewer", s.whole());
     let (stranger, _) = s.w.organisation("fremd");
-    for who in [&lead, &viewer, &stranger] {
-        assert!(s.w.get(&s.path(), who).status >= 400 && s.ensure(who).status >= 400);
+    for (who, refused) in [(&lead, 404), (&viewer, 403), (&stranger, 404)] {
+        assert_eq!((s.w.get(&s.path(), who).status, s.ensure(who).status), (refused, refused));
     }
     assert_eq!(s.w.get(&s.path(), "").status, 401);
 }
@@ -117,6 +134,7 @@ fn a_link_that_lets_nobody_in_is_not_shown() {
     let id = withdrawn["invite"]["id"].as_str().expect("id").to_string();
     assert_eq!(s.w.call("DELETE", &format!("/v6/invites/{id}"), None, Some(&s.owner)).status, 200);
     assert_eq!(s.shown(&s.owner), Value::Null);
+    assert_eq!(s.count("invites WHERE code_sealed IS NOT NULL"), 0, "a withdrawn code is not kept");
     assert_eq!(s.redeem(&code(&withdrawn), None).code(), "invite_invalid");
     let next = s.ensure(&s.owner).json["abhollink"].clone();
     // its maker may not let anybody in any more
@@ -129,5 +147,99 @@ fn a_link_that_lets_nobody_in_is_not_shown() {
     // another code was set and the sealed one is of before
     let id = last["invite"]["id"].as_str().expect("id").to_string();
     s.w.sql("UPDATE invites SET code_hash = 'other' WHERE id = ?", &id);
+    assert_eq!(s.shown(&s.owner), Value::Null);
+}
+
+#[test]
+fn a_used_up_link_is_replaced() {
+    let s = Setup::new();
+    let first = s.ensure(&s.owner).json["abhollink"].clone();
+    assert_eq!(s.redeem(&code(&first), None).status, 200);
+    let id = first["invite"]["id"].as_str().expect("id").to_string();
+    s.w.sql("UPDATE invites SET max_uses = uses WHERE id = ?", &id);
+    assert_eq!(s.shown(&s.owner), Value::Null);
+    let next = s.ensure(&s.owner);
+    assert_eq!(next.status, 201, "{:?}", next.json);
+    assert_ne!(code(&next.json["abhollink"]), code(&first));
+    assert_eq!(s.shown(&s.owner), next.json["abhollink"]);
+    // the old one gave up its code and was not withdrawn
+    assert_eq!(s.count("invites WHERE code_sealed IS NULL AND revoked_at IS NULL"), 1);
+}
+
+#[test]
+fn of_two_at_once_one_makes_the_link_and_both_show_it() {
+    let s = Setup::new();
+    s.w.app.db.waits.set(true);
+    // with nothing there, and with one that has run out
+    for made in 1..=2 {
+        let path = s.path();
+        let ask = || s.w.ask("POST", &path, Some(json!({})), Some(&s.owner), &[]);
+        let (a, b) = block_on(futures::future::join(ask(), ask()));
+        let mut status = [a.status, b.status];
+        status.sort_unstable();
+        assert_eq!(status, [200, 201], "{:?} {:?}", a.json, b.json);
+        assert_eq!(a.json["abhollink"], b.json["abhollink"]);
+        assert_eq!(s.count("invites WHERE code_sealed IS NOT NULL"), 1);
+        assert_eq!((s.count("invites"), s.count("audit WHERE action = 'invite.create'")), (made, made));
+        s.w.sql("UPDATE invites SET not_after = 1 WHERE id = ?", a.json["abhollink"]["invite"]["id"].as_str().expect("id"));
+    }
+}
+
+#[test]
+fn whoever_may_let_helpers_in_without_an_end_gets_the_same_link() {
+    let s = Setup::new();
+    let link = s.ensure(&s.owner).json["abhollink"].clone();
+    let lasting = s.admin("bea", None);
+    assert_eq!(s.shown(&lasting), link);
+    let again = s.ensure(&lasting);
+    assert_eq!((again.status, &again.json["abhollink"]), (200, &link));
+    let for_now = s.admin("carl", Some(48));
+    assert_eq!((s.w.get(&s.path(), &for_now).status, s.ensure(&for_now).status), (403, 403));
+    // nor does a link serve whose maker's right has come to have an end
+    let soon = s.w.clock.get() + DAY;
+    s.w.sql(&format!("UPDATE grants SET not_after = {soon} WHERE role = 'owner' AND person_id = ?"), &s.w.who(&s.owner));
+    assert_eq!(s.shown(&lasting), Value::Null);
+    assert_eq!(s.ensure(&lasting).status, 201);
+}
+
+#[test]
+fn a_maker_whose_right_ends_gives_no_second_right_on_reopening() {
+    let s = Setup::new();
+    let made = s.w.post("/v6/invites", json!({ "role": "helper", "scope": s.whole(), "max_uses": 5 }), Some(&s.owner));
+    let link = made.json["code"].as_str().expect("a code").to_string();
+    let soon = s.w.clock.get() + DAY;
+    s.w.sql(&format!("UPDATE grants SET not_after = {soon} WHERE person_id = ?"), &s.w.who(&s.owner));
+    let helper = s.redeem(&link, None).cookie.expect("a guest");
+    for _ in 0..3 {
+        let again = s.redeem(&link, Some(&helper));
+        assert_eq!((again.status, &again.json["grant_id"]), (200, &Value::Null), "{:?}", again.json);
+    }
+    assert_eq!(s.w.get("/v6/me", &helper).json["grants"].as_array().map(Vec::len), Some(1));
+    assert_eq!(s.rows("SELECT uses FROM invites")[0]["uses"], 1);
+}
+
+#[test]
+fn the_code_is_in_no_log_and_not_in_the_audit() {
+    let s = Setup::new();
+    let shown = code(&s.ensure(&s.owner).json["abhollink"]);
+    let plain = shown.replace('-', "");
+    assert_eq!(s.redeem(&shown, None).status, 200);
+    s.shown(&s.owner);
+    let audit = serde_json::to_string(&s.rows("SELECT * FROM audit")).expect("json");
+    let logs = s.w.logs.borrow().join("\n");
+    assert!(audit.contains("invite.redeem") && !logs.is_empty());
+    for text in [&audit, &logs] {
+        assert!(!text.contains(&shown) && !text.contains(&plain), "{text}");
+    }
+}
+
+#[test]
+fn it_holds_as_many_hours_as_asked() {
+    let s = Setup::new();
+    let made = s.w.post(&s.path(), json!({ "valid_hours": 2 }), Some(&s.owner));
+    assert_eq!(made.json["abhollink"]["invite"]["not_after"], json!(s.w.clock.get() + 2 * 3_600_000), "{:?}", made.json);
+    s.w.advance(2 * 3_600_000 - 1);
+    assert_eq!(s.shown(&s.owner), made.json["abhollink"]);
+    s.w.advance(1);
     assert_eq!(s.shown(&s.owner), Value::Null);
 }

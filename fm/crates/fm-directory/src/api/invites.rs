@@ -106,6 +106,11 @@ pub(super) fn new_row<D: Db>(c: &Ctx<'_, D>, me: &Caller, grant: &Grant, code: &
 
 pub(super) async fn record_new<D: Db>(c: &Ctx<'_, D>, me: &Caller, row: &InviteRow) -> Done<()> {
     invites::insert(c.db, row).await?;
+    record_made(c, me, row).await
+}
+
+/// The audit entry of an invitation that was stored.
+pub(super) async fn record_made<D: Db>(c: &Ctx<'_, D>, me: &Caller, row: &InviteRow) -> Done<()> {
     audit::record(
         c.db,
         c.now(),
@@ -256,7 +261,8 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
             return Ok(Response::json(200, &redeemed(c, &row, None).await?));
         }
     }
-    // whoever has all that the link gives already is only led there: the same link is opened again and again, and with it nobody takes a second place
+    // whoever has exactly this right at this very place already (a stronger one does not count) is only led there: the same link is opened again and
+    // again, and with it nobody takes a second place
     let wanted = invitation.grant_for(now);
     if existing.is_some_and(|e| holds(&e.access, now, &wanted)) {
         brake::succeeded(c.db, c.env, &keys).await?;
@@ -266,6 +272,11 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let maker = access_of(c.db, &row.created_by, now).await?;
     let grant = handed_out(c, akteure, (&row.created_by, &maker), wanted).await;
     let grant = grant.map_err(|failure| if failure.code == Code::Unavailable { failure } else { invalid() })?;
+    // once more with what it really gives: a maker whose own right ends cuts it short, and that is what was given the first time
+    if existing.is_some_and(|e| holds(&e.access, now, &grant)) {
+        brake::succeeded(c.db, c.env, &keys).await?;
+        return Ok(Response::json(200, &redeemed(c, &row, None).await?));
+    }
     if !invites::take_place(c.db, &row.id, now).await? {
         return Err(invalid());
     }
