@@ -67,7 +67,7 @@ pub fn route(path: &str) -> String {
     }
     let path = path.split(['?', '#']).next().unwrap_or("");
     // only the words of our own paths stay; whatever else stands in a path (an id, a name) becomes ":id"
-    const WORDS: [&str; 33] = [
+    const WORDS: [&str; 32] = [
         "v6",
         "v7",
         "aktionen",
@@ -87,7 +87,6 @@ pub fn route(path: &str) -> String {
         "push",
         "snapshot",
         "marks",
-        "notes",
         "catchup",
         "live",
         "passkeys",
@@ -222,6 +221,12 @@ pub async fn elsewhere(url: &str, form: Option<String>, wait_ms: u32) -> Result<
 pub async fn json(method: &str, path: &str, body: Option<serde_json::Value>) -> Result<(u16, serde_json::Value), String> {
     let has_body = body.is_some();
     let (status, bytes) = call(method, path, body.map(|b| b.to_string().into_bytes()), has_body).await?;
+    Ok((status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)))
+}
+
+/// [`json`] with a body, given up after `wait_ms`.
+pub async fn json_within(method: &str, path: &str, body: serde_json::Value, wait_ms: u32) -> Result<(u16, serde_json::Value), String> {
+    let (status, bytes) = call_with(method, path, Some(body.to_string().into_bytes()), &[("content-type", "application/json")], Some(wait_ms)).await?;
     Ok((status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)))
 }
 

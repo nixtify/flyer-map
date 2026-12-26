@@ -213,16 +213,20 @@ pub fn unsent(person: &str) -> usize {
 }
 
 /// Take everything `person` kept on this device off it (signing out on a shared device), and the log with it. The pieces of map stay: they are no
-/// one's.
-pub async fn forget(person: &str) {
-    if let Some(store) = local() {
+/// one's. `Err`: something of it is still there. What fails keeps nothing else from going.
+pub async fn forget(person: &str) -> Result<(), ()> {
+    let small = local().is_none_or(|store| {
         for k in keys_of(&store, person) {
             let _ = store.remove_item(&k);
         }
+        keys_of(&store, person).is_empty()
+    });
+    let base = !supported() || remove_prefix(&format!("fm7/base/{person}/")).await.is_ok();
+    let meldungen = super::meldung::forget(person).await.is_ok();
+    let log = crate::diag::forget().await.is_ok();
+    let all = small && base && meldungen && log;
+    if !all {
+        fm_diag::emit(fm_diag::Level::Error, "store", Some("store.forget.failed"), "Beim Abmelden ließ sich nicht alles löschen", &[]);
     }
-    if supported() {
-        let _ = remove_prefix(&format!("fm7/base/{person}/")).await;
-    }
-    super::meldung::forget(person).await;
-    crate::diag::forget().await;
+    all.then_some(()).ok_or(())
 }

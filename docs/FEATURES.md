@@ -196,6 +196,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - **Zu lange Dateien teilen** (über 300 Zeilen): `fm-app/src/core/mod.rs`, `fm-app/src/map/layers.rs`, `fm-app/src/screens/start.rs`,
   `fm-app/src/map/view.rs`, `fm-client/src/device.rs`, `fm-client/tests/device.rs`.
 - Die Engine aus der Byte-Gleichheit mit v5 lösen (camelCase, JS-Zahlenformat); die Testvektoren in `fm-pack` bleiben als Verhaltensprüfung.
+- Abmelden, seltene Reste: Ein anderer Tab kann seine Kopie oder sein Protokoll knapp nach dem Löschen noch einmal ablegen, und antwortet
+  IndexedDB gar nicht, wartet das Abmelden darauf ohne Zeitgrenze (`fm-app/src/core/abmelden.rs`).
 - Kommentare und Namen bereinigen, die noch „aus 6“ oder „v5 request“ sagen.
 
 ## V. Aus v5, noch nicht in Version 8
