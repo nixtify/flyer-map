@@ -375,6 +375,7 @@ const typeCode = async (page, code) => {
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Beitreten');
   await page.locator('.search-results .list-item', { hasText: 'Beitreten' }).first().click();
   await page.getByLabel('Einladungscode').fill(code);
+  if (process.env.SHOTS) await page.waitForTimeout(500); // the page has come in
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/join-page-${page.viewportSize().width}.png` });
   await page.locator('.join-card .btn.filled:has-text("Beitreten")').click();
 };
