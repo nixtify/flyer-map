@@ -22,7 +22,7 @@ const LOOK: Duration = Duration::from_secs(600);
 const TRY: Duration = Duration::from_secs(5);
 /// The Aktion to open again after the change (`sessionStorage`: only this tab, only once).
 const RESUME: &str = "fm-resume";
-/// The app changed its version without asking (`sessionStorage`, until the person was told).
+/// The app is changing its version without asking (`sessionStorage`, for the page that comes next).
 const CHANGED: &str = "fm-changed";
 
 /// What came of looking for a newer version by hand.
@@ -58,6 +58,8 @@ pub struct Updates {
     /// The person was told, since the app was last brought to the front.
     told: StoredValue<bool>,
     touched: StoredValue<f64>,
+    /// The app started as another version by itself, and nobody was told yet.
+    changed: StoredValue<bool>,
 }
 
 pub fn watch(core: Core, ui: Ui) {
@@ -73,6 +75,8 @@ pub fn watch(core: Core, ui: Ui) {
         found: RwSignal::new(None),
         told: new(false),
         touched,
+        // only what the page before this one left: what this one leaves is for the next
+        changed: new(take(CHANGED).is_some()),
     };
     provide_context(w);
     worker::watch(
@@ -83,7 +87,10 @@ pub fn watch(core: Core, ui: Ui) {
         },
         move || w.dropped(),
     );
-    say_updated(ui);
+    Effect::new(move |_| {
+        core.running.track();
+        w.say_changed();
+    });
     // from here on the app decides; before, `index.html` lets a waiting build take over at once
     let _ = js_sys::Reflect::set(&window(), &"fmUpdates".into(), &true.into());
     for event in ["pointerdown", "keydown"] {
@@ -93,7 +100,7 @@ pub fn watch(core: Core, ui: Ui) {
         if !document().hidden() {
             w.told.set_value(false);
             worker::look();
-            say_updated(ui);
+            w.say_changed();
         }
         w.settle();
     });
@@ -201,10 +208,8 @@ impl Updates {
     }
 
     fn switch(self) {
-        if !self.wanted.get_value() {
-            if let Some(store) = session() {
-                let _ = store.set_item(CHANGED, "1");
-            }
+        if let Some(store) = session() {
+            let _ = if self.wanted.get_value() { store.remove_item(CHANGED) } else { store.set_item(CHANGED, "1") };
         }
         if let Some(aktion) = self.core.peek(|i| if let Server::Remote(r) = &i.server { Some(r.aktion.clone()) } else { None }).flatten() {
             if let Some(store) = session() {
@@ -216,28 +221,29 @@ impl Updates {
             let _ = window().location().reload();
         }
     }
+
+    /// Says once that the app changed its version by itself, when somebody can see it: on the screen, with an Aktion open.
+    fn say_changed(self) {
+        if self.changed.get_value() && !document().hidden() && self.core.running.get_untracked() {
+            self.changed.set_value(false);
+            self.ui.note(t().update_fertig());
+        }
+    }
 }
 
 fn session() -> Option<web_sys::Storage> {
     window().session_storage().ok().flatten()
 }
 
-/// Says once that the app changed its version by itself, as soon as somebody can see it.
-fn say_updated(ui: Ui) {
-    if document().hidden() {
-        return;
-    }
-    let Some(store) = session() else { return };
-    if store.get_item(CHANGED).ok().flatten().is_some() {
-        let _ = store.remove_item(CHANGED);
-        ui.snack.set(Some(Snack::say(t().update_fertig())));
-    }
+/// What the page before left under this name, once.
+fn take(name: &str) -> Option<String> {
+    let store = session()?;
+    let left = store.get_item(name).ok().flatten()?;
+    let _ = store.remove_item(name);
+    Some(left)
 }
 
 /// The Aktion that was open when the app changed its version, once.
 pub fn resumed() -> Option<String> {
-    let store = session()?;
-    let aktion = store.get_item(RESUME).ok().flatten()?;
-    let _ = store.remove_item(RESUME);
-    Some(aktion)
+    take(RESUME)
 }

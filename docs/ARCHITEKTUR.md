@@ -90,8 +90,8 @@ Gerät (Browser)                                       Cloudflare
 - **Neue Versionen** (`fm-app/src/app/update.rs`): Eine Seite startet immer ganz aus einem Build, nie halb aus zweien. Nach einem neuen
   sieht sie beim Start, beim Zurückkommen und alle zehn Minuten. Er wird im Hintergrund geladen (nur, was sich geändert hat), Datei für
   Datei am SHA-256 geprüft und wartet dann. Gewechselt wird von selbst, wenn niemand markiert, zeichnet oder schreibt, sonst auf „Jetzt
-  aktualisieren“. Hat die App von selbst gewechselt, sagt sie danach einmal „Aktualisiert“, sobald jemand hinsieht. Wer in den
-  Einstellungen selbst sucht, bekommt den neuen Build sofort angeboten. Fehlt eine Datei, bleibt der alte Build. Solange etwas verloren
+  aktualisieren“. Wechselt die offene App von selbst, sagt sie danach einmal „Aktualisiert“, sobald jemand die Karte sieht. Wer in
+  den Einstellungen selbst sucht, bekommt den neuen Build sofort angeboten. Fehlt eine Datei, bleibt der alte Build. Solange etwas verloren
   ginge (Text in einem Feld, Änderungen, für die auf dem Gerät kein Platz war), wechselt auch ein Tipp nicht. Kann ein Build nicht starten,
   übernimmt der nächste sofort.
 - **Texte**: `fm-app/build.rs` macht mit `fluent-typed` aus jedem Text in `fm-app/i18n/<sprache>/` eine Funktion, die Ansichten rufen `t().…` auf

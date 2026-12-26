@@ -50,7 +50,7 @@ const comeBack = () => page.evaluate(() => dispatchEvent(new Event('visibilitych
 const appCaches = () => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('fm-app-')));
 const waiting = () => page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return !!r.waiting; });
 const offered = page.locator('.snackbar.open', { hasText: 'neue Version' });
-const updated = page.locator('.snackbar.open', { hasText: 'Aktualisiert' });
+const updated = page.locator('.note.open', { hasText: 'Aktualisiert' });
 const within = async (what, test, ms = 20000) => {
   const end = Date.now() + ms;
   // while the page starts anew there is nothing to ask
@@ -144,6 +144,17 @@ await within('the word to leave', async () => !(await updated.isVisible()));
 await comeBack();
 await page.waitForTimeout(300);
 ok(!(await updated.isVisible()), 'and only once');
+// somebody comes back while the new build is only just taking over: the old one still runs and says nothing, the new one does
+await page.evaluate(() => { const send = ServiceWorker.prototype.postMessage; ServiceWorker.prototype.postMessage = function (word) { setTimeout(() => send.call(this, word), 2500); }; });
+host.publish('B3');
+await comeBack();
+await within('the change to begin', () => page.evaluate(() => sessionStorage.getItem('fm-changed') === '1'));
+await comeBack();
+await page.waitForTimeout(400);
+ok(await build() === 'B2' && !(await updated.isVisible()), 'the build that is leaving does not say that it is the new one');
+await within('the next build', async () => await build() === 'B3');
+await within('being told', () => updated.isVisible());
+ok(true, 'the new build says so');
 
 host.publish('C');
 await comeBack();
