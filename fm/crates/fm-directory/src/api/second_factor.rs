@@ -10,15 +10,11 @@ use fm_host::{db::Db, http::response::Response};
 use fm_identity::{recovery, totp};
 use serde_json::json;
 
-fn seal_key<D: Db>(c: &Ctx<'_, D>) -> Done<[u8; 32]> {
-    c.env.config.seal_key.as_deref().and_then(seal::key_from).ok_or_else(|| fail(Code::Internal, "seal key missing"))
-}
-
 /// `POST /v6/totp/enroll`: a new secret for the authenticator app. It counts only after `confirm`.
 pub async fn enroll<D: Db>(c: &Ctx<'_, D>) -> Done {
     let me = c.me()?;
     let secret: [u8; 20] = c.env.bytes::<20>();
-    let sealed = seal::seal(&seal_key(c)?, &c.env.bytes::<12>(), &secret);
+    let sealed = seal::seal(&seal::key_of(&c.env.config)?, &c.env.bytes::<12>(), &secret);
     if !credentials::start_totp(c.db, &me.person.id, &sealed).await? {
         return Err(fail(Code::Conflict, "a second factor is active already"));
     }
@@ -32,7 +28,7 @@ pub async fn confirm<D: Db>(c: &Ctx<'_, D>) -> Done {
     let code = text(&c.body(500)?, "code", 12)?;
     let row =
         credentials::totp_of(c.db, &me.person.id).await?.filter(|t| t.confirmed_at.is_none()).ok_or_else(|| fail(Code::Conflict, "nothing to confirm"))?;
-    let secret = seal::open(&seal_key(c)?, &row.secret_sealed).ok_or_else(|| fail(Code::Internal, "secret unreadable"))?;
+    let secret = seal::open(&seal::key_of(&c.env.config)?, &row.secret_sealed).ok_or_else(|| fail(Code::Internal, "secret unreadable"))?;
     let step = totp::verify(&secret, c.now(), &code, None).ok_or_else(|| fail(Code::InvalidCredentials, "code wrong"))?;
     credentials::confirm_totp(c.db, &me.person.id, step, c.now()).await?;
     let codes = if credentials::unused_recovery_codes(c.db, &me.person.id).await? == 0 { Some(new_recovery_codes(c).await?) } else { None };

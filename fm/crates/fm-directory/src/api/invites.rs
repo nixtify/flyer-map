@@ -16,11 +16,11 @@ use fm_host::{db::Db, http::response::Response};
 use fm_identity::{hand_out, invite, AccessSet, Action, Denial, Grant, Resource, Role, Scope};
 use serde_json::{json, Value};
 
-fn public(row: &InviteRow) -> Value {
+pub(super) fn public(row: &InviteRow) -> Value {
     json!({
         "id": row.id, "role": row.role, "scope": row.invite().map(|i| i.scope), "label": row.label, "max_uses": row.max_uses, "uses": row.uses,
         "not_after": row.not_after, "grant_ttl_ms": row.grant_ttl_ms, "created_by": row.created_by, "created_at": row.created_at, "revoked_at": row.revoked_at,
-        "plus": row.invite().map(|i| i.plus), "minus": row.invite().map(|i| i.minus),
+        "plus": row.invite().map(|i| i.plus), "minus": row.invite().map(|i| i.minus), "abhollink": row.code_sealed.is_some(),
     })
 }
 
@@ -33,7 +33,7 @@ pub(super) fn refusal(d: Denial) -> crate::error::Failure {
 }
 
 /// The grant as `giver` may hand it out now. Guests of a Lauf are let in by whoever may start Läufe there, which the Akteur knows.
-async fn handed_out<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, giver: (&str, &AccessSet), wanted: Grant) -> Done<Grant> {
+pub(super) async fn handed_out<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, giver: (&str, &AccessSet), wanted: Grant) -> Done<Grant> {
     let Scope::Lauf { org, aktion, lauf } = &wanted.scope else { return hand_out(giver.1, c.now(), wanted).map_err(refusal) };
     if !wanted.is_sound() || !wanted.plus.is_empty() {
         return Err(refusal(Denial::RoleScopeMismatch));
@@ -71,11 +71,19 @@ pub async fn create<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let max_uses = opt_int(&body, "max_uses", 1, 100_000)?.map_or(1, |n| n as u32);
     let valid_ms = opt_int(&body, "valid_hours", 1, 24 * 365)?.unwrap_or(72) * 3_600_000;
     let code = invite::new_code(&c.env.bytes::<{ invite::CODE_LEN }>());
-    let columns = scope.columns();
-    let row = InviteRow {
+    let label = clean_name(&opt_text(&body, "label", 60)?.unwrap_or_default(), "Einladung");
+    let row = InviteRow { grant_ttl_ms: ttl_ms, ..new_row(c, me, &grant, &code, label, max_uses, now + valid_ms) };
+    record_new(c, me, &row).await?;
+    Ok(Response::json(201, &json!({ "invite": public(&row), "code": invite::display(&code), "link": format!("/beitreten/{code}") })))
+}
+
+/// A new invitation to `grant`, not stored yet.
+pub(super) fn new_row<D: Db>(c: &Ctx<'_, D>, me: &Caller, grant: &Grant, code: &str, label: String, max_uses: u32, not_after: u64) -> InviteRow {
+    let columns = grant.scope.columns();
+    InviteRow {
         id: c.env.id("i"),
-        code_hash: invite::hash_code(&code),
-        role: role.as_str().into(),
+        code_hash: invite::hash_code(code),
+        role: grant.role.as_str().into(),
         scope_kind: columns.kind.into(),
         org_id: columns.org,
         aktion_id: columns.aktion,
@@ -83,20 +91,24 @@ pub async fn create<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
         gebiet_id: columns.gebiet,
         max_uses: Some(max_uses),
         uses: 0,
-        not_after: Some(now + valid_ms),
-        grant_ttl_ms: ttl_ms,
-        label: clean_name(&opt_text(&body, "label", 60)?.unwrap_or_default(), "Einladung"),
+        not_after: Some(not_after),
+        grant_ttl_ms: None,
+        label,
         created_by: me.person.id.clone(),
-        created_at: now,
+        created_at: c.now(),
         revoked_at: None,
         plus: names(&grant.plus),
         minus: names(&grant.minus),
         lauf_id: columns.lauf,
-    };
-    invites::insert(c.db, &row).await?;
+        code_sealed: None,
+    }
+}
+
+pub(super) async fn record_new<D: Db>(c: &Ctx<'_, D>, me: &Caller, row: &InviteRow) -> Done<()> {
+    invites::insert(c.db, row).await?;
     audit::record(
         c.db,
-        now,
+        c.now(),
         &Event {
             actor: Some(&me.person.id),
             org: Some(&row.org_id),
@@ -107,7 +119,7 @@ pub async fn create<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
         },
     )
     .await?;
-    Ok(Response::json(201, &json!({ "invite": public(&row), "code": invite::display(&code), "link": format!("/beitreten/{code}") })))
+    Ok(())
 }
 
 /// `GET /v6/invites?aktion=<id>`: the invitations the caller may manage, and their own.
@@ -199,6 +211,12 @@ pub async fn change<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
     Ok(Response::json(200, &json!({ "invite": public(&changed) })))
 }
 
+/// Is there a right among these that gives the same at the same place, for as long?
+fn holds(access: &AccessSet, now: u64, wanted: &Grant) -> bool {
+    let until = |g: &Grant| g.not_after.unwrap_or(u64::MAX);
+    access.active(now).any(|g| until(g) >= until(wanted) && Grant { not_after: None, ..g.clone() } == Grant { not_after: None, ..wanted.clone() })
+}
+
 /// The answer to who redeemed `row`: who they are now, and where the invitation leads.
 async fn redeemed<D: Db>(c: &Ctx<'_, D>, row: &InviteRow, grant_id: Option<&str>) -> Done<Value> {
     let aktion = match row.aktion_id.as_deref() {
@@ -209,7 +227,7 @@ async fn redeemed<D: Db>(c: &Ctx<'_, D>, row: &InviteRow, grant_id: Option<&str>
 }
 
 /// `POST /v6/invites/redeem` `{code, label?, display_name?}`: no sign-in needed. A device without account becomes a guest; a signed-in person
-/// gets the grant added; whoever may be in the Lauf of the link already gets none and takes no place, the link only leads there.
+/// gets the grant added; whoever has it already, or may be in the Lauf of the link, gets none and takes no place, the link only leads there.
 /// Invitations for owners and admins need a signed-in person (an account), never a guest.
 pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let keys = [brake::place(c.request, "redeem", brake::PLACE)];
@@ -238,9 +256,15 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
             return Ok(Response::json(200, &redeemed(c, &row, None).await?));
         }
     }
+    // whoever has all that the link gives already is only led there: the same link is opened again and again, and with it nobody takes a second place
+    let wanted = invitation.grant_for(now);
+    if existing.is_some_and(|e| holds(&e.access, now, &wanted)) {
+        brake::succeeded(c.db, c.env, &keys).await?;
+        return Ok(Response::json(200, &redeemed(c, &row, None).await?));
+    }
     // it is worth what its maker may hand out now: somebody whose rights ended has no way back in, nor for others, through a link of theirs
     let maker = access_of(c.db, &row.created_by, now).await?;
-    let grant = handed_out(c, akteure, (&row.created_by, &maker), invitation.grant_for(now)).await;
+    let grant = handed_out(c, akteure, (&row.created_by, &maker), wanted).await;
     let grant = grant.map_err(|failure| if failure.code == Code::Unavailable { failure } else { invalid() })?;
     if !invites::take_place(c.db, &row.id, now).await? {
         return Err(invalid());

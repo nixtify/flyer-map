@@ -160,6 +160,10 @@ Gerät (Browser)                                       Cloudflare
   dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende
   eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
   Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
+- **Abhol-Link** (`GET` und `POST /v6/aktionen/:id/abhollink`): ein Link je Aktion für alle, die einsammeln, ohne Gruppe (Rolle Helfer am Ort Aktion). Wer
+  Helfer für die ganze Aktion einladen darf, bekommt immer denselben, auf jedem Gerät. Darum liegt sein Code verschlüsselt im Verzeichnis (`code_sealed`,
+  `seal.rs`), als einziger; zurückgezogen wird er gelöscht. Er gilt 90 Tage und für 10.000 Geräte. Gezeigt wird er nur, solange er noch jemanden hereinlässt.
+  Wer das Recht eines Links schon hat, wird beim Öffnen nur hingeführt und belegt keinen weiteren Platz; das gilt für jede Einladung.
 - **Gast eines Laufs**: ein Recht am Ort „Lauf“. Es gilt, solange der Lauf läuft, dort wo der Lauf ist, und nur in dessen
   Aufgabe; das folgt aus dem Zustand (`rights::effective`), niemand muss es beenden. Endet der Lauf, trennt der Akteur den Gast im selben Takt.
   Geht der Lauf weiter, gilt es wieder. Ein Recht als Gast wird nie für mehr als 24 Stunden vergeben, auch nicht auf Wunsch (`GUEST_MS`).

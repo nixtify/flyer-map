@@ -57,7 +57,7 @@ pub async fn check_second_factor<D: Db>(c: &Ctx<'_, D>, person_id: &str, totp_co
     let Some(row) = credentials::totp_of(c.db, person_id).await?.filter(|t| t.confirmed_at.is_some()) else { return Ok(true) };
     let now = c.now();
     if let Some(code) = totp_code {
-        let key = c.env.config.seal_key.as_deref().and_then(seal::key_from).ok_or_else(|| fail(Code::Internal, "seal key missing"))?;
+        let key = seal::key_of(&c.env.config)?;
         let secret = seal::open(&key, &row.secret_sealed).ok_or_else(|| fail(Code::Internal, "secret unreadable"))?;
         return match totp::verify(&secret, now, code, row.last_step) {
             Some(step) => Ok(credentials::use_totp_step(c.db, person_id, step).await?),
