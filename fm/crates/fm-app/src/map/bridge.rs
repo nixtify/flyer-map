@@ -30,6 +30,14 @@ extern "C" {
     pub fn set_state(map: &MlMap, source: &str, layer: &str, ids: &[f64], name: &str, value: &JsValue);
     #[wasm_bindgen(js_name = clearState)]
     pub fn clear_state(map: &MlMap, source: &str, layer: &str);
+    /// Feature-state (JSON) for one feature of a GeoJSON source, by its `key`.
+    pub fn tell(map: &MlMap, source: &str, key: &str, json: &str);
+    /// Another value for one property of one feature: only that feature goes to the map again.
+    #[wasm_bindgen(js_name = setProperty)]
+    pub fn set_property(map: &MlMap, source: &str, key: &str, name: &str, value: &str);
+    /// A picture the layers draw by name, in the stead of one of the same name.
+    #[wasm_bindgen(js_name = setImage)]
+    pub fn set_image(map: &MlMap, name: &str, image: &web_sys::ImageData, ratio: f64);
     pub fn retile(map: &MlMap, source: &str);
     #[wasm_bindgen(js_name = setFilter)]
     pub fn set_filter(map: &MlMap, layer: &str, json: &str);

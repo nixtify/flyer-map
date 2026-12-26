@@ -716,6 +716,7 @@ version = "0.1.0"
 name = "fm-bilanz"
 version = "0.1.0"
 dependencies = [
+ "fm-area",
  "fm-domain",
  "fm-testkit",
 ]
@@ -774,6 +775,7 @@ dependencies = [
  "ciborium",
  "fm-host",
  "fm-identity",
+ "fm-protocol",
  "futures",
  "hmac",
  "p256",

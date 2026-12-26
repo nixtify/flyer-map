@@ -6,6 +6,7 @@ description = "How far an Aktion is and what it took: the progress of a Gebiet, 
 publish.workspace = true
 
 [dependencies]
+fm-area = { path = "../fm-area" }
 fm-domain = { path = "../fm-domain" }
 
 [dev-dependencies]

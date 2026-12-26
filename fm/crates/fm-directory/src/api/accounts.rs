@@ -5,8 +5,9 @@ use crate::directory::audit::Event;
 use crate::{
     auth::brake,
     directory::{
-        audit, credentials, grants,
-        persons::{self, clean_name},
+        audit, credentials,
+        persons::{self, clean_name, Person},
+        sessions::Session,
     },
     error::{fail, Code, Done},
     kdf,
@@ -24,37 +25,33 @@ pub fn check_password(password: &str) -> Done<()> {
 }
 
 /// Everything the app shows about the person and what they may do. No secrets.
-pub async fn me_json<D: Db>(c: &Ctx<'_, D>) -> Done<Value> {
-    let me = c.me()?;
-    let now = c.now();
-    let rows = grants::live_rows(c.db, &me.person.id, now).await?;
-    let grants: Vec<Value> = rows
+pub async fn me_json<D: Db>(c: &Ctx<'_, D>, person: &Person, session: &Session) -> Done<Value> {
+    let holds = credentials::holds(c.db, &person.id, c.now()).await?;
+    let grants: Vec<Value> = holds
+        .grants
         .iter()
         .filter_map(|r| {
             r.grant().map(|g| json!({ "id": r.id, "role": g.role.as_str(), "scope": g.scope, "not_after": g.not_after, "plus": g.plus, "minus": g.minus }))
         })
         .collect();
-    let passkeys: Vec<Value> = credentials::passkeys_of(c.db, &me.person.id)
-        .await?
-        .iter()
-        .map(|p| json!({ "id": p.id, "label": p.label, "created_at": p.created_at, "last_used_at": p.last_used_at }))
-        .collect();
-    let totp = credentials::totp_of(c.db, &me.person.id).await?.is_some_and(|t| t.confirmed_at.is_some());
+    let passkeys: Vec<Value> =
+        holds.passkeys.iter().map(|p| json!({ "id": p.id, "label": p.label, "created_at": p.created_at, "last_used_at": p.last_used_at })).collect();
     Ok(json!({
-        "person": { "id": me.person.id, "kind": me.person.kind, "handle": me.person.handle, "display_name": me.person.display_name },
-        "session": { "id": me.session.id, "via": me.session.via },
+        "person": { "id": person.id, "kind": person.kind, "handle": person.handle, "display_name": person.display_name },
+        "session": { "id": session.id, "via": session.via },
         "grants": grants,
         "credentials": {
-            "password": credentials::password_hash(c.db, &me.person.id).await?.is_some_and(|h| kdf::usable(&h)),
+            "password": holds.password.is_some_and(|h| kdf::usable(&h)),
             "passkeys": passkeys,
-            "totp": totp,
-            "recovery_codes_left": credentials::unused_recovery_codes(c.db, &me.person.id).await?,
+            "totp": holds.totp.is_some_and(|t| t.confirmed_at.is_some()),
+            "recovery_codes_left": holds.recovery_codes,
         },
     }))
 }
 
 pub async fn me<D: Db>(c: &Ctx<'_, D>) -> Done {
-    Ok(Response::json(200, &me_json(c).await?))
+    let me = c.me()?;
+    Ok(Response::json(200, &me_json(c, &me.person, &me.session).await?))
 }
 
 pub async fn update_me<D: Db>(c: &Ctx<'_, D>) -> Done {

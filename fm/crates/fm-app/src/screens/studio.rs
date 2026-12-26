@@ -16,7 +16,7 @@ use crate::{
     text::t,
     ui::*,
 };
-use fm_domain::{BlattId, Body, GebietId, GruppeId, GruppeIn, Lauf, LaufStatus};
+use fm_domain::{Body, GebietId, GruppeId, GruppeIn, Lauf, LaufStatus};
 use leptos::prelude::*;
 
 /// The list of the chosen section under its title: beside the map on a desktop, a page of its own on a phone or tablet (where the team page
@@ -26,7 +26,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
     let title = Signal::derive(move || tab_name(ui.studio_tab.get()));
     let invite = Signal::derive(move || {
-        if crate::screens::access::offers(core).is_empty() {
+        if crate::app::inviting::targets(core).is_empty() {
             return Vec::new();
         }
         vec![Act::new(IconName::Link, t().allgemein_einladen(), move || crate::screens::access::open(ui))]
@@ -132,8 +132,8 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
                     .filter(|h| !h.deleted && h.value.gruppe == gid && search::fits(&format!("{} {title}", h.value.name), &q))
                     .map(|h| {
                         let houses = overview::houses(&h.value);
-                        let tally = core.peek(|i| i.device.tally(&BlattId::own(&h.value.id))).unwrap_or_default();
-                        Line { id: h.value.id.clone(), name: h.value.name.clone(), houses, progress: Progress::of(&tally, houses) }
+                        let progress = core.peek(|i| overview::progress(&i.device, &h.value)).flatten().unwrap_or_default();
+                        Line { id: h.value.id.clone(), name: h.value.name.clone(), houses, progress }
                     })
                     .collect();
                 lines.sort_by(|a, b| a.name.cmp(&b.name));

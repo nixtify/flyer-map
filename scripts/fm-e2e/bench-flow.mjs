@@ -37,7 +37,7 @@ const ok = (c, what) => {
 };
 const browser = await chromium.launch();
 
-async function open(width, height, persona, dark = false, { noVibrate = false, slowGround = 0, alone = false } = {}) {
+async function open(width, height, persona, dark = false, { noVibrate = false, slowGround = 0, alone = false, city = false } = {}) {
   const touch = width < 600;
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' });
   // a browser without vibration (Safari on an iPhone)
@@ -61,7 +61,7 @@ async function open(width, height, persona, dark = false, { noVibrate = false, s
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (/panicked|Content Security Policy/.test(m.text())) errors.push(m.text()); });
-  await page.goto(`${base}?debug${alone ? '&allein' : ''}`);
+  await page.goto(`${base}?debug${alone ? '&allein' : ''}${city ? '&stadt' : ''}`);
   await page.waitForSelector('#splash', { state: 'detached' });
   await page.getByText(persona, { exact: true }).first().click();
   await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
@@ -1017,81 +1017,157 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 17. inviting (FEATURES.md P5, design manifest §2, §3): the team page lists people and open invitations; its plus opens a window: the roles
-//     one may hand out as a list, then where (a list, only where the role fits), then the code in the same window to share or copy.
+// 17. inviting (FEATURES.md P5): the team page lists people and open invitations and leads to one screen with the whole choice to be seen
+//     (whom, where to, how long), said in a sentence. The link is made when it is first shared, copied or shown, once per choice.
 {
-  const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
+  const { context, page, errors } = await open(360, 740, 'Leitung der Aktion');
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.evaluate(() => { delete Navigator.prototype.share; });
   const openInvite = async (p) => {
     await p.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
     await p.locator('.startfeld').waitFor();
     await p.locator('.start-place', { hasText: 'Team' }).click();
     await p.waitForSelector('.page');
     await p.locator('.page').getByRole('button', { name: 'Einladen' }).click();
-    await p.locator(':is(.sheet.open, .shell ~ .page) [aria-label="Rolle"]').waitFor();
+    await p.locator('.invite').waitFor();
   };
+  // (a number and its unit stay on one line: the space between them does not break)
+  const plain = (text) => text.replace(/\u00a0/g, ' ');
+  const says = async (p) => plain(await p.locator('.invite-says').textContent());
+  const choices = async (p, name) => (await p.getByRole('radiogroup', { name }).getByRole('radio').allTextContents()).map(plain);
+  const pick = (name, option) => page.getByRole('radiogroup', { name }).getByRole('radio', { name: option }).click();
+  const back = async () => { await page.locator('.shell ~ .page').getByRole('button', { name: 'Zurück' }).click(); await page.waitForTimeout(300); };
+  const openOnes = page.locator('.under ul[aria-label="Offene Einladungen"] .list-item');
+  const copied = async () => { await page.waitForTimeout(400); return page.evaluate(() => navigator.clipboard.readText()); };
   await openInvite(page);
-  ok(await page.locator('.page .section-choice, .page [role="tab"]').count() === 0, 'invite: no tab of its own, a window from the team page');
-  const roleList = page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Rolle"]');
-  const roles = await roleList.locator('.list-headline').allTextContents();
-  ok(roles.join('|') === 'Leitung der Aktion|Gruppenleitung|Mitglied|Helfer|Zuschauen', `invite: the roles as a list (${roles.join('|')})`);
-  ok(await roleList.locator('[aria-checked="true"] .list-headline').textContent() === 'Mitglied', 'invite: a member is chosen at first');
-  await roleList.getByRole('radio', { name: /^Gruppenleitung/ }).click();
-  const placeList = page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Für"]');
-  const places = await placeList.locator('.list-headline').allTextContents();
-  ok(places.length >= 2 && places.every((x) => /^Gruppe /.test(x)), `invite: a Gruppenleitung only for a Gruppe, as a list (${places.join('|')})`);
-  await placeList.getByRole('radio').nth(1).click();
-  await page.getByRole('button', { name: 'Code erstellen' }).click();
-  await page.locator('.invite-made').waitFor();
-  const code = (await page.locator('.invite-made .invite-code').textContent()).trim();
-  ok(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(code) && (await page.locator('.invite-made .label').textContent()).includes(places[1]), `invite: the code in the window, for what was chosen (${await page.locator('.invite-made .label').textContent()})`);
-  await page.locator('.invite-made').getByRole('button', { name: 'Link teilen' }).click();
-  await page.waitForTimeout(400);
-  ok((await page.evaluate(() => navigator.clipboard.readText())).endsWith(`#code=${code}`), 'invite: "Link teilen" hands on the link with the code');
-  await page.locator('.invite-made').getByRole('button', { name: 'Code kopieren' }).click();
-  await page.waitForTimeout(400);
-  ok(await page.evaluate(() => navigator.clipboard.readText()) === code, 'invite: "Code kopieren" the code alone');
-  await page.locator('.invite-made').getByRole('button', { name: 'Fertig' }).click();
-  await page.waitForTimeout(400);
-  const row = page.locator('.page ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Gruppenleitung' }).first();
-  ok(await page.locator(':is(.sheet.open, .shell ~ .page)').count() === 0 && await row.count() === 1 && (await row.textContent()).includes(places[1]) && / bis \d/.test(await row.textContent()), `invite: then listed under the open ones (${await row.textContent()})`);
-  const before = await page.locator('.page ul[aria-label="Offene Einladungen"] .list-item').count();
-  await row.getByRole('button', { name: 'Einladung zurückziehen' }).click();
-  await page.waitForTimeout(400);
-  ok(await page.locator('.page ul[aria-label="Offene Einladungen"] .list-item').count() === before - 1, 'invite: withdrawn');
-  // another role starts from its first place again (the Leitung has one: the whole Aktion)
+  ok(await says(page) === 'Mitglieder in Nord, 1 Woche gültig', `invite: who changes nothing invites members for a week (${await says(page)})`);
+  ok((await choices(page, 'Wer')).join('|') === 'Mitglieder|Helfer|Leitung|Zuschauer', `invite: whom, to be seen at once (${await choices(page, 'Wer')})`);
+  const places = await choices(page, 'Wohin');
+  ok(places.join('|') === 'Nord|Süd', `invite: where to (${places})`);
+  ok((await choices(page, 'Link gilt')).join('|') === '1 Tag|3 Tage|1 Woche|4 Wochen', `invite: how long (${await choices(page, 'Link gilt')})`);
+  await back();
+  const before = await openOnes.count();
   await page.locator('.page').getByRole('button', { name: 'Einladen' }).click();
-  await page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Rolle"]').getByRole('radio', { name: /^Gruppenleitung/ }).click();
-  await page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Für"]').getByRole('radio').nth(1).click();
-  await page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Rolle"]').getByRole('radio', { name: /^Leitung der Aktion/ }).click();
-  await page.locator(':is(.sheet.open, .shell ~ .page)').getByLabel('Name').fill('Flur');
-  await page.getByRole('button', { name: 'Code erstellen' }).click();
-  const made = await page.locator('.invite-made .label').waitFor({ timeout: 3000 }).then(() => page.locator('.invite-made .label').textContent(), () => '');
-  ok(made === 'Leitung der Aktion · ganze Aktion', `invite: another role, its own place (${made})`);
-  // a name leads its row; a tap on it changes the name and how long it holds
-  await page.locator('.invite-made').getByRole('button', { name: 'Fertig' }).click();
+  // the form stays the one it was with every tap (a long list unfolded or searched in would fold again, and the focus would be gone)
+  await page.locator('.invite ul').evaluate((el) => { el.dataset.kept = 'yes'; });
+  await pick('Wohin', 'Süd');
+  ok(await page.locator('.invite ul').getAttribute('data-kept') === 'yes', 'invite: choosing a place does not build the form anew');
+  await pick('Wer', 'Leitung');
+  ok(await says(page) === 'Leitung in Süd, für eine Person, 1 Woche gültig', `invite: the place stays when somebody else is chosen (${await says(page)})`);
+  const tile = () => page.getByRole('radio', { name: 'Zuschauer' }).boundingBox().then((b) => Math.round(b.y));
+  const stood = await tile();
+  await pick('Wer', 'Mitglieder');
+  await page.waitForTimeout(300);
+  const short = await tile();
+  await pick('Wer', 'Helfer');
+  await page.waitForTimeout(300);
+  ok(short === stood && await tile() === stood, `invite: the tiles stay under the finger when another is tapped (${stood}, ${short}, ${await tile()})`);
+  const helpers = await says(page);
+  await pick('Wer', 'Leitung');
+  ok(helpers === 'Helfer in der ganzen Aktion, 1 Woche gültig' && await says(page) === 'Leitung in Süd, für eine Person, 1 Woche gültig', `invite: who has only the whole Aktion does not take the place along (${helpers}, then ${await says(page)})`);
+  await pick('Link gilt', '4 Wochen');
+  await shot(page, 'invite-choice');
+  const acts = page.locator('.shell ~ .page .acts');
+  await acts.getByRole('button', { name: 'Link kopieren' }).click();
+  const link = await copied();
+  ok(/#code=[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(link), 'invite: one tap copies the link');
+  // the share sheet of a phone: what it gets, and closing it is no failure
+  await page.evaluate(() => { Navigator.prototype.share = async (what) => { window.__shared = what; throw new DOMException('closed', 'AbortError'); }; });
+  await acts.getByRole('button', { name: 'Teilen' }).click();
+  await page.waitForTimeout(300);
+  ok((await page.evaluate(() => window.__shared.url)) === link, 'invite: sharing hands on the same link, no second invitation');
+  ok(await page.locator('.snackbar.open').count() === 0, 'invite: closing the share sheet is not told as a failure');
+  // a browser that wants a fresh tap: the link is there, and one more tap does it
+  await page.evaluate(() => { Navigator.prototype.share = undefined; window.__write = Clipboard.prototype.writeText; Clipboard.prototype.writeText = async () => { throw new DOMException('no tap', 'NotAllowedError'); }; });
+  await acts.getByRole('button', { name: 'Teilen' }).click();
+  await page.locator('.snackbar.open', { hasText: 'Der Link ist bereit.' }).waitFor({ timeout: 3000 }).catch(() => {});
+  await page.evaluate(() => { Clipboard.prototype.writeText = window.__write; navigator.clipboard.writeText(''); });
+  await page.locator('.snackbar.open').getByRole('button', { name: 'Teilen' }).click({ timeout: 3000 }).catch(() => {});
+  ok(await copied() === link, 'invite: when the browser wants a fresh tap, the bar offers it');
+  await acts.getByRole('button', { name: 'QR-Code zeigen' }).click();
+  ok(await page.getByRole('img', { name: 'QR-Code der Einladung' }).isVisible() && await page.locator('.invite [role="radiogroup"]').count() === 0, 'invite: the QR code is a step of its own');
+  const code = (await page.locator('.invite-code').textContent()).trim();
+  ok(link.endsWith(`#code=${code}`), 'invite: with its code below');
+  await page.locator('.invite-code').click();
+  ok(await copied() === code, 'invite: a tap on the code copies it');
+  await back();
+  ok(await says(page) === 'Leitung in Süd, für eine Person, 4 Wochen gültig' && await choices(page, 'Wer').then((c) => c.length) === 4, 'invite: one step back, and the choice is as it was');
+  ok((await choices(page, 'Wohin'))[0] === 'Ganze Aktion', 'invite: who leads may lead the whole Aktion');
+  await pick('Wohin', 'Ganze Aktion');
+  ok(await says(page) === 'Leitung in der ganzen Aktion, für eine Person, 4 Wochen gültig', `invite: the whole Aktion (${await says(page)})`);
+  await acts.getByRole('button', { name: 'Link kopieren' }).click();
+  ok(![link, ''].includes(await copied()), 'invite: another choice, another link');
+  await pick('Wohin', 'Süd');
+  await acts.getByRole('button', { name: 'Link kopieren' }).click();
+  ok(await copied() === link, 'invite: back at a choice, its link is still the same');
+  // a link for one person was handed on: one tap makes the next
+  await page.getByRole('button', { name: 'Link für die nächste Person' }).click();
   await page.waitForTimeout(400);
-  const named = page.locator('.page ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Flur' });
-  const was = await named.textContent();
-  ok(await named.locator('.list-headline').textContent() === 'Flur' && /Leitung der Aktion · ganze Aktion · bis/.test(was), `invite: its name leads the row (${was})`);
-  await named.getByRole('button', { name: /^Einladung ändern/ }).click();
+  await acts.getByRole('button', { name: 'Link kopieren' }).click();
+  ok(![link, ''].includes(await copied()), 'invite: the next person gets an own link');
+  await back();
+  const rows = await openOnes.allTextContents();
+  ok(rows.length === before + 3 && rows.some((r) => /Gruppenleitung.*Gruppe Süd/.test(r)) && rows.some((r) => /Leitung der Aktion.*ganze Aktion/.test(r)), `invite: one row for each link, none for a mere look (${rows.join(' / ')})`);
+  // a tap on its row changes the name and how long it holds; a name leads the row
+  const row = openOnes.filter({ hasText: 'Gruppenleitung' }).first();
+  const until = (t) => /bis (.*)$/.exec(t)?.[1];
+  const was = await row.textContent();
+  await row.getByRole('button', { name: /^Einladung ändern/ }).click();
   const change = page.locator('.dialog.open');
   await change.getByLabel('Name').fill('Treppenhaus');
-  await change.getByRole('radio', { name: '4 Wochen' }).click();
+  await change.getByRole('radio', { name: '1 Tag' }).click();
   await change.getByRole('button', { name: 'Speichern' }).click();
   await page.waitForTimeout(400);
-  const now = page.locator('.page ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Treppenhaus' });
-  const until = (t) => /bis (.*)$/.exec(t)?.[1];
-  ok(await now.count() === 1 && until(await now.textContent()) !== until(was), `invite: renamed and holding longer (${await now.textContent()})`);
+  const named = openOnes.filter({ hasText: 'Treppenhaus' });
+  ok(await named.count() === 1 && until(await named.textContent()) !== until(was), `invite: named and holding for another time (${await named.textContent()})`);
+  await named.getByRole('button', { name: 'Einladung zurückziehen' }).click();
+  await page.waitForTimeout(400);
+  ok(await openOnes.count() === before + 2, 'invite: withdrawn');
   ok(errors.length === 0, `invite: no errors: ${errors.join(' | ')}`);
   await context.close();
-  // a Gruppenleitung hands out members and viewers only
+  // on a computer the map and the list stay in reach beside it: something else opened over the QR code leads back to it, and a link that is
+  // withdrawn or changed in the list is not shown or handed on any longer
+  {
+    const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion');
+    await page.locator('.rail-nav').getByRole('button', { name: 'Team' }).click();
+    await page.locator('.panel').getByRole('button', { name: 'Einladen' }).click();
+    const sheet = page.locator('.sheet.open');
+    await sheet.getByRole('radio', { name: 'Süd' }).click();
+    await sheet.getByRole('button', { name: 'QR-Code zeigen' }).click();
+    const code = page.locator('.invite-code');
+    const first = await code.textContent();
+    await page.getByRole('button', { name: 'Markieren' }).click();
+    await page.locator('.marker-card').getByRole('button', { name: /^Am Hang/ }).click();
+    await page.locator('.marker-card').getByRole('button', { name: /^Lauf starten/ }).click();
+    await page.waitForTimeout(300);
+    ok(await code.count() === 0, 'invite, wide: another place over the QR code');
+    await sheet.getByRole('button', { name: 'Zurück' }).click();
+    await page.waitForTimeout(300);
+    ok(await code.count() === 1 && await code.textContent() === first && await says(page) === 'Mitglieder in Süd, 1 Woche gültig', `invite, wide: back at the same QR code (${await says(page)})`);
+    const open1 = page.locator('.panel ul[aria-label="Offene Einladungen"] .list-item');
+    const rows = await open1.count();
+    await open1.filter({ hasText: 'Süd' }).first().getByRole('button', { name: 'Einladung zurückziehen' }).click();
+    await page.waitForTimeout(400);
+    ok(await open1.count() === rows - 1 && await code.count() === 0 && await says(page) === 'Mitglieder in Süd, 1 Woche gültig' && await page.locator('.invite [role="radiogroup"]').count() > 0, 'invite, wide: withdrawn, its code is gone and the choice is there');
+    await sheet.getByRole('button', { name: 'QR-Code zeigen' }).click();
+    ok(await code.textContent() !== first, 'invite, wide: the next link is a new one');
+    ok(errors.length === 0, `invite, wide: no errors: ${errors.join(' | ')}`);
+    await context.close();
+  }
+  // a Gruppenleitung hands out members and viewers of the own Gruppe only
   const lead = await open(390, 844, 'Gruppenleitung');
   await openInvite(lead.page);
-  const leadRoles = await lead.page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Rolle"] .list-headline').allTextContents();
-  ok(leadRoles.join('|') === 'Mitglied|Zuschauen', `invite: a Gruppenleitung offers only what it may hand out (${leadRoles.join('|')})`);
+  ok((await choices(lead.page, 'Wer')).join('|') === 'Mitglieder|Zuschauer' && await says(lead.page) === 'Mitglieder in Nord, 1 Woche gültig' && await lead.page.getByRole('radiogroup', { name: 'Wohin' }).count() === 0, `invite: a Gruppenleitung offers only what it may hand out, and one place is no choice (${await choices(lead.page, 'Wer')}, ${await says(lead.page)})`);
   await lead.context.close();
+  // a member hands on the link to a Lauf that lets people in
+  const member = await open(390, 844, 'Mitglied');
+  await member.context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await member.page.evaluate(() => { delete Navigator.prototype.share; });
+  await member.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await member.page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
+  await member.page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
+  await member.page.waitForTimeout(600);
+  ok(/#code=/.test(await member.page.evaluate(() => navigator.clipboard.readText())), 'invite: a member hands on the link to a Lauf');
+  await member.context.close();
 }
 
 // 18. diagnostics (FEATURES.md P1, as v5): from the settings; what is wrong in words first; the parts (engine, sync, network, map, marking)
@@ -1993,10 +2069,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
   await page.locator('.start-place', { hasText: 'Team' }).click();
   await page.locator('.page').getByRole('button', { name: 'Einladen' }).click();
-  await page.getByRole('button', { name: 'Code erstellen' }).click();
+  await page.getByRole('button', { name: 'QR-Code zeigen' }).click();
   const shown = page.getByRole('img', { name: 'QR-Code der Einladung' });
   await shown.waitFor();
-  const code = (await page.locator('.invite-made .invite-code').textContent()).trim();
+  const code = (await page.locator('.invite-code').textContent()).trim();
   await shot(page, 'invite-qr');
   const own = await shown.evaluate((svg) => ({ side: svg.viewBox.baseVal.width, path: svg.querySelector('path').getAttribute('d') }));
   const seen = (code) => page.evaluate((code) => {
@@ -2266,6 +2342,8 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const line = await page.evaluate(() => ({ stand: document.querySelector('.bilanz-zahl').textContent, plus: [...document.querySelectorAll('.zeit-plus')].map((e) => e.textContent) }));
   const sum = line.plus.reduce((a, p) => a + (p.startsWith('+') ? parseInt(p.slice(1), 10) : 0), 0);
   ok(line.plus.length === 5 && sum === parseInt(line.stand, 10) && sum > 0, `bilanz ${persona}: the shares add up to the number on top (${line.plus.join(' ')} = ${line.stand})`);
+  const size = await page.locator('.bilanz-von').textContent();
+  ok(/[\d,]+\s(k?m) Straßen · [\d,]+\s(ha|km²)$/.test(size), `bilanz ${persona}: how many streets and how much ground (${size})`);
   await page.locator('.zeit').nth(1).click();
   ok(await page.locator('.lauf-sheet').waitFor({ timeout: 4000 }).then(() => true, () => false), `bilanz ${persona}: a point opens its Lauf`);
   if (lead) {
@@ -2465,6 +2543,207 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.waitForSelector('.bench');
   ok(await back() > 0 && thread() !== old, 'lost: a Gebiet that was only being opened opens all the same');
   ok(errors.length === 0, `lost: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 31. „Grün wächst“: how far every Gebiet is, by the green of its area and a sign. In the city of a hundred Gebiete, where nobody else works:
+//     the numbers are those of the list, no sign covers another, nothing is sent while nothing happens, and a mark moves one Gebiet only
+{
+  const { context, page, errors } = await open(1280, 900, 'Leitung der Aktion', false, { city: true });
+  await page.waitForFunction(() => window.__fmMap.getLayer('signs') && window.__fmMap.getFeatureState({ source: 'fm-areas', id: 'stadt-0' }).p !== undefined);
+  const seen = await page.evaluate(() => {
+    const m = window.__fmMap;
+    const rows = Object.fromEntries([...document.querySelectorAll('.panel .list-item')].map((r) => [r.querySelector('.list-headline').textContent, Number(r.textContent.match(/(\d+) % fertig/)?.[1])]));
+    const signs = Object.fromEntries(m.getSource('fm-signs').serialize().data.features.map((f) => [f.properties.key, f.properties.icon]));
+    return Array.from({ length: 100 }, (_, n) => ({ list: rows[`Stadt ${n + 1}`], green: m.getFeatureState({ source: 'fm-areas', id: `stadt-${n}` }).p, sign: signs[`stadt-${n}`] }));
+  });
+  ok(seen.every((g) => g.list === g.green && g.sign === `fm-sign-${g.list}`) && new Set(seen.map((g) => g.list)).size > 5, `green: all 100 Gebiete have the percent of the list as green and sign (${seen.filter((g) => g.list === g.green).length})`);
+  // the signs on screen at three distances: none covers another, and there are some
+  const box = await page.evaluate(() => {
+    const at = window.__fmMap.getSource('fm-areas').serialize().data.features.flatMap((f) => f.geometry.coordinates[0]);
+    const mid = (i) => (Math.min(...at.map((p) => p[i])) + Math.max(...at.map((p) => p[i]))) / 2;
+    return [mid(0), mid(1)];
+  });
+  const counts = {};
+  for (const zoom of [10.5, 11, 11.7, 13]) {
+    await page.evaluate(([center, zoom]) => window.__fmMap.jumpTo({ center, zoom }), [box, zoom]);
+    await page.waitForTimeout(500);
+    const signs = await page.evaluate(() => {
+      const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+      return [...new Map(m.queryRenderedFeatures({ layers: ['signs'] }).map((f) => [f.properties.key, f])).values()].map((f) => {
+        const p = m.project(f.geometry.coordinates); const { data, pixelRatio } = m.getImage(f.properties.icon);
+        return { x: p.x, y: p.y, w: data.width / pixelRatio, h: data.height / pixelRatio, on: p.x > 0 && p.x < c.width && p.y > 0 && p.y < c.height };
+      });
+    });
+    const covered = signs.filter((a, i) => signs.some((b, k) => k > i && Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2)).length;
+    ok(covered === 0, `green: at zoom ${zoom} no sign covers another (${signs.length} signs, ${covered} covered)`);
+    counts[zoom] = signs.length;
+  }
+  ok(counts[10.5] === 0 && counts[11] >= 20 && counts[11.7] >= 45, `green: too far out the green alone, then the signs (${JSON.stringify(counts)})`);
+  await page.evaluate((center) => window.__fmMap.jumpTo({ center, zoom: 11.7 }), box);
+  await shot(page, 'green-1280');
+  await page.waitForTimeout(600);
+
+  // everything the map is told from here on
+  await page.evaluate(() => {
+    const m = window.__fmMap; const told = window.__told = { data: [], one: [], state: [], frames: 0 };
+    for (const id of ['fm-areas', 'fm-signs']) {
+      const s = m.getSource(id); const [all, one] = [s.setData, s.updateData];
+      s.setData = function (...a) { told.data.push(id); return all.apply(this, a); };
+      s.updateData = function (d) { told.one.push(...d.update.map((u) => `${id} ${u.id}`)); return one.call(this, d); };
+    }
+    const state = m.setFeatureState;
+    m.setFeatureState = function (f, v) { if (f.source !== 'fm-field') told.state.push([f.source, f.id, v]); return state.call(this, f, v); };
+    m.on('render', () => { told.frames++; });
+  });
+  const told = () => page.evaluate(() => { const t = structuredClone(window.__told); Object.assign(window.__told, { data: [], one: [], state: [], frames: 0 }); return t; });
+  await page.waitForTimeout(3500);
+  const idle = await told();
+  ok(!idle.data.length && !idle.one.length && !idle.state.length && idle.frames === 0, `green: untouched for 3.5 s the map is told nothing and draws nothing (${JSON.stringify(idle)})`);
+
+  // open a Gebiet: the two sources are told which, nothing is put on the map anew; close in its green and sign make way for its houses
+  await page.evaluate(() => { const m = window.__fmMap; m.jumpTo({ center: m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === 'stadt-45').geometry.coordinates, zoom: 14 }); });
+  await page.waitForTimeout(400);
+  const [x, y] = await page.evaluate(() => { const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const p = m.project(m.getCenter()); return [c.x + p.x + 6, c.y + p.y + 30]; });
+  await page.mouse.click(x, y);
+  await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
+  await page.waitForFunction(() => window.__field.all('dots').length > 0, null, { timeout: 30000 });
+  await page.waitForTimeout(1200);
+  const opened = await told();
+  ok(!opened.data.length && !opened.one.length && opened.state.every(([, id, v]) => id === 'stadt-45' && v.on === true) && opened.state.length === 2, `green: opening a Gebiet only says which (${JSON.stringify({ ...opened, frames: 0 })})`);
+  const strength = await page.evaluate(() => Object.fromEntries(window.__fmMap.queryRenderedFeatures({ layers: ['areas-fill'] }).map((f) => [f.properties.key, f.layer.paint['fill-opacity']])));
+  ok(strength['stadt-45'] < 0.1 && strength['stadt-44'] > 0.1, `green: the green of the opened Gebiet makes way for its houses (${strength['stadt-45']}, beside it ${strength['stadt-44']})`);
+  // is the sign to be seen? how much of the place where it stands is its white
+  const white = async (key) => {
+    const [px, py] = await page.evaluate((key) => { const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const p = m.project(m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === key).geometry.coordinates); return [c.x + p.x, c.y + p.y]; }, key);
+    const png = (await page.screenshot({ clip: { x: px - 16, y: py - 8, width: 32, height: 16 } })).toString('base64');
+    return page.evaluate(async (png) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))])); const g = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      g.drawImage(image, 0, 0); const d = g.getImageData(0, 0, image.width, image.height).data; let n = 0;
+      for (let i = 0; i < d.length; i += 4) n += d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255;
+      return Math.round((n / (d.length / 4)) * 100);
+    }, png);
+  };
+  const signs = [await white('stadt-45'), await white('stadt-55')];
+  ok(signs[0] < 10 && signs[1] > 30, `green: and so does its sign (white where it stands: ${signs[0]} %, on the next one ${signs[1]} %)`);
+
+  // a loop of the lasso around many houses: that Gebiet alone, its sign alone
+  const was = await page.evaluate(() => window.__fmMap.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p);
+  await page.keyboard.press('l');
+  const [mx, my] = await page.evaluate(() => { const c = window.__fmMap.getCanvas().getBoundingClientRect(); return [c.x + c.width / 2, c.y + c.height / 2]; });
+  const loop = Array.from({ length: 24 }, (_, i) => [mx + 70 * Math.cos((i / 23) * 2 * Math.PI), my + 70 * Math.sin((i / 23) * 2 * Math.PI)]);
+  await page.mouse.move(...loop[0]);
+  await page.mouse.down();
+  for (const p of loop.slice(1)) await page.mouse.move(...p);
+  await page.mouse.up();
+  await page.waitForFunction((p) => window.__fmMap.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p > p, was, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  const marked = await told();
+  const now = await page.evaluate(() => { const m = window.__fmMap; return { p: m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p, sign: m.getSource('fm-signs').serialize().data.features.find((f) => f.properties.key === 'stadt-45').properties.icon }; });
+  ok(now.p > was && now.sign === `fm-sign-${now.p}`, `green: marks make it greener and its sign says so (${was} -> ${JSON.stringify(now)})`);
+  ok(!marked.data.length && marked.one.length === 1 && marked.one[0] === 'fm-signs stadt-45' && marked.state.length === 1 && marked.state[0][1] === 'stadt-45', `green: many marks at once tell the map of one Gebiet, once (${JSON.stringify({ ...marked, frames: 0 })})`);
+
+  // another colour scheme: everything is there again
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const back = await page.waitForFunction((p) => { const m = window.__fmMap; return m.getSource('fm-signs') && m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p === p && m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).on && m.hasImage(`fm-sign-${p}`); }, now.p, { timeout: 8000 }).then(() => true, () => false);
+  ok(back, 'green: in the other colour scheme every Gebiet has its green and sign again');
+  ok(errors.length === 0, `green: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 32. how far the others are is no secret: a member has the number of every Gebiet, also of another Gruppe's
+{
+  const { context, page, errors } = await open(360, 740, 'Mitglied');
+  const of = () => page.evaluate(() => Object.fromEntries(window.__fmMap.getSource('fm-signs').serialize().data.features.map((f) => [f.properties.key, [f.properties.icon, window.__fmMap.getFeatureState({ source: 'fm-areas', id: f.properties.key }).p]])));
+  const all = await of();
+  ok(/^fm-sign-\d+$/.test(all.nordstadt[0]) && all.nordstadt[1] > 0, `green: the own Gruppe has its number (${all.nordstadt})`);
+  ok(/^fm-sign-\d+$/.test(all.suedviertel[0]) && all.suedviertel[1] !== null, `green: so has another Gruppe (${all.suedviertel})`);
+  ok(errors.length === 0, `green, member: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 33. a collecting area says how far it is until it is collected in parts: from then on they say it, and it keeps nothing of its green
+{
+  const { context, page, errors } = await open(1280, 900, 'Leitung der Aktion');
+  const [x, y] = await page.evaluate(() => {
+    const m = window.__fmMap; const all = m.getSource('fm-areas').serialize().data.features.flatMap((f) => f.geometry.coordinates[0]);
+    const [w, e, s] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1]))];
+    m.jumpTo({ center: [(w + e) / 2, s], zoom: 15 });
+    const c = m.getCanvas().getBoundingClientRect();
+    return [c.x + c.width / 2, c.y + c.height / 2 + 30];
+  });
+  const draw = async (at, side, name) => {
+    await page.waitForSelector('.bench .bench-count');
+    for (const [dx, dy] of [[0, 0], [side, 0], [side, side], [0, side]]) { await page.mouse.click(at[0] + dx, at[1] + dy); await page.waitForTimeout(150); }
+    await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+    await page.getByLabel('Name des Gebiets').fill(name);
+  };
+  // what the map holds of a Gebiet: its percent, and whether it has a sign
+  const of = (name) => page.evaluate((name) => {
+    const m = window.__fmMap; const f = m.getSource('fm-areas').serialize().data.features.map((f) => f.properties.key).find((k) => k.startsWith(name));
+    return f && { p: m.getFeatureState({ source: 'fm-areas', id: f }).p ?? null, sign: m.getSource('fm-signs').serialize().data.features.some((s) => s.properties.key === f) };
+  }, name);
+  const until = async (name, fits) => { let is; for (let i = 0; i < 80 && !fits(is = await of(name)); i++) await page.waitForTimeout(100); return is; };
+  await drawNew(page);
+  await draw([x, y], 200, 'Sammelwest');
+  await page.getByRole('radio', { name: 'Abholen' }).click();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  const whole = await until('sammelwest', (g) => g?.p !== null && g?.p !== undefined);
+  ok(whole?.p === 0 && whole.sign, `green: a collecting area without parts says how far it is (${JSON.stringify(whole)})`);
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await page.locator('.bench').waitFor({ state: 'detached' });
+  await page.locator('.list-item', { hasText: 'Sammelwest' }).first().click();
+  await page.getByRole('button', { name: 'Teilgebiet zeichnen' }).click();
+  await page.waitForTimeout(800);
+  const at = await page.evaluate(() => {
+    const m = window.__fmMap; const f = m.getSource('fm-areas').serialize().data.features.find((f) => f.properties.key.startsWith('sammelwest'));
+    const c = m.getCanvas().getBoundingClientRect(); const ps = f.geometry.coordinates[0].map((p) => m.project(p));
+    return [c.x + (Math.min(...ps.map((p) => p.x)) + Math.max(...ps.map((p) => p.x))) / 2 - 30, c.y + (Math.min(...ps.map((p) => p.y)) + Math.max(...ps.map((p) => p.y))) / 2 - 30];
+  });
+  await draw(at, 60, 'Teilwest');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  const part = await until('teilwest', (g) => g?.sign);
+  const main = await of('sammelwest');
+  ok(part?.sign && main.p === null && !main.sign, `green: collected in parts, it has neither green nor sign left (${JSON.stringify(main)}, its part ${JSON.stringify(part)})`);
+  ok(errors.length === 0, `green, parts: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 34. the search knows the Gebiete as they are (FEATURES.md N1), with nothing else going on that would bring it up to date: its addresses
+//     are there with the first text put in, and go with a Gebiet that is renamed or deleted
+{
+  const { context, page, errors } = await open(1280, 800, 'Leitung der Aktion', false, { alone: true });
+  const search = page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+  const found = async (text) => {
+    await search.click();
+    await search.fill(text);
+    await page.waitForTimeout(400);
+    return page.locator('.search-results .list-item').allTextContents();
+  };
+  await search.click();
+  await page.waitForFunction(() => { const e = JSON.parse(window.__fmDiag()).probes.engine; return e.gebiete_held >= 7 && e.being_made === 0; }, null, { timeout: 30000 });
+  await page.waitForTimeout(1000);
+  const first = await found('Mühlenweg');
+  ok(first.length === 8 && first.every((r) => r.includes('Mühlenweg')), `search: addresses with the first text put in (${first.length})`);
+  const inSouth = await found('Südviertel 1');
+  ok(inSouth.length > 1 && inSouth.every((r) => r.includes('Südviertel')), `search: addresses by the name of their Gebiet (${inSouth.slice(0, 3).join(' | ')})`);
+  const manage = async (gebiet, what) => {
+    await found(gebiet);
+    await page.locator('.search-results').getByRole('button', { name: new RegExp(`^${gebiet}`) }).first().click();
+    await page.locator('ul[aria-label="Verwalten"]').getByRole('button', { name: what }).click();
+    await page.locator('.dialog.open').waitFor();
+  };
+  await manage('Südviertel', 'Umbenennen');
+  await page.locator('.dialog.open input').fill('Zuckerdorf');
+  await page.locator('.dialog.open').getByRole('button', { name: 'Speichern' }).click();
+  await page.waitForTimeout(500);
+  ok((await found('Südviertel 1')).length === 0 && (await found('Zuckerdorf 1')).length > 1, 'search: a renamed Gebiet is found by its new name only');
+  await manage('Zuckerdorf', 'Löschen');
+  await page.locator('.dialog.open').getByRole('button', { name: 'Löschen' }).click();
+  await page.waitForTimeout(500);
+  const gone = await found('Zuckerdorf 1');
+  ok(gone.length === 0, `search: no address of a deleted Gebiet (${gone.slice(0, 3).join(' | ')})`);
+  ok(errors.length === 0, `search: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

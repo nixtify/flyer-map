@@ -1,4 +1,6 @@
 mod support;
+use fm_directory::directory::audit;
+use futures::executor::block_on;
 use serde_json::json;
 use support::*;
 
@@ -11,6 +13,8 @@ fn signing_in_with_a_password_and_the_brake() {
     assert_eq!(ok.status, 200);
     let cookie = ok.cookie.unwrap();
     assert_eq!(w.get("/v6/me", &cookie).json["person"]["handle"], "anna");
+    let log = block_on(audit::list_by_actor(&w.app.db, &w.who(&cookie), None, 1)).unwrap();
+    assert_eq!((log[0].action.as_str(), log[0].detail.as_deref()), ("session.open", Some("password")));
     // wrong password and unknown name look the same
     assert_eq!(w.post("/v6/session/password", body("wrong wrong wrong"), None).code(), "invalid_credentials");
     assert_eq!(w.post("/v6/session/password", json!({ "handle": "nobody", "password": "wrong wrong wrong" }), None).code(), "invalid_credentials");
