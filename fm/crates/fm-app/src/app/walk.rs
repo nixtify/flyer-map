@@ -44,16 +44,8 @@ impl Plan {
             Stand::Apart => "Nicht verbunden: anderen Punkt wählen".into(),
             Stand::Ready if self.streets == 0 => houses,
             // the pieces are ten metres each: how long the way is says more than how many pieces it has
-            Stand::Ready => format!("{houses} · {}", metres(self.metres)),
+            Stand::Ready => format!("{houses} · {}", crate::model::words::metres(self.metres)),
         }
-    }
-}
-
-fn metres(m: f64) -> String {
-    if m >= 1000.0 {
-        format!("{:.1} km", m / 1000.0).replace('.', ",")
-    } else {
-        format!("{} m", (m / 10.0).round() as u32 * 10)
     }
 }
 
