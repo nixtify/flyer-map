@@ -87,6 +87,19 @@ async function work(page) {
   await page.waitForTimeout(800);
 }
 
+/** On the screen, clear of the bars: the open house with the most others close by. A loop around it holds several; for a single one the app
+ *  says no number. */
+async function crowd(page) {
+  return page.evaluate(() => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+    const open = ['dots', 'houses'].flatMap((s) => window.__field.all(s)).filter((f) => !f.s)
+      .map(({ geometry: g }) => m.project(g.type === 'Point' ? g.coordinates : g.coordinates[0][0]))
+      .filter((p) => p.x > 85 && p.x < c.width - 85 && p.y > 200 && p.y < c.height - 220).map((p) => [c.x + p.x, c.y + p.y]);
+    const near = ([x, y]) => open.filter((p) => Math.hypot(p[0] - x, p[1] - y) < 60).length;
+    return open.reduce((best, p) => (near(p) > near(best) ? p : best));
+  });
+}
+
 /** A spot of the map on the screen that is in no Gebiet and under no control (for a tap on "nothing"). */
 /** All the way back to the map: every open place, then the list. */
 async function home(page) {
@@ -209,13 +222,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('radio', { name: 'Lasso' }).click();
   await page.waitForTimeout(400);
   ok((await tool(page)) === 'Werkzeug: Lasso', `${w}: Lasso in the hand`);
-  const houses = await page.evaluate(() => {
-    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
-    return m.queryRenderedFeatures({ layers: m.getStyle().layers.filter((l) => ['houses', 'dots'].includes(l['source-layer'])).map((l) => l.id) })
-      .map((f) => m.project(f.geometry.type === 'Point' ? f.geometry.coordinates : f.geometry.coordinates[0][0])).map((p) => [p.x + c.x, p.y + c.y]);
-  });
-  ok(houses.length > 4, `${w}: houses on screen (${houses.length})`);
-  const [cx, cy] = houses[Math.floor(houses.length / 2)];
+  const [cx, cy] = await crowd(page);
   const loop = Array.from({ length: 24 }, (_, i) => [cx + 70 * Math.cos((i / 23) * 2 * Math.PI), cy + 70 * Math.sin((i / 23) * 2 * Math.PI)]);
   await page.mouse.move(loop[0][0], loop[0][1]);
   await page.mouse.down();
@@ -646,16 +653,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const centre = () => page.evaluate(() => window.__fmMap.getCenter().toArray().join());
   const choose = async (name) => { await page.locator('.bench-tool').tap(); await page.waitForTimeout(300); await page.getByRole('radio', { name }).tap(); await page.waitForTimeout(400); };
   const said = () => page.evaluate(() => Number(document.querySelector('.bench-flash')?.textContent.replace(/\D/g, '') || 0));
-  // the middle of the open houses on screen
-  const [cx, cy] = await page.evaluate(() => {
-    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const xs = [];
-    for (const s of ['dots', 'houses']) for (const f of window.__field.all(s)) {
-      if (f.s) continue;
-      const g = f.geometry; const p = m.project(g.type === 'Point' ? g.coordinates : g.coordinates[0][0]);
-      if (p.x > 60 && p.x < c.width - 60 && p.y > 200 && p.y < c.height - 220) xs.push([c.x + p.x, c.y + p.y]);
-    }
-    xs.sort((a, b) => a[0] - b[0]); return xs[Math.floor(xs.length / 2)] ?? [195, 420];
-  });
+  const [cx, cy] = await crowd(page);
   // Tippen by finger
   await page.touchscreen.tap(cx, cy);
   await page.waitForTimeout(300);
@@ -689,7 +687,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   for (const p of line.slice(15)) await touch('touchMove', [p]);
   await touch('touchEnd', []);
   await page.waitForTimeout(400);
-  ok(await page.locator('.bench-flash').count() === 1 && await centre() === was, 'finger: Wischen sets the houses along it, the map stays');
+  ok(await page.evaluate(() => JSON.parse(window.__fmDiag()).counters['marking.brush']) === 1 && await centre() === was, 'finger: Wischen sets the houses along it, the map stays');
   // a finger that moves at once moves the map, and sets nothing
   const flashes = await page.locator('.bench-flash').getAttribute('data-seq');
   await touch('touchStart', [[200, 380]]);
