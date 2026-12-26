@@ -356,9 +356,9 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     const box = document.querySelector('.menu-tiles'), all = [...document.querySelectorAll('.tile')].map((t) => t.getBoundingClientRect()), inner = document.querySelector('.tiles').getBoundingClientRect();
     const rows = Object.values(Object.groupBy(all, (r) => Math.round(r.top)));
     return { full: rows.every((r) => Math.abs(Math.min(...r.map((x) => x.left)) - inner.left) < 1 && Math.abs(Math.max(...r.map((x) => x.right)) - inner.right) < 1),
-      first: all[0].width / all[1].width, fits: box.scrollHeight <= box.clientHeight + 1, top: box.getBoundingClientRect().top, bottom: box.getBoundingClientRect().bottom };
+      first: rows[1].length === 3 && Math.abs(all[0].right - rows[1][1].right) < 1, fits: box.scrollHeight <= box.clientHeight + 1, top: box.getBoundingClientRect().top, bottom: box.getBoundingClientRect().bottom };
   });
-  ok(grid.full && grid.first > 1.9 && grid.fits, `way: the tiles fill their rows, the first twice as wide, nothing to scroll (${JSON.stringify(grid)})`);
+  ok(grid.full && grid.first && grid.fits, `way: the tiles fill their rows, the first as wide as two of three, nothing to scroll (${JSON.stringify(grid)})`);
   ok(grid.top > bar.b + 200 && grid.bottom < left.y, `way: the tiles stand over their button and leave the map in view (${Math.round(grid.top)} px)`);
   ok(await page.locator('.workbar .acts').count() === 0, 'way: the open menu has the bottom of the map to itself');
   await shot(page, 'way-menu');
