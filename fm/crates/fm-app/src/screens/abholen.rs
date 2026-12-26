@@ -103,7 +103,7 @@ pub fn Abholen(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     let draw_part = move |()| {
         let main = g.get_value();
         crate::app::actions::stop_working(core, ui);
-        ui.close();
+        ui.to_map();
         ui.part_of.set(Some(main.clone()));
         ui.drawing.set(Some(Vec::new()));
         crate::app::actions::show_gebiet(core, ui, &main);

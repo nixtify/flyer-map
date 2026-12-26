@@ -7,6 +7,7 @@
 //! says ([`Do`]): open the channel, send a frame, fetch a page, store bytes. The rules are `fm_domain`, the same code the server runs.
 mod before;
 mod device;
+mod gather;
 mod pending;
 mod presence;
 mod stored;

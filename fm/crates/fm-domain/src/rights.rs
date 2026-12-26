@@ -37,7 +37,11 @@ pub fn effective(caller: &Caller, world: &World, org: &OrgId, aktion: &AktionId,
 /// Whoever may mark there anyway needs nothing. What their Gruppe has switched off is missing there too, but does not decide whether they are in: no
 /// switch changes what somebody sees.
 fn guest_from_the_aktion(caller: &Caller, world: &World, lauf: &Lauf, org: &OrgId, aktion: &AktionId, now: u64) -> Option<Grant> {
-    let gebiet = world.gebiet(&lauf.blatt.gebiet)?;
+    guest_there(caller, world, world.gebiet(&lauf.blatt.gebiet)?, lauf, org, aktion, now)
+}
+
+/// The same for the Gebiet as it is or was: also of one that was deleted.
+fn guest_there(caller: &Caller, world: &World, gebiet: &Gebiet, lauf: &Lauf, org: &OrgId, aktion: &AktionId, now: u64) -> Option<Grant> {
     let aufgabe = gebiet.aufgabe(&lauf.blatt)?;
     let there = Resource::gebiet(org, aktion, &gebiet.id, aufgabe, gebiet.zuteilung(aufgabe));
     if decide(&caller.access, now, Action::Mark, &there).is_allowed() {
@@ -201,11 +205,14 @@ impl<'a> Ctx<'a> {
     }
     /// Does the caller lose sight of something with this event, which they may not see (asked when [`Ctx::sees`] said no)? What their device holds of it
     /// must go.
-    pub fn loses(&self, event: &Event) -> bool {
+    pub fn loses(&self, world: &World, event: &Event) -> bool {
         match event {
             Event::GebietSet { moved, .. } => *moved,
-            // (of one that is new nobody holds anything)
-            Event::LaufSet { lauf, moved } => *moved && lauf.rev > 1 && self.overview(),
+            // (of one that is new nobody holds anything; one that had ended was seen by whoever reads the sheet, also without the overview)
+            Event::LaufSet { lauf, moved } => {
+                let reads = || world.gebiet(&lauf.blatt.gebiet).is_some_and(|g| self.may_in(Action::Read, g, &lauf.blatt));
+                *moved && lauf.rev > 1 && (self.overview() || reads())
+            }
             _ => false,
         }
     }
@@ -213,10 +220,10 @@ impl<'a> Ctx<'a> {
     pub fn comes_or_goes(&self, caller: &Caller, world: &World, event: &Event) -> bool {
         match event {
             Event::LaufSet { lauf, moved: true } | Event::LaufEnded { lauf } => {
-                let from_elsewhere = || guest_from_the_aktion(caller, world, lauf, self.org, self.aktion, self.now).is_some();
-                // deleted since: who had come from elsewhere can no longer be told from it, nor do they hear that it was deleted
-                let gone = || world.gebiet(&lauf.blatt.gebiet).is_none() && !self.sees_lauf(world, lauf);
-                self.joined(caller, &lauf.id) || (lauf.join == Join::Alle && (from_elsewhere() || gone()))
+                // (a Gebiet that is deleted takes its Läufe along)
+                let gebiet = world.gebiete.get(&lauf.blatt.gebiet).map(|held| &held.value);
+                let from_elsewhere = || gebiet.is_some_and(|g| guest_there(caller, world, g, lauf, self.org, self.aktion, self.now).is_some());
+                self.joined(caller, &lauf.id) || (lauf.join == Join::Alle && from_elsewhere())
             }
             _ => false,
         }

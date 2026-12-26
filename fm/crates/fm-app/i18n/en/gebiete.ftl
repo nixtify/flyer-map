@@ -3,7 +3,6 @@
 gebiete-durchsuchen = Search { $liste }
 gebiete-filter-leeren = Clear filter
 gebiete-liste-schliessen = Close list
-gebiete-zur-karte = Back to the map
 gebiete-ohne-gruppe = No group, and collecting
 gebiete-fertig = { $haeuser } · { $prozent } % done
 gebiete-zeichnen = Draw area

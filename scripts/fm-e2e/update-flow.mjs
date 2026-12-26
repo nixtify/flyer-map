@@ -60,10 +60,10 @@ const work = async (starts = false) => {
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
   await page.locator('.page .list-item:has-text("Nordstadt")').click();
   // the first time nobody is out yet: a Lauf is started; after that the person goes on with it
-  const start = page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' });
+  const start = page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf starten' });
   if (starts) {
     await start.click();
-    await page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
+    await page.locator(':is(.sheet.open, .shell ~ .page) .title-s:has-text("Wer darf mitmachen?")').waitFor();
     await start.click();
   } else await page.getByText('Hier verteilen').click();
   await page.waitForFunction(() => window.__field.all('houses').length > 20);
@@ -140,8 +140,8 @@ ok(!(await offered.isVisible()), 'with nobody at work the app changes by itself 
 
 // 5b. looked for by hand, in the settings: the newest is said to be the newest, without a server it says so, a build that does not arrive whole too,
 // and a newer one is offered at once although the settings are open
-const settings = async () => { await page.getByRole('button', { name: 'Konto und Einstellungen' }).click(); await page.locator('.sheet.open').waitFor(); };
-const search = () => page.locator('.sheet.open').getByRole('button', { name: 'Nach Updates suchen' }).click();
+const settings = async () => { await page.getByRole('button', { name: 'Konto und Einstellungen' }).click(); await page.locator(':is(.sheet.open, .shell ~ .page)').waitFor(); };
+const search = () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Nach Updates suchen' }).click();
 const says = (words) => page.getByText(words, { exact: true }).first().isVisible();
 await settings();
 await search();

@@ -55,7 +55,7 @@ pub fn work_in(core: Core, ui: Ui, gebiet: &GebietId) {
 
 /// Into the Gebiet, marking; out with this Lauf, or with none (then only to look, where it takes a Lauf to mark).
 pub fn go_out(core: Core, ui: Ui, gebiet: &GebietId, lauf: Option<LaufId>) {
-    ui.close();
+    ui.to_map();
     core.join_lauf(lauf);
     work_in(core, ui, gebiet);
 }
@@ -191,7 +191,6 @@ pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
             match (&hit, tool) {
                 (Hit::House(h), Tool::Look) => {
                     let key = ground.field.houses[*h as usize].key.clone();
-                    ui.selected.set(Some(key.clone()));
                     ui.show(Place::House(gebiet, key));
                     return;
                 }
@@ -230,7 +229,7 @@ pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
     match gebiet_at(core, at) {
         Some(g) if ui.working.get_untracked().as_ref() != Some(&g) => {
             ui.bare.set(false);
-            ui.show(Place::Gebiet(g));
+            ui.enter(Place::Gebiet(g));
         }
         Some(_) => {}
         // an empty spot: an open sheet closes; with nothing open and nothing being worked on, the floating things go away or come back
