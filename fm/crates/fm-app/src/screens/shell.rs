@@ -2,6 +2,7 @@
 //! place (each a page of its own, FEATURES.md N) and one button at the bottom; a desktop a navigation rail, a list panel that stays, the map,
 //! and details in a column at the end. One sheet at a time, at the object it is about.
 use super::{
+    beitreten::einladen::{Einladen, EinladenQr},
     bench::{Bench, DrawBench},
     bilanz::{Auswertung, Fortschritt, Zeitleiste},
     controls::Rail,
@@ -59,7 +60,7 @@ fn title(core: Core, place: &Place) -> String {
         Place::Gruppe(g) => {
             core.read(|i| i.device.world().gruppe(g).map(|x| t().navigation_gruppe_name(&x.name))).flatten().unwrap_or_else(|| t().navigation_gruppe())
         }
-        Place::Invite => t().allgemein_einladen(),
+        Place::Invite | Place::InviteQr => t().allgemein_einladen(),
         Place::SaveDrawing => t().navigation_neues_gebiet(),
         Place::Fortschritt => t().bilanz_fortschritt(),
         Place::Verlauf(blatt) => {
@@ -81,7 +82,8 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
         Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
         Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
-        Place::Invite => view! { <crate::screens::access::InviteSheet core=core ui=ui /> }.into_any(),
+        Place::Invite => view! { <Einladen core=core ui=ui /> }.into_any(),
+        Place::InviteQr => view! { <EinladenQr core=core ui=ui /> }.into_any(),
         Place::SaveDrawing => view! { <SaveDrawing core=core ui=ui /> }.into_any(),
         Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
         Place::Fortschritt => view! { <Fortschritt core=core ui=ui /> }.into_any(),
@@ -94,6 +96,7 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
 pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     // a new outline of a Gebiet ends with the drawing (P4)
     crate::app::reshape::watch(ui);
+    crate::app::inviting::watch(ui);
     // the screen stays on while marking, as long as that is wanted (P1, as v5)
     Effect::new(move |_| crate::platform::keep_awake(ui.awake.get() && ui.working.with(Option::is_some)));
     // diagnose mode (`?diag=1` or kept on): the readout on the map, and with `?diag=1` the panel once at the start (as v5)

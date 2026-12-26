@@ -35,7 +35,7 @@ function audit() {
   const controls = 'button, summary, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
   // §1.3: nothing runs out of the screen sideways
   if (document.scrollingElement.scrollWidth > innerWidth + 1) out.push(`page wider than the screen (${document.scrollingElement.scrollWidth} > ${innerWidth})`);
-  for (const el of document.querySelectorAll(':is(.sheet.open, .shell ~ .page), .sheet.open .sheet-body, .page, .page-scroll, .dialog.open, .panel')) {
+  for (const el of document.querySelectorAll(':is(.sheet.open, .shell ~ .page), .sheet.open .sheet-body, .page, .page-scroll, .dialog.open, .panel, .invite-tile')) {
     if (seen(el) && el.scrollWidth > el.clientWidth + 1) out.push(`${name(el)} wider than itself (${el.scrollWidth} > ${el.clientWidth})`);
   }
   // §1.1, §1.2: a row of controls never wraps
@@ -81,6 +81,10 @@ function audit() {
     if (!seen(el) || el.closest('.maplibregl-ctrl, .diag-log, [aria-hidden="true"]') || el.matches('input[type="color"]')) continue;
     // a field is tapped on its whole box (the search bar), not on its line of text
     const r = (el.matches('input, select') ? el.closest('.searchbar, .field, .select-field, label') ?? el : el).getBoundingClientRect();
+    // past the left edge, and not because its row was scrolled there: nothing brings it back
+    let row = el.parentElement;
+    while (row && !row.scrollLeft) row = row.parentElement;
+    if (r.left < -1 && !row && el.closest('.sheet.open, .page')) out.push(`${name(el)} is cut off at the left edge (${Math.round(r.left)} px)`);
     if (Math.min(r.width, r.height) < 39.5) out.push(`${name(el)} is ${Math.round(r.width)}×${Math.round(r.height)} px (too small to tap)`);
   }
   // a strip of tabs is not pressed together by what stands under it
@@ -92,6 +96,8 @@ function audit() {
     if (acts.length > 3) out.push(`${acts.length} actions in the corner (at most three)`);
     if (acts.filter((a) => a.classList.contains('main')).length > 1 || el.querySelector('.act.main.danger')) out.push('the filled action is not the one main one');
     const frame = el.closest('.page, .sheet, .panel');
+    const back = frame.querySelector(':scope > .page-back');
+    if (back && back.getBoundingClientRect().right > el.getBoundingClientRect().left) out.push('the actions lie on the way back');
     if (el.offsetParent !== frame) out.push(`the actions hang in ${name(el.offsetParent ?? document.body)}, not in the corner of their page`);
   }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -229,6 +235,17 @@ async function helpViews(page, tag, words) {
   for (let i = 0; i < 2; i++) { await sheet.getByRole('button', { name: words.back, exact: true }).click(); await page.waitForTimeout(250); }
 }
 
+// inviting on the smallest screen, and with large letters on a common one: two tiles beside each other instead of four, nothing cut off
+for (const [width, height, letters] of [[320, 568, 16], [360, 780, 24], [320, 640, 24], [568, 320, 16], [780, 360, 16]]) {
+  const { context, page } = await open(width, height, 'Leitung der Aktion', false);
+  await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, letters);
+  const tag = `${width}, letters ${letters}`;
+  await place(page, 'Team');
+  await step(page, `${tag} invite`, () => page.locator('.page').getByRole('button', { name: 'Einladen' }).click());
+  await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'QR-Code zeigen' }).click());
+  await context.close();
+}
+
 // ONLY=360 checks one width, light only (for Gegenproben)
 const SIZES = process.env.ONLY ? [[Number(process.env.ONLY), 800]] : [[360, 780], [390, 844], [1280, 800]];
 for (const [width, height] of SIZES) {
@@ -244,8 +261,8 @@ for (const [width, height] of SIZES) {
         await step(page, `${tag} page ${label}`, () => place(page, label));
         if (label === 'Team') {
           await step(page, `${tag} invite`, () => page.locator('.page').getByRole('button', { name: 'Einladen' }).click());
-          await step(page, `${tag} invite lead`, () => page.getByRole('radio', { name: /^Gruppenleitung/ }).click());
-          await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'Code erstellen' }).click());
+          await step(page, `${tag} invite lead`, () => page.getByRole('radio', { name: 'Leitung' }).click());
+          await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'QR-Code zeigen' }).click());
           await close(page);
         }
         await page.getByRole('button', { name: 'Zurück' }).click({ timeout: 2000 }).catch(() => {});
