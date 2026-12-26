@@ -1,5 +1,5 @@
 //! Which sheets the screens need: the Gebiet worked in, an open page, the map that shows the houses of many. Each says when it begins and when
-//! it is through; the device lets a sheet go when nobody needs it any more. What is only looked at in passing does not go into the copy that
+//! it is through; the device lets a sheet go when nobody needs it any more and the server has what was marked in it. What is only looked at in passing does not go into the copy that
 //! outlives the app: an app that is killed says to nobody that it is through, and its sheets would stay for good.
 use super::Core;
 use fm_client::Do;

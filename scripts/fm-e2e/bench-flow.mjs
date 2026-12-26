@@ -3214,8 +3214,9 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   ok(many(await shown()) >= 2 && (await shown())[moved[0]] === after[moved[0]], 'all houses: done in the Gebiet, its houses stay with their marks');
   await eye(false).click();
   ok(many(await until((is) => many(is) === 0)) === 0 && await seen() === 0, 'all houses: switched off, the green is back');
-  const open2 = await page.evaluate(() => JSON.parse(window.__fmDiag()).probes);
-  ok(JSON.stringify(open2).includes('"sheets_open":0'), `all houses: and no marks are held any more`);
+  // (those of the Gebiet just worked in are held until the server has what was marked)
+  const let_go = await page.waitForFunction(() => JSON.stringify(JSON.parse(window.__fmDiag()).probes).includes('"sheets_open":0'), null, { timeout: 15000, polling: 1000 }).then(() => true, () => false);
+  ok(let_go, `all houses: and no marks are held any more`);
   await eye(true).click();
   ok(many(await until((is) => many(is) >= 2)) >= 2 && (await shown())[moved[0]] === after[moved[0]], 'all houses: on again, with the marks of now');
   await page.reload();

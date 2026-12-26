@@ -66,7 +66,12 @@ fn the_written_copy_is_the_copy_without_what_is_only_looked_at() {
     assert_eq!(texts(&rig), Some(vec!["Tor".to_string()]));
     assert_eq!(rig.device.notes(&blatt("b1")), None);
 
+    // (left with a mark that is still on its way)
+    rig.mark("a1", 1, Status::Completed);
+    let dos = rig.device.close(&blatt("a1"));
+    rig.run(dos);
     let base = rig.device.base();
+    assert!(base.leaving.contains(&blatt("a1")));
     let read = |keeps: fn(&fm_domain::BlattId) -> bool| -> fm_client::StoredBase {
         let text = serde_json::to_string(&base.keeping(keeps)).expect("written");
         serde_json::from_str(&text).expect("read again")

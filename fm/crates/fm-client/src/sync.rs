@@ -59,7 +59,7 @@ impl Device {
             Door::HandingIn { at } if now.saturating_sub(at) >= ASK_AGAIN_MS && now >= self.hold_until => return self.hand_in(now),
             _ => return Vec::new(),
         }
-        let mut out = Vec::new();
+        let mut out = self.let_settled_go();
         // a right ran out: what it let the person see goes, whether or not the server has anything to tell
         if self.link == Link::Live && !self.cut_right(now) {
             out.extend(self.ask_snapshot(now));
@@ -116,7 +116,11 @@ impl Device {
         self.online.clear();
         // from here on nothing more is done: it would never be sent
         self.me.access = AccessSet::default();
-        self.hand_in(now)
+        // nor is anything kept that was only held on for what is on its way
+        let left: Vec<_> = self.base.leaving.iter().cloned().collect();
+        let mut out: Vec<_> = left.iter().flat_map(|blatt| self.let_go(blatt)).collect();
+        out.extend(self.hand_in(now));
+        out
     }
 
     pub(crate) fn hand_in(&mut self, now: u64) -> Vec<Do> {
