@@ -274,6 +274,14 @@ impl Errands {
         self.left = None;
     }
 
+    /// Before anything happens in this tab: a note that does not lie there any more (`lies`) was taken, though the word of it is still on its way. Else
+    /// what is in it would be told once more, by the next note or by this tab when it leads, after the server may have said no to it.
+    pub fn catch_up(&mut self, device: &mut Device, lies: impl FnOnce(u64) -> bool) {
+        if let Some(n) = self.left.as_ref().map(|(n, _)| *n).filter(|n| !lies(*n)) {
+            self.taken(device, n);
+        }
+    }
+
     /// The leader took a note of this tab.
     pub fn taken(&mut self, device: &mut Device, n: u64) {
         self.since = None;

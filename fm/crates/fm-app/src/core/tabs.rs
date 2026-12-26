@@ -172,12 +172,14 @@ impl Remote {
     }
 }
 
-/// Before anything happens to the device: a tab that no longer leads steps back. `None`: what the
+/// Before anything happens to the device: a tab that no longer leads steps back, and one whose note was taken knows it. `None`: what the
 /// person kept here was taken off the device (they signed out in another tab).
 pub(super) fn look(inner: &mut Inner, core: Core, at: u64) -> Option<()> {
     let Inner { server: Server::Remote(r), device, .. } = inner else { return Some(()) };
-    let led = store::read_small(&r.key("who")).is_some();
+    let (led, notes) = (store::read_small(&r.key("who")).is_some(), r.key("note"));
     if let Some(seat) = r.seat.as_mut() {
+        let node = &seat.node;
+        seat.errands.catch_up(device, |n| store::read_small(&format!("{notes}/{node}-{n}")).is_some());
         seat.known |= led;
         if seat.known && !led {
             return None;
