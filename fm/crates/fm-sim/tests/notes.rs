@@ -1,6 +1,6 @@
 //! Who reads the notes of a Gebiet when helpers come and go. The big storms rarely hit the moment that counts, so this one is narrow: one phone, one
 //! Gebiet, twelve notes, and between them everything that can come too late: beats that are lost, crashes, sheets and snapshots still on the way.
-//! The wires are its own and not those of `Sim`: there every answer has a delay, here the dice say which one comes next, and that is what hits it.
+//! The wires are its own and not those of `Sim`: its steps are for a whole Aktion, and what counts here is coming and going at one Gebiet.
 use fm_aktion::{Aktion, Channel, Config as ServerConfig, Fault, MemJournal, Out, Read};
 use fm_client::{Config, Device, Do, StoredBase, StoredOutbox};
 use fm_domain::{BlattId, Body, Caller, Frame, Limits, NoteId, NoteIn, Reason, Sheet};
