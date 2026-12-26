@@ -277,8 +277,7 @@ impl Sim {
             self.beat = beat.no;
             for entry in beat.entries {
                 if let Event::MarkSet { blatt, key, op, lauf, .. } = entry.event {
-                    let put = self.counted.entry((blatt, key)).or_default().insert(op.clone(), lauf.clone());
-                    assert!(put.is_none_or(|before| before == lauf), "the mark {op} was put in one Lauf, and then in another");
+                    self.counted.entry((blatt, key)).or_default().insert(op, lauf);
                 }
             }
         }

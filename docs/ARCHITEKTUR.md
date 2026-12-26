@@ -151,8 +151,9 @@ Gerät (Browser)                                       Cloudflare
   Netz in zwei Läufen, kommt nur die letzte Markierung an. Lagen auf einem Haus schon fünf Schichten, ist vergessen, was darunter war. Ist ein Lauf gelöscht,
   können seine Gäste und die Helfer, die darin gesammelt haben, nichts mehr nachreichen. Hatte ein Gerät dem Sammel-Lauf ohne Netz eine eigene Kennung
   gegeben, zählt nach dem Löschen Eintreffendes ohne Lauf. „Gebiet fertig“ bleibt stehen, auch wenn der Lauf dazu
-  zurückgenommen oder gelöscht wird. Was vom Blatt ganz verschwunden ist, erkennt der Server nicht wieder: Kommt so eine Markierung noch einmal, nachdem die
-  Antwort darauf vergessen ist (`acks_kept`), zählt sie ohne Lauf, wenn dessen Ende inzwischen vor ihr liegt. Häuser, die vor Einführung der Schichten umgezogen sind, kennt ihr Lauf im neuen Gebiet nicht.
+  zurückgenommen oder gelöscht wird. Eine doppelt
+  zugestellte Markierung erkennt der Server an seinen letzten Antworten (`acks_kept`), danach nur noch, solange sie auf dem Blatt liegt. Ist sie dort
+  ersetzt oder mit ihrem Lauf gelöscht, kann sie ein zweites Mal ohne Lauf zählen. Häuser, die vor Einführung der Schichten umgezogen sind, kennt ihr Lauf im neuen Gebiet nicht.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein

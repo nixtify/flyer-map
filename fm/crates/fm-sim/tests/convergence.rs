@@ -3,6 +3,7 @@
 use fm_domain::{BlattId, Sheet, World};
 use fm_sim::Sim;
 use fm_testkit::*;
+use std::collections::BTreeSet;
 
 fn people() -> Vec<fm_domain::Caller> {
     // anna has two phones
@@ -53,6 +54,13 @@ fn run(seed: u64, steps: usize) -> Sim {
         let readable: Vec<BlattId> = sim.server.snapshot(&who, sim.now).map(|s| s.tallies.into_keys().collect()).unwrap_or_default();
         for g in &readable {
             assert_eq!(sim.phones[p].device.tally(g), sim.server.tally(g), "{name}: how far {g} is");
+        }
+    }
+    // no edit is in two Läufe, however often it came: it could be taken back in one and count in the other
+    for g in sim.server.world().gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| blatt).collect::<Vec<_>>() {
+        for (key, mark) in sim.true_sheet(&admin(), &g).unwrap_or_default().marks {
+            let ops: Vec<_> = mark.darunter.iter().map(|s| &s.op).chain([&mark.op]).collect();
+            assert_eq!(ops.iter().collect::<BTreeSet<_>>().len(), ops.len(), "seed {seed}: the marks on {key} in {g}: {mark:?}");
         }
     }
     // no edit a person saw take effect is lost: the server holds it, or something newer that came from elsewhere
