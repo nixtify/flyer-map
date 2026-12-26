@@ -215,7 +215,7 @@ await report(p);
 await form.locator('textarea').fill('Größere Schrift');
 await form.getByRole('radio', { name: 'Idee' }).click();
 await form.getByRole('button', { name: 'Senden' }).click();
-await p.locator('.snackbar.open').getByRole('button', { name: 'Ansehen' }).click();
+await p.locator('.snackbar.open').getByRole('button', { name: 'Zur Meldung' }).click();
 await p.unroute('**/v6/meldungen');
 is([await form.locator('textarea').inputValue(), await form.getByRole('radio', { name: 'Idee' }).getAttribute('aria-checked')], ['Größere Schrift', 'true'], 'refused: it is there again');
 await form.locator('textarea').fill('x'.repeat(950));

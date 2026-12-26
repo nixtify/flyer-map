@@ -64,7 +64,7 @@ meldung-spaet-abgelehnt = { $n ->
     [one] Eine wartende Meldung hat der Server nicht angenommen. Sie ist gelöscht.
    *[other] { $n } wartende Meldungen hat der Server nicht angenommen. Sie sind gelöscht.
 }
-meldung-ansehen = Ansehen
+meldung-ansehen = Zur Meldung
 # $n (Number) - wie viele Zeichen es sind
 # $hoechstens (Number) - wie viele es sein dürfen
 meldung-zeichen = { $n } von { $hoechstens } Zeichen

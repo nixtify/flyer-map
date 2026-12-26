@@ -56,7 +56,7 @@ meldung-spaet-abgelehnt = { $n ->
     [one] The server did not accept a waiting report. It is deleted.
    *[other] The server did not accept { $n } waiting reports. They are deleted.
 }
-meldung-ansehen = View
+meldung-ansehen = Show report
 meldung-zeichen = { $n } of { $hoechstens } characters
 meldung-in-aelteren-suchen = Search older ones
 meldung-zur-liste = To the list
