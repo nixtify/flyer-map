@@ -142,7 +142,6 @@ pub fn NotesSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                                         <span class="list-lead"><Icon name=if n.pin.is_some() { IconName::MapPin } else { n.flag.map_or(IconName::Message, flag_icon) } /></span>
                                         <button type="button" class="list-text state note-open" on:click=move |_| {
                                             if key.kind() == Some(EntityKind::House) {
-                                                ui.selected.set(Some(key.clone()));
                                                 ui.show(Place::House(gid.clone(), key.clone()));
                                             }
                                         }>
