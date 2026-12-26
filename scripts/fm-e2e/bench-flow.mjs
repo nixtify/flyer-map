@@ -1393,6 +1393,41 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
+// 19b. correcting an ended Lauf (FEATURES.md W7b): the Leitung gives it a name, takes it back (its houses are as before), lets it count again, and
+//      deletes it with what was marked in it.
+{
+  const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
+  const place = async (label) => { await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.locator('.start-place', { hasText: label }).click(); await page.waitForSelector('.page'); };
+  const ended = page.locator('ul[aria-label="Beendet"]');
+  const row = ended.locator('.list-item', { hasText: 'Südviertel' }).first();
+  const page2 = page.locator('.page').last();
+  await place('Läufe');
+  const houses = Number((await row.textContent()).match(/(\d+) (Haus|Häuser)$/)[1]);
+  const before = await ended.locator('.list-item').count();
+  await row.click();
+  await page.getByRole('button', { name: 'Lauf bearbeiten' }).click();
+  await page.getByLabel('Name').fill('Samstagsrunde');
+  await page.getByRole('switch', { name: /Zählt mit/ }).click();
+  ok(await page.getByRole('switch', { name: /Zählt nicht mit/ }).waitFor({ timeout: 3000 }).then(() => true, () => false), 'lauf edit: taken back');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  const gone = await page.waitForFunction(() => document.querySelector('.lauf-sheet .stat-n')?.textContent === '0', null, { timeout: 8000 }).then(() => true, () => false);
+  ok(gone && houses > 0 && /Samstagsrunde/.test(await page2.locator('h2').textContent()) && /Südviertel.*zählt nicht mit/.test(await page.locator('.lauf-sheet .body').first().textContent()), `lauf edit: its page has the name and no house (of ${houses})`);
+  await shot(page, 'lauf-zurueck');
+  await page.getByRole('button', { name: 'Lauf bearbeiten' }).click();
+  await page.getByRole('switch').click();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  ok(await page.waitForFunction((n) => document.querySelector('.lauf-sheet .stat-n')?.textContent === String(n), houses, { timeout: 8000 }).then(() => true, () => false), 'lauf edit: it counts again, with every house');
+  await page.getByRole('button', { name: 'Lauf bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Lauf löschen' }).click();
+  await page.getByRole('radio', { name: /Häuser zurücknehmen/ }).click();
+  await page.getByRole('button', { name: 'Endgültig löschen' }).click();
+  await page.waitForTimeout(3000);
+  ok(await ended.isVisible() && await ended.locator('.list-item').count() === before - 1 && await ended.getByText('Samstagsrunde').count() === 0, 'lauf edit: deleted, and back in the list');
+  ok(await page.locator('.snackbar.open').count() === 0, 'lauf edit: nothing was refused');
+  ok(errors.length === 0, `lauf edit: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
 // 20. Gruppen (FEATURES.md P2, U7, as v5): a Gruppe's heading on the page of the Gebiete opens its window: name, colour (also one of one's
 //     own), its Gebiete (a tap hands one over or takes it back), delete once it holds none.
 {

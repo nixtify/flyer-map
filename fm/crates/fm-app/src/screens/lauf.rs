@@ -33,7 +33,7 @@ struct Seen {
     who: Vec<(String, u32)>,
     /// The marks of the Gebiet are on the device (else who did how much is not known yet).
     held: bool,
-    /// Who did how much is for those who may read the marks; an ended Lauf is known to more people than that.
+    /// Who did how much is for those who may read the marks; an ended Lauf is known to more people than that. Of one taken back there is nothing to say.
     may_read: bool,
     may_run: bool,
     /// Correct it: its name, and once it is over whether it counts.
@@ -89,7 +89,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             join: l.join,
             who,
             held,
-            may_read: i.device.may_in(Action::Read, &l.blatt, now),
+            may_read: l.zurueck.is_none() && i.device.may_in(Action::Read, &l.blatt, now),
             may_edit: i.device.may_in(Action::ManageGroup, &l.blatt, now),
             may_run: active && i.device.may_in(Action::StartRun, &l.blatt, now),
             may_count: active && l.is_counted_by(&me) && i.device.may_in(Action::CountPersons, &l.blatt, now),

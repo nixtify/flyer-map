@@ -195,6 +195,12 @@ for (const [width, height] of SIZES) {
       await step(page, `${tag} invite`, () => page.locator('.panel').getByRole('button', { name: 'Einladen' }).click());
       await close(page);
     }
+    // correcting an ended Lauf
+    const list = async (label) => { if (phone) await place(page, label); else { const b = page.locator('.rail-nav').getByRole('button', { name: label }); if (await b.getAttribute('aria-current') !== 'page') await b.click(); await page.locator('.panel').waitFor(); } };
+    await step(page, `${tag} lauf edit`, async () => { await list('Läufe'); await page.locator('ul[aria-label="Beendet"] .list-item').first().click(); await press(page, 'Lauf bearbeiten'); });
+    await step(page, `${tag} lauf edit back`, () => page.locator('.stack').getByRole('switch').click());
+    await step(page, `${tag} lauf delete`, () => press(page, 'Lauf löschen'));
+    await close(page);
     await step(page, `${tag} fortschritt`, () => fortschritt(page));
     await step(page, `${tag} verlauf`, async () => {
       await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).first().click();

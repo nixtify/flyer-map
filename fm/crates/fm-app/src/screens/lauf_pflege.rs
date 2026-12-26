@@ -71,10 +71,8 @@ pub fn LaufEdit(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                     <Show when=move || over.get() == Some(true)>
                         <Switch
                             label=Signal::derive(move || if counts.get() { t().lauf_pflege_zaehlt() } else { t().lauf_pflege_zaehlt_nicht() })
-                            support=Signal::derive(move || info.with(|l| match l {
-                                Some(l) if l.zurueck.is_none() => t().allgemein_haeuser(l.houses),
-                                _ => t().lauf_pflege_wie_vorher(),
-                            }))
+                            support=Signal::derive(move || if counts.get() { t().lauf_pflege_wie_markiert() } else { t().lauf_pflege_wie_vorher() })
+                            icon=IconName::Check
                             on=counts
                             on_change=move |gilt| act(core, ui, Body::RunWithdraw { id: id.get_value(), gilt }, "")
                         />
@@ -86,47 +84,31 @@ pub fn LaufEdit(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     }
 }
 
-/// Delete `l`, and with it what was marked in it, or not. That is decided by whether it counts when it goes.
-fn remove(core: Core, ui: Ui, l: &Lauf, keep: bool) {
-    let mut base_rev = l.rev;
-    if keep != l.zurueck.is_none() {
-        act(core, ui, Body::RunWithdraw { id: l.id.clone(), gilt: keep }, "");
-        base_rev += 1;
-    }
-    act(core, ui, Body::RunRemove { id: l.id.clone(), base_rev }, &t().lauf_pflege_geloescht());
-    ui.leave(|place| matches!(place, Place::Lauf(id) | Place::LaufEdit(id) if *id == l.id));
-}
-
 #[component]
 pub fn LaufRemove(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
-    let info = followed(core, ui, lauf);
+    let info = followed(core, ui, lauf.clone());
+    let id = StoredValue::new(lauf);
     let there = Memo::new(move |_| info.with(Option::is_some));
     // whoever took it back wants its marks gone
     let keep = RwSignal::new(info.with_untracked(|l| l.as_ref().is_some_and(|l| l.zurueck.is_none())));
-    let choice = move |keeps: bool, title: String, what: Signal<String>| {
+    let choice = move |keeps: bool, title: String, what: String| {
         view! {
             <li>
                 <button type="button" class="list-item two state pick-row" role="radio" aria-checked=move || (keep.get() == keeps).to_string() on:click=move |_| keep.set(keeps)>
                     <span class="radio-dot" aria-hidden="true"></span>
                     <span class="list-text">
                         <span class="list-headline">{title}</span>
-                        <span class="list-support">{move || what.get()}</span>
+                        <span class="list-support">{what}</span>
                     </span>
                 </button>
             </li>
         }
     };
-    let stays = Signal::derive(move || {
-        info.with(|l| match l {
-            Some(l) if l.zurueck.is_none() => t().lauf_pflege_behalten_was(t().allgemein_haeuser(l.houses)),
-            _ => t().lauf_pflege_behalten_wieder(),
-        })
-    });
     let acts = move || {
         let go = move || {
-            if let Some(l) = info.get_untracked() {
-                remove(core, ui, &l, keep.get_untracked());
-            }
+            let id = id.get_value();
+            act(core, ui, Body::RunRemove { id: id.clone(), gilt: keep.get_untracked() }, &t().lauf_pflege_geloescht());
+            ui.leave(|place| matches!(place, Place::Lauf(l) | Place::LaufEdit(l) if *l == id));
         };
         there.get().then(|| Act::new(IconName::Trash, t().lauf_pflege_endgueltig(), go).words(t().lauf_pflege_endgueltig()).danger()).into_iter().collect()
     };
@@ -135,8 +117,8 @@ pub fn LaufRemove(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
             <div class="stack">
                 <ul class="list">{move || info.get().as_ref().map(facts)}</ul>
                 <ul class="list" role="radiogroup" aria-label=t().lauf_pflege_haeuser()>
-                    {choice(true, t().lauf_pflege_behalten(), stays)}
-                    {choice(false, t().lauf_pflege_zuruecknehmen(), Signal::derive(|| t().lauf_pflege_wie_vorher()))}
+                    {choice(true, t().lauf_pflege_behalten(), t().lauf_pflege_wie_markiert())}
+                    {choice(false, t().lauf_pflege_zuruecknehmen(), t().lauf_pflege_wie_vorher())}
                 </ul>
             </div>
         </Show>

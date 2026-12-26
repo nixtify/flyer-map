@@ -5,13 +5,11 @@ lauf-pflege-speichern = Speichern
 lauf-pflege-umbenannt = Name gespeichert
 lauf-pflege-zaehlt = Zählt mit
 lauf-pflege-zaehlt-nicht = Zählt nicht mit
-lauf-pflege-wie-vorher = Seine Häuser sind wie vor dem Lauf
+lauf-pflege-wie-markiert = Häuser wie markiert
+lauf-pflege-wie-vorher = Häuser wie vor dem Lauf
 lauf-pflege-loeschen = Lauf löschen
 lauf-pflege-haeuser = Was wird aus den Häusern
 lauf-pflege-behalten = Häuser behalten
-# $haeuser (String) - „83 Häuser“
-lauf-pflege-behalten-was = { $haeuser } bleiben markiert
-lauf-pflege-behalten-wieder = Seine Markierungen gelten wieder
 lauf-pflege-zuruecknehmen = Häuser zurücknehmen
 lauf-pflege-endgueltig = Endgültig löschen
 lauf-pflege-geloescht = Lauf gelöscht
