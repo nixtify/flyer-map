@@ -377,7 +377,8 @@ fn taking_a_whole_lauf_back_is_three_rows_and_survives_a_restart() {
     assert_eq!(rows(&mut s) - before, 1 + 1 + 1, "then the world and the part the word stands in");
     assert_eq!(all_of(&mut s.woken()), shown, "and after");
     // thrown away for good
-    s.beat(vec![(admin(), Body::RunRemove { id, gilt: false })]);
+    let ended_at = s.aktion.world().laeufe[&id].ended_at;
+    s.beat(vec![(admin(), Body::RunRemove { id, gilt: false, ended_at })]);
     let shown = all_of(&mut s.aktion);
     assert_eq!(shown.1[&blatt("a1")].marks.len(), 2);
     s.aktion.rest().expect("rest");
