@@ -18,7 +18,7 @@ use scanner::Scanner;
 use wasm_bindgen::JsCast;
 
 /// The card of the first screen. `known`: somebody is signed in on this device, so the others know them already. `refused`: why the code was not
-/// taken before. `on_joined`: it was, but leads into no single Aktion. `titled`: the page around it says what it is.
+/// taken before. `on_joined`: it was, but leads into no single Aktion. `inside`: a page of the open app, which says what it is.
 #[component]
 pub fn Join(
     core: Core,
@@ -26,14 +26,14 @@ pub fn Join(
     #[prop(optional, into)] code: String,
     #[prop(optional_no_strip)] refused: Option<String>,
     #[prop(optional)] known: bool,
-    #[prop(optional)] titled: bool,
-    #[prop(into)] on_joined: Callback<()>,
+    #[prop(optional)] inside: bool,
+    #[prop(optional, into)] on_joined: Option<Callback<()>>,
 ) -> impl IntoView {
     let read = |text: &str| code_in(text).map_or_else(|| text.trim_start().to_uppercase(), |code| display_code(&code));
     let (code, name, error, busy) = (RwSignal::new(read(&code)), RwSignal::new(String::new()), RwSignal::new(refused), RwSignal::new(false));
     let scanning = RwSignal::new(false);
     // by a link, on a phone: they may have the app already, which the link did not find
-    let (both_ways, in_app) = (!known && code.with_untracked(|c| code_in(c).is_some()) && beside_the_app(), RwSignal::new(false));
+    let (both_ways, in_app) = (!known && !code.with_untracked(String::is_empty) && beside_the_app(), RwSignal::new(false));
     let card = NodeRef::<html::Section>::new();
     let valid = Memo::new(move |_| code.with(|c| code_in(c).is_some()));
     let ready = Signal::derive(move || valid.get() && (known || name.with(|n| !n.trim().is_empty())));
@@ -47,11 +47,15 @@ pub fn Join(
         }
         busy.set(true);
         spawn_local(async move {
-            match arrive::redeem(core, ui, &code.get_untracked(), name.get_untracked().trim()).await {
+            let (code, name) = (code.get_untracked(), name.get_untracked());
+            let redeemed = if inside { arrive::redeem_inside(ui, &code).await.map(|()| true) } else { arrive::redeem(core, ui, &code, name.trim()).await };
+            match redeemed {
                 // (into its Aktion: this screen is gone)
                 Ok(true) => {}
                 Ok(false) => {
-                    on_joined.try_run(());
+                    if let Some(on_joined) = on_joined {
+                        on_joined.try_run(());
+                    }
                 }
                 Err(e) => {
                     error.try_set(Some(e));
@@ -79,12 +83,14 @@ pub fn Join(
                 {scan::available().then(|| view! { <Button label=t().beitreten_scannen() tone=Tone::Tonal icon=IconName::Qr on_click=move |()| scanning.set(true) /> })}
                 <Button label=t().beitreten_los() tone=Tone::Filled busy=busy disabled=Signal::derive(move || !ready.get()) on_click=go />
             </div>
-            {both_ways.then(|| view! { <Button label=t().beitreten_habe_app() tone=Tone::Text block=true icon=IconName::AddHome on_click=move |()| in_app.set(true) /> })}
+            <Show when=move || both_ways && valid.get()>
+                <Button label=t().beitreten_habe_app() tone=Tone::Text block=true icon=IconName::AddHome on_click=move |()| in_app.set(true) />
+            </Show>
         }
     };
     view! {
         <section class="start-card join-card" node_ref=card aria-label=t().beitreten_titel()>
-            {(!titled).then(|| view! { <h2 class="title-l">{t().beitreten_titel()}</h2> })}
+            {(!inside).then(|| view! { <h2 class="title-l">{t().beitreten_titel()}</h2> })}
             <Show when=move || in_app.get() fallback=here>
                 <InTheApp code=code.get_untracked() on_here=move |()| in_app.set(false) />
             </Show>
@@ -107,11 +113,9 @@ pub fn Join(
 /// Joining from inside the app: with a code or its QR code, by who is signed in.
 #[component]
 pub fn JoinPage(core: Core, ui: Ui) -> impl IntoView {
-    // joined, but for no single Aktion: the first screen lists all of them
-    let choose = move |()| crate::app::actions::leave(core, ui);
     view! {
         <div class="stack">
-            <Join core=core ui=ui known=true titled=true on_joined=choose />
+            <Join core=core ui=ui known=true inside=true />
         </div>
     }
 }

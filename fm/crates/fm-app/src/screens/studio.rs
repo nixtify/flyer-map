@@ -33,7 +33,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
     });
     let join = Signal::derive(move || {
         let open = move || ui.show(Place::Join);
-        can_join(core).then(|| Act::new(IconName::Qr, t().beitreten_mit_code(), open)).into_iter().collect::<Vec<_>>()
+        can_join(core).then(|| Act::new(IconName::Qr, t().beitreten_titel(), open)).into_iter().collect::<Vec<_>>()
     });
     let back = move || {
         ui.filter.set(String::new());

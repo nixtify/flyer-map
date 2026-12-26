@@ -1,7 +1,6 @@
 ### Beitreten mit einer Einladung: Code, QR-Scanner.
 
 beitreten-titel = Beitreten
-beitreten-mit-code = Mit Code beitreten
 beitreten-code = Einladungscode
 # so sieht ein Code aus
 beitreten-code-muster = ABCDE-FGHJK
@@ -23,3 +22,4 @@ beitreten-lauf-vorbei = Der Lauf ist schon vorbei.
 beitreten-wartet = Eine Einladung wartet
 beitreten-oeffnen = Öffnen
 beitreten-lauf-fehlt = Der Lauf ließ sich nicht öffnen.
+beitreten-dabei = Du bist dabei.

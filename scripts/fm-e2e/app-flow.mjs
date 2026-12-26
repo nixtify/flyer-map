@@ -328,10 +328,10 @@ await mio.page.locator('.bench').waitFor({ state: 'detached' });
 // the same code by hand, from inside the app: over the list of the Läufe
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
 await mio.page.locator('.start-place', { hasText: 'Läufe' }).click();
-await mio.page.getByRole('button', { name: 'Mit Code beitreten' }).click();
+await mio.page.locator('.acts').getByRole('button', { name: 'Beitreten' }).click();
 await mio.page.getByLabel('Einladungscode').fill(link.code);
 await mio.page.locator('.join-card .btn.filled:has-text("Beitreten")').click();
-ok(await inLauf(mio.page) && !(await mio.page.locator('.page').count()), 'a code typed inside the app leads into the Lauf as well');
+ok(await inLauf(mio.page) && !(await mio.page.locator('.page, .snackbar.open').count()), 'a code typed inside the app leads into the Lauf as well');
 await mio.page.getByRole('button', { name: 'Fertig' }).click();
 await mio.page.locator('.bench').waitFor({ state: 'detached' });
 await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [command({ t: 'run-end', id: lauf.id })] } });
@@ -366,6 +366,29 @@ const netText = await mio.page.locator('.diag').textContent();
 ok(/net\.(GET|POST|PUT) \/v\d+\/[a-z]+\/:id/.test(netText) && !netText.includes(aktion), `the network part times the routes as templates, without the id of the Aktion (${netText.includes(aktion) ? 'id found' : 'no id'})`);
 await mio.page.keyboard.press('Escape');
 await mio.page.waitForTimeout(300);
+
+// a code typed inside the app (`Place::Join`) without a Lauf: for the open Aktion it says that one is in; for no single one it leads to the list
+// of all, but not over something begun
+const typeCode = async (page, code) => {
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Beitreten');
+  await page.locator('.search-results .list-item', { hasText: 'Beitreten' }).first().click();
+  await page.getByLabel('Einladungscode').fill(code);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/join-page-${page.viewportSize().width}.png` });
+  await page.locator('.join-card .btn.filled:has-text("Beitreten")').click();
+};
+const codeFor = async (scope) => (await call('POST', '/v6/invites', { body: { role: 'viewer', scope }, cookie: owner })).json.code;
+await typeCode(lea.page, await codeFor({ kind: 'aktion', org, aktion }));
+ok(await lea.page.getByText('Du bist dabei.').waitFor({ timeout: 10000 }).then(() => true, () => false) && !(await lea.page.getByLabel('Einladungscode').count()), 'a code for the open Aktion says that one is in, and its page closes');
+await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Neues Gebiet');
+await lea.page.locator('.search-results .list-item', { hasText: 'Neues Gebiet' }).first().click();
+await lea.page.mouse.click(900, 400);
+await typeCode(lea.page, await codeFor({ kind: 'organisation', org }));
+const waits = lea.page.locator('.snackbar.open', { hasText: 'Eine Einladung wartet' });
+ok(await waits.waitFor({ timeout: 10000 }).then(() => true, () => false) && (await lea.page.locator('.bench-count').textContent()).trim() === '1', 'a code for no single Aktion does not take away the drawing');
+await waits.getByRole('button', { name: 'Öffnen' }).click();
+ok(await lea.page.locator('.start .list-item:has-text("Frühjahr")').waitFor({ timeout: 10000 }).then(() => true, () => false), 'and leads to the list of all when the person says so');
+await lea.page.locator('.start .list-item:has-text("Frühjahr")').click();
+await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).waitFor();
 
 // renaming the Aktion, from the settings (FEATURES.md P3), and back
 const renameTo = async (name) => {

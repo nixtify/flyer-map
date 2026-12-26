@@ -1,7 +1,6 @@
 ### beitreten.ftl
 
 beitreten-titel = Join
-beitreten-mit-code = Join with a code
 beitreten-code = Invitation code
 beitreten-code-muster = ABCDE-FGHJK
 beitreten-dein-name = Your name
@@ -20,3 +19,4 @@ beitreten-lauf-vorbei = The run is already over.
 beitreten-wartet = An invitation is waiting
 beitreten-oeffnen = Open
 beitreten-lauf-fehlt = The run could not be opened.
+beitreten-dabei = You are in.
