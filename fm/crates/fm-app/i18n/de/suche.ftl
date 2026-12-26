@@ -2,6 +2,7 @@
 
 suche-feld = Suchen oder Befehl
 suche-schliessen = Suche schließen
+suche-adressen-fehlen = Nichts gefunden. Aus manchen Gebieten fehlen hier die Adressen.
 suche-person = Person
 suche-neues-gebiet = Neues Gebiet zeichnen
 suche-neues-gebiet-auch = anlegen erstellen umriss
