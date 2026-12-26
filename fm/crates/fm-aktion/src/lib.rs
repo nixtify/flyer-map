@@ -12,7 +12,7 @@ mod record;
 mod state;
 
 pub use aktion::{Aktion, Committed, Read};
-pub use channel::{Channel, ConnState, Out};
+pub use channel::{standing, Channel, ConnState, Out};
 pub use journal::{log_key, sheet_key, Fault, Journal, MemJournal, WORLD};
 pub use read::SheetBytes;
 pub use state::OpenError;

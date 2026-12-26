@@ -80,6 +80,10 @@ run_worker_first = ["/v6/*", "/v7/*"]
 RP_ID = "$HOST"
 ORIGINS = "https://$HOST"
 
+# once a day, at night in Germany (App::daily). A free account has five of these in all
+[triggers]
+crons = ["17 2 * * *"]
+
 [[durable_objects.bindings]]
 name = "AKTION"
 class_name = "AktionObject"

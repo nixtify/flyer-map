@@ -7,6 +7,7 @@ use crate::{
         Ctx,
     },
     auth,
+    directory::meldungen,
     env::Env,
     error::{fail, Code, Done},
 };
@@ -35,6 +36,15 @@ impl<D: Db> App<D> {
 impl<D: Db, A: Akteure> App<D, A> {
     pub fn with_akteure<B: Akteure>(self, akteure: B) -> App<D, B> {
         App { db: self.db, env: self.env, akteure }
+    }
+
+    /// What the clock asks for once a day, whether or not anybody uses the app: what is kept for a time only goes when it is over.
+    pub async fn daily(&self) {
+        let line = match meldungen::sweep_all(&self.db, self.env.now()).await {
+            Ok(gone) => serde_json::json!({ "lvl": "info", "msg": "daily", "meldungen": gone }),
+            Err(e) => serde_json::json!({ "lvl": "error", "msg": "daily", "cause": e.message }),
+        };
+        (self.env.log)(&line.to_string());
     }
 
     /// `None` for anything outside `/v6/`.
@@ -106,8 +116,8 @@ impl<D: Db, A: Akteure> App<D, A> {
         let caller = auth::resolve(db, &self.env, request).await?;
         let c = Ctx::new(db, &self.env, request, caller);
         let response = self.handle_route(&c, found, method).await?;
-        // Rights that ended close the connections they let in; this is after the change was made, and it is best effort (the next beat of the Akteur
-        // drops what the rights no longer allow).
+        // Rights that ended close the connections they let in, now that the change has been made. A kick that is lost only delays that: the Akteur asks
+        // about everybody who is connected again and again (`auth::standing`).
         for (aktion, kick) in c.kicks.take() {
             if let Err(cause) = self.akteure.kick(&aktion, &kick).await {
                 (self.env.log)(&serde_json::json!({ "lvl": "warn", "msg": "v6 kick failed", "cause": cause }).to_string());

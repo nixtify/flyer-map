@@ -45,7 +45,7 @@ pub async fn access_of<D: Db>(db: &D, person_id: &str, now: u64) -> Done<AccessS
     Ok(access(&decode(db.all(&grants::live_stmt(person_id, now)).await?)?))
 }
 
-fn access(rows: &[GrantRow]) -> AccessSet {
+pub(super) fn access(rows: &[GrantRow]) -> AccessSet {
     AccessSet::new(rows.iter().filter_map(GrantRow::grant).collect())
 }
 
