@@ -194,6 +194,8 @@ pub struct Ui {
     pub trail: RwSignal<Vec<Place>>,
     /// How far down the places of the way were scrolled, and how far the open one starts.
     pub scrolled: StoredValue<Vec<(Place, i32)>>,
+    /// What the page that led on had been filled with, for the way back.
+    pub draft: StoredValue<Option<(Place, super::draft::Draft)>>,
     /// The points of a Gebiet being drawn.
     pub drawing: RwSignal<Option<Vec<[f64; 2]>>>,
     /// The drawing is a new outline of this Gebiet (P4), not a new Gebiet.
@@ -270,6 +272,7 @@ impl Ui {
             feeding: RwSignal::new(None),
             trail: RwSignal::new(Vec::new()),
             scrolled: StoredValue::new(Vec::new()),
+            draft: StoredValue::new(None),
             drawing: RwSignal::new(None),
             reshaping: RwSignal::new(None),
             invited: RwSignal::new(None),
@@ -360,6 +363,7 @@ impl Ui {
         self.place.set(None);
         self.trail.set(Vec::new());
         self.scrolled.set_value(Vec::new());
+        self.draft.set_value(None);
         self.show(place);
     }
 
@@ -401,6 +405,7 @@ impl Ui {
         fm_diag::breadcrumb("close", None);
         self.trail.set(Vec::new());
         self.scrolled.set_value(Vec::new());
+        self.draft.set_value(None);
         self.place.set(None);
         self.selected.set(None);
     }

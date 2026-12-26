@@ -30,6 +30,10 @@ bilanz-laeufe = { $n ->
    *[other] { $n } runs
 }
 bilanz-noch-kein-lauf = No run yet
+bilanz-laeufe-zurueck = { $n ->
+    [one] { $n } run, does not count
+   *[other] { $n } runs, do not count
+}
 bilanz-zuletzt = { $laeufe }, last { $tag }
 bilanz-teil-von = in { $haupt }
 bilanz-beginn = { $tag }, { $uhrzeit }

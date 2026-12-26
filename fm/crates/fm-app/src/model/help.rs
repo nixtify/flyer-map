@@ -15,6 +15,7 @@ pub struct Reader {
     draws: bool,
     manages: bool,
     invites: bool,
+    corrects: bool,
     /// Opens a Lauf for people from outside: by a link, which is for who invites people.
     lets_in: bool,
     /// Came by the link of a Lauf: here until it ends.
@@ -38,6 +39,7 @@ impl Reader {
             draws: holds(Capability::DrawArea),
             manages: holds(Capability::ManageAktion),
             invites: holds(Capability::ManagePeople),
+            corrects: holds(Capability::EditEnded),
             lets_in: [Capability::StartRun, Capability::LetIn, Capability::ManagePeople].into_iter().all(&holds),
             guest,
             remote,
@@ -59,6 +61,7 @@ enum For {
     /// Marks with a mouse, and has keys.
     Mouse,
     Runs,
+    Corrects,
     LetsIn,
     Guest,
     Collects,
@@ -84,6 +87,7 @@ impl For {
             For::Fingers => who.marks && !who.mouse,
             For::Mouse => who.marks && who.mouse,
             For::Runs => who.runs,
+            For::Corrects => who.corrects,
             For::LetsIn => who.lets_in,
             For::Guest => who.guest,
             For::Collects => who.collects,
@@ -159,6 +163,7 @@ fn all() -> Vec<Topic> {
         topic!(Runs, Runs, hilfe_lauf_starten, hilfe_lauf_starten_antwort, hilfe_lauf_starten_auch),
         topic!(Runs, LetsIn, hilfe_lauf_gaeste, hilfe_lauf_gaeste_antwort, hilfe_lauf_gaeste_auch),
         topic!(Runs, Runs, hilfe_lauf_beenden, hilfe_lauf_beenden_antwort, hilfe_lauf_beenden_auch),
+        topic!(Runs, Corrects, hilfe_lauf_bearbeiten, hilfe_lauf_bearbeiten_antwort, hilfe_lauf_bearbeiten_auch),
         topic!(Runs, Guest, hilfe_gast, hilfe_gast_antwort, hilfe_gast_auch),
         topic!(Collecting, Collects, hilfe_abholen, hilfe_abholen_antwort, hilfe_abholen_auch),
         topic!(Collecting, Collects, hilfe_abholen_fertig, hilfe_abholen_fertig_antwort, hilfe_abholen_fertig_auch),
@@ -173,6 +178,7 @@ fn all() -> Vec<Topic> {
         topic!(Leading, Draws, hilfe_kartendaten, hilfe_kartendaten_antwort, hilfe_kartendaten_auch),
         topic!(Leading, Manages, hilfe_gruppe, hilfe_gruppe_antwort, hilfe_gruppe_auch),
         topic!(Leading, Invites, hilfe_einladen, hilfe_einladen_antwort, hilfe_einladen_auch),
+        topic!(Leading, Invites, hilfe_link_erneuern, hilfe_link_erneuern_antwort, hilfe_link_erneuern_auch),
         topic!(Leading, Invites, hilfe_entziehen, hilfe_entziehen_antwort, hilfe_entziehen_auch),
         topic!(Leading, Invites, hilfe_wer_was, hilfe_wer_was_antwort, hilfe_wer_was_auch),
         topic!(Leading, Led, hilfe_dazuholen, hilfe_dazuholen_antwort, hilfe_dazuholen_auch),

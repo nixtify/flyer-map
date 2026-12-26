@@ -73,12 +73,13 @@ pub fn Auswertung(core: Core) -> impl IntoView {
     let aufgabe = RwSignal::new(core.peek(|i| begin_with(i.device.world())).unwrap_or(Aufgabe::Verteilen));
     let by_gebiet = RwSignal::new(false);
     let info = Memo::new(move |_| seen(core, aufgabe.get()));
+    let none_counts = move || bilanz::keiner_zaehlt(core.read(|i| fm_bilanz::zurueckgenommen(i.device.world(), aufgabe.get()).count()).unwrap_or(0));
     view! {
         <div class="stack bilanz">
             <AufgabeChoice aufgabe=aufgabe />
             {move || {
                 let Some(s) = info.get().filter(|s| s.laeufe > 0) else {
-                    return view! { <Empty icon=IconName::Chart title=t().bilanz_keine_laeufe() /> }.into_any();
+                    return view! { <Empty icon=IconName::Chart title=none_counts() /> }.into_any();
                 };
                 view! {
                     <div class="stats" data-row="" role="list">

@@ -72,7 +72,9 @@ pub async fn renew<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, id: &str) -> 
         target: Some(id),
         detail: Some(&row.role),
     };
-    // one step: nobody is put out without a new link. Whose connections to close was read before, so nothing after it can fail
+    // one step: nobody is put out without a new link. Whose connections to close was read before, so nothing after it can fail.
+    // (who comes in between by the old code loses the right as well; their connection ends at the next question about everybody, within a minute:
+    // `fm_aktion::channel::standing`)
     let mut steps = vec![
         invites::renew_stmt(&row.code_hash, &renewed),
         audit::record_if_stmt(now, &event, "EXISTS (SELECT 1 FROM invites WHERE code_hash = ?)", params![renewed.code_hash.as_str()]),

@@ -1491,6 +1491,13 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('button', { name: 'Speichern' }).click();
   ok(await page.waitForFunction((n) => document.querySelector('.lauf-sheet .stat-n')?.textContent === String(n), houses, { timeout: 8000 }).then(() => true, () => false), 'lauf edit: it counts again, with every house');
   await page.getByRole('button', { name: 'Lauf bearbeiten' }).click();
+  await page.getByLabel('Name').fill('Abendrunde');
+  await page.getByRole('button', { name: 'Lauf löschen' }).click();
+  await page.locator('.page-back').last().click();
+  ok(await page.getByLabel('Name').inputValue() === 'Abendrunde', 'lauf edit: what was typed is still there on the way back from deleting');
+  await page.locator('.page-back').last().click();
+  await page.getByRole('button', { name: 'Lauf bearbeiten' }).click();
+  ok(await page.getByLabel('Name').inputValue() === 'Samstagsrunde', 'lauf edit: and given up with the page');
   await page.getByRole('button', { name: 'Lauf löschen' }).click();
   await page.getByRole('radio', { name: /Häuser zurücknehmen/ }).click();
   await page.getByRole('button', { name: 'Endgültig löschen' }).click();
@@ -1575,6 +1582,13 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const first = await code();
   await page.getByRole('button', { name: 'Link erneuern' }).click();
   await page.getByRole('switch', { name: /Alle treten neu bei/ }).click();
+  // on the narrowest phone with large letters what follows from it is read to its end
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '22px'; });
+  const cut = await page.locator('.list.full .list-headline').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+  ok(cut.length === 0 && await page.locator('.list.full .list-headline').count() === 2, `gruppe: what renewing does is not cut off (${cut.join(' | ')})`);
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.acts').last().getByRole('button', { name: 'Link erneuern' }).click();
   await page.waitForFunction((was) => { const now = document.querySelector('.invite-code')?.textContent.trim(); return now && now !== was; }, first, { timeout: 4000 }).catch(() => {});
   ok(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(await code()) && await code() !== first, 'gruppe: a renewed link has another code');

@@ -34,6 +34,8 @@ struct Seen {
     lately: Option<GebietId>,
     /// By day; only there while that is looked at.
     laeufe: Vec<LaufRow>,
+    /// How many Läufe ended and were taken back.
+    zurueck: usize,
 }
 
 /// Where the device keeps whether the feed stands by day.
@@ -51,6 +53,7 @@ fn seen(core: Core, aufgabe: Aufgabe, nach_tag: bool) -> Option<Seen> {
             rows: bilanz::feed_rows(&feed, aufgabe, moment),
             lately: bilanz::lately(&feed),
             laeufe: if nach_tag { bilanz::lauf_rows(&feed, moment(crate::core::now()), moment) } else { Vec::new() },
+            zurueck: fm_bilanz::zurueckgenommen(i.device.world(), aufgabe).count(),
         }
     })
 }
@@ -118,7 +121,7 @@ pub fn Fortschritt(core: Core, ui: Ui) -> impl IntoView {
         (compares.get() && gebiete.get() != 0).then(compare).into_iter().collect::<Vec<_>>()
     });
     let nothing = Memo::new(move |_| if nach_tag.get() { laeufe.with(Vec::is_empty) } else { open.with(Vec::is_empty) && done.with(Vec::is_empty) });
-    let none_ended = Memo::new(move |_| nach_tag.get() && info.with(|s| s.as_ref().is_some_and(|s| s.laeufe.is_empty())));
+    let none_counts = Memo::new(move |_| info.with(|s| s.as_ref().filter(|s| nach_tag.get() && s.laeufe.is_empty()).map(|s| bilanz::keiner_zaehlt(s.zurueck))));
     let missing = Memo::new(move |_| info.with(|s| s.as_ref().map_or(0, |s| s.missing)));
     view! {
         <div class="stack bilanz" class:bilanz-breit=beside>
@@ -152,7 +155,7 @@ pub fn Fortschritt(core: Core, ui: Ui) -> impl IntoView {
                         <Tage rows=laeufe beside=beside chosen=marked on_choose=choose_lauf />
                     </Show>
                     <Show when=move || nothing.get()>
-                        <p class="body muted">{move || if none_ended.get() { t().bilanz_keine_laeufe() } else { t().allgemein_nichts_gefunden() }}</p>
+                        <p class="body muted">{move || none_counts.get().unwrap_or_else(|| t().allgemein_nichts_gefunden())}</p>
                     </Show>
                 </Show>
             </div>

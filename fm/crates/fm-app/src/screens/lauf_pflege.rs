@@ -1,7 +1,10 @@
 //! Correcting a Lauf (FEATURES.md W7b), for who leads there: its name, whether it counts, and deleting it. Taking it back is a switch, for it can be
 //! switched on again; only deleting is a page of its own, where one says what becomes of the houses.
 use crate::{
-    app::state::{Place, Ui},
+    app::{
+        draft::Draft,
+        state::{Place, Ui},
+    },
     core::Core,
     model::bilanz,
     screens::{
@@ -43,8 +46,9 @@ fn facts(l: &Lauf) -> impl IntoView {
 #[component]
 pub fn LaufEdit(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     let info = followed(core, lauf.clone());
+    let typed = ui.resume(&Place::LaufEdit(lauf.clone())).map(|draft| draft.name);
     let id = StoredValue::new(lauf);
-    let name = RwSignal::new(info.with_untracked(|l| l.as_ref().and_then(|l| l.name.clone())).unwrap_or_default());
+    let name = RwSignal::new(typed.or_else(|| info.with_untracked(|l| l.as_ref().and_then(|l| l.name.clone()))).unwrap_or_default());
     let over = Memo::new(move |_| info.with(|l| l.as_ref().map(|l| l.status == LaufStatus::Ended)));
     let counts = Signal::derive(move || info.with(|l| l.as_ref().is_some_and(|l| l.zurueck.is_none())));
     let save = move || {
@@ -54,10 +58,11 @@ pub fn LaufEdit(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
         }
         ui.back();
     };
+    let delete = move || ui.show_keeping(Place::LaufRemove(id.get_value()), Draft { name: name.get_untracked(), ..Draft::default() });
     let acts = move || {
         let mut acts = Vec::new();
         if over.get() == Some(true) {
-            acts.push(Act::new(IconName::Trash, t().lauf_pflege_loeschen(), move || ui.show(Place::LaufRemove(id.get_value()))).danger());
+            acts.push(Act::new(IconName::Trash, t().lauf_pflege_loeschen(), delete).danger());
         }
         if over.get().is_some() {
             acts.push(Act::new(IconName::Check, t().lauf_pflege_speichern(), save));
