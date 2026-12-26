@@ -19,3 +19,6 @@ gebiete-abholen = Abholen
 gebiete-keiner-gruppe = noch keiner Gruppe zugeteilt
 # $prozent (Number) - 0 bis 100
 gebiete-prozent = { $prozent } %
+gebiete-weg-geloescht = Das Gebiet, in dem du warst, wurde gelöscht.
+# $name (String) - das Gebiet, in dem die Person gerade markiert hat
+gebiete-weg-vergeben = { $name } gehört nicht mehr zu deinen Gebieten.

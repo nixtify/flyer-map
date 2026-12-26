@@ -7,6 +7,7 @@ pub mod marking;
 pub mod reshape;
 pub mod rights;
 pub mod state;
+pub mod taken;
 pub mod tools;
 pub mod unsaved;
 pub mod update;
