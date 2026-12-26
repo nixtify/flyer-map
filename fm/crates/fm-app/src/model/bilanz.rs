@@ -222,7 +222,7 @@ pub fn lately(feed: &Feed) -> Option<GebietId> {
     out.or_else(|| feed.laeufe().first().map(|(gebiet, _)| *gebiet)).map(|gebiet| gebiet.id.clone())
 }
 
-/// The feed by day: every ended Lauf, the latest first.
+/// The feed by day: every ended Lauf that counts, the latest first.
 pub fn lauf_rows(feed: &Feed, today: Moment, moment: impl Fn(u64) -> Moment) -> Vec<LaufRow> {
     let row = |(gebiet, lauf): (&Gebiet, &Lauf)| {
         let end = lauf.ended_at?;

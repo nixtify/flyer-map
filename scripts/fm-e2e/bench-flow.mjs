@@ -1470,7 +1470,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 //      deletes it with what was marked in it.
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
-  const place = async (label) => { await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.locator('.start-place', { hasText: label }).click(); await page.waitForSelector('.page'); };
+  const place = async (label) => { await tile(page, label); await page.waitForSelector('.page'); };
   const ended = page.locator('ul[aria-label="Beendet"]');
   const row = ended.locator('.list-item', { hasText: 'Südviertel' }).first();
   const page2 = page.locator('.page').last();
@@ -1599,8 +1599,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 {
   // who leads the Gruppe and may not draw is offered no Gebiet to hand over: only those it has are listed
   const { context, page, errors } = await open(390, 844, 'Gruppenleitung');
-  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
-  await page.locator('.start-place', { hasText: 'Gebiete' }).click();
+  await tile(page, 'Gebiete');
   await page.locator('.page .heading-btn', { hasText: 'Gruppe Nord' }).click();
   await page.locator('.gruppe-sheet .list-item', { hasText: 'Gebiete' }).click();
   await page.waitForTimeout(400);
