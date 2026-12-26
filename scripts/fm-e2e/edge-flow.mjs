@@ -2,6 +2,8 @@
 // sockets, the beat as a timer, pieces of map in Workers KV. Everything over real HTTP and WebSockets.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 
 const base = process.env.BASE ?? 'http://127.0.0.1:8797';
@@ -52,6 +54,13 @@ async function until(what, test, ms = 12000) {
     await sleep(25);
   }
 }
+// what stands in the database of the local server, past the server itself (`D1_STATE`: where it lies; against a real instance there is none)
+const LOCAL = process.env.D1_STATE;
+const sql = (command) => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const args = ['d1', 'execute', 'DB', '-c', 'wrangler.toml', '--local', '--persist-to', LOCAL, '--json', '--command', command];
+  return JSON.parse(execFileSync(`${root}/node_modules/.bin/wrangler`, args, { cwd: `${root}/fm/crates/fm-edge`, encoding: 'utf8' }))[0].results;
+};
 const of = (inbox, t) => inbox.filter((f) => f.msg.t === t).map((f) => f.msg);
 const entries = (inbox) => of(inbox, 'entries').flatMap((m) => m.entries);
 
@@ -244,6 +253,28 @@ ok(of(back.inbox, 'error').length > 0, 'and told why');
 ok(kim.ws.readyState === WebSocket.OPEN, 'the owner stays');
 is((await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: member })).status, 404, 'and the way in is gone');
 
+// a session that ends without the Aktion hearing of it (the message to it was lost): its connection ends all the same, because the Aktion asks the
+// directory again. Seen to the end below, the time in between is used
+const quiet = await call('POST', '/v6/session/password', { body: { handle: KIM, password: PASSWORD, label: 'Laptop' } });
+const laptop = socket(aktion, quiet.cookie);
+await laptop.opened;
+laptop.send({ t: 'subscribe', since: null });
+await until('the laptop hears the Aktion', () => of(laptop.inbox, 'presence')[0]);
+const since = Date.now();
+if (LOCAL) {
+  const { id } = (await call('GET', '/v6/devices', { cookie: quiet.cookie })).json.devices.find((d) => d.current);
+  sql(`UPDATE sessions SET revoked_at = ${since} WHERE id = '${id}'`);
+  is((await call('GET', '/v6/me', { cookie: quiet.cookie })).status, 401, 'the session is over');
+}
+
+// once a day what is over is deleted, whether or not anybody signs in
+if (LOCAL) {
+  const old = Date.now() - 91 * 86_400_000;
+  sql(`INSERT INTO meldungen (id, aktion_id, at, written_at, art, text, version, geraet) VALUES ('m-old', '${aktion}', ${old}, ${old}, 'fehler', 'x', 'x', 'x')`);
+  is((await fetch(`${base}/cdn-cgi/handler/scheduled`)).status, 200, 'the clock rings');
+  is(sql("SELECT count(*) AS n FROM meldungen WHERE id = 'm-old'")[0].n, 0, 'the old report is gone');
+}
+
 // only the right password opens the door. Against a real instance this shows that the platform's derivation works there, not only locally
 for (const password of ['wrong horse battery', 'x', PASSWORD.toUpperCase()]) {
   const refused = await call('POST', '/v6/session/password', { body: { handle: KIM, password } });
@@ -275,6 +306,16 @@ is([app.headers.get('x-frame-options'), app.headers.get('content-security-policy
 ok(/camera=\(self\), microphone=\(\)/.test(app.headers.get('permissions-policy')) && app.headers.get('strict-transport-security'), 'and what it may use of the device: the camera (for QR codes) by the app alone, no microphone');
 const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(page)?.[1] ?? '';
 ok(/script-src 'self' 'wasm-unsafe-eval' 'sha256-/.test(policy) && !policy.includes('__') && !/script-src[^;]*unsafe-inline/.test(policy), `only our own scripts run (${policy.slice(0, 120)})`);
+
+// (somebody is at work: an Aktion that sleeps tells nobody anything, and asks when it wakes)
+if (LOCAL) {
+  const work = setInterval(() => kim.send({ t: 'presence', lauf: null }), 2000);
+  await until('the connection of the ended session is closed', () => laptop.ws.readyState >= WebSocket.CLOSING, 75_000);
+  clearInterval(work);
+  ok(of(laptop.inbox, 'error').length > 0, `told why (after ${Math.round((Date.now() - since) / 1000)} s)`);
+  await sleep(500);
+  ok(kim.ws.readyState === WebSocket.OPEN, 'who is still signed in stays connected');
+} else laptop.ws.close();
 
 kim.ws.close();
 console.log(`edge flow: ${checks} checks passed`);
