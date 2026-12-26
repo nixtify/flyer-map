@@ -1,14 +1,17 @@
 //! The caller of a request: the person behind the session token, and all their grants, loaded once.
 use crate::{
     directory::{
-        grants,
+        grants::{self, GrantRow},
         persons::{self, Person},
         sessions::{self, Session},
     },
     env::Env,
     error::Done,
 };
-use fm_host::{db::Db, http::request::Request};
+use fm_host::{
+    db::{decode, one, Db},
+    http::request::Request,
+};
 use fm_identity::{token, AccessSet};
 
 pub const COOKIE: &str = "__Host-fm";
@@ -39,16 +42,22 @@ pub fn clearing_cookie() -> String {
 
 /// All live grants of a person as the rights code takes them. Rows that are not grants (hand-edited) are skipped, never widened.
 pub async fn access_of<D: Db>(db: &D, person_id: &str, now: u64) -> Done<AccessSet> {
-    Ok(AccessSet::new(grants::live_rows(db, person_id, now).await?.iter().filter_map(|row| row.grant()).collect()))
+    Ok(access(&decode(db.all(&grants::live_stmt(person_id, now)).await?)?))
+}
+
+fn access(rows: &[GrantRow]) -> AccessSet {
+    AccessSet::new(rows.iter().filter_map(GrantRow::grant).collect())
 }
 
 /// `None` without a valid session (no token, unknown, revoked, expired, person disabled). Keeps the session alive while it is used.
 pub async fn resolve<D: Db>(db: &D, env: &Env, request: &Request) -> Done<Option<Caller>> {
     let Some(token) = token_of(request) else { return Ok(None) };
     let now = env.now();
-    let Some(session) = sessions::live_by_token(db, &token::hash_token(&token), now).await? else { return Ok(None) };
-    let Some(person) = persons::get(db, &session.person_id).await? else { return Ok(None) };
-    sessions::touch(db, &session.id, now, env.config.session_days * 86_400_000).await?;
-    let access = access_of(db, &person.id, now).await?;
-    Ok(Some(Caller { person, session, access }))
+    let hash = token::hash_token(&token);
+    // every request asks this first, so all of it is one trip
+    let [session, person, grants] =
+        db.read([sessions::live_by_token_stmt(&hash, now), persons::by_token_stmt(&hash), grants::live_by_token_stmt(&hash, now)]).await?;
+    let (Some(session), Some(person)) = (one::<Session>(session)?, one::<Person>(person)?) else { return Ok(None) };
+    sessions::touch(db, &session, now, env.config.session_days * 86_400_000).await?;
+    Ok(Some(Caller { person, session, access: access(&decode(grants)?) }))
 }
