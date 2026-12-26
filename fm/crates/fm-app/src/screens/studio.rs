@@ -3,7 +3,7 @@
 use crate::{
     app::{
         actions,
-        state::{Form, Place, StudioTab, Ui},
+        state::{Form, Place, StudioTab, Teil, Ui},
     },
     core::Core,
     map::layers::gruppe_color,
@@ -200,7 +200,7 @@ fn Gebiete(core: Core, ui: Ui) -> impl IntoView {
                 {match group.3.clone() {
                     // a Gruppe opens its window (P2): name, colour, its Gebiete, delete
                     Some(gid) => view! {
-                        <button type="button" class="list-heading row heading-btn state" on:click=move |_| ui.enter(Place::Gruppe(gid.clone()))>
+                        <button type="button" class="list-heading row heading-btn state" on:click=move |_| ui.enter(Place::Gruppe(gid.clone(), Teil::Start))>
                             <span class="swatch" style=format!("background:{}", gruppe_color(group.1))></span>
                             <span class="grow">{group.0.clone()}</span>
                             <Icon name=IconName::Chevron />

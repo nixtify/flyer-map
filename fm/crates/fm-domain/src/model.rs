@@ -7,7 +7,7 @@ use crate::{
     key::Key,
     note::{Flag, Pin},
 };
-use fm_rights::{Aufgabe, Capability, GebietId, GruppeId};
+use fm_rights::{Aufgabe, Capability, GebietId, GruppeId, Role};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +27,18 @@ pub struct Gruppe {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub schalter: BTreeMap<Capability, bool>,
     pub rev: u64,
+}
+
+/// Whether Members of a Gruppe with these switches may do something: as it is switched, else as the standard of the role has it.
+pub(crate) fn is_on(schalter: &BTreeMap<Capability, bool>, capability: Capability) -> bool {
+    schalter.get(&capability).copied().unwrap_or_else(|| Role::Member.capabilities().contains(&capability))
+}
+
+impl Gruppe {
+    /// Is this on for its Members (of [`Capability::OF_A_TEAM`])?
+    pub fn lets_members(&self, capability: Capability) -> bool {
+        is_on(&self.schalter, capability)
+    }
 }
 
 /// What a Gebiet was drawn for. It never changes after creation.

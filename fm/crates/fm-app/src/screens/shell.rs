@@ -65,9 +65,7 @@ fn title(core: Core, place: &Place) -> String {
         Place::Meldungen => t().meldung_liste(),
         Place::Meldung(_) => t().meldung_eine(),
         Place::Notes(_) => t().navigation_hinweise(),
-        Place::Gruppe(g) => {
-            core.read(|i| i.device.world().gruppe(g).map(|x| t().navigation_gruppe_name(&x.name))).flatten().unwrap_or_else(|| t().navigation_gruppe())
-        }
+        Place::Gruppe(g, teil) => super::gruppe::title(core, g, teil),
         Place::Invite | Place::InviteQr => t().allgemein_einladen(),
         Place::SaveDrawing => t().navigation_neues_gebiet(),
         Place::Fortschritt => t().bilanz_fortschritt(),
@@ -96,7 +94,7 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::Meldung(id) => view! { <crate::screens::meldung::Meldung core=core ui=ui id=id /> }.into_any(),
         Place::MeldungLog(id) => view! { <crate::screens::meldung::MeldungLog core=core ui=ui id=id /> }.into_any(),
         Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
-        Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
+        Place::Gruppe(g, teil) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g teil=teil /> }.into_any(),
         Place::Invite => view! { <Einladen core=core ui=ui /> }.into_any(),
         Place::InviteQr => view! { <EinladenQr core=core ui=ui /> }.into_any(),
         Place::SaveDrawing => view! { <SaveDrawing core=core ui=ui /> }.into_any(),

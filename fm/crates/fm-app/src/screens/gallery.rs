@@ -195,7 +195,7 @@ pub fn Gallery() -> impl IntoView {
                 </List>
                 <ul class="list">
                     <Switch label="Ton" support="Ein kurzer Klang bei jedem Haus" on=sound on_change=move |v| sound.set(v) />
-                    <Switch label="Nur Häuser" on=houses_only on_change=move |v| houses_only.set(v) />
+                    <Switch label="Nur Häuser" icon=IconName::House on=houses_only on_change=move |v| houses_only.set(v) />
                 </ul>
                 <div class="gallery-cards">
                     <div class="card hero primary">

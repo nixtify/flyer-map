@@ -1428,8 +1428,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await context.close();
 }
 
-// 20. Gruppen (FEATURES.md P2, U7, as v5): a Gruppe's heading on the page of the Gebiete opens its window: name, colour (also one of one's
-//     own), its Gebiete (a tap hands one over or takes it back), delete once it holds none.
+// 20. Gruppen (FEATURES.md P2, U7, as v5): a Gruppe's heading on the page of the Gebiete opens its page, with a way to each part: name and colour (also one
+//     of one's own), its Gebiete (a tap hands one over or takes it back), what Members may do (W7), its link, its people; delete once it holds none.
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
   const gebiete = async () => {
@@ -1442,31 +1442,70 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.page .heading-btn', { hasText: 'Gruppe Nord' }).click();
   await page.locator('.gruppe-sheet').waitFor();
   ok(/Gruppe Nord/.test(await page.locator(':is(.sheet.open, .shell ~ .page) h2').first().textContent()), 'gruppe: its heading opens its window');
-  // the name
-  await page.locator('.gruppe-sheet').getByRole('button', { name: /^Name/ }).click();
-  await page.locator('.dialog.open input:not([type="color"])').fill('Nordost');
-  await page.locator('.dialog.open').getByRole('button', { name: 'Speichern' }).click();
+  const part = async (name) => { await page.locator('.gruppe-sheet .list-item', { hasText: name }).click(); await page.waitForTimeout(400); };
+  const back = async () => { await page.locator('.page-back').last().click(); await page.waitForTimeout(400); };
+  const says = (name) => page.locator('.gruppe-sheet .list-item', { hasText: name }).textContent();
+  // its name and its colour (also one of one's own) are kept together
+  const edit = async () => { await page.getByRole('button', { name: 'Gruppe bearbeiten' }).click(); await page.locator('.color-pick').first().waitFor(); };
+  await edit();
+  await page.locator('.gruppe-sheet').getByLabel('Name').fill('Nordost');
+  await page.locator('.color-pick').nth(4).click();
+  await page.getByRole('button', { name: 'Speichern' }).click();
   await page.waitForTimeout(500);
   ok(/Gruppe Nordost/.test(await page.locator(':is(.sheet.open, .shell ~ .page) h2').first().textContent()), 'gruppe: renamed');
-  // the colour, and one of one's own
-  await page.locator('.gruppe-sheet .color-pick').nth(4).click();
-  await page.waitForTimeout(400);
-  ok(await page.locator('.gruppe-sheet .color-pick').nth(4).getAttribute('aria-checked') === 'true', 'gruppe: a colour');
+  await edit();
+  ok(await page.locator('.color-pick').nth(4).getAttribute('aria-checked') === 'true', 'gruppe: a colour');
   await page.locator('.gruppe-sheet .own-color input').evaluate((el) => { el.value = '#00ff00'; el.dispatchEvent(new Event('change', { bubbles: true })); });
-  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await page.waitForTimeout(500);
+  await edit();
   ok(await page.locator('.gruppe-sheet .own-color.chosen').count() === 1 && await page.locator('.gruppe-sheet .color-pick[aria-checked="true"]').count() === 0, 'gruppe: a colour of one\'s own');
+  await page.getByRole('button', { name: 'Gruppe löschen' }).click();
+  ok(await page.getByRole('button', { name: 'Endgültig löschen' }).isDisabled() && /noch 2 Gebiete/.test(await says('Gebiete')), 'gruppe: not deleted while it holds Gebiete, and it says so');
+  await back();
+  await back();
   // its Gebiete: one of another Gruppe is handed over, and taken back
+  await part('Gebiete');
   const sued = page.locator('.gruppe-sheet .pick-row', { hasText: 'Südviertel' });
   ok(/Gruppe Süd/.test(await sued.textContent()) && await sued.getAttribute('aria-checked') === 'false', 'gruppe: every Gebiet is listed, with its Gruppe now');
   await sued.click();
   await page.waitForTimeout(500);
-  ok(await page.locator('.gruppe-sheet .pick-row', { hasText: 'Südviertel' }).getAttribute('aria-checked') === 'true', 'gruppe: a Gebiet handed to it');
-  await page.locator('.gruppe-sheet .pick-row', { hasText: 'Südviertel' }).click();
+  ok(await sued.getAttribute('aria-checked') === 'true', 'gruppe: a Gebiet handed to it');
+  await sued.click();
   await page.waitForTimeout(500);
-  ok(/keine Gruppe/.test(await page.locator('.gruppe-sheet .pick-row', { hasText: 'Südviertel' }).textContent()), 'gruppe: and taken back (then it has none)');
-  ok(await page.locator('.gruppe-sheet').getByRole('button', { name: 'Gruppe löschen' }).isDisabled(), 'gruppe: not deleted while it holds Gebiete');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
+  ok(/keine Gruppe/.test(await sued.textContent()), 'gruppe: and taken back (then it has none)');
+  await back();
+  // what its Members may do: a switch each
+  ok(/5 von 6 an/.test(await says('Mitglieder dürfen')), 'gruppe: what Members may do as it is at first');
+  await part('Mitglieder dürfen');
+  const mark = page.getByRole('switch', { name: 'Häuser markieren' });
+  await mark.click();
+  await page.waitForTimeout(400);
+  ok(await page.getByRole('switch').count() === 6 && await mark.getAttribute('aria-checked') === 'false', 'gruppe: one of them switched off');
+  await back();
+  ok(/4 von 6 an/.test(await says('Mitglieder dürfen')), 'gruppe: and the others are as they were');
+  // its people: one is removed
+  const people = Number((await says('Personen')).match(/(\d+) Person/)[1]);
+  await part('Personen');
+  await page.locator('ul[aria-label="Personen"] .list-item', { hasText: 'Mio Demir' }).click();
+  await page.getByRole('button', { name: 'Entfernen' }).click();
+  await page.waitForTimeout(500);
+  ok(await page.locator('ul[aria-label="Personen"] .list-item', { hasText: 'Mio Demir' }).count() === 0, 'gruppe: somebody removed is not listed any more');
+  await back();
+  ok(new RegExp(`${people - 1} Person`).test(await says('Personen')), 'gruppe: and not counted');
+  // its link: made, renewed (another code), and with it everybody out
+  await part('Gruppenlink');
+  await page.getByRole('button', { name: 'Link erstellen' }).click();
+  const code = async () => (await page.locator('.invite-code').textContent()).trim();
+  const first = await code();
+  await page.getByRole('button', { name: 'Link erneuern' }).click();
+  await page.getByRole('switch', { name: /Alle treten neu bei/ }).click();
+  await page.locator('.acts').last().getByRole('button', { name: 'Link erneuern' }).click();
+  await page.waitForFunction((was) => { const now = document.querySelector('.invite-code')?.textContent.trim(); return now && now !== was; }, first, { timeout: 4000 }).catch(() => {});
+  ok(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(await code()) && await code() !== first, 'gruppe: a renewed link has another code');
+  await back();
+  ok(/^\D*1 Person\b/.test(await says('Personen')), 'gruppe: whoever does not lead has to join again');
+  await back();
   // a new one: made, then deleted
   await page.locator('.page').getByRole('button', { name: 'Neue Gruppe' }).click();
   await page.locator('.dialog.open input:not([type="color"])').fill('Probe');
@@ -1474,10 +1513,11 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.dialog.open').getByRole('button', { name: 'Anlegen' }).click();
   await page.waitForTimeout(500);
   await page.locator('.page .heading-btn', { hasText: 'Gruppe Probe' }).click();
-  await page.locator('.gruppe-sheet').getByRole('button', { name: 'Gruppe löschen' }).click();
-  await page.locator('.dialog.open').getByRole('button', { name: 'Löschen' }).click();
+  await page.getByRole('button', { name: 'Gruppe bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Gruppe löschen' }).click();
+  await page.getByRole('button', { name: 'Endgültig löschen' }).click();
   await page.waitForTimeout(600);
-  ok(await page.locator('.page .heading-btn', { hasText: 'Gruppe Probe' }).count() === 0, 'gruppe: deleted');
+  ok(await page.locator('.page .heading-btn').count() > 0 && await page.locator('.page .heading-btn', { hasText: 'Gruppe Probe' }).count() === 0, 'gruppe: deleted, and back in the list');
   ok(errors.length === 0, `gruppe: no errors: ${errors.join(' | ')}`);
   await context.close();
 }

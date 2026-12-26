@@ -55,14 +55,33 @@ pub enum StudioTab {
     Personen,
 }
 
+/// A part of the page of a Gruppe, each a page of its own.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Teil {
+    /// The way to the others.
+    Start,
+    Personen,
+    /// One of them, by the id of the person.
+    Person(String),
+    /// What its Members may do (W7).
+    Rechte,
+    Link,
+    /// Another code for its link.
+    LinkNeu,
+    Gebiete,
+    /// Its name and colour.
+    Bearbeiten,
+    Loeschen,
+}
+
 /// The sheet that is open.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Place {
     Gebiet(GebietId),
     /// The notes of a Gebiet (P8).
     Notes(GebietId),
-    /// The window of a Gruppe (P2).
-    Gruppe(fm_domain::GruppeId),
+    /// The page of a Gruppe (P2), or one part of it.
+    Gruppe(fm_domain::GruppeId, Teil),
     /// The page of a Lauf (FEATURES.md P6).
     Lauf(fm_domain::LaufId),
     /// Correct it: name, whether it counts; and delete it (W7b).
