@@ -2514,7 +2514,8 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await work(page);
   // every tile in view is there, and houses are in them
   const drawn = () => page.evaluate(() => (window.__fmMap.areTilesLoaded() ? ['houses', 'dots'].reduce((n, s) => n + window.__field.all(s).length, 0) : 0));
-  const back = async () => { for (let i = 0; i < 60 && !await drawn(); i++) await page.waitForTimeout(100); return drawn(); };
+  // what was seen, not counted once more: the map goes on loading tiles, and for that moment the count is 0
+  const back = async () => { let n = await drawn(); for (let i = 0; i < 60 && !n; i++) { await page.waitForTimeout(100); n = await drawn(); } return n; };
   const thread = () => page.workers().find((w) => w.url().includes('derive-worker'));
   const deaths = {
     'an error nobody caught': () => { setTimeout(() => { throw new Error('gone'); }); },
