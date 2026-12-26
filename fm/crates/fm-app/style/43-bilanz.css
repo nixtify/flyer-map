@@ -1,7 +1,7 @@
 /* How far everybody is (src/screens/bilanz/). */
-.bilanz-stand { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-block: 0.75rem 0.25rem; }
+.bilanz-stand { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-block: 0.75rem 0.25rem; }
 .bilanz-zahl { font: 300 4rem/1 var(--font); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bilanz-von { font: var(--type-body); color: var(--on-surface-variant); text-align: end; padding-bottom: 0.375rem; font-variant-numeric: tabular-nums; }
+.bilanz-von { flex: 1 1 min-content; font: var(--type-body); color: var(--on-surface-variant); text-align: end; padding-bottom: 0.375rem; font-variant-numeric: tabular-nums; }
 .bilanz-von > span { display: block; }
 
 /* one part for every Lauf; the ground is what is still open */
@@ -40,6 +40,11 @@
 .bilanz-verteilung > li { display: contents; }
 .bilanz-verteilung > li > :last-child { text-align: end; color: var(--on-surface-variant); }
 .bilanz-balken { height: 0.75rem; border-radius: 0.375rem; background: linear-gradient(var(--done), var(--done)) no-repeat 0 0 / calc(100% * var(--anteil)) 100%, var(--surface-highest); }
+/* which task, and beside it, quietly, whether the feed stands by day (under it where the letters are very large) */
+.bilanz-wahl { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.bilanz-wahl > .btn[aria-pressed="true"] { --bg: var(--secondary-container); --ink: var(--on-secondary-container); }
+.bilanz-wahl > :first-child { flex: 1 1 min(100%, 14rem); min-width: 0; }
+
 /* on a desktop the feed and, beside it (with very large letters: under it), the timeline of one Gebiet: it stays in view while the feed scrolls */
 .bilanz-breit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.75rem; align-items: start; }
 .bilanz-daneben { position: sticky; top: 0; max-height: calc(100dvh - 12.5rem); overflow-y: auto; margin-inline: -0.75rem; padding-inline: 0.75rem; }

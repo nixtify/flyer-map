@@ -7,7 +7,7 @@
 .shell.with-list { --start: calc(var(--rail) + var(--panel) + var(--edge)); }
 .shell.with-sheet { --end: calc(var(--sheet) + 2 * var(--edge)); }
 /* the feed with a timeline beside it (src/screens/bilanz/): it takes the room of the list, and the search stays free of it */
-.shell.spread, .shell.spread ~ .sheet { --sheet: min(50rem, calc(100vw - 30.5rem)); }
+.shell.spread, .shell.spread ~ .sheet { --sheet: min(50rem, calc(100vw - 28rem)); }
 .map, .map.maplibregl-map { position: absolute; inset: 0; background: var(--surface-dim); }
 .map .maplibregl-canvas { outline: none; }
 

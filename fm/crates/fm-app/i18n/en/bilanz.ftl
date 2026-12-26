@@ -21,6 +21,9 @@ bilanz-karte-fehlt = Houses not determined yet
 bilanz-in-arbeit = Still open
 bilanz-fertig = Done
 bilanz-suchen = Search areas
+bilanz-nach-tag = By day
+bilanz-heute = Today
+bilanz-plus-haeuser = +{ $n }
 bilanz-kein-gebiet = No area yet
 bilanz-laeufe = { $n ->
     [one] { $n } run

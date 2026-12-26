@@ -2,6 +2,7 @@
 //! come from `fm-bilanz`, their words from `model/bilanz.rs`. No view here says who did how much.
 mod auswertung;
 mod fortschritt;
+mod tage;
 mod zeitleiste;
 
 pub use auswertung::Auswertung;

@@ -190,6 +190,8 @@ for (const [width, height] of SIZES) {
       await close(page);
     }
     await step(page, `${tag} fortschritt`, () => fortschritt(page));
+    await step(page, `${tag} fortschritt nach tag`, () => page.locator('.bilanz').getByRole('button', { name: 'Nach Tag' }).click());
+    await page.locator('.bilanz').getByRole('button', { name: 'Nach Tag' }).click();
     await step(page, `${tag} verlauf`, async () => {
       await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).first().click();
       await page.locator('.zeit-plus').first().waitFor();

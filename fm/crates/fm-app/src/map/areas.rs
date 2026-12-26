@@ -10,7 +10,8 @@ use super::{
     view::{colors, with},
 };
 use crate::{app::state::Ui, core::Core, model::overview};
-use fm_domain::{Art, GebietId, World};
+use fm_client::Device;
+use fm_domain::{Art, Gebiet, GebietId, World};
 use leptos::prelude::*;
 use serde_json::{json, Value};
 use std::{
@@ -23,6 +24,8 @@ use std::{
 pub(super) const HOUSES_FROM: [f64; 2] = [12.0, 13.0];
 /// The edge, and of the Gebiet worked in (px).
 const EDGE: [f64; 2] = [2.5, 3.5];
+/// The edge of the Gebiet chosen in the feed.
+const EDGE_CHOSEN: f64 = 6.0;
 
 /// Is it the Gebiet worked in?
 pub(super) fn working() -> Value {
@@ -47,10 +50,11 @@ pub(super) fn fill(c: &Colors) -> Value {
 }
 
 pub(super) fn line() -> Value {
+    let chosen = |chosen: f64, other: Value| json!(["case", ["boolean", ["feature-state", "chosen"], false], chosen, other]);
     json!({"id": "areas-line", "type": "line", "source": AREAS, "layout": {"line-join": "round"}, "paint": {
-        "line-color": ["get", "color"], "line-width": near(json!(EDGE[1]), json!(EDGE[0])),
+        "line-color": ["get", "color"], "line-width": chosen(EDGE_CHOSEN, near(json!(EDGE[1]), json!(EDGE[0]))),
         // inside its own outline: where two Gruppen meet, both colours are to be seen
-        "line-offset": near(json!(EDGE[1] / 2.0), json!(EDGE[0] / 2.0)),
+        "line-offset": chosen(EDGE_CHOSEN / 2.0, near(json!(EDGE[1] / 2.0), json!(EDGE[0] / 2.0))),
         "line-dasharray": ["case", ["==", ["get", "art"], "abholen"], ["literal", [2, 1.5]], ["literal", [1, 0]]]}})
 }
 
@@ -105,6 +109,7 @@ struct Told {
     outlines: Option<(u32, Arc<Vec<Outline>>)>,
     levels: Levels,
     on: Option<GebietId>,
+    chosen: Option<GebietId>,
     signs: signs::Drawn,
 }
 
@@ -113,7 +118,7 @@ impl Told {
         [AREAS, SIGNS].iter().for_each(|source| bridge::tell(map, source, key.as_str(), &state.to_string()));
     }
 
-    fn follow(mut self, map: &MlMap, at: (u32, Arc<Vec<Outline>>), levels: &Levels, on: Option<GebietId>, c: &Colors) -> Told {
+    fn follow(mut self, map: &MlMap, at: (u32, Arc<Vec<Outline>>), levels: &Levels, [on, chosen]: [Option<GebietId>; 2], c: &Colors) -> Told {
         let same = self.outlines.as_ref().is_some_and(|(epoch, o)| *epoch == at.0 && Arc::ptr_eq(o, &at.1));
         if !same {
             // new outlines may have new keys: all of it once. The pictures of the signs the map still has, unless the style is a new one
@@ -123,7 +128,7 @@ impl Told {
             levels.values().for_each(|p| self.signs.draw(map, *p, c));
             measure::feed(map, SIGNS, &signs::data(&spots(&at.1), levels));
             // the map keeps what it was told of a key through new data, also of one that has parts now and is told no percent any more
-            at.1.iter().for_each(|o| Self::tell(map, &o.key, &json!({"on": false, "p": null})));
+            at.1.iter().for_each(|o| Self::tell(map, &o.key, &json!({"on": false, "chosen": false, "p": null})));
         }
         for (key, percent) in levels.iter().filter(|(key, p)| self.levels.get(*key) != Some(*p)) {
             bridge::tell(map, AREAS, key.as_str(), &json!({ "p": percent }).to_string());
@@ -132,11 +137,13 @@ impl Told {
                 signs::change(map, key, *percent);
             }
         }
-        if self.on != on {
-            self.on.iter().for_each(|key| Self::tell(map, key, &json!({"on": false})));
-            on.iter().for_each(|key| Self::tell(map, key, &json!({"on": true})));
+        for (what, was, is) in [("on", &self.on, &on), ("chosen", &self.chosen, &chosen)] {
+            if was != is {
+                was.iter().for_each(|key| Self::tell(map, key, &json!({ what: false })));
+                is.iter().for_each(|key| Self::tell(map, key, &json!({ what: true })));
+            }
         }
-        Told { outlines: Some(at), levels: levels.clone(), on, signs: self.signs }
+        Told { outlines: Some(at), levels: levels.clone(), on, chosen, signs: self.signs }
     }
 }
 
@@ -144,14 +151,20 @@ impl Told {
 pub fn follow(core: Core, ui: Ui, dark: Memo<bool>, epoch: RwSignal<u32>) {
     let drawn = Memo::new(move |_| core.read(|i| outlines(i.device.world())).unwrap_or_default());
     let drawn = Memo::new(move |_| Arc::new(drawn.get()));
+    let aufgabe = Memo::new(move |_| ui.feeding.with(|f| f.as_ref().map(|f| f.aufgabe)));
     let levels = Memo::new(move |_| {
-        let of = |o: &Outline| core.peek(|i| i.device.world().gebiet(&o.key).map(|g| overview::progress(&i.device, g).map(|p| p.percent()))).flatten();
+        let aufgabe = aufgabe.get();
+        let far = |device: &Device, g: &Gebiet| match aufgabe {
+            Some(aufgabe) => overview::progress_in(device, g, aufgabe),
+            None => overview::progress(device, g),
+        };
+        let of = |o: &Outline| core.peek(|i| i.device.world().gebiet(&o.key).map(|g| far(&i.device, g).map(|p| p.percent()))).flatten();
         core.rev.track();
         drawn.with(|all| all.iter().filter(|o| !o.parted).filter_map(|o| Some((o.key.clone(), of(o)?))).collect::<Levels>())
     });
     Effect::new(move |told: Option<Told>| {
         let at = (epoch.get(), drawn.get());
-        let on = ui.working.get();
+        let on = [ui.working.get(), ui.feeding.with(|f| f.as_ref().and_then(|f| f.gebiet.clone()))];
         let told = told.unwrap_or_default();
         // (no map yet, or it is in use: `epoch` moves when it is there)
         levels.with(|levels| with(|h| told.follow(&h.map, at, levels, on, colors(dark.get_untracked())))).unwrap_or_default()
