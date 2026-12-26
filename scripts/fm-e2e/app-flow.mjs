@@ -393,6 +393,7 @@ const inAutumn = await lea.page.waitForFunction(() => !document.querySelector('.
 await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Nordstadt');
 await lea.page.waitForTimeout(500);
 ok(inAutumn && !(await lea.page.locator('.search-results .list-item', { hasText: 'Nordstadt' }).count()) && !(await lea.page.locator('.snackbar.open').count()), 'a code for another Aktion leads right into it');
+ok(!(await lea.page.locator('.note.open').count()), 'and what was said in the one before is not said again');
 await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
 await lea.page.locator('.search-results .list-item', { hasText: 'Aktion verlassen' }).first().click();
 await lea.page.locator('.start .list-item:has-text("Frühjahr")').click();
@@ -403,6 +404,14 @@ await lea.page.mouse.click(900, 400);
 await typeCode(lea.page, await codeFor({ kind: 'organisation', org }));
 const heldUp = lea.page.locator('.snackbar.open', { hasText: 'Eine Einladung wartet' });
 ok(await heldUp.waitFor({ timeout: 10000 }).then(() => true, () => false) && (await lea.page.locator('.bench-count').textContent()).trim() === '1', 'a code for no single Aktion does not take away the drawing');
+// another code that can go on takes its place: the message of the first goes too, its button would do nothing any more
+await typeCode(lea.page, await codeFor({ kind: 'aktion', org, aktion }));
+// (well before the seconds after which a message goes by itself)
+const cleared = await heldUp.waitFor({ state: 'detached', timeout: 3000 }).then(() => true, () => false);
+const said = await lea.page.locator('.note.open', { hasText: 'Du bist dabei.' }).waitFor({ timeout: 2000 }).then(() => true, () => false);
+ok(cleared && said && (await lea.page.locator('.bench-count').textContent()).trim() === '1', `a second code that goes on takes the message of the waiting one away, and the drawing stays (${cleared}, ${said})`);
+await typeCode(lea.page, await codeFor({ kind: 'organisation', org }));
+await heldUp.waitFor();
 await heldUp.getByRole('button', { name: 'Öffnen' }).click();
 ok(await lea.page.locator('.start .list-item:has-text("Frühjahr")').waitFor({ timeout: 10000 }).then(() => true, () => false), 'and leads to the list of all when the person says so');
 await lea.page.locator('.start .list-item:has-text("Frühjahr")').click();
