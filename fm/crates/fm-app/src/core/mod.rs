@@ -358,25 +358,31 @@ impl Core {
             let parts = cells.len() as u32;
             let (g, making) = (gebiet.clone(), self.making);
             let started = crate::diag::now();
-            let last = std::cell::Cell::new(started);
-            // every step in the log too: which part of how many, which step (and server), how long the step before took; no names
+            let last = RefCell::new(vec![started; cells.len() + 1]);
+            making.update(|m| {
+                m.insert(gebiet.clone(), crate::model::making::Making::new(name, parts));
+            });
+            // every step in the log too: which part of how many, which step (and server), how long the part took for the step before; no names
             let report = move |part: u32, step: crate::model::making::Step| {
                 let at = crate::diag::now();
+                let before = last.borrow_mut().get_mut(part as usize).map_or(at, |last| std::mem::replace(last, at));
                 let (what, host, level) = match &step {
                     crate::model::making::Step::Loading => ("sucht vorbereitete Karte", String::new(), fm_diag::Level::Info),
                     crate::model::making::Step::Asking(h) => ("fragt Kartendatenquelle", h.clone(), fm_diag::Level::Info),
                     crate::model::making::Step::Deriving => ("berechnet Straßen", String::new(), fm_diag::Level::Info),
                     crate::model::making::Step::Uploading => ("lädt hoch", String::new(), fm_diag::Level::Info),
-                    crate::model::making::Step::Pinning => ("zählt Häuser", String::new(), fm_diag::Level::Info),
+                    crate::model::making::Step::Pinning => ("ist oben", String::new(), fm_diag::Level::Info),
                     crate::model::making::Step::Failed(why) => ("gescheitert", why.clone(), fm_diag::Level::Warn),
                 };
-                let mut fields = vec![("part", part.into()), ("parts", parts.into()), ("before_ms", (at - last.replace(at)).round().into())];
+                let mut fields = vec![("part", part.into()), ("parts", parts.into()), ("before_ms", (at - before).round().into())];
                 if !host.is_empty() {
                     fields.push(("detail", host.into()));
                 }
                 fm_diag::emit(level, "map", Some("map.make"), &format!("Karte: {what}"), &fields);
                 making.update(|m| {
-                    m.insert(g.clone(), crate::model::making::Making { name: name.clone(), part, parts, step });
+                    if let Some(making) = m.get_mut(&g) {
+                        making.at(part, step);
+                    }
                 });
             };
             wasm_bindgen_futures::spawn_local(async move {
