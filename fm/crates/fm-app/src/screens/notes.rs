@@ -65,7 +65,7 @@ pub fn NotesSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     let may = Memo::new(move |_| core.read(|i| i.device.may(Action::Annotate, &g.get_value(), crate::core::now())).unwrap_or(false));
     let notes = Memo::new(move |_| {
         let mut v: Vec<Notiz> = core
-            .read(|i| i.device.sheet(&BlattId::own(&g.get_value())).map(|s| s.notes.values().filter(|n| !n.deleted).cloned().collect()))
+            .read(|i| i.device.notes(&BlattId::own(&g.get_value())).map(|notes| notes.into_values().filter(|n| !n.deleted).collect()))
             .flatten()
             .unwrap_or_default();
         v.sort_by(|a, b| b.rev.cmp(&a.rev));

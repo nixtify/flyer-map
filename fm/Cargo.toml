@@ -35,3 +35,9 @@ strip = true
 [profile.web]
 inherits = "release"
 opt-level = "z"
+
+# What works through thousands of marks at a stroke, as fast as it gets: of the time a loop of the lasso takes on the main thread this
+# saves a good quarter, for 90 KB more to load once.
+[profile.web.package]
+serde_json = { opt-level = 3 }
+fm-client = { opt-level = 3 }

@@ -44,17 +44,17 @@ pub fn notes(core: crate::core::Core, ui: crate::app::state::Ui, drawn: leptos::
         let epoch = drawn.get();
         core.rev.track();
         let worked = ui.working.get();
-        let sheet = worked.as_ref().and_then(|g| core.peek(|i| i.device.sheet(&BlattId::own(g))).flatten());
-        let pins = match (&sheet, worked.as_ref().and_then(|g| core.ground(g))) {
-            (Some(s), Some(ground)) => super::pins::pins(&ground.field, s.notes.values()),
+        let notes = worked.as_ref().and_then(|g| core.peek(|i| i.device.notes(&BlattId::own(g))).flatten());
+        let pins = match (&notes, worked.as_ref().and_then(|g| core.ground(g))) {
+            (Some(notes), Some(ground)) => super::pins::pins(&ground.field, notes.values()),
             _ => super::pins::pins(&fm_field::Field::default(), []),
         };
         if last.as_ref() != Some(&(epoch, pins.clone())) {
             with(|h| super::measure::feed(&h.map, super::layers::PINS, &pins));
         }
-        let keys: Vec<fm_domain::Key> = sheet
-            .map(|s| {
-                let mut k: Vec<_> = s.notes.values().filter(|n| !n.deleted).map(|n| n.key.clone()).collect();
+        let keys: Vec<fm_domain::Key> = notes
+            .map(|notes| {
+                let mut k: Vec<_> = notes.values().filter(|n| !n.deleted).map(|n| n.key.clone()).collect();
                 k.sort();
                 k.dedup();
                 k
