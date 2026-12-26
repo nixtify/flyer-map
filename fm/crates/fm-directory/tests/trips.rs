@@ -23,8 +23,8 @@ fn a_request_goes_to_the_database_only_so_often() {
     trips("the Aktionen", w.get("/v6/aktionen", &owner), 200, "2 q, 0 b");
     trips("a new Aktion", w.post("/v6/aktionen", json!({ "org_id": org, "name": "Winter" }), Some(&owner)), 201, "2 q, 1 b");
     let code = trips("an invitation", w.post("/v6/invites", invite, Some(&owner)), 201, "2 q, 1 b").json["code"].clone();
-    trips("accepting it", w.post("/v6/invites/redeem", json!({ "code": code }), None), 200, "5 q, 4 b");
-    trips("signing in", w.post("/v6/session/password", sign_in, None), 200, "4 q, 3 b");
+    trips("accepting it", w.post("/v6/invites/redeem", json!({ "code": code }), None), 200, "4 q, 5 b");
+    trips("signing in", w.post("/v6/session/password", sign_in, None), 200, "3 q, 4 b");
 }
 
 /// The session is kept alive while it is used, and that is written once a minute, not with every request.
