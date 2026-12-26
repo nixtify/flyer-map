@@ -72,7 +72,21 @@ impl<K: Clone + PartialEq> Addresses<K> {
             let section = found.and_then(|i| before[i].take()).unwrap_or_else(|| self.read(key, name, field));
             self.sections.push(section);
         }
-        changed | before.iter().any(Option::is_some)
+        let gone = before.iter().any(Option::is_some);
+        if gone {
+            self.drop_unused_words();
+        }
+        changed | gone
+    }
+
+    /// Keep the words of what is held only, under new numbers: each word costs a comparison with every query.
+    fn drop_unused_words(&mut self) {
+        let old = std::mem::take(&mut self.words);
+        let mut number: Vec<Option<u32>> = vec![None; old.all.len()];
+        for word in self.sections.iter_mut().flat_map(|s| s.words.iter_mut()) {
+            let at = *word as usize;
+            *word = *number[at].get_or_insert_with(|| self.words.number(&old.all[at]));
+        }
     }
 
     fn read(&mut self, key: K, name: &str, field: &Field) -> Section<K> {
@@ -233,5 +247,29 @@ mod tests {
         assert!(addresses.hold([(4, "Süd", &a)]), "one gone");
         assert!(addresses.find("norden", 1).is_empty());
         assert!(addresses.hold([]) && addresses.find("markt", 8).is_empty());
+    }
+
+    #[test]
+    fn the_words_of_a_gebiet_go_with_it() {
+        let (a, b) = (town(0), town(3));
+        let mut addresses = Addresses::default();
+        addresses.hold([(1, "Nord", &a), (2, "Hafen", &b)]);
+        let mut only = Addresses::default();
+        only.hold([(2, "Hafen", &b)]);
+        assert!(addresses.words.all.len() > only.words.all.len(), "the first has words of its own");
+        addresses.hold([(2, "Hafen", &b)]);
+        let sorted = |a: &Addresses<i32>| {
+            let mut words = a.words.all.clone();
+            words.sort();
+            words
+        };
+        assert_eq!(sorted(&addresses), sorted(&only));
+        for query in ["hafen", "markt 12", "mühlenweg", "nord"] {
+            assert_eq!(addresses.find(query, 8), only.find(query, 8), "{query}");
+        }
+        addresses.hold([(2, "Kai", &b)]);
+        assert!(!addresses.words.all.iter().any(|w| w == "hafen"), "renamed: the old name is gone");
+        addresses.hold([]);
+        assert!(addresses.words.all.is_empty() && addresses.words.numbers.is_empty());
     }
 }

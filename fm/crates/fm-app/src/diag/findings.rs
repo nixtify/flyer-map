@@ -43,7 +43,7 @@ pub fn findings(f: &Facts) -> Vec<Finding> {
     let mut say = |level: Level, code: &str, text: String| out.push(Finding::new(level, code, &text));
     let faults = sum(f, "error.") + c(f, "app.fault");
     if faults > 0 {
-        say(Level::Error, "app.errors", format!("{faults} unerwartete Fehler in der App. Details im Log (Stufe „Fehler“)."));
+        say(Level::Error, "app.errors", format!("{faults} unerwartete Fehler in der App. Details im Log."));
     }
     if c(f, "store.save.failed") > 0 {
         say(

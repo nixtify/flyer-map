@@ -1,6 +1,6 @@
 //! The log a device keeps: within its limits whatever happens, and complete when it is read again.
 use fm_diag::{
-    kept::{lines, page_before, surplus, text, whole, Line, Put, Writer, KEPT_MS, MOST_BYTES, PREFIX},
+    kept::{lines, newest, page_before, surplus, text, whole, Line, Put, Writer, KEPT_MS, MOST_BYTES, PREFIX},
     Event, Level, MemoryRecorder, Recorder,
 };
 use std::{cell::Cell, collections::BTreeMap, rc::Rc};
@@ -150,10 +150,16 @@ fn a_device_that_never_takes_anything_does_not_fill_the_memory() {
         })
         .collect();
     assert!(sizes.iter().all(|s| *s < 200_000), "{sizes:?}");
-    // but much at once is offered whole
+    // but much at once is offered whole, also when something was written before
+    let r = d.recorder();
     let mut w = Writer::new(d.now.get(), "v", Vec::new());
-    let lines: usize = w.next(&r).iter().map(|p| lines(&p.text).iter().filter(|l| matches!(l, Line::Event(_))).count()).sum();
-    assert_eq!(lines, 600);
+    let events = |puts: &[Put]| puts.iter().map(|p| lines(&p.text).iter().filter(|l| matches!(l, Line::Event(_))).count()).sum::<usize>();
+    (0..100).for_each(|_| r.record(event.clone()));
+    let first = w.next(&r);
+    assert_eq!(events(&first), 100);
+    first.iter().for_each(|p| w.written(p));
+    (0..600).for_each(|_| r.record(event.clone()));
+    assert_eq!(events(&w.next(&r)), 700, "the chunk that grew, and those after it");
 }
 
 #[test]
@@ -236,4 +242,20 @@ fn what_was_kept_in_two_places_is_there_once() {
 fn a_line_that_was_cut_off_costs_only_itself() {
     let whole = r#"{"t":1,"step":"a"}"#;
     assert_eq!(lines(&format!("{whole}\n{{\"t\":2,\"st\n{whole}\n")).len(), 2);
+}
+
+#[test]
+fn the_newest_chunks_up_to_a_size_whichever_page_they_are_from() {
+    let mut keys = Vec::new();
+    for page in [1_000_000, 2_000_000] {
+        let recorder = MemoryRecorder::new(move || page + 5);
+        let mut w = Writer::new(page, "b", Vec::new());
+        for n in 0..3 {
+            recorder.record(Event::new(page + n, Level::Info, "sync", None, "x", &[]));
+        }
+        keys.extend(w.next(&recorder).into_iter().map(|p| p.key));
+    }
+    assert_eq!(newest(&keys, 1), [keys[1].clone()]);
+    assert_eq!(newest(&keys, 100_000), [keys[1].clone(), keys[0].clone()]);
+    assert_eq!(newest(&keys, 0), Vec::<String>::new());
 }

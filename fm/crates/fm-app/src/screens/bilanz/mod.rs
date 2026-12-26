@@ -47,13 +47,16 @@ fn AufgabeChoice(aufgabe: RwSignal<Aufgabe>) -> impl IntoView {
     }
 }
 
-/// The large number over a page: how much, and of how many.
+/// The large number over a page: how much, of how many, and how large that is.
 #[component]
-fn Stand(#[prop(into)] percent: Signal<Option<u32>>, #[prop(into)] line: Signal<String>) -> impl IntoView {
+fn Stand(#[prop(into)] percent: Signal<Option<u32>>, #[prop(into)] line: Signal<String>, #[prop(into)] groesse: Signal<String>) -> impl IntoView {
     view! {
         <div class="bilanz-stand">
             <span class="bilanz-zahl">{move || percent.get().map_or_else(|| "–".to_string(), |p| t().bilanz_prozent(p))}</span>
-            <span class="bilanz-von">{move || line.get()}</span>
+            <span class="bilanz-von">
+                <span>{move || line.get()}</span>
+                <span>{move || groesse.get()}</span>
+            </span>
         </div>
     }
 }

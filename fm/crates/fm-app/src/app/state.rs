@@ -72,8 +72,17 @@ pub enum Place {
     Install,
     /// What the app knows about itself (FEATURES.md P1, as v5).
     Diagnose,
-    /// Invite someone: role, place, then the code (P5; a window of its own, design manifest §3).
+    /// Report a problem or an idea, and what goes along (FEATURES.md W10).
+    Melden,
+    MeldenLog,
+    /// What was reported in this Aktion, one of it by its id, and its log.
+    Meldungen,
+    Meldung(String),
+    MeldungLog(String),
+    /// Invite people: whom, where to, how long the link holds, and the link (P5).
     Invite,
+    /// Its QR code and short code, to be held out to somebody.
+    InviteQr,
     /// Name and Gruppe of a Gebiet just drawn.
     SaveDrawing,
     /// Start a Lauf in a Gebiet, and go marking in it at once (FEATURES.md N5).
@@ -157,6 +166,8 @@ pub struct Ui {
     /// (`app/arrive.rs`).
     pub invited: RwSignal<Option<String>>,
     pub arriving: RwSignal<Option<super::arrive::Arriving>>,
+    /// Whom the person is inviting, and the links made for it.
+    pub inviting: super::inviting::Inviting,
     /// The drawing is a part of this collecting area (Abholen, P9).
     pub part_of: RwSignal<Option<GebietId>>,
     /// Strecke (as in v5): the street pieces tapped, in order, and houses tapped one by one (their keys). The way between the pieces and
@@ -224,6 +235,7 @@ impl Ui {
             reshaping: RwSignal::new(None),
             invited: RwSignal::new(None),
             arriving: RwSignal::new(None),
+            inviting: Default::default(),
             part_of: RwSignal::new(None),
             walk: RwSignal::new(Vec::new()),
             selected: RwSignal::new(None),

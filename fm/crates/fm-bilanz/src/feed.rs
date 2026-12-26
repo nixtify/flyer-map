@@ -1,6 +1,6 @@
 //! Every Gebiet of a task with how far it is, who is out in it and the Läufe that ended there. It needs no sheet: the server says how many houses stand how
 //! in every Gebiet the person knows. Where it did not say (no map yet), that is said, and never shown as nothing done.
-use crate::{ended, houses, Progress};
+use crate::{ended, houses, Groesse, Progress};
 use fm_domain::{Aufgabe, BlattId, Fertig, Gebiet, GebietId, Lauf, LaufStatus, Tally, World};
 use std::collections::BTreeMap;
 
@@ -25,6 +25,8 @@ pub struct Zeile<'w> {
 pub struct Feed<'w> {
     /// Of all Gebiete it is known of.
     pub gesamt: Progress,
+    /// The ground of all of them. (A sub-area lies inside its main area and adds nothing.)
+    pub groesse: Groesse,
     /// How many Gebiete are missing in `gesamt`.
     pub unbekannt: usize,
     pub gebiete: Vec<Zeile<'w>>,
@@ -63,7 +65,8 @@ pub fn feed<'w>(world: &'w World, aufgabe: Aufgabe, tally: impl Fn(&BlattId) -> 
     }
     let unbekannt = gebiete.iter().filter(|z| z.stand.is_none()).count();
     let gesamt = gebiete.iter().filter_map(|z| z.stand).fold(Progress::default(), |sum, stand| sum + stand);
-    Feed { gesamt, unbekannt, gebiete }
+    let groesse = Groesse::sum(gebiete.iter().map(|z| Groesse::of(z.gebiet)));
+    Feed { gesamt, groesse, unbekannt, gebiete }
 }
 
 /// How far a main area is with its sub-areas. They lie inside it and have sheets of their own, so a house can be done in both, and the numbers do not say

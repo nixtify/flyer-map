@@ -134,6 +134,18 @@ async fn all_keys() -> Vec<String> {
     found.iter().filter_map(|k| k.as_string()).collect()
 }
 
+/// The newest of the log, about `bytes` of it, whichever page it is from.
+pub(super) async fn newest(bytes: usize) -> Vec<Line> {
+    let mut lines = aside();
+    if supported() {
+        for key in kept::newest(&all_keys().await, bytes) {
+            let text = JsFuture::from(get(&key)).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
+            lines.extend(kept::lines(&text));
+        }
+    }
+    lines
+}
+
 /// Read what the page before kept; [`previous`] has it afterwards.
 pub async fn read_previous() {
     if !supported() {
