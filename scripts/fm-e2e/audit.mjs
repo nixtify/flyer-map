@@ -9,7 +9,7 @@ export function audit(within) {
   const controls = 'button, summary, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
   // §1.3: nothing runs out of the screen sideways
   if (document.scrollingElement.scrollWidth > innerWidth + 1) out.push(`page wider than the screen (${document.scrollingElement.scrollWidth} > ${innerWidth})`);
-  for (const el of document.querySelectorAll(':is(.sheet.open, .shell ~ .page), .sheet.open .sheet-body, .page, .page-scroll, .dialog.open, .panel')) {
+  for (const el of document.querySelectorAll(':is(.sheet.open, .shell ~ .page), .sheet.open .sheet-body, .page, .page-scroll, .dialog.open, .panel, .invite-tile')) {
     if (seen(el) && el.scrollWidth > el.clientWidth + 1) out.push(`${name(el)} wider than itself (${el.scrollWidth} > ${el.clientWidth})`);
   }
   // §1.1, §1.2: a row of controls never wraps
@@ -55,6 +55,10 @@ export function audit(within) {
     if (!seen(el) || el.closest('.maplibregl-ctrl, .diag-log, [aria-hidden="true"]') || el.matches('input[type="color"]')) continue;
     // a field is tapped on its whole box (the search bar), not on its line of text
     const r = (el.matches('input, select') ? el.closest('.searchbar, .field, .select-field, label') ?? el : el).getBoundingClientRect();
+    // past the left edge, and not because its row was scrolled there: nothing brings it back
+    let row = el.parentElement;
+    while (row && !row.scrollLeft) row = row.parentElement;
+    if (r.left < -1 && !row && el.closest('.sheet.open, .page')) out.push(`${name(el)} is cut off at the left edge (${Math.round(r.left)} px)`);
     if (Math.min(r.width, r.height) < 39.5) out.push(`${name(el)} is ${Math.round(r.width)}×${Math.round(r.height)} px (too small to tap)`);
   }
   // a strip of tabs is not pressed together by what stands under it
@@ -66,6 +70,8 @@ export function audit(within) {
     if (acts.length > 3) out.push(`${acts.length} actions in the corner (at most three)`);
     if (acts.filter((a) => a.classList.contains('main')).length > 1 || el.querySelector('.act.main.danger')) out.push('the filled action is not the one main one');
     const frame = el.closest('.page, .sheet, .panel');
+    const back = frame.querySelector(':scope > .page-back');
+    if (back && back.getBoundingClientRect().right > el.getBoundingClientRect().left) out.push('the actions lie on the way back');
     if (el.offsetParent !== frame) out.push(`the actions hang in ${name(el.offsetParent ?? document.body)}, not in the corner of their page`);
   }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

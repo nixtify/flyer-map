@@ -151,6 +151,8 @@ pub(super) fn remove(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &GebietI
 
 /// The most houses a pinned map may say a Gebiet holds.
 const MAX_HOUSES: u32 = 2_000_000;
+/// The most metres of streets.
+const MAX_STREETS_M: u32 = 200_000_000;
 
 pub(super) fn pin(world: &World, cx: &Ctx, id: &GebietId, base_rev: u64, map: &MapPins) -> Result<Judged, Reason> {
     validate::id(id.as_str())?;
@@ -163,7 +165,12 @@ pub(super) fn pin(world: &World, cx: &Ctx, id: &GebietId, base_rev: u64, map: &M
     if gebiet.rev != base_rev {
         return Err(Reason::RevMismatch { current: gebiet.rev });
     }
-    if map.engine.is_empty() || map.engine.len() > 32 || map.houses > MAX_HOUSES || !map.pins.iter().all(|p| is_name(&p.name)) {
+    if map.engine.is_empty()
+        || map.engine.len() > 32
+        || map.houses > MAX_HOUSES
+        || map.streets_m.is_some_and(|m| m > MAX_STREETS_M)
+        || !map.pins.iter().all(|p| is_name(&p.name))
+    {
         return Err(Reason::BadValue);
     }
     // exactly the cells the outline needs, in their order: no piece missing, none from elsewhere

@@ -33,3 +33,4 @@ allgemein-tag = { $tag } { $monat ->
     [11] Nov
    *[other] Dec
 }
+allgemein-komma = .

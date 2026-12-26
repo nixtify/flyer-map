@@ -141,6 +141,17 @@ async function helpViews(page, tag, words) {
   for (let i = 0; i < 2; i++) { await sheet.getByRole('button', { name: words.back, exact: true }).click(); await page.waitForTimeout(250); }
 }
 
+// inviting on the smallest screen, and with large letters on a common one: two tiles beside each other instead of four, nothing cut off
+for (const [width, height, letters] of [[320, 568, 16], [360, 780, 24], [320, 640, 24], [568, 320, 16], [780, 360, 16]]) {
+  const { context, page } = await open(width, height, 'Leitung der Aktion', false);
+  await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px`; }, letters);
+  const tag = `${width}, letters ${letters}`;
+  await place(page, 'Team');
+  await step(page, `${tag} invite`, () => page.locator('.page').getByRole('button', { name: 'Einladen' }).click());
+  await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'QR-Code zeigen' }).click());
+  await context.close();
+}
+
 // ONLY=360 checks one width, light only (for Gegenproben)
 const SIZES = process.env.ONLY ? [[Number(process.env.ONLY), 800]] : [[360, 780], [390, 844], [1280, 800]];
 for (const [width, height] of SIZES) {
@@ -156,8 +167,8 @@ for (const [width, height] of SIZES) {
         await step(page, `${tag} page ${label}`, () => place(page, label));
         if (label === 'Team') {
           await step(page, `${tag} invite`, () => page.locator('.page').getByRole('button', { name: 'Einladen' }).click());
-          await step(page, `${tag} invite lead`, () => page.getByRole('radio', { name: /^Gruppenleitung/ }).click());
-          await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'Code erstellen' }).click());
+          await step(page, `${tag} invite lead`, () => page.getByRole('radio', { name: 'Leitung' }).click());
+          await step(page, `${tag} invite made`, () => page.getByRole('button', { name: 'QR-Code zeigen' }).click());
           await close(page);
         }
         await page.getByRole('button', { name: 'Zurück' }).click({ timeout: 2000 }).catch(() => {});
