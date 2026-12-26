@@ -2531,7 +2531,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     'Rust stopped in its work': () => { self.onmessage({ data: { id: -1, kind: 'codes', get rgba() { throw new WebAssembly.RuntimeError('unreachable'); } } }); },
   };
   for (const [name, die] of Object.entries(deaths)) {
-    const before = await drawn(); const old = thread();
+    const before = await back(); const old = thread();
     // closer in, tiles nobody asked for before: the thread dies before it answers
     await old.evaluate(() => { const real = self.onmessage; self.onmessage = (e) => (e.data.kind === 'tile' ? undefined : real(e)); });
     await page.evaluate(() => { const m = window.__fmMap; m.jumpTo({ zoom: Math.floor(m.getZoom()) + 1.2 }); });
