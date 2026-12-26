@@ -46,7 +46,8 @@ pub struct Inviting {
     /// The links made so far: who goes back to a choice hands on the same one.
     made: RwSignal<Vec<(Offer, Invite)>>,
     pub busy: RwSignal<bool>,
-    /// The link into the Lauf it was last made for (`beitreten::lauf`). It outlives its page, and is the same one when that opens again.
+    /// The link into the Lauf it was last made for (`beitreten::lauf`). It lasts as long as a page of a Lauf is open or lies on
+    /// the way back.
     pub lauf: RwSignal<Option<(LaufId, Invite)>>,
     /// Counts the times it was over: an answer for an earlier time does nothing any more.
     round: StoredValue<u32>,
@@ -73,14 +74,19 @@ fn is_inviting(place: &Place) -> bool {
 }
 
 /// The choice and its links last as long as one of the two screens is open or lies on the way back (beside the map something else can be
-/// opened over it).
+/// opened over it). The same holds for the link on the page of a Lauf.
 pub fn watch(ui: Ui) {
+    let within = move |is: fn(&Place) -> bool| ui.place.with(|p| p.as_ref().is_some_and(is)) || ui.trail.with(|t| t.iter().any(is));
     Effect::new(move |_| {
-        if !ui.place.with(|p| p.as_ref().is_some_and(is_inviting)) && !ui.trail.with(|t| t.iter().any(is_inviting)) {
+        if !within(is_inviting) {
             ui.inviting.clear();
         }
     });
-    on_cleanup(move || ui.inviting.clear());
+    Effect::new(move |_| {
+        if !within(|p| matches!(p, Place::Lauf(_))) {
+            ui.inviting.lauf.set(None);
+        }
+    });
 }
 
 impl Inviting {
@@ -92,6 +98,12 @@ impl Inviting {
                 self.choose_who(*first);
             }
         }
+    }
+
+    /// The person leaves the Aktion: nothing of theirs stays for whoever comes next on this device.
+    pub fn over(self) {
+        self.clear();
+        self.lauf.set(None);
     }
 
     fn clear(self) {

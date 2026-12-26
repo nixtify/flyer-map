@@ -340,7 +340,7 @@ fn Laeufe(core: Core, ui: Ui) -> impl IntoView {
         let label = heading.clone();
         view! {
             <Show when=move || these.with(|v| !v.is_empty())>
-                <h3 class="list-heading">{heading.clone()}</h3>
+                <h3 class="list-heading laeufe-heading">{heading.clone()}</h3>
             </Show>
             <ul class="list" class:laeufe-now=active aria-label=label>
                 <For each=move || these.get() key=|l| l.id.clone() let:lauf>{lauf_row(core, ui, lauf, these)}</For>

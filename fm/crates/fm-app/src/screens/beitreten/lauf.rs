@@ -1,5 +1,5 @@
 //! Coming along in a Lauf, on its page (FEATURES.md P6): the link as a guest of it, shared or held out as a QR code, and who may join without one.
-use super::teilen::hand_on_lauf;
+use super::teilen::{hand_on_lauf, ShortCode};
 use crate::{app::state::Ui, core::Core, model::einladen::MANY, platform::join_link, screens::gebiet::act, text::t, ui::*};
 use fm_domain::{Body, Join, LaufId};
 use fm_protocol::{display_code, Invite, Offer};
@@ -10,9 +10,6 @@ use leptos::prelude::*;
 pub fn join_options() -> Vec<(Join, String, Option<IconName>)> {
     vec![(Join::Team, t().lauf_die_gruppe(), None), (Join::Privat, t().lauf_nur_eingeladen(), None), (Join::Alle, t().lauf_alle_gruppen(), None)]
 }
-
-/// A link that ends sooner than this (ms) is not handed on any more: a new one is made.
-const SOON: u64 = 60 * 60 * 1000;
 
 /// The link into one Lauf: an invitation as a guest, who is in as long as the Lauf is under way. Made when it is first needed, then the same one
 /// (`ui.inviting.lauf`).
@@ -30,8 +27,7 @@ impl LaufLink {
     }
 
     fn made(self) -> Option<Invite> {
-        let good = |(lauf, invite): &(LaufId, Invite)| self.lauf.with_value(|l| l == lauf) && invite.not_after > crate::core::now() + SOON;
-        self.ui.inviting.lauf.with(|l| l.as_ref().filter(|l| good(l)).map(|(_, invite)| invite.clone()))
+        self.ui.inviting.lauf.with(|l| l.as_ref().filter(|(lauf, _)| self.lauf.with_value(|l| l == lauf)).map(|(_, invite)| invite.clone()))
     }
 
     fn with(self, then: impl FnOnce(Invite) + 'static) {
@@ -93,7 +89,7 @@ pub fn Beitreten(
                         Some(code) => {
                             view! {
                                 <QrCode text=join_link(&code) label=t().beitreten_qr() />
-                                <p class="code-text">{code}</p>
+                                <ShortCode ui=link.ui code=code />
                             }
                             .into_any()
                         }
@@ -113,7 +109,7 @@ pub fn Beitreten(
                     }}
                 </Show>
                 <Show when=move || may_run.get()>
-                    <h4 class="label">{t().lauf_wer_darf()}</h4>
+                    <h3 class="list-heading">{t().lauf_wer_darf()}</h3>
                     <Choice label=t().lauf_wer_darf() tonal=true options=join_options() value=join on_change=choose />
                 </Show>
             </section>

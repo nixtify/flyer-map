@@ -1,7 +1,7 @@
 //! Inviting (FEATURES.md P5): on one screen (`Place::Invite`) whom, where to and how long the link holds, all of it to be seen and set
 //! beforehand, so that who changes nothing only shares; on the next (`Place::InviteQr`) the QR code. The link is made when it is first needed
 //! (shared, copied, shown), once per choice (`app/inviting.rs`).
-use super::teilen::{copy_code, hand_on, Way};
+use super::teilen::{hand_on, ShortCode, Way};
 use crate::{
     app::{
         inviting::Inviting,
@@ -204,10 +204,9 @@ pub fn EinladenQr(core: Core, ui: Ui) -> impl IntoView {
         <div class="stack invite invite-qr">
             <Says inviting=inviting />
             {move || code().map(|code| {
-                let copied = code.clone();
                 view! {
                     <QrCode text=join_link(&code) label=t().beitreten_qr() />
-                    <button type="button" class="invite-code code-text state" aria-label=format!("{}: {code}", t().einladen_code_kopieren()) on:click=move |_| copy_code(ui, copied.clone())>{code.clone()}</button>
+                    <ShortCode ui=ui code=code />
                 }
             })}
             <After core=core ui=ui inviting=inviting live=is_live(core) />

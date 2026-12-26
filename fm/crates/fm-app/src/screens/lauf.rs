@@ -160,7 +160,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                 <div class="stats" role="list">
                     <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">{t().lauf_haeuser()}</span></div>
                     <div class="stat" role="listitem"><span class="stat-n">{persons}</span><span class="stat-l">{t().lauf_personen()}</span></div>
-                    <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">{t().lauf_online()}</span></div>
+                    {s.active.then(|| view! { <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">{t().lauf_online()}</span></div> })}
                 </div>
                 {s.may_count.then(|| view! {
                     <div class="row">

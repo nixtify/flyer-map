@@ -12,7 +12,7 @@ laeufe-beendet = Beendet
 # $gebiet (String) - wo der Lauf ist, für Vorlesehilfen
 laeufe-mitmachen-in = Mitmachen in { $gebiet }
 laeufe-keiner = Kein Lauf
-laeufe-keiner-weg = Einen Lauf startest du mit dem Knopf unten rechts.
+laeufe-keiner-weg = Einen Lauf startest du auf der Karte mit dem Knopf unten rechts.
 # Wann ein Lauf war, der nicht heute begann oder nicht am selben Tag endete
 # $tag (String) - „22.12.“
 # $uhrzeit (String) - „16:05“

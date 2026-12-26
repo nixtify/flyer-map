@@ -981,7 +981,8 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   // the same link as a QR code; it stays while others mark and the numbers above it change
   await page.locator('.lauf-sheet').getByRole('button', { name: 'QR-Code zeigen' }).click();
   await page.getByRole('img', { name: 'QR-Code der Einladung' }).waitFor({ timeout: 3000 });
-  ok(link.endsWith(`#code=${(await page.locator('.lauf-join .code-text').textContent()).trim()}`), 'lauf: the QR code holds the link that was shared');
+  const shown = async () => (await page.locator('.lauf-join .code-text').textContent()).trim();
+  ok(link.endsWith(`#code=${await shown()}`), 'lauf: the QR code holds the link that was shared');
   await shot(page, 'lauf');
   // a Lauf ends after asking
   await page.getByRole('button', { name: 'Lauf beenden' }).click();
@@ -1019,6 +1020,23 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const linkRow = await page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Gast im Lauf' }).first().textContent({ timeout: 5000 }).catch(() => '');
   ok(/Lauf in Nordstadt/.test(linkRow), `lauf: the link is listed as an invitation into the Lauf, by the name of its Gebiet (${linkRow})`);
   ok(errors.length === 0, `lauf: no errors: ${errors.join(' | ')}`);
+  // whoever comes next on this device gets nothing of it: another person in the same Lauf makes a link of their own
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const intoLauf = async () => {
+    await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+    await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
+    await page.locator('.lauf-sheet').getByRole('button', { name: 'QR-Code zeigen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor();
+    return shown();
+  };
+  const mine = await intoLauf();
+  await page.keyboard.press('Escape');
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
+  await page.getByRole('button', { name: /^Aktion verlassen/ }).first().click();
+  await page.getByText('Mitglied', { exact: true }).first().click();
+  await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
+  ok(await intoLauf() !== mine, 'lauf: the next person on the device does not hand on the link of the one before');
   await context.close();
 }
 
