@@ -31,8 +31,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - Werkbank: Fortschritt, Status, Werkzeug, Zurück, Fertig; klappt an Ort und Stelle auf, auch als Geste (drücken, ziehen, loslassen).
 - Vier Status: Erledigt, Später, Geht nicht, Offen (B7, Radierer). Rückgängig für jeden Schritt.
 - Werkzeuge: Tippen, Wischen (B4 breiter Markerstrich), Lasso (B2 gefüllt, nur Häuser des Gebiets, jedes einmal; U10 in der Akzentfarbe),
-  Strecke (Weg entlang der Straßen zwischen angetippten Stücken, mit Häusern). Finger auf dem Telefon: ruhen gehört dem Werkzeug, sofort
-  ziehen schiebt die Karte, zwei Finger schieben immer.
+  Strecke (Weg entlang der Straßen zwischen angetippten Stücken, mit Häusern). Finger und Maus: ruhen gehört dem Werkzeug (ein Ring
+  zeigt es), sofort ziehen schiebt die Karte, zwei Finger schieben immer.
 - P10 Optionen: Strichbreite Fein/Mittel/Breit, „+ Häuser“ (eine Straße nimmt ihre Häuser mit), „Nur mit Häusern“.
 - Ton und Vibration als Wahl; Bildschirm bleibt beim Markieren an.
 

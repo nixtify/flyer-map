@@ -6,19 +6,44 @@ use super::{
 use crate::app::state::Ui;
 use fm_field::LngLat;
 use leptos::prelude::*;
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, time::Duration};
 use wasm_bindgen::{closure::Closure, JsCast};
 
-/// How long a finger rests before a drawing tool takes it (as in v5), and how far it may move meanwhile (under the map's tap tolerance).
+/// How long a finger or the mouse rests before a drawing tool takes it (as in v5), and how far it may move meanwhile (px).
 const HOLD_MS: u64 = 170;
 const HOLD_SLOP_PX: f64 = 6.0;
 
-/// One finger draws a stroke while a stroke tool is in the hand; a second finger gives the map back (pinch and pan).
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Phase {
+    #[default]
+    Idle,
+    /// Down, and not yet known whether for the map or for the tool.
+    Waiting,
+    Drawing,
+    /// It moved before the rest ran out, or a second finger came: the map has it until it lifts.
+    Map,
+}
+
+/// What is on the map: one finger, the mouse or a pen.
+#[derive(Default)]
+struct Hand {
+    phase: Cell<Phase>,
+    start: Cell<(f64, f64)>,
+    /// Counts what was put down, so that a rest that was waited for is not taken for the next one.
+    turn: Cell<u32>,
+    /// It comes as touch events (a pen on a tablet comes as both: then the touch counts).
+    touch: Cell<bool>,
+    /// The mouse has just drawn: the click the browser makes of it is none.
+    drew: Cell<bool>,
+}
+
+/// One finger, the mouse or a pen draws a stroke while a stroke tool is in the hand, and moves the map too: what moves at once moves the map, as
+/// without a tool; what rests a moment (`HOLD_MS`, within `HOLD_SLOP_PX`) is taken by the tool, shown by a ring, and draws until it lifts. A second
+/// finger hands everything back to the map (pan, pinch, rotate).
 ///
 /// A finger comes as touch events: on a phone the browser ends the pointer of a touch after its first move (`pointercancel`) and only the
 /// touch events go on, so a stroke made of pointer events stopped at its first point (FEATURES.md, found on the owner's phone 2026-11-29).
-/// Mouse and pen come as pointer events and draw at once (the mouse does not move the map while a stroke tool is in the hand, `view.rs`).
-/// A finger draws after resting a moment, as in v5; a finger that moves at once moves the map.
+/// Mouse and pen come as pointer events.
 pub fn wire(map: &MlMap, ui: Ui, on_stroke: Callback<Vec<LngLat>>) {
     let (canvas, stroke) = (bridge::canvas(map), ui.stroke);
     let active = move || ui.tool.get_untracked().strokes() && ui.drawing.with_untracked(Option::is_none);
@@ -64,120 +89,133 @@ pub fn wire(map: &MlMap, ui: Ui, on_stroke: Callback<Vec<LngLat>>) {
         }
     };
 
+    let hand = Rc::new(Hand::default());
+    // lifted, or taken away: the map moves again, and the stroke counts if it was finished
+    let up = {
+        let hand = hand.clone();
+        move |next: Phase, finished: bool| {
+            if hand.phase.replace(next) != Phase::Drawing {
+                return;
+            }
+            with(|h| bridge::one_moves(&h.map, true));
+            if finished {
+                // (a finger that has drawn makes no click)
+                hand.drew.set(!hand.touch.get() && stroke.with_untracked(Vec::len) >= 2);
+                finish();
+            } else {
+                drop_stroke();
+            }
+        }
+    };
+    // put down on the map with a stroke tool: from here the rest is waited for
+    let down = {
+        let (hand, up) = (hand.clone(), up.clone());
+        move |at: (f64, f64), touch: bool| {
+            // (one that still draws and was never seen to lift is over)
+            up(Phase::Idle, false);
+            hand.start.set(at);
+            hand.touch.set(touch);
+            hand.phase.set(Phase::Waiting);
+            hand.turn.set(hand.turn.get().wrapping_add(1));
+            let (hand, mine) = (hand.clone(), hand.turn.get());
+            let rested = move || {
+                if hand.phase.get() != Phase::Waiting || hand.turn.get() != mine || !active() {
+                    return;
+                }
+                hand.phase.set(Phase::Drawing);
+                with(|h| {
+                    bridge::one_moves(&h.map, false);
+                    super::ink::arm(&h.map, at.0, at.1);
+                });
+                begin(at.0, at.1);
+            };
+            set_timeout(rested, Duration::from_millis(HOLD_MS));
+        }
+    };
+    // moved: does it draw?
+    let moved = {
+        let hand = hand.clone();
+        move |x: f64, y: f64| {
+            let (sx, sy) = hand.start.get();
+            if hand.phase.get() == Phase::Waiting && (x - sx).hypot(y - sy) >= HOLD_SLOP_PX {
+                // it wants the map, whose pan was never switched off
+                hand.phase.set(Phase::Map);
+            }
+            let draws = hand.phase.get() == Phase::Drawing;
+            if draws {
+                extend(x, y);
+            }
+            draws
+        }
+    };
+
     // mouse and pen
-    let pdown = Closure::<dyn FnMut(web_sys::PointerEvent)>::new(move |e: web_sys::PointerEvent| {
-        if e.pointer_type() == "touch" || !active() || e.button() != 0 {
-            return;
-        }
-        begin(f64::from(e.client_x()), f64::from(e.client_y()));
-    });
-    let pmove = Closure::<dyn FnMut(web_sys::PointerEvent)>::new(move |e: web_sys::PointerEvent| {
-        if e.pointer_type() == "touch" || !active() {
-            return;
-        }
-        extend(f64::from(e.client_x()), f64::from(e.client_y()));
-    });
-    let pup = Closure::<dyn FnMut(web_sys::PointerEvent)>::new(move |e: web_sys::PointerEvent| {
-        if e.pointer_type() == "touch" || stroke.with_untracked(Vec::is_empty) {
-            return;
-        }
-        finish();
-    });
+    let pdown = {
+        let (hand, down, canvas) = (hand.clone(), down.clone(), canvas.clone());
+        Closure::<dyn FnMut(web_sys::PointerEvent)>::new(move |e: web_sys::PointerEvent| {
+            hand.drew.set(false);
+            // (with Ctrl the mouse turns the map, with Shift it draws the frame to zoom to)
+            if e.pointer_type() != "touch" && active() && e.button() == 0 && !e.ctrl_key() && !e.shift_key() {
+                // let go beside the map or outside the window, it is let go all the same
+                let _ = canvas.set_pointer_capture(e.pointer_id());
+                down((f64::from(e.client_x()), f64::from(e.client_y())), false);
+            }
+        })
+    };
+    let pmove = {
+        let (hand, moved) = (hand.clone(), moved.clone());
+        Closure::<dyn FnMut(web_sys::PointerEvent)>::new(move |e: web_sys::PointerEvent| {
+            if e.pointer_type() != "touch" && !hand.touch.get() {
+                moved(f64::from(e.client_x()), f64::from(e.client_y()));
+            }
+        })
+    };
+    let pup = {
+        let (hand, up) = (hand.clone(), up.clone());
+        Closure::<dyn FnMut(web_sys::PointerEvent)>::new(move |e: web_sys::PointerEvent| {
+            if e.pointer_type() != "touch" && !hand.touch.get() {
+                up(Phase::Idle, e.type_() == "pointerup");
+            }
+        })
+    };
     for (name, f) in [("pointerdown", &pdown), ("pointermove", &pmove), ("pointerup", &pup), ("pointercancel", &pup)] {
         let _ = canvas.add_event_listener_with_callback(name, f.as_ref().unchecked_ref());
     }
+    // a loop that ends where it began is no tap on the Gebiet there (heard on the way down to the canvas, before the map hears it)
+    let click = {
+        let hand = hand.clone();
+        Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
+            if hand.drew.replace(false) {
+                e.stop_propagation();
+            }
+        })
+    };
+    let _ = canvas.add_event_listener_with_callback_and_bool("click", click.as_ref().unchecked_ref(), true);
 
-    // fingers, as in v5: a finger that moves at once moves the map; one that rests a moment (HOLD_MS, within HOLD_SLOP_PX) is taken by the
-    // tool, shown by a ring, and draws until it lifts; a second finger hands everything back to the map (pan, pinch, rotate)
-    #[derive(Clone, Copy, PartialEq)]
-    enum Phase {
-        Idle,
-        Waiting,
-        Drawing,
-        Map,
-    }
-    let phase = Rc::new(Cell::new(Phase::Idle));
-    let start = Rc::new(Cell::new((0.0f64, 0.0f64)));
-    let turn = Rc::new(Cell::new(0u32));
-    let release = move || with(|h| bridge::finger_pan(&h.map, true));
+    // fingers
     let tstart = {
-        let (phase, start, turn) = (phase.clone(), start.clone(), turn.clone());
+        let (hand, up) = (hand.clone(), up.clone());
         Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |e: web_sys::TouchEvent| {
             let touches = e.touches();
-            if touches.length() > 1 {
-                if phase.get() == Phase::Drawing {
-                    drop_stroke();
-                    release();
-                }
-                phase.set(Phase::Map);
-                return;
-            }
-            if !active() {
-                phase.set(Phase::Map);
-                return;
-            }
-            let Some(t) = touches.get(0) else { return };
-            let at = (f64::from(t.client_x()), f64::from(t.client_y()));
-            start.set(at);
-            phase.set(Phase::Waiting);
-            turn.set(turn.get().wrapping_add(1));
-            let mine = turn.get();
-            let (phase, turn) = (phase.clone(), turn.clone());
-            set_timeout(
-                move || {
-                    if phase.get() != Phase::Waiting || turn.get() != mine || !active() {
-                        return;
-                    }
-                    phase.set(Phase::Drawing);
-                    with(|h| {
-                        bridge::finger_pan(&h.map, false);
-                        super::ink::arm(&h.map, at.0, at.1);
-                    });
-                    begin(at.0, at.1);
-                },
-                std::time::Duration::from_millis(HOLD_MS),
-            );
-        })
-    };
-    let tmove = {
-        let (phase, start) = (phase.clone(), start.clone());
-        Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |e: web_sys::TouchEvent| {
-            let touches = e.touches();
-            let Some(t) = touches.get(0) else { return };
-            let (x, y) = (f64::from(t.client_x()), f64::from(t.client_y()));
-            match phase.get() {
-                // moved before the rest ran out: the finger wants the map (its pan was never switched off)
-                Phase::Waiting => {
-                    let (sx, sy) = start.get();
-                    if (x - sx).hypot(y - sy) > HOLD_SLOP_PX {
-                        phase.set(Phase::Map);
-                    }
-                }
-                Phase::Drawing if touches.length() == 1 => {
-                    // the finger draws: nothing else of the page moves with it
-                    e.prevent_default();
-                    extend(x, y);
-                }
-                _ => {}
+            hand.touch.set(true);
+            match touches.get(0) {
+                Some(t) if touches.length() == 1 && active() => down((f64::from(t.client_x()), f64::from(t.client_y())), true),
+                _ => up(Phase::Map, false),
             }
         })
     };
-    let tend = {
-        let phase = phase.clone();
-        Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |e: web_sys::TouchEvent| {
-            if e.touches().length() > 0 {
-                return;
-            }
-            if phase.replace(Phase::Idle) == Phase::Drawing {
-                release();
-                if e.type_() == "touchcancel" {
-                    drop_stroke();
-                } else {
-                    finish();
-                }
-            }
-        })
-    };
+    let tmove = Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |e: web_sys::TouchEvent| {
+        let Some(t) = e.touches().get(0) else { return };
+        if moved(f64::from(t.client_x()), f64::from(t.client_y())) {
+            // the finger draws: nothing else of the page moves with it
+            e.prevent_default();
+        }
+    });
+    let tend = Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |e: web_sys::TouchEvent| {
+        if e.touches().length() == 0 {
+            up(Phase::Idle, e.type_() == "touchend");
+        }
+    });
     let opts = web_sys::AddEventListenerOptions::new();
     opts.set_passive(false);
     for (name, f) in [("touchstart", &tstart), ("touchmove", &tmove), ("touchend", &tend), ("touchcancel", &tend)] {
@@ -189,4 +227,5 @@ pub fn wire(map: &MlMap, ui: Ui, on_stroke: Callback<Vec<LngLat>>) {
     for c in [tstart, tmove, tend] {
         c.forget();
     }
+    click.forget();
 }
