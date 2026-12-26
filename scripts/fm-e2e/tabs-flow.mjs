@@ -84,13 +84,15 @@ const setOnline = async (on, ...tabs) => {
 };
 /** Tap a house nobody marked yet. Answers its number on the map. */
 async function tap({ page }) {
-  const key = await page.evaluate((taken) => {
+  // (a Gebiet just gone into makes its tiles first)
+  const free = (taken) => window.__field.all('houses').find((x) => !taken.includes(x.key));
+  const found = await page.waitForFunction(free, [...used.values()], { timeout: 20000 });
+  const key = await found.evaluate((f) => {
     const m = window.__fmMap;
-    const f = window.__field.all('houses').find((x) => !taken.includes(x.key));
     const r = f.geometry.coordinates[0];
     m.jumpTo({ center: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], zoom: 18 });
     return f.key;
-  }, [...used.values()]);
+  });
   await sleep(500);
   const box = await page.locator('.maplibregl-canvas').boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
