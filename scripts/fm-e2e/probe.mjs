@@ -1,5 +1,5 @@
 // Chromium as a slowed-down phone, with the built app (dist-fm, or another build: DIST=/path) served to it: what measure.mjs,
-// measure-city.mjs and measure-map.mjs share.
+// measure-city.mjs, measure-map.mjs and measure-phones.mjs share.
 import { readField } from './field.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,8 @@ export async function launch({ size, scale = 1 } = {}) {
   const base = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch();
 
-  async function open(persona, query = '?debug', before = null) {
+  /** A phone of its own with nothing loaded yet: it knows `__field` and notes the long tasks. */
+  async function fresh() {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, isMobile: true });
     await context.addInitScript(readField);
     const page = await context.newPage();
@@ -37,6 +38,11 @@ export async function launch({ size, scale = 1 } = {}) {
       window.__long = [];
       new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push({ at: e.startTime, ms: e.duration }); }).observe({ type: 'longtask', buffered: true });
     });
+    return { context, page, errors };
+  }
+
+  async function open(persona, query = '?debug', before = null) {
+    const { context, page, errors } = await fresh();
     if (before) await page.addInitScript(before);
     await page.goto(base + query);
     await page.waitForSelector('#splash', { state: 'detached' });
@@ -49,7 +55,7 @@ export async function launch({ size, scale = 1 } = {}) {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOW });
     return { context, page, cdp, errors, startMs };
   }
-  return { open, close: async () => { await browser.close(); server.close(); } };
+  return { base, fresh, open, close: async () => { await browser.close(); server.close(); } };
 }
 
 export const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
