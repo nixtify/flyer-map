@@ -90,10 +90,29 @@ pub fn wire(map: &MlMap, ui: Ui, on_stroke: Callback<Vec<LngLat>>) {
     };
 
     let hand = Rc::new(Hand::default());
+    // lifted, or taken away: the map moves again, and the stroke counts if it was finished
+    let up = {
+        let hand = hand.clone();
+        move |next: Phase, finished: bool| {
+            if hand.phase.replace(next) != Phase::Drawing {
+                return;
+            }
+            with(|h| bridge::one_moves(&h.map, true));
+            if finished {
+                // (a finger that has drawn makes no click)
+                hand.drew.set(!hand.touch.get() && stroke.with_untracked(Vec::len) >= 2);
+                finish();
+            } else {
+                drop_stroke();
+            }
+        }
+    };
     // put down on the map with a stroke tool: from here the rest is waited for
     let down = {
-        let hand = hand.clone();
+        let (hand, up) = (hand.clone(), up.clone());
         move |at: (f64, f64), touch: bool| {
+            // (one that still draws and was never seen to lift is over)
+            up(Phase::Idle, false);
             hand.start.set(at);
             hand.touch.set(touch);
             hand.phase.set(Phase::Waiting);
@@ -118,7 +137,7 @@ pub fn wire(map: &MlMap, ui: Ui, on_stroke: Callback<Vec<LngLat>>) {
         let hand = hand.clone();
         move |x: f64, y: f64| {
             let (sx, sy) = hand.start.get();
-            if hand.phase.get() == Phase::Waiting && (x - sx).hypot(y - sy) > HOLD_SLOP_PX {
+            if hand.phase.get() == Phase::Waiting && (x - sx).hypot(y - sy) >= HOLD_SLOP_PX {
                 // it wants the map, whose pan was never switched off
                 hand.phase.set(Phase::Map);
             }
@@ -129,33 +148,14 @@ pub fn wire(map: &MlMap, ui: Ui, on_stroke: Callback<Vec<LngLat>>) {
             draws
         }
     };
-    // lifted, or taken away: the map moves again, and the stroke counts if it was finished
-    let up = {
-        let hand = hand.clone();
-        move |next: Phase, finished: bool| {
-            if hand.phase.replace(next) != Phase::Drawing {
-                return;
-            }
-            with(|h| bridge::one_moves(&h.map, true));
-            if finished {
-                hand.drew.set(stroke.with_untracked(Vec::len) >= 2);
-                finish();
-            } else {
-                drop_stroke();
-            }
-        }
-    };
 
     // mouse and pen
     let pdown = {
         let (hand, down, canvas) = (hand.clone(), down.clone(), canvas.clone());
         Closure::<dyn FnMut(web_sys::PointerEvent)>::new(move |e: web_sys::PointerEvent| {
-            if e.pointer_type() == "touch" {
-                return;
-            }
             hand.drew.set(false);
-            // (with Ctrl the mouse turns the map)
-            if active() && e.button() == 0 && !e.ctrl_key() {
+            // (with Ctrl the mouse turns the map, with Shift it draws the frame to zoom to)
+            if e.pointer_type() != "touch" && active() && e.button() == 0 && !e.ctrl_key() && !e.shift_key() {
                 // let go beside the map or outside the window, it is let go all the same
                 let _ = canvas.set_pointer_capture(e.pointer_id());
                 down((f64::from(e.client_x()), f64::from(e.client_y())), false);
@@ -181,7 +181,7 @@ pub fn wire(map: &MlMap, ui: Ui, on_stroke: Callback<Vec<LngLat>>) {
     for (name, f) in [("pointerdown", &pdown), ("pointermove", &pmove), ("pointerup", &pup), ("pointercancel", &pup)] {
         let _ = canvas.add_event_listener_with_callback(name, f.as_ref().unchecked_ref());
     }
-    // a loop that ends where it began is no tap on the house there (the map listens around its canvas, so after this)
+    // a loop that ends where it began is no tap on the Gebiet there (heard on the way down to the canvas, before the map hears it)
     let click = {
         let hand = hand.clone();
         Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
@@ -190,7 +190,7 @@ pub fn wire(map: &MlMap, ui: Ui, on_stroke: Callback<Vec<LngLat>>) {
             }
         })
     };
-    let _ = canvas.add_event_listener_with_callback("click", click.as_ref().unchecked_ref());
+    let _ = canvas.add_event_listener_with_callback_and_bool("click", click.as_ref().unchecked_ref(), true);
 
     // fingers
     let tstart = {
