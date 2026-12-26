@@ -2567,11 +2567,15 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
 
   // another colour scheme: everything is there again
   await page.emulateMedia({ colorScheme: 'dark' });
-  const back = await page.waitForFunction((p) => { const m = window.__fmMap; return m.getSource('fm-signs') && m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).p === p && m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }).on && m.hasImage(`fm-sign-${p}`); }, now.p, { timeout: 8000 }).then(() => true, () => false);
-  ok(back, 'green: in the other colour scheme every Gebiet has its green and sign again');
-  // the map keeps the pictures of the old style: they are drawn anew in the colours of this one (the ground of a sign, left of its words)
-  const ground = await page.evaluate((id) => { const { data: { data, width, height } } = window.__fmMap.getImage(id); const at = (Math.floor(height / 2) * width + Math.floor(height / 4)) * 4; return [...data.slice(at, at + 3)]; }, `fm-sign-${now.p}`);
-  ok(ground.every((c) => c < 80), `green: and the signs are dark there (${ground})`);
+  // (the map keeps the pictures of the old style: they are drawn anew in the colours of this one. Read is the ground of a sign, left of its words)
+  const back = await page.waitForFunction((p) => {
+    const m = window.__fmMap; const { p: percent, on } = m.getSource('fm-areas') ? m.getFeatureState({ source: 'fm-areas', id: 'stadt-45' }) : {};
+    const sign = m.getSource('fm-signs') && m.getImage(`fm-sign-${p}`);
+    if (!sign || percent !== p || !on) return false;
+    const { data, width, height } = sign.data; const at = (Math.floor(height / 2) * width + Math.floor(height / 4)) * 4;
+    return data.slice(at, at + 3).every((c) => c < 80);
+  }, now.p, { timeout: 8000 }).then(() => true, () => false);
+  ok(back, 'green: in the other colour scheme every Gebiet has its green again, and its sign in the colours of that scheme');
   ok(errors.length === 0, `green: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
