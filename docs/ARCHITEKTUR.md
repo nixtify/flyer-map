@@ -143,8 +143,8 @@ Gerät (Browser)                                       Cloudflare
   mehr. Eine Markierung, die gegen die eines anderen Laufs verliert, kommt deshalb trotzdem ins Protokoll.
 - **Einen Lauf zurücknehmen, wieder zählen lassen, löschen** (`judge/lauf_pflege.rs`, nur beendet, nur die Leitung): Ein einziges Ereignis (`LaufGilt`) sagt
   dem Blatt, ob der Lauf zählt, egal wie viele Häuser er hat. Auch das ist ein Register, das spätere Wort gilt, also bleibt verspätet Eintreffendes eines
-  zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Löschen lässt die Häuser stehen; war er zurückgenommen, sind seine Markierungen
-  danach endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Mit ihm gehen alle Häuser, die der Server ihm beim Eintreffen zugeordnet hat;
+  zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Der Befehl zum Löschen sagt selbst, ob die Häuser
+  stehen bleiben oder mitgehen, egal was vorher umgeschaltet war. Gehen sie mit, sind sie endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Mit ihm gehen alle Häuser, die der Server ihm beim Eintreffen zugeordnet hat;
   ein nachträglich früher gesetztes Ende ändert die Zuordnung nicht, auch ein zweites Eintreffen derselben Markierung nicht. Was erst nach dem Löschen
   eintrifft und nach seinem Ende markiert wurde, zählt ohne Lauf. Die Statistik lässt zurückgenommene Läufe aus. Zieht ein Haus in ein anderes Gebiet um,
   nimmt es seine Schichten mit. Der Lauf merkt sich das Blatt (`Lauf.auch`) und wird auch dort zurückgenommen. Aufräumen entfernt auch, was gerade nicht

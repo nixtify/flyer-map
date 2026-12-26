@@ -133,7 +133,7 @@ pub fn judge(world: &World, sheets: &impl Sheets, cx: &Ctx, clock: &mut ClockSta
         Body::RunCorrect { id, seen, uhr, ended_at } => Ok(lauf::correct(world, cx, id, seen, uhr, *ended_at)?),
         Body::RunRename { id, name } => Ok(lauf_pflege::rename(world, cx, id, name.as_deref())?),
         Body::RunWithdraw { id, gilt } => lauf_pflege::withdraw(world, sheets, cx, id, *gilt),
-        Body::RunRemove { id, base_rev } => lauf_pflege::remove(world, sheets, cx, id, *base_rev),
+        Body::RunRemove { id, gilt } => lauf_pflege::remove(world, sheets, cx, id, *gilt),
         Body::Cleanup { gebiet, keys, expect } => cleanup::clean(world, sheets, cx, clock, gebiet, keys.as_deref(), *expect),
         Body::Move { from, to, keys } => cleanup::hand_over(world, sheets, cx, clock, from, to, keys),
         Body::MapPin { gebiet, base_rev, map } => Ok(gebiet::pin(world, cx, gebiet, *base_rev, map)?),

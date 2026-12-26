@@ -258,10 +258,10 @@ pub enum Body {
         id: LaufId,
         gilt: bool,
     },
-    /// Delete an ended Lauf. What was marked in it stays as it is; that of one that is taken back is gone for good.
+    /// Delete an ended Lauf. What was marked in it stays as part of the sheet (`gilt`), or is gone for good, whether the Lauf was taken back before or not.
     RunRemove {
         id: LaufId,
-        base_rev: u64,
+        gilt: bool,
     },
     /// Remove marks and notes of a Gebiet for good, in all its tasks (tombstones remain). Without `keys`: every orphan of a deleted Gebiet; with `keys`: those of a
     /// live or deleted Gebiet. `expect` must equal what would be removed: the person has seen the numbers and agreed to them.
