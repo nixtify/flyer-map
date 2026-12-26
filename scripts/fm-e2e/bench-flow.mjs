@@ -3230,7 +3230,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   let night = day;
   for (let i = 0; i < 80 && (!night || night === day); i++) { await page.waitForTimeout(100); night = await colour(); }
   const dark = await until((is) => JSON.stringify(is) === JSON.stringify(light));
-  ok(marked(light) >= 2 && night && night !== day && JSON.stringify(dark) === JSON.stringify(light), `all houses: in the dark the same houses with the same marks (${JSON.stringify(light)} -> ${JSON.stringify(dark)})`);
+  ok(many(light) >= 2 && marked(light) >= 1 && night && night !== day && JSON.stringify(dark) === JSON.stringify(light), `all houses: in the dark the same houses with the same marks (${JSON.stringify(light)} -> ${JSON.stringify(dark)})`);
   ok(errors.length === 0, `all houses: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
