@@ -1078,7 +1078,11 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     return shown();
   };
   const mine = await intoLauf();
+  // back to the map: from the Lauf to the list, from the list to the map
   await page.keyboard.press('Escape');
+  await page.locator('.lauf-sheet').waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  await page.locator('.under .page').waitFor({ state: 'detached' });
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
   await page.getByRole('button', { name: /^Aktion verlassen/ }).first().click();
   await page.getByText('Mitglied', { exact: true }).first().click();
@@ -1271,9 +1275,10 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.locator('.shell ~ .page').getByRole('button', { name: 'Zurück' }).click();
   await join.click();
   ok(await page.waitForSelector('.bench', { timeout: 5000 }).then(() => true, () => false), 'laeufe: one tap, and the person marks in it');
-  await tile(page, 'Läufe');
-  await running.filter({ hasText: 'Nordstadt' }).locator('.list-text').click();
-  await page.waitForTimeout(300);
+  // while marking, the way to the page of the Lauf is the progress on the bench
+  await page.locator('.bench-ring').click();
+  await page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf ansehen' }).click();
+  await page.locator('.lauf-sheet').waitFor();
   ok(await main.getAttribute('aria-label') === 'Markieren', 'laeufe: on its page the way leads back to marking');
   await main.click();
   await page.waitForTimeout(400);
