@@ -1917,6 +1917,9 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('button', { name: /Hier verteilen/ }).first().click();
   await page.waitForSelector('.bench');
   const count = () => page.evaluate(() => ['houses', 'dots'].reduce((n, s) => n + window.__field.all(s).length, 0));
+  // the bar and the bench say how far it is before the houses are there, and say the same
+  const said = await page.evaluate(() => [document.querySelector('.stand-percent').textContent, document.querySelector('.bench .ring').textContent].map((x) => parseInt(x, 10)));
+  ok(said[0] > 0 && said[0] === said[1], `late houses: one number for one Gebiet (${said.join(', ')})`);
   ok(await count() === 0, 'late houses: working before they are there');
   const came = await page.waitForFunction(() => ['houses', 'dots'].some((s) => window.__field.all(s).length > 0), null, { timeout: 8000 }).then(() => true, () => false);
   ok(came, 'late houses: drawn when they come');
@@ -2488,8 +2491,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     ok(points.length === 2 && /als Ganzes fertig gemeldet.*\+100 %/.test(points[0]) && /nicht beendet/.test(points[1]), `bilanz: its timeline says both (${points.join(' | ')})`);
     // every other place says the same, such as its own page
     await home(page);
-    await page.locator('.top .searchbar input').click();
-    await page.locator('.start-place', { hasText: 'Gebiete' }).click();
+    await tile(page, 'Gebiete');
     await page.locator('.page .list-item', { hasText: 'Ost 2' }).first().click();
     await page.locator('.gebiet-sheet').waitFor();
     // (its houses may still be put together)

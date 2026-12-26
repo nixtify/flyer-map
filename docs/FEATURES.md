@@ -18,8 +18,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - N2 Seiten: jeder Bereich ist am Handy Vollbild, unten links Zurück (Schritt für Schritt), unten rechts höchstens drei Aktionen; Listen mit Filter. U11: Suche in allen langen Listen.
 - N3 Stand: die Suchleiste nennt das Gebiet, um das es geht, und wie weit es ist (sonst alle zusammen), mit einer dünnen Linie am unteren Rand; ein Tipp
   öffnet es. N4: Wie viele Läufe laufen, steht auf der Kachel.
-- N5 Knöpfe unten rechts: Mein Standort, Lauf starten (im eigenen Lauf seine Uhr), Markieren; nur, was man darf. Markieren
-  wählt das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
+- N5 Knöpfe unten rechts: Mein Standort, Lauf starten (im eigenen Lauf seine Uhr), Markieren; nur, was man darf. Markieren führt im eigenen Lauf direkt hinein;
+  sonst wählt es das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
 - N6 Kartenknöpfe rechts: Näher, Weiter weg, Alle Gebiete zeigen, beim Markieren auch Mein Standort; Kompass nur bei gedrehter Karte. Mein Standort verlässt das Gerät nie.
 - N7 Karte auf Zuruf: Tipp auf leere Karte blendet alles Schwebende aus; beim Ziehen treten die Knöpfe zurück. Die Zeile mit den Quellen der Karte bleibt immer stehen.
 - U3 die Suchleiste bleibt im Markiermodus. U9 leise Rückmeldungen: Meldungen nur für Fehler, Gelungenes als kleine helle Notiz.

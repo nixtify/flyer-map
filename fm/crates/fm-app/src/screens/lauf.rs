@@ -44,6 +44,8 @@ struct Seen {
     may_resume: bool,
     /// The person marks in it already.
     out_with_it: bool,
+    /// The Lauf the person is in, as the clock on the map says ([`crate::model::uhr::own`]).
+    mine: bool,
 }
 
 fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
@@ -96,6 +98,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
                 && overview::resumable(world, &l.blatt.gebiet, now).is_some_and(|r| &r.id == id),
             may_link: active && i.device.may_let_in(id, now),
             link_ready: i.device.lets_in_already(id, now),
+            mine: crate::model::uhr::own(&i.device).is_some_and(|own| own.id == l.id),
             out_with_it: working.as_ref() == Some(&l.blatt.gebiet) && i.device.lauf() == Some(id),
         })
     })
@@ -214,7 +217,7 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
                             <Button label="Fortsetzen" tone=Tone::Filled size=Size::M block=true icon=IconName::Repeat on_click=move |()| act(core, ui, Body::RunResume { id: lauf_id.get_value(), at: None }, "Lauf geht weiter") />
                         </Show>
                         <Show when=move || s.may_join && !s.out_with_it>
-                            <Button label="Mitmachen" tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click={
+                            <Button label=if s.mine { t().marker_weiter_markieren() } else { t().marker_mitmachen() } tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click={
                                 let (g, id) = (g1.clone(), id.clone());
                                 move |()| actions::go_out(core, ui, &g, Some(id.clone()))
                             } />

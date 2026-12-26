@@ -9,3 +9,4 @@ marker-lauf-von = Run from { $von }
 marker-mitmachen = Join
 marker-weitermachen = Continue
 marker-ohne-lauf = Without a run
+marker-weiter-markieren = Keep marking

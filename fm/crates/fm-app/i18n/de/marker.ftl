@@ -12,3 +12,4 @@ marker-lauf-von = Lauf von { $von }
 marker-mitmachen = Mitmachen
 marker-weitermachen = Weitermachen
 marker-ohne-lauf = Ohne Lauf
+marker-weiter-markieren = Weiter markieren

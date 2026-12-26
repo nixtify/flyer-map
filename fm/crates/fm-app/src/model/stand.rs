@@ -46,8 +46,7 @@ pub fn total(device: &Device, now: u64) -> Option<u32> {
 mod tests {
     use super::stand;
     use crate::model::probe::{device, NOW};
-    use fm_bilanz::Progress;
-    use fm_domain::{Aufgabe, BlattId, CollectIn, GebietId, LaufId};
+    use fm_domain::{Aufgabe, CollectIn, GebietId, LaufId};
     use fm_local::Persona;
 
     #[test]
@@ -59,12 +58,20 @@ mod tests {
         assert!(s.percent > Some(0));
     }
 
+    /// The page "Fortschritt" and the bar never say two numbers of one Gebiet (one collected in parts is counted there with its parts).
     #[test]
-    fn a_gebiet_is_as_far_as_its_own_page_says() {
+    fn a_gebiet_is_as_far_as_the_page_fortschritt_says() {
         let d = device(Persona::Admin);
-        for g in d.world().gebiete.values().filter(|h| !h.deleted).map(|h| &h.value).filter(|g| fm_bilanz::houses(g) > 0) {
-            let page = Progress::of(&d.tally(&BlattId::own(&g.id)), fm_bilanz::houses(g)).percent();
-            assert_eq!(stand(&d, Some(&g.id), NOW).and_then(|s| s.percent), Some(page), "{}", g.name);
+        let mut lines = Vec::new();
+        for aufgabe in [Aufgabe::Verteilen, Aufgabe::Einsammeln] {
+            let feed = fm_bilanz::feed(d.world(), aufgabe, |blatt| d.known_tally(blatt));
+            let single = feed.gebiete.into_iter().flat_map(|main| if main.teile.is_empty() { vec![main] } else { main.teile });
+            // (what is given out can be collected in too: here its own task counts)
+            lines.extend(single.filter(|line| line.gebiet.own() == aufgabe));
+        }
+        assert!(lines.len() > 4 && lines.iter().any(|l| l.gemeldet.is_some()), "one said to be done is among them");
+        for line in lines {
+            assert_eq!(stand(&d, Some(&line.gebiet.id), NOW).map(|s| s.percent), Some(line.stand.map(|p| p.percent())), "{}", line.gebiet.name);
         }
     }
 

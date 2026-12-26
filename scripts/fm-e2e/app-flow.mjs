@@ -319,7 +319,9 @@ await mio.page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link t
 await mio.page.locator('.snackbar.open', { hasText: 'Link kopiert' }).waitFor({ timeout: 10000 }).catch(() => {});
 const link = { code: /#code=([A-Z0-9-]+)$/.exec(await mio.page.evaluate(() => navigator.clipboard.readText()))?.[1] };
 ok(link.code, 'a member hands on the link to the Lauf in the app');
+// (over the list of the Läufe to the map)
 await mio.page.locator('.shell ~ .page').getByRole('button', { name: 'Zurück' }).click();
+await mio.page.locator('.under .page').getByRole('button', { name: 'Zurück' }).click();
 const follows = (page) => page.evaluate((c) => { location.hash = `#code=${c}`; }, link.code);
 const rights = (page) => page.evaluate(async () => (await (await fetch('/v6/me')).json()).grants.map((g) => g.role).join());
 const inLauf = (page) => page.waitForFunction(() => !!document.querySelector('.bench') && window.__field.all('houses').length > 20, null, { timeout: 20000 }).then(() => true, () => false);
