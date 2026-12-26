@@ -67,7 +67,7 @@ pub fn route(path: &str) -> String {
     }
     let path = path.split(['?', '#']).next().unwrap_or("");
     // only the words of our own paths stay; whatever else stands in a path (an id, a name) becomes ":id"
-    const WORDS: [&str; 33] = [
+    const WORDS: [&str; 32] = [
         "v6",
         "v7",
         "aktionen",
@@ -87,7 +87,6 @@ pub fn route(path: &str) -> String {
         "push",
         "snapshot",
         "marks",
-        "notes",
         "catchup",
         "live",
         "passkeys",
@@ -139,8 +138,9 @@ pub enum Failed {
     Other,
 }
 
-/// Gives a request up after a while; dropped, it no longer does.
+/// Gives a request up after a while, and at once when nobody waits for it any more (dropped; what has come whole stays).
 struct Limit {
+    abort: web_sys::AbortController,
     passed: std::rc::Rc<std::cell::Cell<bool>>,
     id: i32,
     _timer: wasm_bindgen::closure::Closure<dyn FnMut()>,
@@ -152,13 +152,13 @@ impl Limit {
         let abort = web_sys::AbortController::new().ok()?;
         init.set_signal(Some(&abort.signal()));
         let passed = std::rc::Rc::new(std::cell::Cell::new(false));
-        let flag = passed.clone();
+        let (flag, late) = (passed.clone(), abort.clone());
         let timer = wasm_bindgen::closure::Closure::once(move || {
             flag.set(true);
-            abort.abort();
+            late.abort();
         });
         let id = window.set_timeout_with_callback_and_timeout_and_arguments_0(timer.as_ref().unchecked_ref(), wait_ms as i32).ok()?;
-        Some(Limit { passed, id, _timer: timer })
+        Some(Limit { abort, passed, id, _timer: timer })
     }
 }
 
@@ -167,6 +167,7 @@ impl Drop for Limit {
         if let Some(window) = web_sys::window() {
             window.clear_timeout_with_handle(self.id);
         }
+        self.abort.abort();
     }
 }
 
@@ -220,6 +221,12 @@ pub async fn elsewhere(url: &str, form: Option<String>, wait_ms: u32) -> Result<
 pub async fn json(method: &str, path: &str, body: Option<serde_json::Value>) -> Result<(u16, serde_json::Value), String> {
     let has_body = body.is_some();
     let (status, bytes) = call(method, path, body.map(|b| b.to_string().into_bytes()), has_body).await?;
+    Ok((status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)))
+}
+
+/// [`json`] with a body, given up after `wait_ms`.
+pub async fn json_within(method: &str, path: &str, body: serde_json::Value, wait_ms: u32) -> Result<(u16, serde_json::Value), String> {
+    let (status, bytes) = call_with(method, path, Some(body.to_string().into_bytes()), &[("content-type", "application/json")], Some(wait_ms)).await?;
     Ok((status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)))
 }
 

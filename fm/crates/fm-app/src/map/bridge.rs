@@ -35,21 +35,15 @@ extern "C" {
     /// Another value for one property of one feature: only that feature goes to the map again.
     #[wasm_bindgen(js_name = setProperty)]
     pub fn set_property(map: &MlMap, source: &str, key: &str, name: &str, value: &str);
-    /// A picture the layers draw by name, in the stead of one of the same name.
-    #[wasm_bindgen(js_name = setImage)]
-    pub fn set_image(map: &MlMap, name: &str, image: &web_sys::ImageData, ratio: f64);
     pub fn retile(map: &MlMap, source: &str);
     #[wasm_bindgen(js_name = setFilter)]
     pub fn set_filter(map: &MlMap, layer: &str, json: &str);
     pub fn unproject(map: &MlMap, x: f64, y: f64) -> Float64Array;
     pub fn project(map: &MlMap, lng: f64, lat: f64) -> Float64Array;
     pub fn view(map: &MlMap) -> Float64Array;
-    /// Does the mouse move the map?
-    #[wasm_bindgen(js_name = dragPan)]
-    pub fn drag_pan(map: &MlMap, on: bool);
-    /// Does one finger move the map? (Two always do.)
-    #[wasm_bindgen(js_name = fingerPan)]
-    pub fn finger_pan(map: &MlMap, on: bool);
+    /// Does one finger or the mouse move the map? (Two fingers always do.)
+    #[wasm_bindgen(js_name = oneMoves)]
+    pub fn one_moves(map: &MlMap, on: bool);
 
     #[wasm_bindgen(js_name = zoomBy)]
     pub fn zoom_by(map: &MlMap, delta: f64);

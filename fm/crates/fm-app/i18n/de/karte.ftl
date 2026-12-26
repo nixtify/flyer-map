@@ -27,6 +27,8 @@ karte-daten-teil = Teil { $n } von { $von }
 karte-daten-rechnen = Straßen berechnen
 karte-daten-hochladen = Hochladen
 karte-daten-zaehlen = Häuser zählen
+# $grund (String) - warum, ein ganzer Satz
+karte-daten-nicht-gemacht = Karte nicht gemacht: { $grund }
 # $prozent (Number) - wie weit das Gebiet ist, 0 bis 100
 karte-fortschritt = { $prozent } %
 karte-fortschritt-unbekannt = ? %

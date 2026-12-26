@@ -128,6 +128,7 @@ fn the_feed_counts_every_house_once() {
     let a1 = f.gebiete.iter().find(|z| z.gebiet.id == gebiet("a1")).unwrap();
     assert_eq!(a1.laeufe.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), ["l1", "l3"], "what ended last first, none under way");
     assert_eq!(a1.unterwegs, Some(3), "l2 is still out");
+    assert_eq!(f.laeufe().iter().map(|(g, l)| (g.id.as_str(), l.id.as_str())).collect::<Vec<_>>(), [("a1", "l1"), ("a1", "l3")]);
     assert!(f.gebiete.iter().filter(|z| z.gebiet.id != gebiet("a1")).all(|z| z.unterwegs.is_none()));
 
     // collecting: the sub-area lies in the main area, h2 and the second sheets of a1 and a2 are open
@@ -137,6 +138,18 @@ fn the_feed_counts_every_house_once() {
     let h = f.gebiete.iter().find(|z| z.gebiet.id == gebiet("h")).unwrap();
     assert_eq!((h.stand.unwrap(), h.teile.len(), h.mindestens), (Progress { houses: 8, done: 3, ..Progress::default() }, 2, false));
     assert_eq!((f.gebiete.len(), f.gesamt), (3, Progress { houses: 48, done: 3, ..Progress::default() }));
+
+    // by day the Läufe of the sub-areas stand among those of the others, the latest first
+    b.now += MIN;
+    end(&mut b, "c");
+    b.now += MIN;
+    start(&mut b, "a", "a1", 1);
+    b.now += MIN;
+    end(&mut b, "a");
+    let f = feed(&b.world, Aufgabe::Einsammeln, tally(&b));
+    assert_eq!(f.laeufe().iter().map(|(g, _)| g.id.as_str()).collect::<Vec<_>>(), ["h1"], "a is a Lauf of the other task");
+    let f = the_feed(&b);
+    assert_eq!(f.laeufe().iter().map(|(_, l)| l.id.as_str()).collect::<Vec<_>>(), ["a", "l1", "l3"]);
 
     // the same three were marked in the main area before it was cut
     set(&mut b, "h", "c", 0..3, Status::Completed);

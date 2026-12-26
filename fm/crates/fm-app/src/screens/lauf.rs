@@ -43,6 +43,8 @@ struct Seen {
     may_resume: bool,
     /// The person marks in it already.
     out_with_it: bool,
+    /// The Lauf the person is in, as the clock on the map says ([`crate::model::uhr::own`]).
+    mine: bool,
 }
 
 fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
@@ -91,6 +93,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
                 && overview::resumable(world, &l.blatt.gebiet, now).is_some_and(|r| &r.id == id),
             may_link: active && i.device.may_let_in(id, now),
             link_ready: i.device.lets_in_already(id, now),
+            mine: crate::model::uhr::own(&i.device).is_some_and(|own| own.id == l.id),
             out_with_it: working.as_ref() == Some(&l.blatt.gebiet) && i.device.lauf() == Some(id),
         })
     })
@@ -112,10 +115,10 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     let is = move |what: fn(&Seen) -> bool| Signal::derive(move || info.with(|s| s.as_ref().is_some_and(what)));
     // (as flags: the buttons stay the ones they are while the numbers above change with every mark)
     let can = Memo::new(move |_| {
-        info.with(|s| s.as_ref().map(|s| (s.may_link, s.may_run, s.may_resume, s.out_with_it, s.may_join, s.gebiet.clone(), s.name.clone())))
+        info.with(|s| s.as_ref().map(|s| (s.may_link, s.may_run, s.may_resume, s.out_with_it, s.may_join, s.mine, s.gebiet.clone(), s.name.clone())))
     });
     let acts = move || {
-        let Some((may_link, may_run, may_resume, out_with_it, may_join, gebiet, name)) = can.get() else { return Vec::new() };
+        let Some((may_link, may_run, may_resume, out_with_it, may_join, mine, gebiet, name)) = can.get() else { return Vec::new() };
         let mut acts = Vec::new();
         if may_link {
             let waits = is(|s| !s.link_ready);
@@ -131,7 +134,8 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
         } else if out_with_it {
             acts.push(Act::new(IconName::Brush, t().lauf_markieren(), move || ui.to_map()));
         } else if may_join {
-            acts.push(Act::new(IconName::Brush, t().lauf_mitmachen(), move || actions::go_out(core, ui, &gebiet, Some(id.get_value()))));
+            let label = if mine { t().marker_weiter_markieren() } else { t().lauf_mitmachen() };
+            acts.push(Act::new(IconName::Brush, label, move || actions::go_out(core, ui, &gebiet, Some(id.get_value()))));
         }
         acts
     };

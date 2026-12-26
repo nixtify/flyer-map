@@ -70,9 +70,9 @@ export function audit(within) {
     if (acts.length > 3) out.push(`${acts.length} actions in the corner (at most three)`);
     if (acts.filter((a) => a.classList.contains('main')).length > 1 || el.querySelector('.act.main.danger')) out.push('the filled action is not the one main one');
     const frame = el.closest('.page, .sheet, .panel');
-    const back = frame.querySelector(':scope > .page-back');
+    const back = frame && frame.querySelector(':scope > .page-back');
     if (back && back.getBoundingClientRect().right > el.getBoundingClientRect().left) out.push('the actions lie on the way back');
-    if (el.offsetParent !== frame) out.push(`the actions hang in ${name(el.offsetParent ?? document.body)}, not in the corner of their page`);
+    if (frame && el.offsetParent !== frame) out.push(`the actions hang in ${name(el.offsetParent ?? document.body)}, not in the corner of their page`);
   }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const small = new Set();

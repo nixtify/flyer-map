@@ -32,6 +32,16 @@ pub struct Feed<'w> {
     pub gebiete: Vec<Zeile<'w>>,
 }
 
+impl<'w> Feed<'w> {
+    /// Every ended Lauf with the Gebiet it was in, the latest first. (What is gone from the Aktion with its Gebiet is not in the feed.)
+    pub fn laeufe(&self) -> Vec<(&'w Gebiet, &'w Lauf)> {
+        let zeilen = self.gebiete.iter().flat_map(|main| std::iter::once(main).chain(&main.teile));
+        let mut all: Vec<_> = zeilen.flat_map(|z| z.laeufe.iter().map(|lauf| (z.gebiet, *lauf))).collect();
+        all.sort_by_key(|(_, lauf)| (std::cmp::Reverse(lauf.ended_at), &lauf.id));
+        all
+    }
+}
+
 /// The feed of one task. `tally` says how the houses of a sheet stand, if that is known.
 pub fn feed<'w>(world: &'w World, aufgabe: Aufgabe, tally: impl Fn(&BlattId) -> Option<Tally>) -> Feed<'w> {
     let mut latest: Vec<(&Lauf, u64)> = ended(world, aufgabe).collect();

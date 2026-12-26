@@ -8,9 +8,9 @@ meldung-fehler = Fehler
 meldung-idee = Idee
 meldung-was-ist-passiert = Was ist passiert?
 meldung-was-fehlt-dir = Was fehlt dir?
-meldung-logs-gehen-mit = Technische Logs gehen mit
-meldung-logs-ohne = Ohne Namen, Orte und Links
-meldung-logs-ansehen = Logs ansehen
+meldung-logs-mitsenden = Technische Logs mitsenden
+meldung-logs-ohne = 7 Tage, ohne Namen, Orte, Links
+meldung-was-gesendet-wird = Was gesendet wird
 meldung-senden = Senden
 meldung-angekommen = Meldung gesendet
 meldung-wartet = Wird gesendet, sobald du Netz hast
@@ -88,3 +88,22 @@ meldung-beides-beim-abmelden = Noch nicht beim Server: { $aenderungen ->
     [one] eine Meldung
    *[other] { $meldungen } Meldungen
 }. Beim Abmelden wird alles von diesem Gerät gelöscht. Öffne die Aktion mit Netz, dann geht es raus.
+meldung-wo-hakt-es = Wo hakt es?
+meldung-freiwillig = Freiwillig
+meldung-idee-statt-fehler = Idee statt Fehler
+meldung-bereich = Bereich
+meldung-alle-bereiche = Alle Bereiche
+meldung-bereich-karte = Karte und Häuser
+meldung-bereich-markieren = Markieren
+meldung-bereich-lauf = Lauf
+meldung-bereich-abgleich = Abgleich mit anderen
+meldung-bereich-einladen = Einladen und Beitreten
+meldung-bereich-anmelden = Anmelden
+meldung-bereich-sonst = Etwas anderes
+meldung-alle = Alle
+meldung-ideen = Ideen
+meldung-schwer = Schwere Fehler
+meldung-zeitraum = Zeitraum
+# $von (String) - Tag und Uhrzeit
+# $bis (String) - Tag und Uhrzeit
+meldung-von-bis = { $von } bis { $bis }

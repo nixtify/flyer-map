@@ -44,6 +44,8 @@ await context.route('https://tiles.openfreemap.org/**', (r) => r.abort());
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
+/** To a place by its tile, out of the menu at the bottom left. */
+const tile = async (page, name) => { await page.getByRole('button', { name: 'Menü', exact: true }).click(); await page.locator('.menu-tiles.open .tile', { hasText: name }).click(); };
 const build = () => page.evaluate(() => document.querySelector('meta[name=build]')?.content);
 /** The person comes back to the app: it looks for a newer build. */
 const comeBack = () => page.evaluate(() => dispatchEvent(new Event('visibilitychange')));
@@ -58,7 +60,7 @@ const within = async (what, test, ms = 20000) => {
 };
 const inAktion = () => page.evaluate(() => !!document.querySelector('.shell') && !!window.__fmMap);
 const work = async () => {
-  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await page.getByRole('button', { name: 'Gebiete', exact: true }).click();
+  await tile(page, 'Gebiete');
   await page.locator('.page .list-item:has-text("Nordstadt")').click();
   await page.getByText('Hier verteilen').click();
   await page.waitForFunction(() => window.__field.all('houses').length > 20);
@@ -165,7 +167,7 @@ ok(!(await offered.isVisible()), 'with nobody at work the app changes by itself,
 
 // 5b. looked for by hand, in the settings: the newest is said to be the newest, without a server it says so, a build that does not arrive whole too,
 // and a newer one is offered at once although the settings are open
-const settings = async () => { await page.getByRole('button', { name: 'Konto und Einstellungen' }).click(); await page.locator(':is(.sheet.open, .shell ~ .page)').waitFor(); };
+const settings = async () => { await page.getByRole('button', { name: 'Menü', exact: true }).click(); await page.locator('.tile', { hasText: 'Einstellungen' }).click(); await page.locator(':is(.sheet.open, .shell ~ .page)').waitFor(); };
 const search = () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Nach Updates suchen' }).click();
 const says = (words) => page.getByText(words, { exact: true }).first().isVisible();
 await settings();
@@ -220,6 +222,19 @@ host.publish('G');
 await page.reload();
 await within('the repaired build', async () => await build() === 'G' && await page.evaluate(() => !document.getElementById('splash')), 30000);
 ok(true, 'after a build that cannot start the next one takes over at once');
+
+// 7b. after a fault the card stays until it is answered, somebody may want to report it; what it leads to is the new build
+await page.evaluate(() => { try { window.__fmFail(); } catch { /* the fault itself */ } });
+await page.locator('#crash').waitFor();
+const [stopped] = await appCaches();
+host.publish('G2');
+await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
+await within('the new build to take over', async () => { const now = await appCaches(); return now.length === 1 && now[0] !== stopped; });
+await page.waitForTimeout(500);
+ok(await build() === 'G' && await page.locator('#crash').isVisible(), 'a new build does not take the card away');
+await page.getByRole('link', { name: 'Neu laden' }).click();
+await within('the build after the fault', async () => await build() === 'G2' && await page.evaluate(() => !document.getElementById('splash')), 30000);
+ok(true, 'and is there after the reload');
 
 // 8. an app from before updates were its own to take: the new build takes over in silence, what somebody writes stays, the next start is new
 host.publish('old', (dir) => writeFileSync(join(dir, 'fm_app.js'), "export default async () => { document.getElementById('splash').remove(); document.body.append(document.createElement('textarea')); };"));

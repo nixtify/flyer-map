@@ -2,15 +2,21 @@
 //!
 //! Sending takes what was written out of the page at once and works on by itself, so a second tap finds nothing to send, and the next Meldung can be
 //! written meanwhile. Only what the server refused, or what could be neither sent nor kept, comes back.
-use super::log::LogView;
+use super::{
+    bereich::{sign, Bereiche},
+    entwurf::Draft,
+    log::LogView,
+    may_read, offset,
+};
 use crate::{
     app::state::{Place, Ui},
     core::{
-        meldung::{self, Art, Became, Meldung},
+        meldung::{self, Art, Became, Bereich, Meldung},
         Core,
     },
     diag,
-    model::meldung::geraet,
+    model::meldung::{bereich, when},
+    screens::diag::table,
     text::t,
     ui::*,
 };
@@ -20,71 +26,6 @@ use std::{cell::RefCell, collections::HashMap};
 
 /// From so many characters before the end on, the field says how many are left.
 const NEAR_THE_END: usize = 100;
-
-/// What is being written.
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Draft {
-    idee: bool,
-    text: String,
-    without_log: bool,
-    /// The log as it was read here: what was read is what is sent. Not read, it is gathered when it is sent.
-    read: Option<String>,
-    /// It was sent before and came back: under the same id the server takes it only once, should it have it after all.
-    id: Option<String>,
-    /// The error message it was begun from, as it was put into the text.
-    quoted: String,
-}
-
-impl Draft {
-    /// Begun from an error message: its words come first, the person adds theirs. What they have written already stays as it is.
-    fn quote(&mut self, said: &str) {
-        self.unquote();
-        if self.text.trim().is_empty() {
-            let quoted = format!("{said}\n");
-            *self = Draft { text: quoted.clone(), quoted, ..Draft::default() };
-        }
-    }
-
-    /// Nothing was added to the message: it is not something the person wrote.
-    fn unquote(&mut self) {
-        if !self.quoted.is_empty() && self.text == self.quoted {
-            self.text.clear();
-        }
-        self.quoted.clear();
-    }
-
-    /// The person changes it: from now on it is another Meldung than the one that came back.
-    fn change(&mut self, f: impl FnOnce(&mut Draft)) {
-        f(self);
-        self.id = None;
-    }
-
-    /// `back` could not be sent. What was begun meanwhile stays, below it.
-    fn take_back(&mut self, back: Draft) {
-        if self.text.trim().is_empty() {
-            *self = back;
-        } else {
-            self.change(|d| d.text = format!("{}\n\n{}", back.text, d.text));
-        }
-    }
-
-    fn art(&self) -> Art {
-        if self.idee {
-            Art::Idee
-        } else {
-            Art::Fehler
-        }
-    }
-
-    fn with_log(&self) -> bool {
-        !self.idee && !self.without_log
-    }
-
-    /// How many characters it has, as the server counts them.
-    fn length(&self) -> usize {
-        self.text.trim().encode_utf16().count()
-    }
-}
 
 thread_local! {
     /// By who writes and in which Aktion: somebody else who signs in on this device does not find it, and what comes back finds its place.
@@ -110,10 +51,14 @@ fn forget_the_log_on_leaving(core: Core, ui: Ui) {
     // (taken now: when the Aktion itself is left, it is not the open one any more by then)
     let draft = draft(core);
     on_cleanup(move || {
-        if !matches!(ui.place.get_untracked(), Some(Place::Melden | Place::MeldenLog)) {
+        if !matches!(ui.place.get_untracked(), Some(Place::Melden | Place::MeldenBereich | Place::MeldenLog)) {
             draft.update_untracked(|d| {
                 d.read = None;
                 d.unquote();
+                // nothing was written: the next one begins anew (unless this one came back unsent)
+                if d.text.trim().is_empty() && d.id.is_none() {
+                    *d = Draft::default();
+                }
             });
         }
     });
@@ -135,12 +80,15 @@ fn send(core: Core, ui: Ui) {
     let Some((person, aktion_id)) = whose(core) else { return };
     let draft = draft(core);
     let mut now = draft.get_untracked();
-    if now.length() == 0 {
+    if !now.ready() {
         return;
     }
     draft.set(Draft::default());
     // (sent by the person, it is theirs: should it come back, it stays)
     now.quoted.clear();
+    // (and what goes along is settled, whoever they are when it comes back)
+    let with_log = now.with_log(may_read(core));
+    now.log = Some(with_log);
     // what went wrong last time is over
     ui.snack.set(None);
     ui.note(t().meldung_wird_gesendet());
@@ -149,13 +97,12 @@ fn send(core: Core, ui: Ui) {
     spawn_local(async move {
         let written_at = crate::core::now();
         let log = match now.read.clone() {
-            _ if !now.with_log() => None,
+            _ if !with_log => None,
             None => gather(core).await,
             // (empty: there was none to read)
             read => read.filter(|l| !l.is_empty()),
         };
-        let (version, geraet) = (diag::version(), geraet(&diag::device()));
-        let what = Meldung { id, aktion_id: aktion_id.clone(), art: now.art(), text: now.text.trim().to_string(), version, geraet, written_at, log };
+        let what = now.meldung(id, aktion_id.clone(), written_at, log);
         let why = match meldung::report(&person, &what).await {
             Became::Sent => return ui.note(t().meldung_angekommen()),
             Became::Offline => return ui.note(t().meldung_wartet()),
@@ -179,7 +126,8 @@ pub fn Melden(core: Core, ui: Ui) -> impl IntoView {
     let draft = RwSignal::from(draft(core));
     let idee = Memo::new(move |_| draft.with(|d| d.idee));
     let length = Memo::new(move |_| draft.with(Draft::length));
-    let with_log = Memo::new(move |_| draft.with(|d| !d.without_log));
+    let leitung = may_read(core);
+    let with_log = Memo::new(move |_| draft.with(|d| d.with_log(leitung)));
     let question = Signal::derive(move || if idee.get() { t().meldung_was_fehlt_dir() } else { t().meldung_was_ist_passiert() });
     let left = move || match length.get() {
         n if n + NEAR_THE_END >= MAX_TEXT => t().meldung_zeichen(n, MAX_TEXT),
@@ -187,7 +135,8 @@ pub fn Melden(core: Core, ui: Ui) -> impl IntoView {
     };
     let submit = Act::new(IconName::Send, t().meldung_senden(), move || send(core, ui))
         .words(t().meldung_senden())
-        .disabled(Signal::derive(move || !(1..=MAX_TEXT).contains(&length.get())));
+        .disabled(Signal::derive(move || !draft.with(Draft::ready)));
+    let place = Memo::new(move |_| draft.with(|d| d.bereich));
     view! {
         <div class="stack meldung-form">
             <Choice
@@ -206,32 +155,64 @@ pub fn Melden(core: Core, ui: Ui) -> impl IntoView {
                 bad=Signal::derive(move || { length.get() > MAX_TEXT })
                 on_input=move |v: String| draft.update(|d| d.change(|d| d.text = v))
             />
-            <Show when=move || !idee.get()>
-                <ul class="list">
+            <ul class="list">
+                <Show when=move || !idee.get()>
+                    {move || {
+                        let lead = Lead::Icon(place.get().map_or(IconName::MapPin, sign));
+                        view! {
+                            <Row
+                                headline=t().meldung_wo_hakt_es()
+                                support=place.get().map_or_else(|| t().meldung_freiwillig(), bereich)
+                                lead=lead
+                                on_click=move |()| ui.show(Place::MeldenBereich)
+                            >
+                                <Icon name=IconName::Chevron />
+                            </Row>
+                        }
+                    }}
                     <Switch
-                        label=t().meldung_logs_gehen_mit()
+                        label=t().meldung_logs_mitsenden()
                         support=t().meldung_logs_ohne()
                         on=with_log
-                        on_change=move |on: bool| draft.update(|d| d.change(|d| d.without_log = !on))
+                        on_change=move |on: bool| draft.update(|d| d.change(|d| d.log = Some(on)))
                     />
-                    <Show when=move || with_log.get()>
-                        <Row headline=t().meldung_logs_ansehen() lead=Lead::Icon(IconName::Eye) on_click=move |()| ui.show(Place::MeldenLog)>
-                            <Icon name=IconName::Chevron />
-                        </Row>
-                    </Show>
-                </ul>
-            </Show>
+                </Show>
+                <Row headline=t().meldung_was_gesendet_wird() lead=Lead::Icon(IconName::Eye) on_click=move |()| ui.show(Place::MeldenLog)>
+                    <Icon name=IconName::Chevron />
+                </Row>
+            </ul>
             <Acts acts=vec![submit] />
         </div>
     }
 }
 
-/// What goes along, to read before it is sent.
+/// Where it hurts, one tap; also a way to begin.
+#[component]
+pub fn MeldenBereich(core: Core, ui: Ui) -> impl IntoView {
+    forget_the_log_on_leaving(core, ui);
+    let draft = RwSignal::from(draft(core));
+    let chosen = Signal::derive(move || draft.with(Draft::where_it_hurts));
+    let go = move |idee: bool, bereich: Option<Bereich>| {
+        draft.update(|d| d.change(|d| (d.idee, d.bereich) = (idee, bereich)));
+        ui.show(Place::Melden);
+    };
+    view! {
+        <ul class="list">
+            <Bereiche chosen=chosen choose=move |b| go(false, Some(b)) />
+            <Row headline=t().meldung_idee_statt_fehler() lead=Lead::Icon(IconName::Message) on_click=move |()| go(true, None)>
+                <Icon name=IconName::Chevron />
+            </Row>
+        </ul>
+    }
+}
+
+/// All that is sent, to read before.
 #[component]
 pub fn MeldenLog(core: Core, ui: Ui) -> impl IntoView {
     forget_the_log_on_leaving(core, ui);
     let draft = RwSignal::from(draft(core));
-    if draft.with_untracked(|d| d.read.is_none()) {
+    let with_log = draft.with_untracked(|d| d.with_log(may_read(core)));
+    if with_log && draft.with_untracked(|d| d.read.is_none()) {
         spawn_local(async move {
             let found = gather(core).await.unwrap_or_default();
             // (gone, when the page was left before it could be read)
@@ -240,49 +221,30 @@ pub fn MeldenLog(core: Core, ui: Ui) -> impl IntoView {
     }
     let read = Memo::new(move |_| draft.with(|d| d.read.clone()));
     move || match read.get() {
-        Some(text) => view! { <LogView text=text /> }.into_any(),
-        None => view! { <Loading label=t().allgemein_laedt() /> }.into_any(),
+        None if with_log => view! { <Loading label=t().allgemein_laedt() /> }.into_any(),
+        log => {
+            let log = log.filter(|l| with_log && !l.is_empty());
+            all_of(draft.with_untracked(|d| d.meldung(String::new(), String::new(), crate::core::now(), log))).into_any()
+        }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn written(text: &str) -> Draft {
-        Draft { text: text.into(), id: Some("m-1".into()), ..Draft::default() }
-    }
-
-    #[test]
-    fn what_could_not_be_sent_comes_back_and_loses_nothing() {
-        let mut now = Draft::default();
-        now.take_back(written("Karte leer"));
-        assert_eq!(now, written("Karte leer"), "unchanged it is the same Meldung, under the same id");
-        now.text = "Etwas Neues".into();
-        now.take_back(written("Karte leer"));
-        assert_eq!((now.text.as_str(), now.id), ("Karte leer\n\nEtwas Neues", None));
-    }
-
-    #[test]
-    fn an_error_message_begins_a_report_and_takes_nothing_from_one() {
-        let mut now = Draft::default();
-        now.quote("Geht nicht");
-        assert_eq!(now.text, "Geht nicht\n");
-        now.quote("Geht wieder nicht");
-        assert_eq!(now.text, "Geht wieder nicht\n", "nothing was added to the first one");
-        now.text.push_str("beim Teilen");
-        now.quote("Noch etwas");
-        assert_eq!(now.text, "Geht wieder nicht\nbeim Teilen", "what somebody wrote stays");
-        let mut left = Draft::default();
-        left.quote("Geht nicht");
-        left.unquote();
-        assert_eq!(left, Draft::default(), "left as it was, it is no draft");
-    }
-
-    #[test]
-    fn what_came_back_and_was_changed_is_another_meldung() {
-        let mut now = written("Karte leer");
-        now.change(|d| d.text.push('!'));
-        assert_eq!(now.id, None, "the server would keep the old words under the old id");
+fn all_of(m: Meldung) -> impl IntoView {
+    let (icon, art) = if m.art == Art::Idee { (IconName::Message, t().meldung_idee()) } else { (IconName::Warning, t().meldung_fehler()) };
+    let more = [m.bereich.map(bereich), m.schwer.then(|| t().meldung_schwer())].into_iter().flatten();
+    let art = std::iter::once(art).chain(more).collect::<Vec<_>>().join(" · ");
+    let device = [(t().meldung_version(), m.version), (t().meldung_geraet(), m.geraet)];
+    view! {
+        <div class="stack meldung-eine">
+            {(!m.text.is_empty()).then(|| view! { <p class="meldung-text">{m.text}</p> })}
+            <ul class="list">
+                <Row headline=art lead=Lead::Icon(icon) />
+                <Row headline=when(m.written_at, m.written_at, offset()) lead=Lead::Icon(IconName::Later) />
+            </ul>
+            {match m.log {
+                Some(log) => view! { <LogView text=log /> }.into_any(),
+                None => table(&t().meldung_geraet(), device.into()).into_any(),
+            }}
+        </div>
     }
 }

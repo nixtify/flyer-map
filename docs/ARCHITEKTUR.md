@@ -30,8 +30,8 @@ Die Fachbegriffe sind deutsch, auch im Code (`Gebiet`, `Lauf`, `Aktion`).
 | Akteur | Der Server einer Aktion: ein Durable Object mit eigenem SQLite (`fm-aktion` im Wirt `fm-edge`). |
 | Rand, Verzeichnis | Der zustandslose Worker vorn; das Verzeichnis (D1) kennt Personen, Sitzungen, Einladungen, Grants. |
 | Werkbank | Die eine Leiste unten im Arbeitsmodus (Fortschritt, Status, Werkzeug, Zurück, Fertig), klappt an Ort und Stelle auf. |
-| Marker | Der eine Knopf unten außerhalb des Arbeitsmodus: wählt Gebiet und Lauf, wird dann zur Werkbank. |
-| Startfeld | Was die leere Suchleiste auf Telefon und Tablet aufklappt: Orte, laufende Läufe, eigene Gebiete. |
+| Marker | Der Knopf „Markieren“ unten rechts außerhalb des Arbeitsmodus: wählt Gebiet und Lauf, wird dann zur Werkbank. |
+| Kachelmenü | Die Orte der App auf Telefon und Tablet, aus dem Knopf unten links. Eine neue Kachel ist ein Eintrag in `fm-app/src/model/kacheln.rs`. |
 | Ausprobieren, Probe-Aktion | Eine Aktion ganz im Gerät (`fm-local`) mit erfundener Stadt und erfundenen Personen; ohne Server. |
 
 ## 1. Ziel und Rahmen
@@ -200,8 +200,8 @@ Gerät (Browser)                                       Cloudflare
   Neuladen nicht mehr fertig wird, liegen Warnungen sofort und beim Weglegen alles Ungeschriebene (die neuesten 200 Zeilen) in `localStorage`, bis IndexedDB
   den Empfang bestätigt.
 - **Meldung** (`fm-app/src/core/meldung.rs`, `fm-diag/src/sent.rs`): sie liegt ganz in IndexedDB, bis der Server sie hat, höchstens fünf auf einmal. Gesendet
-  wird gleich und jedes Mal, wenn die Live-Verbindung aufgeht. Die Id vergibt das Gerät, deshalb kommt nichts doppelt an. Mit geht der Bericht
-  dieser Seite und so viel vom aufgehobenen Log, wie in 200 kB passt, das Älteste fällt weg. Wer das Log vorher ansieht, sendet genau dieses.
+  wird gleich und jedes Mal, wenn die Live-Verbindung aufgeht. Die Id vergibt das Gerät, deshalb kommt nichts doppelt an. Mit geht, wenn die Person
+  es wählt (für die Leitung ist es vorgewählt), der Bericht dieser Seite und so viel vom aufgehobenen Log, wie in 200 kB passt, das Älteste fällt weg. Wer das Log vorher ansieht, sendet genau dieses.
   `scripts/fm-e2e/meldung-flow.mjs` füllt die App mit erkennbaren Namen, Orten, Codes und Passwörtern und sucht sie im angekommenen Log.
 - **Ein Schreiber je Browser** (`fm-client/src/tabs.rs`, `fm-app/src/core/tabs.rs`): ist die App mehrfach offen, führt ein Tab. Nur er sendet und nur er
   schreibt Ausgang und Kopie; welcher es ist, regelt ein Web Lock, den der Browser beim Schließen sofort weitergibt. Die anderen hören den Server über
@@ -213,6 +213,10 @@ Gerät (Browser)                                       Cloudflare
   dem die Person zuletzt losgegangen ist, markiert oder eine Notiz geschrieben hat; ein Tab, in dem niemand etwas tut, ändert daran nichts.
   Jeder Tab hat bei jedem Start einen eigenen Namen in seinen Stempeln. Ohne Web Locks (alte Browser) führt jeder Tab für sich.
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
+  Erreicht es den Server nicht, ist es nicht fertig (`fm-app/src/core/abmelden.rs`): Das Cookie kann nur er wegnehmen. Die App merkt sich, dass es
+  aussteht, holt es beim nächsten Start und mit dem Netz nach und lässt bis dahin niemanden herein. Es fragt immer nur
+  ein Tab und nie länger als 10 s: Eine späte Antwort nähme sonst der nächsten Person das Cookie. Lässt sich auf dem Gerät etwas nicht löschen, endet
+  die Sitzung trotzdem, und die App sagt es, bis es weg ist.
 
 ### 4.3 Der Weg zum Server
 
@@ -270,7 +274,8 @@ Gerät (Browser)                                       Cloudflare
   Schreibvorgänge des ganzen Kontos verbraucht (§5a).
 - **Meldungen aus der App** (`fm-directory/src/api/meldungen.rs`): Melden darf, wer die Aktion betreten darf, lesen und abhaken nur, wer sie verwaltet.
   Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB
-  (`fm-protocol/src/meldung.rs`, für App und Server). Die Liste beginnt mit dem Offenen, auch wenn es alt ist.
+  (`fm-protocol/src/meldung.rs`, für App und Server). Wer meldet, kann dazu sagen, wo es hakt. Ob ein Fehler schwer wiegt, entscheidet die App beim Senden aus Bereich und Log (`model/meldung.rs`).
+  Die Liste beginnt mit dem offenen Schweren, dann kommt das übrige Offene, auch wenn es alt ist. Sie lässt sich nach Art und Bereich filtern.
   Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie
   einmal am Tag nach der Uhr (`App::daily`, Cron in `scripts/fm-edge-deploy.sh`; ein kostenloses Konto hat fünf davon), ein Teil schon, wenn sich jemand
   anmeldet oder etwas meldet. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
@@ -353,7 +358,8 @@ Gerät (Browser)                                       Cloudflare
 - **Vorbereitetes zuerst**: Wer ein Gebiet anlegt, fragt je Zelle den eigenen Server danach (`GET /v7/karte/…`,
   `fm-app/src/core/prepared.rs`) und erst dann Overpass: wenn nichts vorbereitet, etwas kaputt, das Format neuer als die App oder nach
   15 Sekunden keine Antwort da ist. Das Stück geht danach denselben Weg wie ein selbst abgeleitetes: hochladen, anheften. So bleibt ein
-  Gebiet vollständig, auch wenn die Stadt neu vorbereitet wird. Der Rand holt die Dateien über die Bindung `KARTEN` von einem eigenen Worker
+  Gebiet vollständig, auch wenn die Stadt neu vorbereitet wird. Bis zu vier Zellen sind zugleich unterwegs; Overpass gehört allen und wird
+  je Gebiet für eine nach der anderen gefragt. Der Rand holt die Dateien über die Bindung `KARTEN` von einem eigenen Worker
   (`fm-edge/src/maps.rs`); ohne sie gibt es nichts Vorbereitetes. Lesen darf nur, wer Gebiete zeichnen darf: Welche Orte vorbereitet sind,
   verrät, wo eine Gruppe arbeitet.
 - **Vorbereitetes ausliefern**: GitHub Actions, „Karten ausliefern“ (`karten.yml`), von Hand und nur von `main`. Es bereitet die Orte aus dem
@@ -478,6 +484,7 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 | Niemand sieht oder ändert, was er nicht darf | Tests je Rolle und Angriff, auf dem Server und in der Simulation |
 | Tests prüfen wirklich | je Regel ein absichtlich eingebauter Fehler, der einen Test rot macht |
 | Gesten bleiben flüssig | `measure.mjs` (CPU vierfach gedrosselt); Ziel: Antippen bis Farbe unter einem Bild auf einem Mittelklasse-Telefon |
+| Mittlere und schwache Handys | `measure-phones.mjs`: Start, Gebiet öffnen, Tipp, Bewegen, Speicher und Stillstand bei 4- und 6-fach gebremstem Seitenprozess, gegen Zielwerte; Simulation ohne Grafikkarte, keine Schranke |
 | Im Stillstand ruht die App | `measure-city.mjs` (`?stadt`: 100 Gebiete, rund 40 000 Häuser): die Karte bekommt keine neuen Daten, solange nichts geschieht |
 | Die Suche bleibt flüssig | `measure-city.mjs`: Obergrenze für die Rechenzeit je Buchstabe bei rund 40 000 Adressen; `model/addresses.rs` findet dasselbe wie die einfache Suche (Test) |
 | Eine volle Stadt bleibt leicht | `measure-map.mjs`: 39 000 Häuser und 96 000 Straßenstücke auf der Karte; Obergrenzen für Eckpunkte je Bild und für die Rechenzeit nach dem Loslassen, im Stillstand kein Bild |

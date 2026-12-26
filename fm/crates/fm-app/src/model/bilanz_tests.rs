@@ -1,7 +1,7 @@
 //! The words of the Bilanz (`model/bilanz.rs`).
 use super::*;
 use fm_bilanz::{Anteil, Basis};
-use fm_domain::{map::MapPins, Art, Aufgabe, Gebiet, GebietId};
+use fm_domain::{map::MapPins, Art, Aufgabe, Join, LaufStatus};
 
 fn at(ms: u64) -> Moment {
     Moment { year: 2026, month: 12, day: 1 + ms as u32, hour: 9, minute: 5 }
@@ -17,6 +17,21 @@ fn eintrag(lauf: &str, started_at: u64, houses: u32, percent: u32, geschaetzt: u
         vergessen: false,
         persons: 3,
         anteil: Anteil { done: houses, nope: 0, percent },
+    }
+}
+
+fn gebiet(id: &str, name: &str, houses: Option<u32>) -> Gebiet {
+    Gebiet {
+        id: GebietId::new(id),
+        art: Art::Austeilen,
+        gruppe: None,
+        einsammeln: None,
+        parent: None,
+        name: name.into(),
+        ring: Vec::new(),
+        rev: 1,
+        uebernommen: None,
+        map: houses.map(|houses| MapPins { pins: Vec::new(), engine: String::new(), houses, streets_m: None }),
     }
 }
 
@@ -51,18 +66,6 @@ fn the_timeline_is_newest_first_with_the_rest_at_its_foot() {
 
 #[test]
 fn the_feed_puts_what_is_open_first_and_says_what_it_does_not_know() {
-    let gebiet = |id: &str, name: &str, houses: Option<u32>| Gebiet {
-        id: GebietId::new(id),
-        art: Art::Austeilen,
-        gruppe: None,
-        einsammeln: None,
-        parent: None,
-        name: name.into(),
-        ring: Vec::new(),
-        rev: 1,
-        uebernommen: None,
-        map: houses.map(|houses| MapPins { pins: Vec::new(), engine: String::new(), houses, streets_m: None }),
-    };
     let all = [gebiet("1", "West", Some(10)), gebiet("2", "alt", None), gebiet("3", "Ost", Some(1_300)), gebiet("4", "Teil", Some(5))];
     let zeile = |i: usize, stand, mindestens, teile| Zeile {
         gebiet: &all[i],
@@ -83,7 +86,7 @@ fn the_feed_puts_what_is_open_first_and_says_what_it_does_not_know() {
         ..Feed::default()
     };
     assert_eq!(feed_line(&feed), "mindestens 0 von 0 Häusern", "one Gebiet that may be further makes the sum a lower bound");
-    let rows = feed_rows(&feed, Aufgabe::Verteilen, "", at);
+    let rows = feed_rows(&feed, Aufgabe::Verteilen, at);
     let said = |rows: &[FeedRow]| rows.iter().map(|r| format!("{}: {} ({:?})", r.name, r.line, r.percent)).collect::<Vec<_>>();
     assert_eq!(
         said(&rows.open),
@@ -94,7 +97,46 @@ fn the_feed_puts_what_is_open_first_and_says_what_it_does_not_know() {
         ]
     );
     assert_eq!(said(&rows.done), ["West: Läuft · 3 Personen (Some(100))"]);
-    assert_eq!(said(&feed_rows(&feed, Aufgabe::Verteilen, "teil", at).open), ["Teil: in Ost · Stand nicht bekannt · Noch kein Lauf (None)"]);
+    assert_eq!(said(&rows.clone().fitting("teil").open), ["Teil: in Ost · Stand nicht bekannt · Noch kein Lauf (None)"]);
+    assert!(rows.clone().fitting("teil").done.is_empty());
+    let chosen = |id: Option<&str>| rows.chosen(id.map(GebietId::new).as_ref()).map(|row| row.name.as_str());
+    assert_eq!(chosen(Some("1")), Some("West"), "one that is done can stand beside the feed too");
+    assert_eq!((chosen(None), chosen(Some("gone"))), (Some("alt"), Some("alt")), "else the first");
+    assert_eq!(FeedRows::default().chosen(None), None);
+}
+
+#[test]
+fn by_day_the_latest_lauf_comes_first() {
+    let (west, ost) = (gebiet("1", "West", None), gebiet("2", "Ost", None));
+    let lauf = |id: &str, gebiet: &Gebiet, ended_at: u64, houses: u32| Lauf {
+        id: LaufId::new(id),
+        blatt: BlattId::own(&gebiet.id),
+        gruppe: None,
+        persons: 2,
+        join: Join::Team,
+        status: LaufStatus::Ended,
+        started_at: 0,
+        ended_at: Some(ended_at),
+        uhr: Vec::new(),
+        regung: None,
+        geschaetzt: 0,
+        houses,
+        mit: Vec::new(),
+        by: String::new(),
+        rev: 1,
+    };
+    let (a, b, c) = (lauf("a", &west, 1, 1_041), lauf("b", &ost, 3, 0), lauf("c", &west, 3, 7));
+    let zeile = |gebiet, laeufe| Zeile { gebiet, stand: None, mindestens: false, gemeldet: None, laeufe, unterwegs: None, teile: Vec::new() };
+    let feed = Feed { gebiete: vec![zeile(&west, vec![&c, &a]), zeile(&ost, vec![&b])], ..Feed::default() };
+    assert_eq!(lately(&feed), Some(ost.id.clone()), "the latest Lauf");
+    let mut out = feed.clone();
+    out.gebiete[0].unterwegs = Some(1);
+    assert_eq!(lately(&out), Some(west.id.clone()), "somebody is out there now");
+    assert_eq!(lately(&Feed::default()), None);
+    let rows = lauf_rows(&feed, at(3), at);
+    let said: Vec<_> = rows.iter().map(|r| (r.tag.as_str(), r.name.as_str(), r.lauf.as_str(), r.houses)).collect();
+    assert_eq!(said, [("Heute", "Ost", "b", 0), ("Heute", "West", "c", 7), ("2.12.", "West", "a", 1_041)]);
+    assert!(rows[0].line.starts_with("2 Personen · "), "{}", rows[0].line);
 }
 
 #[test]
