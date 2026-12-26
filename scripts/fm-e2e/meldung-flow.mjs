@@ -158,7 +158,7 @@ await form.locator('textarea').fill(`${SECRET.text} öffnet sich nicht`);
 const logs = form.getByRole('switch', { name: /^Technische Logs mitsenden/ });
 is(await logs.getAttribute('aria-checked'), 'false', 'a member chooses whether the log goes along');
 await form.getByText('Was gesendet wird').click();
-await sheet(p).getByText('Entwicklungsstand').first().waitFor();
+await sheet(p).getByRole('heading', { name: 'Gerät' }).waitFor();
 is(await sheet(p).locator('.diag-line').count(), 0, 'not chosen, there is none in what is sent');
 ok(/Chrome \d+, Linux/.test(await sheet(p).textContent()), 'but what else goes is said');
 await view(p, 'ohne-log');
