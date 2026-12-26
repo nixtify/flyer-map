@@ -10,7 +10,7 @@ use crate::{
         update::{next, Moment, Next},
         words,
     },
-    platform::worker,
+    platform::worker::{self, Looked},
     ui::Snack,
 };
 use leptos::prelude::*;
@@ -22,9 +22,24 @@ const TRY: Duration = Duration::from_secs(5);
 /// The Aktion to open again after the change (`sessionStorage`: only this tab, only once).
 const RESUME: &str = "fm-resume";
 
+/// What came of looking for a newer version by hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Found {
+    Newest,
+    Loading,
+    /// It is there and offered.
+    There,
+    /// It is there, but words that somebody typed would be lost.
+    Typing,
+    /// It is there, but the device has no room for edits that are not sent yet.
+    Full,
+    Broken,
+    NoAnswer,
+}
+
 /// What is known about the version that waits.
 #[derive(Clone, Copy)]
-struct Waiting {
+pub struct Updates {
     core: Core,
     ui: Ui,
     /// One is there.
@@ -33,6 +48,10 @@ struct Waiting {
     taken: StoredValue<bool>,
     /// The person asked for it: no better moment is waited for.
     wanted: StoredValue<bool>,
+    /// The person looked for it by hand: it is offered as soon as it is there.
+    asked: StoredValue<bool>,
+    /// What the search by hand says now.
+    pub found: RwSignal<Option<Found>>,
     /// The person was told, since the app was last brought to the front.
     told: StoredValue<bool>,
     touched: StoredValue<f64>,
@@ -40,13 +59,26 @@ struct Waiting {
 
 pub fn watch(core: Core, ui: Ui) {
     let new = StoredValue::new;
-    let w = Waiting { core, ui, there: new(false), taken: new(false), wanted: new(false), told: new(false), touched: StoredValue::new(f64::NEG_INFINITY) };
+    let touched = StoredValue::new(f64::NEG_INFINITY);
+    let w = Updates {
+        core,
+        ui,
+        there: new(false),
+        taken: new(false),
+        wanted: new(false),
+        asked: new(false),
+        found: RwSignal::new(None),
+        told: new(false),
+        touched,
+    };
+    provide_context(w);
     worker::watch(
         move || w.arrived(),
         move || {
             w.taken.set_value(true);
             w.arrived();
         },
+        move || w.dropped(),
     );
     // from here on the app decides; before, `index.html` lets a waiting build take over at once
     let _ = js_sys::Reflect::set(&window(), &"fmUpdates".into(), &true.into());
@@ -70,7 +102,7 @@ pub fn watch(core: Core, ui: Ui) {
     );
 }
 
-impl Waiting {
+impl Updates {
     fn arrived(self) {
         if !self.there.get_value() {
             self.there.set_value(true);
@@ -80,11 +112,52 @@ impl Waiting {
         self.settle();
     }
 
+    /// It did not arrive whole. The next look tries again; only who asked for it is told.
+    fn dropped(self) {
+        if !self.there.get_value() && self.asked.get_value() {
+            self.asked.set_value(false);
+            self.found.set(Some(Found::Broken));
+        }
+    }
+
+    /// Look because the person asks: `found` says what came of it, and a version that is there or on its way is offered instead of waiting for a
+    /// moment in which nobody notices.
+    pub async fn look_now(self) {
+        self.found.set(None);
+        self.asked.set_value(true);
+        self.told.set_value(false);
+        match worker::look_now().await {
+            Looked::Coming => self.found.set(Some(Found::Loading)),
+            Looked::Waiting => self.arrived(),
+            // one that serves another tab already is not looked for again
+            _ if self.there.get_value() => self.settle(),
+            Looked::Newest => self.nothing(Found::Newest),
+            Looked::NoAnswer => self.nothing(Found::NoAnswer),
+        }
+    }
+
+    fn nothing(self, found: Found) {
+        self.asked.set_value(false);
+        // one that failed while the answer was on its way has said so
+        if self.found.with_untracked(Option::is_none) {
+            self.found.set(Some(found));
+        }
+    }
+
     fn settle(self) {
         if !self.there.get_value() {
             return;
         }
-        match next(self.moment()) {
+        let next = next(self.moment());
+        if self.asked.get_value() {
+            // whoever asked is only ever kept waiting by something unsaved
+            self.found.set(Some(match next {
+                Next::Wait if store::outbox_safe() => Found::Typing,
+                Next::Wait => Found::Full,
+                _ => Found::There,
+            }));
+        }
+        match next {
             Next::Switch => self.switch(),
             Next::Offer if !self.told.get_value() && !document().hidden() => {
                 self.told.set_value(true);
@@ -106,6 +179,7 @@ impl Waiting {
         Moment {
             unsaved: writing() || !store::outbox_safe(),
             wanted: self.wanted.get_value(),
+            asked: self.asked.get_value(),
             at_work: marking || begun(self.core, ui) || out || kept_on_device() == Some(false),
             reading: ui.place.with_untracked(Option::is_some)
                 || (ui.studio.get_untracked() && ui.form.get_untracked() == Form::Phone)

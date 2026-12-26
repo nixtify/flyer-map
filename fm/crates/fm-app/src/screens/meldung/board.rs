@@ -1,4 +1,4 @@
-//! The list of the Meldungen as long as it is open: what was loaded, searched and scrolled to is still there after reading one of them. It lives
+//! The list of the Meldungen as long as it is open: what was loaded, searched is still there after reading one of them. It lives
 //! beside the pages, so an answer that comes when its page is left still reaches it.
 use crate::{
     app::state::{Place, Ui},
@@ -9,11 +9,7 @@ use crate::{
     text::t,
 };
 use leptos::{prelude::*, task::spawn_local};
-use std::{
-    cell::{Cell, RefCell},
-    collections::HashSet,
-    rc::Rc,
-};
+use std::{cell::RefCell, collections::HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Load {
@@ -40,8 +36,6 @@ pub struct Board {
     pub next: ArcRwSignal<Option<String>>,
     pub load: ArcRwSignal<Load>,
     pub query: ArcRwSignal<String>,
-    /// How far down the list was when one was opened from it (px).
-    pub scrolled: Rc<Cell<i32>>,
     pub open: ArcRwSignal<Option<Open>>,
     /// Being ticked off now.
     pub ticking: ArcRwSignal<HashSet<String>>,
@@ -69,7 +63,6 @@ impl Board {
             next: ArcRwSignal::new(None),
             load: ArcRwSignal::new(Load::Looking),
             query: ArcRwSignal::new(String::new()),
-            scrolled: Rc::default(),
             open: ArcRwSignal::new(None),
             ticking: ArcRwSignal::new(HashSet::new()),
         };

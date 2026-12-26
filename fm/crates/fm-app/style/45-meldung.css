@@ -3,11 +3,6 @@
 .meldung-form .field-help:empty { display: none; }
 .meldung-eine { gap: 1.5rem; }
 .meldung-text { margin: 0; padding-inline: 0.25rem; font: var(--type-title-l); font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-/* the actions stay at the lower edge of what scrolls. The body of a sheet has a space there, which they fill: nothing is seen moving below them */
-.meldung-acts {
-  --below: calc(1rem + var(--safe-bottom)); position: sticky; bottom: calc(-1 * var(--below)); margin-bottom: calc(-1 * var(--below)); z-index: 1;
-  display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; padding-block: 0.75rem var(--below); background: var(--sheet-bg, var(--surface-low));
-}
 /* the log: headings in line with what is under them; a line that opens is big enough for a thumb */
 .meldung-log .list-heading, .meldung-eine .list-heading { padding-inline: 0.25rem; }
 .meldung-log .diag-line summary { min-height: 2.5rem; }
@@ -25,6 +20,14 @@
 .meldungen.wide { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1.5rem; }
 .meldungen.wide:has(.meldungen-one) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .meldungen.wide > * { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 1rem; }
+/* the strip under the actions (24-page.css) stands under the one chosen, the list goes down to the edge */
+.sheet.side:has(.meldungen.wide) .sheet-body::after { display: none; }
+.meldungen-one:has(.acts) { display: flex; flex-direction: column; padding-bottom: 0; }
+.meldungen-one:has(.acts) > * { flex: none; }
+.meldungen-one:has(.acts)::after {
+  content: ""; flex: none; position: sticky; z-index: 1; bottom: 0; height: calc(var(--safe-bottom) + 4rem); margin-top: 1.5rem;
+  background: var(--sheet-bg); box-shadow: 0 -0.5rem 1rem 0.5rem var(--sheet-bg);
+}
 /* (the search keeps its height however long the list is) */
 .meldungen.wide > .meldungen-list > * { flex: none; }
 .meldungen-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }

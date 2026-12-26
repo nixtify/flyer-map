@@ -1,5 +1,5 @@
 //! One Meldung for who manages the Aktion: its text, the device, what the app itself noticed, the log, and ticking it off.
-use super::{board::Board, log::LogView, offset, Actions, Blank, Failed};
+use super::{board::Board, log::LogView, offset, Blank, Failed};
 use crate::{
     app::state::{Place, Ui},
     core::{
@@ -34,7 +34,7 @@ pub fn Meldung(core: Core, ui: Ui, id: String) -> impl IntoView {
     let board = Board::here(core, ui);
     board.ensure(id.clone());
     let log = Place::MeldungLog(id);
-    view! { <One board=board ui=ui on_log=move |()| ui.show(log.clone()) on_list=move |()| ui.show(Place::Meldungen) /> }
+    view! { <One board=board ui=ui on_log=move |()| ui.show(log.clone()) on_list=move |()| ui.back() /> }
 }
 
 /// The log of one, on a page of its own.
@@ -89,9 +89,11 @@ fn page(board: StoredValue<Board, LocalStorage>, ui: Ui, m: Reported, log: Optio
     let (device, window) = m.geraet.split_once(" · ").unwrap_or((&m.geraet, ""));
     let build = [window, version(&m.version)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
     let all = format!("{}\n\n{}\n{}\n{}", m.text, m.version, m.geraet, log.unwrap_or_default());
-    let copy = move |()| {
+    let copy = move || {
         crate::platform::copy(all.clone(), move |ok| if ok { ui.note(t().meldung_kopiert()) } else { ui.say(t().meldung_kopieren_ging_nicht()) });
     };
+    let (sign, label) = if done { (IconName::Undo, t().meldung_wieder_oeffnen()) } else { (IconName::Check, t().meldung_erledigt()) };
+    let tick = Act::new(sign, label.clone(), move || board.with_value(|b| b.tick(ui, id.clone(), !done))).words(label).disabled(busy);
     view! {
         <div class="stack meldung-eine">
             <p class="meldung-text">{m.text.clone()}</p>
@@ -115,16 +117,7 @@ fn page(board: StoredValue<Board, LocalStorage>, ui: Ui, m: Reported, log: Optio
                         </ul>
                     }
                 })}
-            <Actions>
-                <IconButton icon=IconName::Clipboard label=t().meldung_kopieren() tone=Tone::Tonal on_click=copy />
-                <Button
-                    label=if done { t().meldung_wieder_oeffnen() } else { t().meldung_erledigt() }
-                    tone=if done { Tone::Tonal } else { Tone::Filled }
-                    icon=if done { IconName::Undo } else { IconName::Check }
-                    busy=busy
-                    on_click=move |()| board.with_value(|b| b.tick(ui, id.clone(), !done))
-                />
-            </Actions>
+            <Acts acts=vec![Act::new(IconName::Clipboard, t().meldung_kopieren(), copy), tick] />
         </div>
     }
 }

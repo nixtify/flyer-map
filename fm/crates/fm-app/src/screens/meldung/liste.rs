@@ -18,8 +18,7 @@ use crate::{
     text::t,
     ui::*,
 };
-use leptos::{html::Div, prelude::*};
-use wasm_bindgen::JsCast;
+use leptos::prelude::*;
 
 /// From so many on there is a search over the list (design manifest §2).
 const SEARCH_FROM: usize = 8;
@@ -45,12 +44,6 @@ fn row(m: &Reported, chosen: Signal<Option<String>>, choose: Callback<String>) -
     }
 }
 
-/// What scrolls the list on a phone.
-fn scroller(node: NodeRef<Div>) -> Option<web_sys::Element> {
-    let el: web_sys::Element = node.get_untracked()?.unchecked_into();
-    el.closest(".sheet-body").ok().flatten()
-}
-
 #[component]
 pub fn Meldungen(core: Core, ui: Ui) -> impl IntoView {
     let board = StoredValue::new_local(Board::here(core, ui));
@@ -64,18 +57,9 @@ pub fn Meldungen(core: Core, ui: Ui) -> impl IntoView {
         )
     });
     let wide = Memo::new(move |_| ui.form.get() == Form::Desktop);
-    let root = NodeRef::<Div>::new();
-    // back from one of them: where the list was
-    let was = board.with_value(|b| b.scrolled.take());
-    request_animation_frame(move || {
-        if let Some(el) = scroller(root) {
-            el.set_scroll_top(was);
-        }
-    });
     let choose = Callback::new(move |id: String| {
         board.with_value(|b| b.ask(id.clone()));
         if !wide.get_untracked() {
-            board.with_value(|b| b.scrolled.set(scroller(root).map_or(0, |el| el.scroll_top())));
             ui.show(Place::Meldung(id));
         }
     });
@@ -95,7 +79,7 @@ pub fn Meldungen(core: Core, ui: Ui) -> impl IntoView {
     let beside = Memo::new(move |_| open.with(|o| o.as_ref().filter(|_| wide.get()).map(|o| (o.id.clone(), o.log))));
     let log = move |on: bool| open.update(|o| o.iter_mut().for_each(|o| o.log = on));
     view! {
-        <div class="meldungen" class:wide=wide node_ref=root>
+        <div class="meldungen" class:wide=wide>
             <div class="meldungen-list stack tight">
                 <Show when=move || { list.with(Vec::len) >= SEARCH_FROM }>
                     <div class="searchbar small">

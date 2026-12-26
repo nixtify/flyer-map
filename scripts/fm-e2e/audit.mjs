@@ -6,10 +6,10 @@ export function audit(within) {
   const out = [];
   const seen = (el) => { if (within && !el.closest(within)) return false; if (el.closest('.dialog:not(.open), [inert], .sheet:not(.open)')) return false; if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05 && r.bottom > 0 && r.top < innerHeight; };
   const name = (el) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 3).join('.') : ''}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : ''}`;
-  const controls = 'button, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
+  const controls = 'button, summary, [role="radio"], [role="tab"], [role="switch"], a[href], input:not([type="hidden"]), select, label.accent-swatch';
   // §1.3: nothing runs out of the screen sideways
   if (document.scrollingElement.scrollWidth > innerWidth + 1) out.push(`page wider than the screen (${document.scrollingElement.scrollWidth} > ${innerWidth})`);
-  for (const el of document.querySelectorAll('.sheet.open, .sheet.open .sheet-body, .page, .page .studio-body, .dialog.open, .panel')) {
+  for (const el of document.querySelectorAll(':is(.sheet.open, .shell ~ .page), .sheet.open .sheet-body, .page, .page-scroll, .dialog.open, .panel')) {
     if (seen(el) && el.scrollWidth > el.clientWidth + 1) out.push(`${name(el)} wider than itself (${el.scrollWidth} > ${el.clientWidth})`);
   }
   // §1.1, §1.2: a row of controls never wraps
@@ -46,12 +46,27 @@ export function audit(within) {
     }
     for (const [kind, hs] of by) if (Math.max(...hs) - Math.min(...hs) > 2) out.push(`${name(list)}: rows of the same kind (${kind}) are ${Math.min(...hs)} to ${Math.max(...hs)} px high`);
   }
+  for (const stack of document.querySelectorAll('.disclosures')) {
+    const hs = [...stack.querySelectorAll('summary')].filter(seen).map((s) => Math.round(s.getBoundingClientRect().height));
+    if (Math.max(...hs) - Math.min(...hs) > 2) out.push(`${name(stack)}: lines are ${Math.min(...hs)} to ${Math.max(...hs)} px high`);
+  }
   // §5.3, §5.4: readable, and big enough for a thumb
   for (const el of document.querySelectorAll(controls)) {
     if (!seen(el) || el.closest('.maplibregl-ctrl, .diag-log, [aria-hidden="true"]') || el.matches('input[type="color"]')) continue;
     // a field is tapped on its whole box (the search bar), not on its line of text
     const r = (el.matches('input, select') ? el.closest('.searchbar, .field, .select-field, label') ?? el : el).getBoundingClientRect();
     if (Math.min(r.width, r.height) < 39.5) out.push(`${name(el)} is ${Math.round(r.width)}×${Math.round(r.height)} px (too small to tap)`);
+  }
+  // a strip of tabs is not pressed together by what stands under it
+  for (const el of document.querySelectorAll('[role="tablist"]')) if (seen(el) && el.scrollHeight > el.clientHeight + 1) out.push(`${name(el)} is ${el.clientHeight} px high, its tabs need ${el.scrollHeight}`);
+  // §5c of docs/ARCHITEKTUR.md: what can be done stands in the corner, at most three, at most one filled, never a red one filled
+  for (const el of document.querySelectorAll('.acts')) {
+    if (!seen(el)) continue;
+    const acts = [...el.querySelectorAll('.act')];
+    if (acts.length > 3) out.push(`${acts.length} actions in the corner (at most three)`);
+    if (acts.filter((a) => a.classList.contains('main')).length > 1 || el.querySelector('.act.main.danger')) out.push('the filled action is not the one main one');
+    const frame = el.closest('.page, .sheet, .panel');
+    if (el.offsetParent !== frame) out.push(`the actions hang in ${name(el.offsetParent ?? document.body)}, not in the corner of their page`);
   }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const small = new Set();
@@ -68,7 +83,7 @@ export function audit(within) {
   for (const x of mono) out.push(`fixed-width font for UI text: ${x}`);
   // §4.2: no sentences right under a heading
   // (a question before what cannot be taken back is allowed: dialogs are left out)
-  for (const h of document.querySelectorAll('.sheet.open h3, .page h3, .sheet.open h2 + p, .page h2 + p')) {
+  for (const h of document.querySelectorAll(':is(.sheet.open, .shell ~ .page) h3, .page h3, .sheet.open h2 + p, .page h2 + p')) {
     const next = h.matches('p') ? h : h.nextElementSibling;
     if (next && next.matches('p') && seen(next) && /[a-zäöü]{3,}\. [A-ZÄÖÜ]|[a-zäöü]{3,}\.$/.test(next.textContent.trim())) out.push(`a sentence under a heading: "${next.textContent.trim().slice(0, 60)}"`);
   }

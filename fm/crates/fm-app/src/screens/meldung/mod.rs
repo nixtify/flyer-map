@@ -32,12 +32,6 @@ fn offset() -> i64 {
     -(js_sys::Date::new_0().get_timezone_offset() as i64)
 }
 
-/// The actions of a page, at its lower right; the last one is what the page is for.
-#[component]
-fn Actions(children: Children) -> impl IntoView {
-    view! { <div class="meldung-acts">{children()}</div> }
-}
-
 /// Nothing to show here: one sentence why, and maybe the way on.
 #[component]
 fn Blank(icon: IconName, #[prop(into)] text: String, #[prop(optional)] children: Option<Children>) -> impl IntoView {

@@ -76,17 +76,27 @@ async function view(page, name) {
       await page.setViewportSize({ width: w, height });
       await page.emulateMedia({ colorScheme });
       await page.waitForTimeout(700);
-      is(await page.evaluate(audit, '.sheet.open'), [], `${name} at ${w} px, ${colorScheme}`);
+      is(await page.evaluate(audit, '.sheet.open, .shell ~ .page'), [], `${name} at ${w} px, ${colorScheme}`);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/meldung-${name}-${w}-${colorScheme}.png` });
     }
   }
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ colorScheme: 'light' });
 }
-const sheet = (page) => page.locator('.sheet.open');
-async function settings(page) {
+// what is open: a page on a phone, a sheet at the side of a wide screen
+const sheet = (page) => page.locator('.sheet.open, .shell ~ .page');
+// to the map: the sheet closes, from a page it is the way back, step by step
+async function away(page) {
   const close = sheet(page).getByRole('button', { name: 'Schließen' });
   if (await close.count()) await close.click();
+  for (let steps = 0; await sheet(page).count(); steps++) {
+    assert.ok(steps < 6, 'the way back ends on the map');
+    await sheet(page).getByRole('button', { name: 'Zurück', exact: true }).click();
+    await page.waitForTimeout(50);
+  }
+}
+async function settings(page) {
+  await away(page);
   await page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
 }
 const report = async (page) => { await settings(page); await sheet(page).getByText('Problem melden').click(); };
@@ -105,7 +115,7 @@ await follow();
 await p.getByLabel('Dein Name').fill(SECRET.person);
 await p.locator('.start-card .btn.filled', { hasText: 'Beitreten' }).click();
 await p.getByRole('searchbox', { name: 'Suchen oder Befehl' }).waitFor();
-if (await sheet(p).count()) await sheet(p).getByRole('button', { name: 'Schließen' }).click();
+await away(p);
 await p.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
 await p.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await p.locator('.page .list-item', { hasText: SECRET.gebiet }).click();
@@ -236,7 +246,7 @@ await phone.context.setOffline(true);
 await report(p);
 await form.getByText('Logs ansehen').click();
 await sheet(p).locator('.diag-line').first().waitFor();
-await sheet(p).getByRole('button', { name: 'Schließen' }).click();
+await away(p);
 await fault(p, 'SyntaxError');
 await report(p);
 await form.locator('textarea').fill('Im Funkloch');
@@ -341,13 +351,12 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
     const n = Number(route.request().url().split('/x').pop());
     return n === 7 ? route.fulfill({ status: 404, json: {} }) : n === 8 ? route.abort() : route.fulfill({ json: { meldung: { ...many(n), text: `Wunsch Nummer ${n}\n${'Mehr dazu. '.repeat(80)}` }, log: null } });
   });
-  await s.getByRole('button', { name: 'Schließen' }).click();
   await open();
   await s.locator('.list-item').nth(39).waitFor();
   await view(l, 'lange-liste');
   await s.getByRole('button', { name: 'Ältere laden' }).click();
   await s.locator('.list-item').nth(79).waitFor();
-  const top = () => l.evaluate((q) => Math.round(document.querySelector(q).scrollTop), wide ? '.meldungen-list' : '.sheet.open .sheet-body');
+  const top = () => l.evaluate((q) => Math.round(document.querySelector(q).scrollTop), wide ? '.meldungen-list' : '.page-scroll');
   await s.locator('.list-item', { hasText: 'Wunsch Nummer 130' }).scrollIntoViewIfNeeded();
   const before = await top();
   const rows = await s.locator('.meldungen-list .list-item').allTextContents();
@@ -357,9 +366,12 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   const text = await s.locator('.meldung-text').boundingBox();
   ok(text.y > 0 && text.y < 250, `the one chosen begins at its top (${Math.round(text.y)} px)`);
   if (SHOTS) await l.screenshot({ path: `${SHOTS}/meldung-lang-${width}.png` });
-  // nothing is seen below the row of actions while the text goes by under it
-  const gap = await l.evaluate(() => { const a = document.querySelector('.meldung-acts').getBoundingClientRect(); const b = document.querySelector('.meldungen-one, .sheet.open .sheet-body').getBoundingClientRect(); return Math.round(b.bottom - a.bottom); });
-  ok(gap <= 0, `the actions reach the lower edge (${gap} px)`);
+  // the text goes by under the actions, and nothing of it is seen or hit beside and below them
+  const below = await s.locator('.acts').evaluate((a) => {
+    const { left, top, bottom, height } = a.getBoundingClientRect();
+    return [[left - 12, top + height / 2], [left + 20, bottom + 6]].map(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.meldung-text')));
+  });
+  is(below, [false, false], 'no text beside or below the actions');
   if (!wide) { await back.click(); await s.locator('.list-item').nth(79).waitFor(); await l.waitForTimeout(100); }
   const after = await s.locator('.meldungen-list .list-item').allTextContents();
   is([await top(), after.filter((r) => !rows.includes(r)), rows.filter((r) => !after.includes(r))], [before, [], []], 'back: the list is as it was left');
@@ -379,12 +391,29 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   for (const [name, says, respond] of [['leer', 'Noch keine Meldungen', (r) => r.fulfill({ json: { meldungen: [], next: null } })], ['ohne-netz', 'Der Server ist nicht erreichbar', (r) => r.abort()]]) {
     await l.unroute('**/v6/meldungen?*');
     await l.route('**/v6/meldungen?*', respond);
-    await s.getByRole('button', { name: 'Schließen' }).click();
     await open();
     await s.getByText(says).waitFor();
     await view(l, name);
   }
+  if (wide) await leftWithTheLogOpen(l, s);
   await lead.context.close();
+}
+// the Aktion is left while the log is read (beside a sheet the search is there): a fault after that is in the log of the next report
+async function leftWithTheLogOpen(l, s) {
+  await settings(l);
+  await s.getByText('Problem melden').click();
+  await s.getByText('Logs ansehen').click();
+  await s.locator('.diag-line').first().waitFor();
+  await l.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
+  await l.getByRole('button', { name: /^Aktion verlassen/ }).first().click();
+  await l.locator('.start .list-item', { hasText: SECRET.aktion }).click();
+  await l.getByRole('button', { name: 'Konto und Einstellungen' }).waitFor();
+  await fault(l, 'RangeError');
+  await settings(l);
+  await s.getByText('Problem melden').click();
+  await s.getByText('Logs ansehen').click();
+  await s.locator('.diag-line', { hasText: 'RangeError' }).first().waitFor();
+  checks++;
 }
 // 9. English has to fit into the same places (manifest §4.6)
 const en = await device(360, 740);
@@ -394,11 +423,11 @@ await en.page.getByLabel('Passwort').fill(SECRET.password);
 await en.page.locator('.start-card .btn.filled').first().click();
 await en.page.locator('.start .list-item', { hasText: SECRET.aktion }).click();
 for (const [entry, there] of [['Report a problem', 'Technical logs are included'], ['Reports', 'Open']]) {
+  for (let back = sheet(en.page).getByRole('button', { name: 'Back', exact: true }); await back.count();) await back.click();
   await en.page.locator('.searchbar .btn, .searchbar button').last().click();
   await sheet(en.page).getByText(entry, { exact: true }).click();
   await sheet(en.page).getByText(there, { exact: true }).waitFor();
   await view(en.page, `en-${entry.split(' ')[0]}`);
-  await sheet(en.page).locator('.sheet-head .btn').last().click();
 }
 is(faults, [], 'no faults in the pages');
 await browser.close();

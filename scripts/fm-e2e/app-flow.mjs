@@ -105,7 +105,7 @@ ok(true, 'signed in and in the Aktion');
 await lea.page.locator('.panel .list-item:has-text("Nordstadt")').click();
 await lea.page.getByText('Hier verteilen').click();
 await lea.page.waitForFunction(() => window.__field.all('houses').length > 20, null, { timeout: 15000 }).catch(async (e) => {
-  console.log('  state:', JSON.stringify(await lea.page.evaluate(() => ({ houses: window.__field.all('houses').length, dots: window.__field.all('dots').length, zoom: window.__fmMap?.getZoom(), sheet: document.querySelector('.sheet.open h2')?.textContent, bar: !!document.querySelector('.workbar[role=region]') }))));
+  console.log('  state:', JSON.stringify(await lea.page.evaluate(() => ({ houses: window.__field.all('houses').length, dots: window.__field.all('dots').length, zoom: window.__fmMap?.getZoom(), sheet: document.querySelector(':is(.sheet.open, .shell ~ .page) h2')?.textContent, bar: !!document.querySelector('.workbar[role=region]') }))));
   throw e;
 });
 ok(lea.street.asked === 1, `the houses came from KV, and are drawn while the street map does not answer (asked ${lea.street.asked}×)`);
@@ -325,11 +325,11 @@ await mio.page.waitForTimeout(300);
 // renaming the Aktion, from the settings (FEATURES.md P3), and back
 const renameTo = async (name) => {
   await lea.page.getByRole('button', { name: 'Einstellungen' }).first().click();
-  await lea.page.locator('.sheet.open ul[aria-label="Aktion"]').getByRole('button').click();
+  await lea.page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Aktion"]').getByRole('button').click();
   await lea.page.locator('.dialog.open input').fill(name);
   await lea.page.locator('.dialog.open').getByRole('button', { name: 'Speichern' }).click();
   await sleep(800);
-  const shown = await lea.page.locator('.sheet.open ul[aria-label="Aktion"] .list-support').textContent();
+  const shown = await lea.page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Aktion"] .list-support').textContent();
   await lea.page.keyboard.press('Escape');
   return shown;
 };
@@ -406,6 +406,21 @@ await until('the map of the Altbau', async () => {
   return /Karte bereit · Altbau · \d+ Häuser/.test(ready) && (await mapStatus.locator('.map-job').count()) === 0;
 }, 30000);
 ok(Number(/Altbau · (\d+) Häuser/.exec(ready)[1]) > 0 && asked.length === askedBefore, `prepared: its houses are there without the map source (${ready})`);
+// the list comes but its pieces do not: one wait for the whole Gebiet, however many cells it has, then the map source
+let silent = 0;
+await lea.context.route(/\/v7\/karte\/s\//, () => { silent++; });
+const across = await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: [
+  command({ t: 'gebiet', gebiet: { id: 'grenzhof', art: 'austeilen', gruppe: 'nord', name: 'Grenzhof', ring: PREPARED.wide, base_rev: 0 } }),
+] } });
+ok(across.json.answers.every((a) => a.verdict.t === 'accepted'), 'a Gebiet across the border of two cells');
+await mapStatus.locator('.map-job', { hasText: 'Grenzhof' }).waitFor({ timeout: 15000 });
+await mapStatus.getByRole('button', { name: 'Kartendaten laden' }).click();
+await until('the map of the Grenzhof', async () => {
+  ready = await lea.page.evaluate(() => [...document.querySelectorAll('.note.open, .bench-flash.quiet')].map((n) => n.textContent).join(' ')) || ready;
+  return /Karte bereit · Grenzhof · \d+ Häuser/.test(ready) && (await mapStatus.locator('.map-job').count()) === 0;
+}, 60000);
+ok(silent === 1 && asked.length > askedBefore + 1, `a server that falls silent is waited for once (${silent}), the map source gives every cell`);
+await lea.context.unroute(/\/v7\/karte\/s\//);
 await lea.context.unroute(/\/api\/interpreter/);
 // and what pinned it is at the server: nothing of hers waits in this Aktion
 const waitingOf = () => lea.page.evaluate((a) => {
@@ -518,9 +533,9 @@ await mio.page.getByRole('button', { name: 'Fertig' }).click();
 await mio.page.locator('.bench').waitFor({ state: 'detached' });
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click(); await mio.page.getByRole('button', { name: 'Gebiete', exact: true }).click();
 await mio.page.locator('.page .list-item:has-text("Nordstadt")').click();
-await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
-await mio.page.locator('.sheet.open .title-s:has-text("Wer darf mitmachen?")').waitFor();
-await mio.page.locator('.sheet.open').getByRole('button', { name: 'Lauf starten' }).click();
+await mio.page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf starten' }).click();
+await mio.page.locator(':is(.sheet.open, .shell ~ .page) .title-s:has-text("Wer darf mitmachen?")').waitFor();
+await mio.page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf starten' }).click();
 await mio.page.waitForSelector('.bench');
 await mio.page.reload();
 await mio.page.getByRole('button', { name: /Weiter in Frühjahr/ }).click({ timeout: 20000 });

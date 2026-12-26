@@ -44,6 +44,7 @@ pub fn Gallery() -> impl IntoView {
     let done = RwSignal::new(62u32);
     let sheet_open = RwSignal::new(false);
     let dialog_open = RwSignal::new(false);
+    let page_open = RwSignal::new(false);
     let menu_open = RwSignal::new(false);
     let name = RwSignal::new(String::from("Nordstadt"));
     let tab = RwSignal::new(0u8);
@@ -215,6 +216,13 @@ pub fn Gallery() -> impl IntoView {
                 </div>
             </Part>
 
+            <Part title="Aufklappen">
+                <Disclosures heading="Markieren">
+                    <Disclosure title="Wie nehme ich etwas zurück?" open=true>"Tippe auf „Zurück“. Ein ganzer Wischzug zählt als ein Schritt."</Disclosure>
+                    <Disclosure title="Was zählt als Fortschritt?">"Gezählt werden Häuser, nicht Straßen."</Disclosure>
+                </Disclosures>
+            </Part>
+
             <Part title="Felder">
                 <TextField label="Name des Gebiets" value=name on_input=move |v| name.set(v) icon=IconName::Pen help="Bis zu 60 Zeichen" max=60u32 />
                 <TextField label="Einladungscode" value=Signal::stored(String::from("K7Q2MX")) on_input=move |_| () code=true />
@@ -257,6 +265,7 @@ pub fn Gallery() -> impl IntoView {
             <Part title="Blatt, Dialog, Menü, Snackbar">
                 <div class="gallery-row">
                     <Button label="Blatt öffnen" tone=Tone::Tonal on_click=move |()| sheet_open.set(true) />
+                    <Button label="Seite" tone=Tone::Tonal on_click=move |()| page_open.set(true) />
                     <Button label="Dialog" tone=Tone::Tonal on_click=move |()| dialog_open.set(true) />
                     <span class="menu-host">
                         <Button label="Menü" tone=Tone::Tonal icon=IconName::More on_click=move |()| menu_open.set(true) />
@@ -282,7 +291,7 @@ pub fn Gallery() -> impl IntoView {
             </Part>
         </main>
 
-        <Overlays sheet_open=sheet_open dialog_open=dialog_open done=done />
+        <Overlays sheet_open=sheet_open dialog_open=dialog_open page_open=page_open done=done />
         <Snackbar snack=snack />
     }
 }

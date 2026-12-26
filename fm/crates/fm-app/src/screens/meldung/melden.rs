@@ -2,7 +2,7 @@
 //!
 //! Sending takes what was written out of the page at once and works on by itself, so a second tap finds nothing to send, and the next Meldung can be
 //! written meanwhile. Only what the server refused, or what could be neither sent nor kept, comes back.
-use super::{log::LogView, Actions};
+use super::log::LogView;
 use crate::{
     app::state::{Place, Ui},
     core::{
@@ -156,6 +156,9 @@ pub fn Melden(core: Core, ui: Ui) -> impl IntoView {
         n if n + NEAR_THE_END >= MAX_TEXT => t().meldung_zeichen(n, MAX_TEXT),
         _ => String::new(),
     };
+    let submit = Act::new(IconName::Send, t().meldung_senden(), move || send(core, ui))
+        .words(t().meldung_senden())
+        .disabled(Signal::derive(move || !(1..=MAX_TEXT).contains(&length.get())));
     view! {
         <div class="stack meldung-form">
             <Choice
@@ -189,15 +192,7 @@ pub fn Melden(core: Core, ui: Ui) -> impl IntoView {
                     </Show>
                 </ul>
             </Show>
-            <Actions>
-                <Button
-                    label=t().meldung_senden()
-                    tone=Tone::Filled
-                    icon=IconName::Send
-                    disabled=Signal::derive(move || !(1..=MAX_TEXT).contains(&length.get()))
-                    on_click=move |()| send(core, ui)
-                />
-            </Actions>
+            <Acts acts=vec![submit] />
         </div>
     }
 }
