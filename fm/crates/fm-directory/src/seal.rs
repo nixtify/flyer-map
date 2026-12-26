@@ -1,4 +1,8 @@
-//! Sealing small secrets at rest (TOTP secrets) with AES-256-GCM under the server key. Format: `v1.<nonce>.<ciphertext>`, both base64url.
+//! Sealing small secrets at rest (TOTP secrets, the code of the Abhol-Link) with AES-256-GCM under the server key. Format: `v1.<nonce>.<ciphertext>`, both base64url.
+use crate::{
+    config::Config,
+    error::{fail, Code, Done},
+};
 use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
 use fm_identity::b64;
 
@@ -21,6 +25,11 @@ pub fn open(key: &[u8; 32], text: &str) -> Option<Vec<u8>> {
 /// The key from its configured text (base64url of 32 bytes).
 pub fn key_from(text: &str) -> Option<[u8; 32]> {
     b64::decode(text)?.try_into().ok()
+}
+
+/// The key of this deployment.
+pub fn key_of(config: &Config) -> Done<[u8; 32]> {
+    config.seal_key.as_deref().and_then(key_from).ok_or_else(|| fail(Code::Internal, "seal key missing"))
 }
 
 #[cfg(test)]
