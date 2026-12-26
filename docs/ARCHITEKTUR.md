@@ -160,6 +160,11 @@ Gerät (Browser)                                       Cloudflare
   dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende
   eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
   Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
+- **Abhol-Link** (`GET` und `POST /v6/aktionen/:id/abhollink`): ein Link je Aktion für alle, die einsammeln, ohne Gruppe (Rolle Helfer am Ort Aktion). Wer
+  Helfer für die ganze Aktion ohne Ende vergeben darf (ein befristetes Recht reicht nicht), bekommt immer denselben, auf jedem Gerät. Darum liegt sein Code
+  verschlüsselt im Verzeichnis (`code_sealed`, `seal.rs`), als einziger, und höchstens einer je Aktion (Index); zurückgezogen wird er gelöscht. Er gilt
+  90 Tage und für 10.000 Geräte. Gezeigt wird er nur, solange er noch jemanden hereinlässt. Wer das Recht eines Links schon hat, wird beim Öffnen nur
+  hingeführt und belegt keinen weiteren Platz; das gilt für jede Einladung, solange sie selbst noch Plätze hat.
 - **Gast eines Laufs**: ein Recht am Ort „Lauf“. Es gilt, solange der Lauf läuft, dort wo der Lauf ist, und nur in dessen
   Aufgabe; das folgt aus dem Zustand (`rights::effective`), niemand muss es beenden. Endet der Lauf, trennt der Akteur den Gast im selben Takt.
   Geht der Lauf weiter, gilt es wieder. Ein Recht als Gast wird nie für mehr als 24 Stunden vergeben, auch nicht auf Wunsch (`GUEST_MS`).
@@ -169,7 +174,8 @@ Gerät (Browser)                                       Cloudflare
 - **Wer einen Lauf sieht** (`Join`, `Ctx::sees_lauf`): solange er läuft bei „privat“ nur wer ihn begonnen hat, wer hereingelassen wurde und wer die Aktion
   leitet, dazu wer darin einsammelt oder eingesammelt hat (sonst erführe sein Gerät nicht, dass es gegangen ist), bei „Team“ die Gruppe des Gebiets, bei „alle“ zusätzlich die Personen aller Gruppen, die in derselben Aufgabe arbeiten. Diese sind dann wie Gäste in
   dem Gebiet, ohne gespeichertes Recht: es folgt aus dem Zustand und endet mit dem Lauf. Ein beendeter Lauf gehört zum Fortschritt, ihn sieht jeder, der die
-  Aktion und das Gebiet kennt. Ebenso, wie weit ein Gebiet in jeder Aufgabe ist (`Ctx::sees_progress`, nur Zahlen je Status und ob es als Ganzes fertig gemeldet ist), auch das einer anderen Gruppe.
+  Aktion und das Gebiet kennt. Wer ihn begonnen oder beendet, darin eingesammelt oder das Gebiet
+  fertig gemeldet hat, erfährt nur, wer das Blatt lesen darf, und jeder seinen eigenen Teil (`Ctx::lauf_for`, `Ctx::told`). Ebenso, wie weit ein Gebiet in jeder Aufgabe ist (`Ctx::sees_progress`, nur Zahlen je Status und ob es als Ganzes fertig gemeldet ist), auch das einer anderen Gruppe.
   Gäste eines Laufs erfahren davon nichts. Beendete Läufe bleiben für immer im Schnappschuss und in der Kopie, mit Gebiet und Gruppe, auch wenn diese gelöscht sind. Von einem privaten Lauf erfahren andere höchstens die Kennung an seinen Markierungen, nicht wer darin unterwegs ist.
 - **Nachreichen**: War das Gerät eines Gastes beim Ende ohne Netz, nimmt der Akteur noch 2 Stunden lang (`LATE_MS`) an, was es davor markiert oder
   notiert hat, sonst nichts. Es zählt der Stempel der Änderung; was danach liegt, wird einzeln abgelehnt. Lesen und Verbinden bleiben zu. Das Gerät
@@ -196,8 +202,15 @@ Gerät (Browser)                                       Cloudflare
   wird gleich und jedes Mal, wenn die Live-Verbindung aufgeht. Die Id vergibt das Gerät, deshalb kommt nichts doppelt an. Mit geht der Bericht
   dieser Seite und so viel vom aufgehobenen Log, wie in 200 kB passt, das Älteste fällt weg. Wer das Log vorher ansieht, sendet genau dieses.
   `scripts/fm-e2e/meldung-flow.mjs` füllt die App mit erkennbaren Namen, Orten, Codes und Passwörtern und sucht sie im angekommenen Log.
-- **Ein Schreiber je Gerät**: der Stempel enthält die Geräte-Id; zwei Tabs mit derselben Id würden gleiche Stempel für verschiedene
-  Änderungen erzeugen. Eine Sperre dagegen (Web Lock, „hier übernehmen“) ist noch nicht gebaut (`docs/FEATURES.md`, Abschnitt I).
+- **Ein Schreiber je Browser** (`fm-client/src/tabs.rs`, `fm-app/src/core/tabs.rs`): ist die App mehrfach offen, führt ein Tab. Nur er sendet und nur er
+  schreibt Ausgang und Kopie; welcher es ist, regelt ein Web Lock, den der Browser beim Schließen sofort weitergibt. Die anderen hören den Server über
+  einen eigenen Kanal, zeigen den Ausgang des führenden Tabs und legen ihm ihre Änderungen als Zettel in `localStorage`. Er nimmt sie in den Ausgang,
+  speichert ihn und räumt den Zettel weg. Es führt der Tab, den die Person sieht: Browser
+  lassen einen verdeckten nur einmal je Minute laufen. Er übernimmt, sobald der führende sagt, dass er verdeckt ist oder nicht mehr senden kann, oder
+  einen Zettel 1,5 s liegen lässt.
+  Mit welchem Lauf die Person unterwegs ist, hält jeder Tab für sich. Ein neuer Start macht mit dem des Tabs weiter, in
+  dem die Person zuletzt losgegangen ist, markiert oder eine Notiz geschrieben hat; ein Tab, in dem niemand etwas tut, ändert daran nichts.
+  Jeder Tab hat bei jedem Start einen eigenen Namen in seinen Stempeln. Ohne Web Locks (alte Browser) führt jeder Tab für sich.
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
 
 ### 4.3 Der Weg zum Server
@@ -237,10 +250,14 @@ Gerät (Browser)                                       Cloudflare
 
 ### 4.4 Was der Server gegen Missbrauch tut
 
-- **Raten** (`fm-directory/src/auth/brake.rs`): Nur Fehlversuche zählen, je zehn Minuten. Ein Gerät, das schon einmal als diese Person
-  angemeldet war, trägt dafür ein eigenes Cookie und zählt für sich (8), alle solchen Geräte einer Person zusammen 60. Fremde zählen je Name
-  und Ort (8), je Name (60) und je Ort (40). So sperrt niemand eine andere Person von ihrem Gerät aus. Ein Browser merkt sich nur die zuletzt
-  angemeldete Person. Ein Ort ist eine IPv4-Adresse oder ein IPv6-/64; wer ein größeres Netz besitzt, hat entsprechend mehr Versuche.
+- **Raten** (`fm-directory/src/auth/brake.rs`): Nur Fehlversuche zählen, je zehn Minuten. Gezählt wird, bevor das Geheimnis geprüft wird,
+  in einem Schritt mit der Frage, ob gesperrt ist; war es richtig, wird der Versuch zurückgenommen. So bringen viele Anfragen zugleich
+  nicht mehr Versuche. Bricht die Anfrage vorher ab, zählt auch ein richtiger. Das gilt für Passwort, Codes, Passkeys, Einladungen, den
+  Einrichtungsschlüssel und den zweiten Faktor, auch wenn jemand Angemeldetes ihn abschalten oder neue Wiederherstellungscodes will. Ein
+  Gerät, das schon einmal als diese Person angemeldet war, trägt dafür ein eigenes Cookie und zählt für sich (8), alle solchen Geräte
+  einer Person zusammen 60. Fremde zählen je Name und Ort (8), je Name (60) und je Ort (40). So sperrt niemand eine andere Person von
+  ihrem Gerät aus. Ein Browser merkt sich nur die zuletzt angemeldete Person. Ein Ort ist eine IPv4-Adresse oder ein IPv6-/64; wer ein
+  größeres Netz besitzt, hat entsprechend mehr Versuche.
 - **Nicht gelöst**: Eine Flut von Anfragen kann die Tagesgrenzen des ganzen Kontos (§5a) aufbrauchen. Dagegen hilft nur eine Bremse vor dem
   Worker.
 - **Größe**: Ein Inhalt wird nur bis zur erlaubten Größe gelesen (2 MB, Kartenstück 8 MB), ein Kartenstück erst nach der Rechteprüfung.

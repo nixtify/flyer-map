@@ -11,11 +11,13 @@ mod pending;
 mod presence;
 mod stored;
 mod sync;
+mod tabs;
 mod turns;
 mod view;
 
 pub use device::{Device, Do, Notice};
 pub use stored::{StoredBase, StoredOutbox, HOLD_MAX};
+pub use tabs::{Errand, Errands, Untold};
 
 /// What the host sets.
 #[derive(Clone, Debug)]

@@ -78,7 +78,7 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
 }
 
 /// The page holds the marks of the Gebiet while it is open, unless they are not for this person.
-fn hold(core: Core, blatt: BlattId) {
+pub fn hold(core: Core, blatt: BlattId) {
     if !core.peek(|i| i.device.may_in(Action::Read, &blatt, crate::core::now())).unwrap_or(false) {
         return;
     }
