@@ -2,6 +2,7 @@
 mod areas;
 mod basemap;
 pub mod bridge;
+mod city;
 mod ink;
 pub mod layers;
 pub mod measure;

@@ -1,12 +1,12 @@
 //! The page of a Lauf (FEATURES.md P6, U12): which Gebiet, since when and how long, how many houses and people, who set how many. Who may
-//! run it changes how many are counted and who may join, hands on a link to join (an invitation as a guest), and ends it.
+//! run it changes how many are counted and who may join (`beitreten::lauf`), and ends it. What can be done stands in the corner.
 //! Every offer is a hint from the rights; what happens is the server's to decide.
 use crate::{
     app::{actions, state::Ui},
     core::Core,
-    model::{bilanz, einladen::MANY, lauf, overview, words},
+    model::{bilanz, lauf, overview},
     screens::{
-        beitreten::teilen::hand_on_lauf,
+        beitreten::lauf::{Beitreten, LaufLink},
         bilanz::{hold, moment},
         gebiet::act,
     },
@@ -14,8 +14,7 @@ use crate::{
     ui::*,
 };
 use fm_domain::{Action, Body, GebietId, Join, LaufId, LaufStatus};
-use fm_protocol::{Offer, PeopleAsk};
-use fm_rights::{Role, Scope};
+use fm_protocol::PeopleAsk;
 use leptos::prelude::*;
 
 #[derive(Clone, PartialEq)]
@@ -57,7 +56,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
         let now = crate::core::now();
         let active = l.status == LaufStatus::Active;
         // pauses do not count
-        let ran = if fm_bilanz::vergessen(l) { crate::text::t().bilanz_vergessen() } else { bilanz::how_long(&l.time(i.device.server_time(now))) };
+        let ran = if fm_bilanz::vergessen(l) { t().bilanz_vergessen() } else { bilanz::how_long(&l.time(i.device.server_time(now))) };
         let when = format!("{} · {ran}", bilanz::lauf_when(l.started_at, l.ended_at, moment(now), moment));
         let me = i.device.me().principal.clone();
         let sheet = i.device.sheet(&l.blatt);
@@ -67,11 +66,7 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
             .unwrap_or_default()
             .into_iter()
             .map(|(p, n)| {
-                let name = if p == me {
-                    "Du".to_string()
-                } else {
-                    names.iter().find(|(q, _)| *q == p).map_or_else(|| "Jemand aus dem Team".to_string(), |(_, n)| n.clone())
-                };
+                let name = if p == me { t().lauf_du() } else { names.iter().find(|(q, _)| *q == p).map_or_else(|| t().lauf_jemand(), |(_, n)| n.clone()) };
                 (name, n)
             })
             .collect();
@@ -102,153 +97,122 @@ fn seen(core: Core, ui: Ui, id: &LaufId) -> Option<Seen> {
     .flatten()
 }
 
-/// A link to join: an invitation as a guest of this Lauf, handed on by the share sheet (or copied). The guest is in as long as the Lauf is under way.
-fn share_link(core: Core, ui: Ui, lauf: &LaufId, name: String, busy: RwSignal<bool>) {
-    if busy.get_untracked() {
-        return;
-    }
-    let Some(scope) = core.peek(|i| {
-        let frame = i.device.aktion();
-        Scope::Lauf { org: frame.org.clone(), aktion: frame.aktion.clone(), lauf: lauf.clone() }
-    }) else {
-        return;
-    };
-    let offer = Offer { role: Role::Guest, scope, label: t().einladen_name_lauf(), valid_days: 1, max_uses: MANY };
-    busy.set(true);
-    core.invite(offer, move |made| {
-        // (the page may be closed by now)
-        if busy.try_set(false).is_some() {
-            return;
-        }
-        match made {
-            Ok(invite) => hand_on_lauf(ui, &invite, &name),
-            Err(why) => ui.say(why),
-        }
-    });
-}
-
 #[component]
 pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     let id = lauf.clone();
     let info = Memo::new(move |_| seen(core, ui, &id));
-    // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
+    // who did how much is in the marks of the Gebiet: the page holds them while it is open
     let blatt = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.clone())).flatten();
     if let Some(blatt) = blatt {
-        hold(core, ui, blatt);
+        hold(core, blatt);
     }
-    let (ending, sharing) = (RwSignal::new(false), RwSignal::new(false));
-    let lauf_id = StoredValue::new(lauf.clone());
-    let id = lauf.clone();
-    view! {
-        {move || {
-            let Some(s) = info.get() else {
-                return view! { <Empty icon=IconName::Flag title="Nicht mehr da" text="Diesen Lauf gibt es nicht mehr, oder du siehst ihn nicht." /> }.into_any();
-            };
-            let id = id.clone();
-            let (g1, g2) = (s.gebiet.clone(), s.gebiet.clone());
-            let (i1, i2, i3) = (id.clone(), id.clone(), id.clone());
-            let persons = s.persons;
-            let name = s.name.clone();
+    let link = LaufLink::new(core, ui, lauf.clone());
+    let ending = RwSignal::new(false);
+    let id = StoredValue::new(lauf);
+    let is = move |what: fn(&Seen) -> bool| Signal::derive(move || info.with(|s| s.as_ref().is_some_and(what)));
+    // (as flags: the buttons stay the ones they are while the numbers above change with every mark)
+    let can = Memo::new(move |_| {
+        info.with(|s| s.as_ref().map(|s| (s.may_link, s.may_run, s.may_resume, s.out_with_it, s.may_join, s.gebiet.clone(), s.name.clone())))
+    });
+    let acts = move || {
+        let Some((may_link, may_run, may_resume, out_with_it, may_join, gebiet, name)) = can.get() else { return Vec::new() };
+        let mut acts = Vec::new();
+        if may_link {
+            let waits = is(|s| !s.link_ready);
+            let shared = Act::new(IconName::Send, t().lauf_link_teilen(), move || link.share(name.clone()));
+            acts.push(shared.disabled(Signal::derive(move || waits.get() || link.busy.get())));
+        }
+        if may_run {
+            acts.push(Act::new(IconName::Exit, t().lauf_beenden(), move || ending.set(true)).danger());
+        }
+        if may_resume {
+            let on = move || act(core, ui, Body::RunResume { id: id.get_value(), at: None }, &t().lauf_geht_weiter());
+            acts.push(Act::new(IconName::Repeat, t().lauf_fortsetzen(), on));
+        } else if out_with_it {
+            acts.push(Act::new(IconName::Brush, t().lauf_markieren(), move || ui.to_map()));
+        } else if may_join {
+            acts.push(Act::new(IconName::Brush, t().lauf_mitmachen(), move || actions::go_out(core, ui, &gebiet, Some(id.get_value()))));
+        }
+        acts
+    };
+    let count = move |persons: u16| act(core, ui, Body::RunUpdate { id: id.get_value(), persons: Some(persons), join: None, paused: None, at: None }, "");
+    let numbers = move || {
+        info.get().map(|s| {
+            let (gebiet, persons) = (s.gebiet.clone(), s.persons);
             view! {
-                <div class="stack lauf-sheet">
-                    <div class="row">
-                        {s.active.then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
-                        <p class="body muted grow">{s.when.clone()}</p>
-                    </div>
-                    <div class="stats" role="list">
-                        <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">"Häuser"</span></div>
-                        <div class="stat" role="listitem"><span class="stat-n">{s.persons}</span><span class="stat-l">"Personen"</span></div>
-                        <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">"gerade online"</span></div>
-                    </div>
-                    {s.may_read.then(|| view! { <h3 class="list-heading">"Wer hat wie viel"</h3> })}
-                    {if !s.may_read {
-                        ().into_any()
-                    } else if !s.held {
-                        view! { <div class="row"><Loading size=LoadingSize::Small /><span class="body muted">"Wird geladen …"</span></div> }.into_any()
-                    } else if s.who.is_empty() {
-                        // a Lauf from before marks knew theirs has houses and nobody to name
-                        let text = if s.houses == 0 { words::LAUF_NOTHING_YET } else { words::LAUF_NOBODY_KNOWN };
-                        view! { <p class="body muted">{text}</p> }.into_any()
-                    } else {
-                        view! {
-                            <ul class="list" aria-label="Wer hat wie viel">
-                                {s.who.iter().map(|(who, n)| view! {
-                                    <li class="list-item">
-                                        <Avatar name=who.clone() />
-                                        <span class="list-text"><span class="list-headline">{who.clone()}</span></span>
-                                        <span class="list-trail tabular">{words::houses(*n)}</span>
-                                    </li>
-                                }).collect_view()}
-                            </ul>
-                        }
-                        .into_any()
-                    }}
-                    <Show when=move || s.may_count>
-                        <div class="row">
-                            <span class="label grow">"Personen gezählt"</span>
-                            <IconButton icon=IconName::Minus label="Eine Person weniger" tone=Tone::Tonal disabled=persons <= 1 on_click={
-                                let id = i1.clone();
-                                move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons - 1), join: None, paused: None, at: None }, "")
-                            } />
-                            <span class="title tabular">{persons}</span>
-                            <IconButton icon=IconName::Plus label="Eine Person mehr" tone=Tone::Tonal on_click={
-                                let id = i2.clone();
-                                move |()| act(core, ui, Body::RunUpdate { id: id.clone(), persons: Some(persons + 1), join: None, paused: None, at: None }, "")
-                            } />
-                        </div>
-                    </Show>
-                    <Show when=move || s.may_run>
-                        <Choice
-                            label="Wer darf mitmachen"
-                            tonal=true
-                            options=vec![(Join::Team, "Die Gruppe", Some(IconName::Users)), (Join::Privat, "Nur mit Einladung", Some(IconName::Lock)), (Join::Alle, "Alle Gruppen", Some(IconName::Flag))]
-                            value=Signal::derive(move || s.join)
-                            on_change={
-                                let id = i3.clone();
-                                move |j| act(core, ui, Body::RunUpdate { id: id.clone(), persons: None, join: Some(j), paused: None, at: None }, "")
-                            }
-                        />
-                    </Show>
-                    <div class="stack">
-                        <Show when=move || s.may_resume>
-                            <Button label="Fortsetzen" tone=Tone::Filled size=Size::M block=true icon=IconName::Repeat on_click=move |()| act(core, ui, Body::RunResume { id: lauf_id.get_value(), at: None }, "Lauf geht weiter") />
-                        </Show>
-                        <Show when=move || s.may_join && !s.out_with_it>
-                            <Button label="Mitmachen" tone=Tone::Filled size=Size::M block=true icon=IconName::Tap on_click={
-                                let (g, id) = (g1.clone(), id.clone());
-                                move |()| actions::go_out(core, ui, &g, Some(id.clone()))
-                            } />
-                        </Show>
-                        <ButtonGroup>
-                            <Button label="Auf der Karte" tone=Tone::Tonal icon=IconName::MapPin on_click={
-                                let g = g2.clone();
-                                move |()| {
-                                    ui.to_map();
-                                    actions::show_gebiet(core, ui, &g);
-                                }
-                            } />
-                            <Show when=move || s.may_link>
-                                <Button label="Link teilen" tone=Tone::Tonal icon=IconName::Link busy=Signal::derive(move || !s.link_ready || sharing.get()) on_click={
-                                    let (id, name) = (lauf_id.get_value(), name.clone());
-                                    move |()| share_link(core, ui, &id, name.clone(), sharing)
-                                } />
-                            </Show>
-                            <Show when=move || s.may_run>
-                                <Button label="Lauf beenden" tone=Tone::Danger on_click=move |()| ending.set(true) />
-                            </Show>
-                        </ButtonGroup>
-                    </div>
+                <div class="row">
+                    {s.active.then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
+                    <p class="body muted grow">{s.when.clone()}</p>
+                    <IconButton icon=IconName::MapPin label=t().lauf_auf_der_karte() on_click=move |()| {
+                        ui.to_map();
+                        actions::show_gebiet(core, ui, &gebiet);
+                    } />
                 </div>
+                <div class="stats" role="list">
+                    <div class="stat" role="listitem"><span class="stat-n">{s.houses}</span><span class="stat-l">{t().lauf_haeuser()}</span></div>
+                    <div class="stat" role="listitem"><span class="stat-n">{persons}</span><span class="stat-l">{t().lauf_personen()}</span></div>
+                    {s.active.then(|| view! { <div class="stat" role="listitem"><span class="stat-n">{s.online}</span><span class="stat-l">{t().lauf_online()}</span></div> })}
+                </div>
+                {s.may_count.then(|| view! {
+                    <div class="row">
+                        <span class="label grow">{t().lauf_gezaehlt()}</span>
+                        <IconButton icon=IconName::Minus label=t().lauf_eine_weniger() tone=Tone::Tonal disabled=persons <= 1 on_click=move |()| count(persons - 1) />
+                        <span class="title tabular">{persons}</span>
+                        <IconButton icon=IconName::Plus label=t().lauf_eine_mehr() tone=Tone::Tonal on_click=move |()| count(persons + 1) />
+                    </div>
+                })}
             }
-            .into_any()
-        }}
-        // outside the part that is drawn anew with every mark (it would close)
-        <Dialog open=ending title="Lauf beenden?" text="Danach zählt nichts mehr zu diesem Lauf. Die Markierungen bleiben." on_close=move |()| ending.set(false)>
-            <Button label="Abbrechen" tone=Tone::Text on_click=move |()| ending.set(false) />
-            <Button label="Beenden" tone=Tone::Danger on_click=move |()| {
+        })
+    };
+    view! {
+        <Show
+            when=move || info.with(Option::is_some)
+            fallback=|| view! { <Empty icon=IconName::Flag title=t().lauf_weg() text=t().lauf_weg_warum() /> }
+        >
+            <div class="stack lauf-sheet">
+                {numbers}
+                <Beitreten
+                    link=link
+                    may_link=is(|s| s.may_link)
+                    ready=is(|s| s.link_ready)
+                    may_run=is(|s| s.may_run)
+                    join=Signal::derive(move || info.with(|s| s.as_ref().map_or(Join::Team, |s| s.join)))
+                />
+                {move || info.get().filter(|s| s.may_read).map(who_did)}
+            </div>
+        </Show>
+        <Acts acts=Signal::derive(acts) />
+        <Dialog open=ending title=t().lauf_beenden_frage() text=t().lauf_beenden_was() on_close=move |()| ending.set(false)>
+            <Button label=t().allgemein_abbrechen() tone=Tone::Text on_click=move |()| ending.set(false) />
+            <Button label=t().lauf_beenden_ja() tone=Tone::Danger on_click=move |()| {
                 ending.set(false);
-                act(core, ui, Body::RunEnd { id: lauf_id.get_value(), at: None }, "Lauf beendet");
+                act(core, ui, Body::RunEnd { id: id.get_value(), at: None }, &t().lauf_beendet());
             } />
         </Dialog>
+    }
+}
+
+/// Who set how many.
+fn who_did(s: Seen) -> impl IntoView {
+    let rows = if !s.held {
+        view! { <div class="row"><Loading size=LoadingSize::Small /><span class="body muted">{t().allgemein_laedt()}</span></div> }.into_any()
+    } else if s.who.is_empty() {
+        // a Lauf from before marks knew theirs has houses and nobody to name
+        view! { <p class="body muted">{if s.houses == 0 { t().lauf_noch_nichts() } else { t().lauf_niemand_bekannt() }}</p> }.into_any()
+    } else {
+        let row = |(who, n): (String, u32)| {
+            view! {
+                <li class="list-item">
+                    <Avatar name=who.clone() />
+                    <span class="list-text"><span class="list-headline">{who}</span></span>
+                    <span class="list-trail tabular">{t().allgemein_haeuser(n)}</span>
+                </li>
+            }
+        };
+        view! { <ul class="list" aria-label=t().lauf_wer_wie_viel()>{s.who.into_iter().map(row).collect_view()}</ul> }.into_any()
+    };
+    view! {
+        <h3 class="list-heading">{t().lauf_wer_wie_viel()}</h3>
+        {rows}
     }
 }

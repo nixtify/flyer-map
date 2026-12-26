@@ -24,6 +24,7 @@ impl Sim {
         phone.fetches.clear();
         phone.arriving.clear();
         phone.open.clear();
+        phone.looked.clear();
         phone.device =
             Device::new(frame(), phone.who.clone(), &phone.name, fm_client::Config::default(), phone.disk_base.clone(), Some(phone.disk_out.clone()), now);
         self.count("crashes");
@@ -51,6 +52,7 @@ impl Sim {
     pub fn step(&mut self) {
         self.now += 1 + self.rng.below(700) as u64;
         let p = self.rng.below(self.phones.len());
+        self.phones[p].look();
         if self.phones[p].tabs.is_some() && self.tab_step(p) {
             return;
         }

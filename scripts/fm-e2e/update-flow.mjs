@@ -50,6 +50,7 @@ const comeBack = () => page.evaluate(() => dispatchEvent(new Event('visibilitych
 const appCaches = () => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('fm-app-')));
 const waiting = () => page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return !!r.waiting; });
 const offered = page.locator('.snackbar.open', { hasText: 'neue Version' });
+const updated = page.locator('.note.open', { hasText: 'Aktualisiert' });
 const within = async (what, test, ms = 20000) => {
   const end = Date.now() + ms;
   // while the page starts anew there is nothing to ask
@@ -112,6 +113,7 @@ ok(key && !more.length, 'the mark that was not sent is on the device after the c
 ok((await appCaches()).length === 1, 'the old build is gone');
 await within('the Aktion to open again', inAktion);
 ok(true, 'the Aktion opens again by itself');
+ok(!(await updated.isVisible()), 'whoever tapped for it is not told again');
 await work();
 await within('the mark in the new build', marked);
 ok(true, 'and shows the mark');
@@ -123,11 +125,43 @@ ok(true, 'which goes out once the server can be reached');
 await page.reload();
 await page.locator('.start .list-item:has-text("Herbst")').click();
 await within('the Aktion', inAktion);
+// out of sight it changes at once, and says so only when somebody looks
+await context.addInitScript(() => Object.defineProperty(document, 'hidden', { get: () => sessionStorage.getItem('test-hidden') === '1' }));
+await page.reload();
+await page.locator('.start .list-item:has-text("Herbst")').click();
+await within('the Aktion', inAktion);
+host.publish('B2');
+await comeBack();
+await page.evaluate(() => { sessionStorage.setItem('test-hidden', '1'); dispatchEvent(new Event('visibilitychange')); });
+await within('the build out of sight', async () => await build() === 'B2', 9000);
+await within('the Aktion again', inAktion);
+await page.waitForTimeout(500);
+ok(!(await updated.isVisible()), 'out of sight nothing is said yet');
+await page.evaluate(() => { sessionStorage.removeItem('test-hidden'); dispatchEvent(new Event('visibilitychange')); });
+await within('being told', () => updated.isVisible());
+ok(true, 'who comes back is told that the app changed');
+await within('the word to leave', async () => !(await updated.isVisible()));
+await comeBack();
+await page.waitForTimeout(300);
+ok(!(await updated.isVisible()), 'and only once');
+// somebody comes back while the new build is only just taking over: the old one still runs and says nothing, the new one does
+await page.evaluate(() => { const send = ServiceWorker.prototype.postMessage; ServiceWorker.prototype.postMessage = function (word) { setTimeout(() => send.call(this, word), 2500); }; });
+host.publish('B3');
+await comeBack();
+await within('the change to begin', () => page.evaluate(() => sessionStorage.getItem('fm-changed') === '1'));
+await comeBack();
+await page.waitForTimeout(400);
+ok(await build() === 'B2' && !(await updated.isVisible()), 'the build that is leaving does not say that it is the new one');
+await within('the next build', async () => await build() === 'B3');
+await within('being told', () => updated.isVisible());
+ok(true, 'the new build says so');
+
 host.publish('C');
 await comeBack();
 await within('the next build by itself', async () => await build() === 'C', 30000);
 await within('the Aktion again', inAktion);
-ok(!(await offered.isVisible()), 'with nobody at work the app changes by itself and says nothing');
+await within('being told', () => updated.isVisible());
+ok(!(await offered.isVisible()), 'with nobody at work the app changes by itself, asks nothing and says so once');
 
 // 5b. looked for by hand, in the settings: the newest is said to be the newest, without a server it says so, a build that does not arrive whole too,
 // and a newer one is offered at once although the settings are open
