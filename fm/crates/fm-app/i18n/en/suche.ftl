@@ -24,6 +24,7 @@ suche-gebiete-auch = list overview manage
 suche-laeufe-auch = out history
 suche-team-auch = people members group
 suche-einladen-auch = people invitation code access
+suche-beitreten-auch = code qr scan link run join
 suche-einstellungen-auch = vibration design
 suche-hilfe-auch = guide manual how
 suche-dunkel = Dark design

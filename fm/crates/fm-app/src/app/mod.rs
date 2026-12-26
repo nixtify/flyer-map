@@ -1,6 +1,7 @@
 //! The app around the screens: the state of the interface and what gestures mean.
 pub mod actions;
 pub mod arrive;
+pub mod entry;
 pub mod inviting;
 pub mod locate;
 pub mod marking;

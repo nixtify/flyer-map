@@ -28,12 +28,20 @@ button.list-item:active, .list-item[aria-selected="true"], .list-item[aria-curre
 .list-lead.primary { background: var(--primary-container); color: var(--on-primary-container); }
 .list-lead.tertiary { background: var(--tertiary-container); color: var(--on-tertiary-container); }
 .list-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+button.list-text { text-align: start; }
 .list-headline { font: var(--type-body-l); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* one line under the headline: rows of one kind are equally high however long the words (manifest §2.1); a longer text belongs elsewhere */
 .list-support { font: var(--type-body); color: var(--on-surface-variant); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .list-item[aria-selected="true"] .list-support, .list-item[aria-current="true"] .list-support { color: inherit; opacity: 0.8; }
 .list-trail { flex: none; display: flex; align-items: center; gap: 0.5rem; color: var(--on-surface-variant); font: var(--type-label-l); }
 .list-heading { font: var(--type-label-l); color: var(--on-surface-variant); padding: 1rem 1rem 0.5rem; }
+/* a part of a page: the heading near what it names, far from what was before (manifest §5.1) */
+.block { display: flex; flex-direction: column; gap: 0.5rem; }
+.stack > * + .block { margin-block-start: 1rem; }
+.block > h3 { padding-inline: 0.25rem; font: var(--type-label-l); color: var(--on-surface-variant); }
+/* (the ring of the chosen one reaches out of its circle) */
+.block > .accents { margin-block: 0.25rem; }
+.block > .label { padding-inline: 0.25rem; margin-block-start: 0.25rem; }
 
 .divider { height: 1px; border: 0; margin: 0; background: var(--outline-variant); }
 

@@ -254,7 +254,7 @@ fn presence_is_told_when_it_changes_and_the_channel_survives_a_sleep_of_the_serv
     // the host kept one state per socket; after a sleep the channel is the same
     let kept: Vec<(u64, ConnState)> = [(ADMIN, admin()), (ANNA, anna())]
         .into_iter()
-        .map(|(id, who)| (id, ConnState { principal: who.principal, access: who.access, subscribed: true, lauf: None }))
+        .map(|(id, who)| (id, ConnState { principal: who.principal, access: who.access, subscribed: true, lauf: None, confirmed: NOW }))
         .collect();
     let stored = serde_json::to_string(&kept[1].1).expect("a state is small JSON");
     assert!(stored.len() < 400, "it fits with a socket: {} bytes", stored.len());

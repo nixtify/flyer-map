@@ -1,7 +1,7 @@
 //! Inviting (FEATURES.md P5): on one screen (`Place::Invite`) whom, where to and how long the link holds, all of it to be seen and set
 //! beforehand, so that who changes nothing only shares; on the next (`Place::InviteQr`) the QR code. The link is made when it is first needed
 //! (shared, copied, shown), once per choice (`app/inviting.rs`).
-use super::teilen::{copy_code, hand_on, Way};
+use super::teilen::{hand_on, ShortCode, Way};
 use crate::{
     app::{
         inviting::Inviting,
@@ -101,6 +101,9 @@ fn Where(#[prop(into)] places: Signal<Vec<Target>>, #[prop(into)] place: Signal<
 #[component]
 fn Says(inviting: Inviting) -> impl IntoView {
     let sentence = move || {
+        if inviting.is_abhollink() {
+            return t().einladen_satz_abhollink();
+        }
         let (whom, long) = (who_words(inviting.who.get()).0, days_words(inviting.days.get()));
         match (inviting.target().and_then(|t| t.gruppe), inviting.for_one()) {
             (Some(gruppe), false) => t().einladen_satz(whom, gruppe, long),
@@ -180,8 +183,10 @@ pub fn Einladen(core: Core, ui: Ui) -> impl IntoView {
                 <h3 class="list-heading">{t().einladen_wohin()}</h3>
                 <Where places=there place=inviting.place on_pick=move |n| inviting.choose_place(n) />
             })}
-            <h3 class="list-heading">{t().einladen_gilt()}</h3>
-            <Tiles label=t().einladen_gilt() options=DAYS.map(|d| (d, days_words(d), None)).to_vec() value=inviting.days on_change=move |d| inviting.days.set(d) />
+            <Show when=move || !inviting.is_abhollink()>
+                <h3 class="list-heading">{t().einladen_gilt()}</h3>
+                <Tiles label=t().einladen_gilt() options=DAYS.map(|d| (d, days_words(d), None)).to_vec() value=inviting.days on_change=move |d| inviting.days.set(d) />
+            </Show>
             <After core=core ui=ui inviting=inviting live=live />
         </div>
         <Acts acts=Signal::stored(acts) />
@@ -204,10 +209,9 @@ pub fn EinladenQr(core: Core, ui: Ui) -> impl IntoView {
         <div class="stack invite invite-qr">
             <Says inviting=inviting />
             {move || code().map(|code| {
-                let copied = code.clone();
                 view! {
                     <QrCode text=join_link(&code) label=t().beitreten_qr() />
-                    <button type="button" class="invite-code code-text state" aria-label=format!("{}: {code}", t().einladen_code_kopieren()) on:click=move |_| copy_code(ui, copied.clone())>{code.clone()}</button>
+                    <ShortCode ui=ui code=code />
                 }
             })}
             <After core=core ui=ui inviting=inviting live=is_live(core) />

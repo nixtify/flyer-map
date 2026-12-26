@@ -193,10 +193,12 @@ pub fn Gallery() -> impl IntoView {
                         <Icon name=IconName::Chevron />
                     </Row>
                 </List>
-                <ul class="list">
-                    <Switch label="Ton" support="Ein kurzer Klang bei jedem Haus" on=sound on_change=move |v| sound.set(v) />
-                    <Switch label="Nur Häuser" on=houses_only on_change=move |v| houses_only.set(v) />
-                </ul>
+                <Block heading="Abschnitt">
+                    <ul class="list">
+                        <Switch label="Ton" icon=IconName::Speaker on=sound on_change=move |v| sound.set(v) />
+                        <Switch label="Nur Häuser" icon=IconName::House on=houses_only on_change=move |v| houses_only.set(v) />
+                    </ul>
+                </Block>
                 <div class="gallery-cards">
                     <div class="card hero primary">
                         <p class="label">"Lauf · seit 14:05"</p>
@@ -233,6 +235,10 @@ pub fn Gallery() -> impl IntoView {
                     <IconButton icon=IconName::Menu label="Menü" on_click=noop />
                 </label>
                 <Slider label="Breite des Pinsels" value=width on_change=move |v| width.set(v) />
+                <div class="pair">
+                    <TextField label="Anfang" kind="date" value=Signal::stored(String::from("2026-12-10")) on_input=move |_| () />
+                    <TextField label="Ende" kind="date" value=Signal::stored(String::new()) on_input=move |_| () />
+                </div>
                 <Tabs
                     label="Studio"
                     options=vec![(0u8, "Gebiete".into(), Some(IconName::MapPin)), (1u8, "Läufe".into(), Some(IconName::Flag)), (2u8, "Personen".into(), Some(IconName::Users)), (3u8, "Zugänge".into(), Some(IconName::Shield))]
@@ -292,7 +298,7 @@ pub fn Gallery() -> impl IntoView {
                     <Button
                         label="Snackbar"
                         tone=Tone::Tonal
-                        on_click=move |()| snack.set(Some(Snack { text: "12 Häuser als erledigt markiert".into(), action: Some(("Zurück".into(), Callback::new(move |()| say("Zurückgenommen")))) }))
+                        on_click=move |()| snack.set(Some(Snack::with("12 Häuser als erledigt markiert", "Zurück", move || say("Zurückgenommen"))))
                     />
                 </div>
             </Part>

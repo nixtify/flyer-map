@@ -122,8 +122,9 @@ fn write_base() {
         let guard = i.try_borrow().ok()?;
         match guard.as_ref()? {
             // (a tab that no longer leads writes nothing)
-            Inner { server: Server::Remote(r), device, .. } if r.may_write(device) => {
-                Some((r.key("base"), r.key("stale"), serde_json::to_string(device.base()).ok()?, device.base().stale, device.base().cursor))
+            Inner { server: Server::Remote(r), device, holds, .. } if r.may_write(device) => {
+                let copy = device.base().keeping(|blatt| holds.lasting(blatt));
+                Some((r.key("base"), r.key("stale"), serde_json::to_string(&copy).ok()?, device.base().stale, device.base().cursor))
             }
             _ => None,
         }

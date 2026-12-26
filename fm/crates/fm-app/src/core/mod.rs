@@ -3,8 +3,10 @@
 //! holds data of its own: it reads through [`Core`] and re-reads when `rev` moves.
 mod derive;
 pub mod directory;
+mod einladen;
 mod ground;
 mod heard;
+mod holds;
 mod hosting;
 pub mod meldung;
 pub(crate) mod net;
@@ -24,12 +26,16 @@ use fm_local::{Local, Persona};
 pub use ground::Ground;
 pub use heard::{snack_of, Heard};
 use leptos::prelude::*;
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+};
 
-/// Does the running Aktion keep its edits on this device (a real one), or not (the try-out)? `None` when nothing runs or it cannot be told
-/// now (asked from inside a fault).
+/// Does the running Aktion keep its edits on this device (a real one), or not (the try-out)? `None` when nothing runs. It can be told from
+/// inside a fault too, while the Aktion itself is borrowed.
 pub fn kept_on_device() -> Option<bool> {
-    INNER.with(|i| i.try_borrow().ok()?.as_ref().map(|inner| matches!(inner.server, Server::Remote(_))))
+    KEPT.get()
 }
 
 /// The server the device talks to.
@@ -46,6 +52,8 @@ pub struct Inner {
     /// Being put together on the background thread, and the pins that could not be (their pieces are not what their names say).
     grounding: std::collections::HashSet<GebietId>,
     unusable: HashMap<GebietId, Vec<String>>,
+    /// Who needs which sheet.
+    holds: holds::Holds,
     next_beat: u64,
     /// The minute (since the epoch) the views last saw.
     minute: u64,
@@ -61,6 +69,7 @@ impl Inner {
 
 thread_local! {
     pub(super) static INNER: RefCell<Option<Inner>> = const { RefCell::new(None) };
+    pub(super) static KEPT: Cell<Option<bool>> = const { Cell::new(None) };
 }
 
 /// The handle the interface holds. It is `Copy`: every closure can have one.
@@ -69,7 +78,7 @@ pub struct Core {
     /// Moves whenever anything the person can see may have changed, and with every new minute (what is shown can depend on the time: how long
     /// a Lauf has been going, a right that ends). While nothing happens it stands still, and with it every view.
     pub rev: RwSignal<u64>,
-    /// The last thing heard (for the snackbar and the banner).
+    /// The last thing heard (for the snackbar and the banner), and its number: the same words twice are two.
     pub heard: RwSignal<Option<(u64, Heard)>>,
     /// The persona the app is tried as (the try-out only).
     pub persona: RwSignal<Option<Persona>>,
@@ -124,10 +133,12 @@ impl Core {
                 grounds: HashMap::new(),
                 grounding: Default::default(),
                 unusable: HashMap::new(),
+                holds: Default::default(),
                 next_beat: at,
                 minute: at / MINUTE_MS,
             })
         });
+        KEPT.set(Some(false));
         self.persona.set(Some(persona));
         self.running.set(true);
         self.pulse();
@@ -140,6 +151,7 @@ impl Core {
             }
             *i.borrow_mut() = None
         });
+        KEPT.set(None);
         self.persona.set(None);
         self.running.set(false);
         self.rev.update(|r| *r += 1);
@@ -182,9 +194,13 @@ impl Core {
         Some(value)
     }
 
+    fn hear(self, what: Heard) {
+        self.heard.update(|h| *h = Some((h.as_ref().map_or(1, |(number, _)| number + 1), what)));
+    }
+
     fn tell(self, heard: Vec<Heard>) {
         if let Some(last) = heard.into_iter().last() {
-            self.heard.set(Some((now(), last)));
+            self.hear(last);
         }
     }
 
@@ -253,26 +269,20 @@ impl Core {
         self.change(|inner, at| inner.device.act(body, at))
     }
 
-    pub fn open(self, gebiet: &GebietId) {
-        self.open_blatt(&BlattId::own(gebiet));
-    }
-
-    pub fn close(self, gebiet: &GebietId) {
-        self.close_blatt(&BlattId::own(gebiet));
-    }
-
-    pub fn open_blatt(self, blatt: &BlattId) {
-        let _ = self.change(|inner, at| ((), inner.device.open(blatt, at)));
-    }
-
-    pub fn close_blatt(self, blatt: &BlattId) {
-        let _ = self.change(|inner, _| ((), inner.device.close(blatt)));
-    }
-
     /// Out with this Lauf, or with none: the others see it (FEATURES.md N5).
     pub fn join_lauf(self, lauf: Option<fm_domain::LaufId>) {
         let _ = self.change(|inner, _| ((), inner.device.join(lauf)));
         self.keep_lauf();
+    }
+
+    /// Are the houses of the Gebiet here, or were they and it needs only a look whether its pieces are still those?
+    pub fn has_ground(self, gebiet: &GebietId) -> bool {
+        self.peek(|i| i.grounds.contains_key(gebiet)).unwrap_or(false)
+    }
+
+    /// How many Gebiete are being put together on the background thread.
+    pub fn grounding(self) -> usize {
+        self.peek(|i| i.grounding.len()).unwrap_or(0)
     }
 
     /// The houses and streets of a Gebiet: put together once from its pinned pieces on the background thread, then kept. `None` until
@@ -445,20 +455,6 @@ impl Core {
         self.act(body);
         self.keep_ground(gebiet, named.iter().map(|(n, _)| n.clone()).collect(), ground);
         Ok(houses)
-    }
-
-    /// Make an invitation; `done` hears it with its code, or why there is none.
-    pub fn invite(self, offer: fm_protocol::Offer, done: impl FnOnce(Result<fm_protocol::Invite, String>) + 'static) {
-        if self.is_remote() {
-            wasm_bindgen_futures::spawn_local(async move { done(directory::invite(self, offer).await) });
-            return;
-        }
-        let made = INNER.with(|i| match i.borrow_mut().as_mut().map(|inner| &mut inner.server) {
-            Some(Server::Local(local)) => local.invite(offer, now()),
-            _ => Err(Reason::NotFound),
-        });
-        self.rev.update(|r| *r += 1);
-        done(made.map_err(|r| crate::text::t().allgemein_geht_nicht(crate::model::words::reason(&r))));
     }
 
     /// Ask the directory about the people of the Aktion.

@@ -1,5 +1,4 @@
-//! Vorlagen in the settings (FEATURES.md P11, as v5), for who manages the Aktion: "Als Vorlage speichern" downloads the map of the Aktion as a
-//! file; "Vorlage laden" reads one, shows the plan as a list and carries it out step by step (each step judged by the rules, a refused one
+//! Vorlagen (FEATURES.md P11, as v5): "Als Datei speichern" downloads the map of the Aktion as a file; "Aus Datei laden" reads one, shows the plan as a list and carries it out step by step (each step judged by the rules, a refused one
 //! is counted and the rest goes on). See `model::template`.
 use crate::{
     app::state::Ui,
@@ -10,6 +9,7 @@ use crate::{
         template::{self, Plan, Template},
     },
     screens::forms::id_from,
+    text::t,
     ui::*,
 };
 use fm_domain::{Art, Body, GebietId, GebietIn, GruppeId, GruppeIn};
@@ -74,32 +74,26 @@ fn carry_out(core: Core, p: &Plan) -> (u32, u32) {
 
 #[component]
 pub fn Vorlage(core: Core, ui: Ui) -> impl IntoView {
-    // who manages the Aktion, by the rights the device holds (the rules judge every step again)
-    let may = core
-        .peek(|i| {
-            let f = i.device.aktion();
-            crate::core::directory::may_manage(&i.device.me().access, f.org.as_str(), Some(f.aktion.as_str()))
-        })
-        .unwrap_or(false);
+    let t = t();
     let loaded: RwSignal<Option<(Template, Plan)>> = RwSignal::new(None);
     let save = move || {
         let name = core.peek_remote(|r| r.name.clone()).unwrap_or_default();
-        let Some(t) = core.peek(|i| template::make(&name, i.device.world(), |c| gruppe_color(c).to_string())) else { return };
-        if t.areas.is_empty() {
-            ui.say("Noch kein Gebiet für eine Vorlage.");
+        let Some(made) = core.peek(|i| template::make(&name, i.device.world(), |c| gruppe_color(c).to_string())) else { return };
+        if made.areas.is_empty() {
+            ui.tell(t.aktion_vorlage_leer());
             return;
         }
-        crate::diag::download(&template::file_name(&t.name), &template::to_text(&t));
+        crate::diag::download(&template::file_name(&made.name), &template::to_text(&made));
     };
     let load = move || {
         crate::platform::open_file(".json,application/json", 1024 * 1024, move |picked| match picked {
             None => {}
-            Some(Err(())) => ui.say("Die Datei ist zu groß für eine Vorlage."),
+            Some(Err(())) => ui.say(t.aktion_vorlage_zu_gross()),
             Some(Ok(text)) => match template::parse(&text) {
                 Err(why) => ui.say(why),
-                Ok(t) => {
-                    let p = core.peek(|i| template::plan(&t, i.device.world())).unwrap_or_default();
-                    loaded.set(Some((t, p)));
+                Ok(read) => {
+                    let p = core.peek(|i| template::plan(&read, i.device.world())).unwrap_or_default();
+                    loaded.set(Some((read, p)));
                 }
             },
         });
@@ -108,37 +102,36 @@ pub fn Vorlage(core: Core, ui: Ui) -> impl IntoView {
         let Some((_, p)) = loaded.get_untracked() else { return };
         loaded.set(None);
         let (done, refused) = carry_out(core, &p);
-        let steps = |n: u32| if n == 1 { "1 Schritt".to_string() } else { format!("{n} Schritte") };
         if refused > 0 {
-            ui.say(format!("Vorlage übernommen, {} gingen nicht.", steps(refused)));
+            ui.say(t.aktion_uebernommen_bis_auf(refused));
         } else {
-            ui.note(format!("Vorlage übernommen · {}", steps(done)));
+            ui.note(t.aktion_uebernommen(done));
         }
     };
     let count = move |f: fn(&Plan) -> usize| Signal::derive(move || loaded.with(|l| l.as_ref().map_or(0, |(_, p)| f(p))).to_string());
     view! {
-        <Show when=move || may>
-            <ul class="list" aria-label="Vorlage">
-                <Row headline="Als Vorlage speichern" lead=Lead::Icon(IconName::Download) on_click=move |()| save() />
-                <Row headline="Vorlage laden" lead=Lead::Icon(IconName::Upload) on_click=move |()| load() />
+        <Block heading=t.aktion_vorlage()>
+            <ul class="list">
+                <Row headline=t.aktion_vorlage_speichern() lead=Lead::Icon(IconName::Download) on_click=move |()| save() />
+                <Row headline=t.aktion_vorlage_laden() lead=Lead::Icon(IconName::Upload) on_click=move |()| load() />
             </ul>
-        </Show>
+        </Block>
         <Dialog
             open=Signal::derive(move || loaded.with(Option::is_some))
-            title=Signal::derive(move || loaded.with(|l| l.as_ref().map(|(t, _)| t.name.clone()).unwrap_or_default()))
+            title=Signal::derive(move || loaded.with(|l| l.as_ref().map(|(read, _)| read.name.clone()).unwrap_or_default()))
             on_close=move |()| loaded.set(None)
             body=move || view! {
-                <ul class="list dialog-list" aria-label="Plan">
-                    <Row headline="Neue Gruppen" support=count(|p| p.new_gruppen.len()) lead=Lead::Icon(IconName::Users) />
-                    <Row headline="Neue Gebiete" support=count(|p| p.new_gebiete.len()) lead=Lead::Icon(IconName::Plus) />
-                    <Row headline="Neuer Umriss" support=count(|p| p.reshaped.len()) lead=Lead::Icon(IconName::Polygon) />
-                    <Row headline="Unverändert" support=count(|p| p.same) lead=Lead::Icon(IconName::Check) />
-                    <Row headline="Nicht in der Vorlage" support=count(|p| p.kept) lead=Lead::Icon(IconName::Lock) />
+                <ul class="list dialog-list" aria-label=t.aktion_plan()>
+                    <Row headline=t.aktion_neue_gruppen() support=count(|p| p.new_gruppen.len()) lead=Lead::Icon(IconName::Users) />
+                    <Row headline=t.aktion_neue_gebiete() support=count(|p| p.new_gebiete.len()) lead=Lead::Icon(IconName::Plus) />
+                    <Row headline=t.aktion_neuer_umriss() support=count(|p| p.reshaped.len()) lead=Lead::Icon(IconName::Polygon) />
+                    <Row headline=t.aktion_unveraendert() support=count(|p| p.same) lead=Lead::Icon(IconName::Check) />
+                    <Row headline=t.aktion_nicht_in_vorlage() support=count(|p| p.kept) lead=Lead::Icon(IconName::Lock) />
                 </ul>
             }
         >
-            <Button label="Abbrechen" tone=Tone::Text on_click=move |()| loaded.set(None) />
-            <Button label="Übernehmen" tone=Tone::Filled disabled=Signal::derive(move || loaded.with(|l| l.as_ref().is_none_or(|(_, p)| p.is_empty()))) on_click=move |()| apply() />
+            <Button label=t.allgemein_abbrechen() tone=Tone::Text on_click=move |()| loaded.set(None) />
+            <Button label=t.aktion_uebernehmen() tone=Tone::Filled disabled=Signal::derive(move || loaded.with(|l| l.as_ref().is_none_or(|(_, p)| p.is_empty()))) on_click=move |()| apply() />
         </Dialog>
     }
 }

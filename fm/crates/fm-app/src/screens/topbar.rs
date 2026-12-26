@@ -45,6 +45,7 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
             open_studio(ui, StudioTab::Personen);
             crate::screens::access::open(ui);
         }
+        Cmd::Join => ui.enter(Place::Join),
         Cmd::Progress => ui.enter(Place::Fortschritt),
         Cmd::Settings => ui.enter(Place::Settings),
         Cmd::Help => ui.enter(Place::Help),

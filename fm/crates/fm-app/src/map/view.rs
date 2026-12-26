@@ -3,21 +3,21 @@
 use super::{
     bridge::{self, MlMap},
     layers, measure,
-    paint::{Marked, Painted},
+    paint::{Marked, Painted, Shown},
 };
 use crate::{
     app::state::{Camera, Ui},
     core::Core,
 };
 use fm_domain::{BlattId, EntityKind, Key};
-use fm_field::LngLat;
+use fm_field::{geo::Bounds, LngLat};
 use leptos::{html, prelude::*, task::spawn_local};
 use std::cell::RefCell;
 use wasm_bindgen::{closure::Closure, JsCast};
 
 pub(super) struct Held {
     pub(super) map: MlMap,
-    pub(super) painted: Option<Painted>,
+    pub(super) painted: Painted,
     sel: Marked,
     hint: Marked,
     /// The street pieces drawn over the others ([`layers::HINT`]).
@@ -26,9 +26,19 @@ pub(super) struct Held {
 }
 
 impl Held {
-    /// The marked houses of a style or field that is gone.
-    fn forget_marked(&mut self) {
+    /// The style is a new one: it holds nothing of what was told before.
+    fn anew(&mut self) {
+        self.painted = Painted::default();
         [&mut self.sel, &mut self.hint, &mut self.note].into_iter().for_each(Marked::forget);
+    }
+
+    /// Take the flags off the houses, and the drawn way off the map.
+    fn unmark(&mut self) {
+        for (marked, name) in [(&mut self.sel, "sel"), (&mut self.hint, "hint"), (&mut self.note, "note")] {
+            marked.set(&self.map, &self.painted, name, Vec::new());
+        }
+        measure::feed(&self.map, layers::HINT, &layers::lines(&[]));
+        self.way.clear();
     }
 }
 
@@ -83,23 +93,24 @@ fn listen(map: &MlMap, name: &str, f: impl FnMut() + 'static) {
     c.forget();
 }
 
-/// The streets of the made-up place around what is on screen (the base map of the try-out mode).
-fn base_streets(map: &MlMap) {
+/// The part of the world on the screen.
+fn on_screen(map: &MlMap) -> Bounds {
     let size = bridge::size(map).to_vec();
     let (w, h) = (size[0], size[1]);
-    let zoom = bridge::view(map).get_index(2);
-    if zoom < 12.5 {
+    let corners = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].map(|(x, y)| {
+        let p = bridge::unproject(map, x, y).to_vec();
+        [p[0], p[1]]
+    });
+    Bounds::of(&corners)
+}
+
+/// The streets of the made-up place around what is on screen (the base map of the try-out mode).
+fn base_streets(map: &MlMap) {
+    if bridge::view(map).get_index(2) < 12.5 {
         bridge::set_data(map, layers::BASE, &layers::lines(&[]));
         return;
     }
-    let corners: Vec<[f64; 2]> = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)]
-        .iter()
-        .map(|(x, y)| {
-            let p = bridge::unproject(map, *x, *y).to_vec();
-            [p[0], p[1]]
-        })
-        .collect();
-    let b = fm_field::geo::Bounds::of(&corners);
+    let b = on_screen(map);
     bridge::set_data(map, layers::BASE, &layers::lines(&fm_maps::made_up::streets([b.min[1], b.min[0], b.max[1], b.max[0]])));
 }
 
@@ -108,6 +119,8 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
     let host = NodeRef::<html::Div>::new();
     let epoch = RwSignal::new(0u32);
     let stroke = ui.stroke;
+    // what of the world is on the screen (told when the map has come to rest)
+    let screen = RwSignal::new(None::<super::city::Screen>);
     let dark = Memo::new(move |_| ui.dark.get());
     // a real Aktion has the real map under it; the try-out its made-up streets (decided once: the map lives as long as the Aktion is open)
     let real = core.is_remote();
@@ -126,23 +139,26 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             }
             let d = dark.get_untracked();
             let made = crate::diag::now();
-            let Ok(map) = bridge::create(&el, &layers::style(colors(d)), 13.006, 51.2015, 15.4) else { return };
+            // where the map of this Aktion was, before its screens were made anew
+            let [lng, lat, zoom, bearing] = ui.entry.get_value().view.unwrap_or([13.006, 51.2015, 15.4, 0.0]);
+            let Ok(map) = bridge::create(&el, &layers::style(colors(d)), lng, lat, zoom, bearing) else { return };
             super::watch::faults(&map, made);
             listen(&map, "style.load", move || {
                 with(|h| {
                     install(&h.map, dark.get_untracked());
-                    h.painted = None;
-                    h.forget_marked();
+                    h.anew();
                     if !real {
                         base_streets(&h.map);
                     }
                 });
                 epoch.update(|e| *e += 1);
+                screen.set(with(|h| (on_screen(&h.map), bridge::view(&h.map).get_index(2))));
             });
             listen(&map, "moveend", move || {
                 if !real {
                     with(|h| base_streets(&h.map));
                 }
+                screen.set(with(|h| (on_screen(&h.map), bridge::view(&h.map).get_index(2))));
             });
             // a finger drags the map: the bars step back, and an unfolded bar folds (the map is what the person turned to)
             listen(&map, "dragstart", move || {
@@ -178,7 +194,8 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             tap.forget();
             super::strokes::wire(&map, ui, on_stroke);
             MAP.with(|m| {
-                *m.borrow_mut() = Some(Held { map, painted: None, sel: Marked::default(), hint: Marked::default(), way: Vec::new(), note: Marked::default() })
+                *m.borrow_mut() =
+                    Some(Held { map, painted: Painted::default(), sel: Marked::default(), hint: Marked::default(), way: Vec::new(), note: Marked::default() })
             });
         });
     });
@@ -191,47 +208,39 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         }
     });
 
-    super::areas::follow(core, ui, dark, epoch);
+    // the Gebiete whose houses are shown besides those of the one worked in
+    let city = super::city::follow(core, ui, screen);
+    super::areas::follow(core, ui, dark, epoch, city);
 
-    // the houses and streets of the Gebiet being worked in, and their colours: every change the device knows of
-    // counts the times the houses were put on the map anew (which wipes the marks on them): what marks them follows it
+    // the houses and streets on the map and their colours, those of the Gebiet being worked in and of the others that are shown: every change
+    // the device knows of
+    // counts the times another Gebiet was worked in, or its houses were put on anew: what marks single houses follows it
     let drawn = RwSignal::new(0u32);
-    Effect::new(move |_| {
-        epoch.track();
+    Effect::new(move |last: Option<u32>| {
+        let style = epoch.get();
         // the pieces of the Gebiet may arrive later (from KV, or the background thread a moment slower than the finger): `rev` moves then
         core.rev.track();
-        let work = ui.working.get().and_then(|g| Some((core.ground(&g)?, BlattId::own(&g))));
-        let anew = with(|h| {
-            let Some((ground, blatt)) = work else {
-                let was = h.painted.take().is_some();
-                if was {
-                    Painted::clear(&h.map);
-                }
-                return was;
-            };
-            core.peek(|i| {
-                let status = |key: &Key| i.device.status(&blatt, key);
-                match &mut h.painted {
-                    Some(p) if p.is_of(&ground) => {
-                        measure::painted(p.follow(&h.map, status));
-                        false
-                    }
-                    p => {
-                        *p = Some(Painted::new(&h.map, ground, status));
-                        true
-                    }
-                }
-            })
-            .unwrap_or(false)
+        let work = ui.working.get().and_then(|g| Some((BlattId::own(&g), core.ground(&g)?)));
+        // (one whose houses are not here any more is asked for by `city`, a few at a time)
+        let others = city.with(|all| {
+            let here = all.iter().filter(|g| core.has_ground(g));
+            here.filter_map(|g| Some((BlattId::own(g), core.ground(g)?))).collect::<Vec<Shown>>()
         });
-        if anew == Some(true) {
-            with(|h| {
-                measure::feed(&h.map, layers::HINT, &layers::lines(&[]));
-                h.way.clear();
-                h.forget_marked();
-            });
+        let anew = with(|h| {
+            let worked = work.as_ref().map(|(_, ground)| ground.clone());
+            let moved = !h.painted.works_in(worked.as_ref());
+            if moved {
+                h.unmark();
+                h.painted.work_in(worked);
+            }
+            let others = others.into_iter().filter(|(blatt, _)| work.as_ref().is_none_or(|(own, _)| own != blatt)).collect::<Vec<_>>();
+            core.peek(|i| measure::painted(h.painted.show(&h.map, work.into_iter().chain(others).collect(), &i.device)));
+            moved
+        });
+        if anew == Some(true) || (anew.is_some() && last != Some(style)) {
             drawn.update(|d| *d += 1);
         }
+        style
     });
 
     // "Nur Straßen mit Häusern" (P10): streets without houses are not drawn either
@@ -257,8 +266,8 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         // the houses light up by their flag, the street pieces are drawn over the others
         let (houses, way): (Vec<_>, Vec<_>) = hint.into_iter().partition(|k| k.kind() == Some(EntityKind::House));
         with(|h| {
-            h.sel.set(&h.map, h.painted.as_ref(), "sel", sel);
-            h.hint.set(&h.map, h.painted.as_ref(), "hint", houses);
+            h.sel.set(&h.map, &h.painted, "sel", sel);
+            h.hint.set(&h.map, &h.painted, "hint", houses);
             if h.way != way {
                 let lit: std::collections::HashSet<_> = way.iter().collect();
                 let ground = ui.working.get_untracked().and_then(|g| core.ground(&g));
@@ -289,6 +298,12 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         ui.stroke.set(Vec::new());
         ui.gesture.set(false);
         if let Some(held) = MAP.with(|m| m.borrow_mut().take()) {
+            // (the Aktion goes on: the next map starts where this one was)
+            if core.running.get_untracked() {
+                if let Ok(view) = <[f64; 4]>::try_from(bridge::view(&held.map).to_vec()) {
+                    ui.entry.update_value(|e| e.view = Some(view));
+                }
+            }
             bridge::remove(&held.map);
         }
     });

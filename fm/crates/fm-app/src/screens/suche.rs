@@ -63,6 +63,7 @@ fn cmd_icon(cmd: Cmd) -> IconName {
     match cmd {
         Cmd::StartLauf | Cmd::Laeufe => IconName::Flag,
         Cmd::People => IconName::Link,
+        Cmd::Join => IconName::Enter,
         Cmd::NewGebiet => IconName::Pen,
         Cmd::Settings => IconName::Settings,
         Cmd::Help => IconName::Help,

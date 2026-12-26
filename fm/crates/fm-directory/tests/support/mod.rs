@@ -217,6 +217,12 @@ impl World {
         r.json["aktion"]["id"].as_str().unwrap().to_string()
     }
 
+    /// The session id behind a cookie.
+    pub fn session(&self, cookie: &str) -> String {
+        let devices = self.get("/v6/devices", cookie).json["devices"].clone();
+        devices.as_array().unwrap().iter().find(|d| d["current"] == true).unwrap()["id"].as_str().unwrap().to_string()
+    }
+
     /// The person id behind a cookie.
     pub fn who(&self, cookie: &str) -> String {
         self.get("/v6/me", cookie).json["person"]["id"].as_str().unwrap().to_string()

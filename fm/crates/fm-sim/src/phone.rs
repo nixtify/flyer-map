@@ -54,6 +54,8 @@ pub struct Phone {
     asked_anew: BTreeSet<CommandId>,
     /// The marks that were refused on their own, with their stamps.
     pub refused: Vec<(BlattId, OpId, Reason)>,
+    /// What a map on this phone saw last: per sheet its turn, and every status that is not open.
+    pub(crate) looked: BTreeMap<BlattId, (u64, BTreeMap<Key, Status>)>,
     /// The sheets the person opened, did not close, and could read all the time since.
     pub open: BTreeSet<BlattId>,
 }
@@ -91,6 +93,31 @@ impl Phone {
             done: BTreeSet::new(),
             asked_anew: BTreeSet::new(),
             refused: Vec::new(),
+            looked: BTreeMap::new(),
+        }
+    }
+
+    /// A map that shows what the device holds looks again only at the sheets whose turn moved: where it did not move, every status is still the one
+    /// it saw last.
+    pub(crate) fn look(&mut self) {
+        let mut keys: BTreeMap<BlattId, BTreeSet<Key>> = BTreeMap::new();
+        for (blatt, key) in self.made.keys() {
+            keys.entry(blatt.clone()).or_default().insert(key.clone());
+        }
+        for (blatt, (_, last)) in &self.looked {
+            keys.entry(blatt.clone()).or_default().extend(last.keys().cloned());
+        }
+        for (blatt, sheet) in &self.device.base().sheets {
+            keys.entry(blatt.clone()).or_default().extend(sheet.marks.keys().cloned());
+        }
+        for (blatt, keys) in keys {
+            let turn = self.device.turn(&blatt);
+            let now: BTreeMap<Key, Status> =
+                keys.into_iter().map(|key| (key.clone(), self.device.status(&blatt, &key))).filter(|(_, status)| *status != Status::Open).collect();
+            if let Some((_, last)) = self.looked.get(&blatt).filter(|(before, _)| *before == turn) {
+                assert_eq!(*last, now, "{}: a status in {blatt} changed and nobody was told", self.name);
+            }
+            self.looked.insert(blatt, (turn, now));
         }
     }
 

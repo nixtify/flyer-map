@@ -11,7 +11,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 ## A. Was die App kann
 
 **Navigation (Telefon und Tablet; der Desktop hat Seitenleiste, Liste und Details rechts, N8)**
-- N1 Kachelmenü: der Knopf unten links klappt die Orte auf (Läufe, Gebiete, Team, Fortschritt, Einladen, Hilfe, Einstellungen; nur, was man darf), jeder mit der
+- N1 Kachelmenü: der Knopf unten links klappt die Orte auf (Läufe, Gebiete, Team, Fortschritt, Einladen, Aktion, Hilfe, Einstellungen; nur, was man darf), jeder mit der
   Zahl, die zählt, darüber die Restzeit der Aktion.
 - Suche: Gruppen, Gebiete, Läufe, Personen, Adressen und Befehle; der beste Treffer groß oben, der Rest nach Art, höchstens vier je Art.
   Umlaute (ü, ue, u) und Groß/Klein egal, ein Tippfehler verziehen. Adressen findet sie in allen Gebieten der Aktion und sagt, wenn Karten
@@ -26,6 +26,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   sonst wählt es das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
 - N6 Kartenknöpfe rechts: Näher, Weiter weg, Alle Gebiete zeigen, beim Markieren auch Mein Standort; Kompass nur bei gedrehter Karte. Mein Standort verlässt das Gerät nie.
 - N7 Karte auf Zuruf: Tipp auf leere Karte blendet alles Schwebende aus; beim Ziehen treten die Knöpfe zurück. Die Zeile mit den Quellen der Karte bleibt immer stehen.
+- N9 Alle Häuser: das Auge in den Kartenknöpfen zeigt die Häuser aller Gebiete, die man lesen darf, sobald die Karte nah genug ist (höchstens
+  40 Gebiete im Bild). Weiter weg bleibt es bei Grün und Prozent. Es bleibt an, bis man es ausschaltet, auch nach einem Neustart.
 - U3 die Suchleiste bleibt im Markiermodus. U9 leise Rückmeldungen: Meldungen nur für Fehler, Gelungenes als kleine helle Notiz.
 - U12 ein Eintrag öffnet seine Details, „Auf der Karte“ ist ein Knopf darin.
 
@@ -51,11 +53,12 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 **Gruppen und Aktion**
 - P2 Gruppen: Fenster aus der Überschrift, umbenennen, Farbe (auch eigene), löschen wenn leer, Gebiete zuweisen. U7: Gruppenwahl als Liste
   mit Suche. B8: Gruppen ohne Gebiet stehen in der Liste.
-- P3 Aktion umbenennen, neue Aktion anlegen.
-- P11 Vorlagen: Karte der Aktion als Datei speichern und laden (v5-Format), Plan als Liste vor dem Übernehmen.
+- P3 Aktion umbenennen (Seite „Aktion“), neue Aktion anlegen.
+- P11 Vorlagen (Seite „Aktion“): Karte der Aktion als Datei speichern und laden (v5-Format), Plan als Liste vor dem Übernehmen.
 
 **Läufe**
-- P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen (auch Mitglieder), beenden. B10: Mitglieder starten Läufe.
+- P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen und QR-Code zeigen (auch Mitglieder), wer
+  mitmachen darf, beenden. Die Liste der Läufe zeigt laufende zuerst, Mitmachen geht dort mit einem Tipp. B10: Mitglieder starten Läufe.
 - P6b Sichtbarkeit eines Laufs: nur mit Einladung, die Gruppe (Standard) oder alle Gruppen. Ein Link lädt in jeden davon Gäste ein.
 - D1 Fortsetzen: ein beendeter Lauf lässt sich einen Tag lang fortsetzen; die Zeit dazwischen gilt als Pause.
   Beim Verteilen ruht ein Lauf von selbst, wenn sich eine Stunde lang nichts ändert, und endet nach einem Tag. Im Kern gebaut, in der App noch ohne
@@ -77,6 +80,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - Ein Einladungslink führt ohne Umweg in seine Aktion, ein Lauf-Link gleich in den Lauf, auch bei offener App. Wer schon mitmachen darf, bleibt
   Mitglied, alle anderen sind Gast bis zum Ende des Laufs. Wer angemeldet ist, wird nichts gefragt. Was angefangen
   ist (Zeichnung, Strecke, Text), geht dabei nicht verloren: der Link wartet, bis es fertig ist.
+  Auf dem Telefon öffnet ein Link den Browser, nicht immer die App: dort gibt es „Ich habe die App“ mit dem Code zum Kopieren, oder man macht
+  gleich hier mit. In der App führt „Beitreten“ in den Läufen und in der Suche zu Code-Feld und Scanner.
 
 **Notizen und Abholen**
 - P8 Hinweise am Haus als Schalter und Notiz, Ring auf der Karte; alle Hinweise eines Gebiets als Liste mit Filter; „Nochmal“ zum Abhaken;
@@ -84,18 +89,21 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P8 Sondermarker auch an einem Punkt oder am ganzen Gebiet, mit Art (Vergessen, Noch nicht abgeholt, Besonderheit). Kern, Server, Gerät und Karte;
   anlegen lässt sich in der App bisher nur eine Besonderheit am Haus oder Straßenstück.
 - P9 Abholen: Sammelgebiet mit Teilgebieten, „Teilgebiet zeichnen“, übernehmen, „Gebiet erledigt“, zurückgeben.
-- P9b Allgemeiner Abhol-Link: einer je Aktion, ohne Gruppe, jederzeit wieder zu zeigen. Am Server gebaut, die Bedienung fehlt noch.
+- P9b Allgemeiner Abhol-Link: einer je Aktion, ohne Gruppe, jederzeit wieder zu zeigen. In „Einladen“ unter „Helfer“; wie lange er gilt, steht
+  unter den offenen Einladungen. Wer selbst nur auf Zeit leitet, macht dort weiter eigene Links.
 - P9 Gemeinsam einsammeln: Übernehmen beginnt einen Lauf, die Nächsten machen darin mit, Verlassen gilt nur für einen selbst, und mit dem Letzten
   ist das Gebiet frei. Ein Gebiet je Person zur selben Zeit (die Leitung der Aktion darf mehr). „Gebiet fertig“ geht in beiden Aufgaben ohne ein
   markiertes Haus und lässt sich zurücknehmen. Kern, Server und Gerät; Mitmachen, „Gebiet fertig“ und Zurücknehmen bekommen ihre Knöpfe
   mit der neuen Oberfläche.
 - Verteilen und Einsammeln getrennt je Gebiet: eigene Markierungen, Läufe und Zuteilung. Kern, Server und Gerät; die Bedienung für das
   Einsammeln in einem Verteilgebiet kommt mit der neuen Oberfläche.
-- Zeitfenster der Aktion, Aufgaben einzeln planen, starten, abschließen und abschalten, Mitgliederzahl je Gruppe: Kern, Server und Gerät; die
-  Bedienung kommt mit der neuen Oberfläche.
+- Seite „Aktion“, nur für die Leitung: Zeitfenster, Aufgaben einzeln planen, starten, beenden und abschalten. Vor dem Speichern steht da, wie
+  viele Läufe damit enden.
+- Mitgliederzahl je Gruppe: Kern, Server und Gerät; die Bedienung kommt mit der neuen Oberfläche.
 
 **Einstellungen und Diagnose**
-- P1 Akzentfarbe (sieben und eine eigene), Design Hell/Dunkel/Wie Gerät, Straßenkarte ein/aus, Jetzt abgleichen, Version.
+- P1 Akzentfarbe (sechs und eine eigene), Design Hell/Dunkel/Gerät, OLED-Schwarz, mehr Kontrast, Strichbreite, Vibration, Ton, Bildschirm
+  bleibt an, Straßenkarte ein/aus, Sprache Deutsch/Englisch, Jetzt abgleichen, Version.
 - P1 „Linke Hand“ legt Marker und Werkbank nach links.
 - P1 Diagnose wie v5: Befunde in Worten, dann Engine, Sync, Netz, Karte (fps), Markieren, Log; Bericht kopieren oder herunterladen, ohne
   Namen, Orte oder Adressen. Diagnose-Modus mit `?diag=1`. Das Log bleibt bis 1 MB und sieben Tage auf dem Gerät, auch nach Neuladen und Absturz;
@@ -132,7 +140,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.
 - W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig: melden mit einem Satz, Logs vorher ansehen
-  oder weglassen, ohne Netz warten lassen, Liste für die Leitung (Offenes zuerst) mit Suche und Abhaken. Es fehlt: „Melden“ direkt an jeder Fehlermeldung.
+  oder weglassen, ohne Netz warten lassen, Liste für die Leitung (Offenes zuerst) mit Suche und Abhaken. An jeder Fehlermeldung
+  in einer Aktion steht „Melden“ und nimmt ihre Worte mit, nach einem Absturz auch. Vor dem Beitreten geht es nicht, dort gibt es noch keine Leitung.
 - W11 Statistik: Fortschritt aller Gebiete mit ihren beendeten Läufen, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung (Personenstunden, Häuser je
   Personenstunde je Gruppe und Gebiet, Personen je Lauf), CSV. Gerechnet wird in `fm-bilanz`. Beendete Läufe bleiben für immer im Schnappschuss.
   Läuft ein Einsammel-Lauf 12 Stunden ohne Pause, gilt er als vergessen: seine Häuser zählen, seine Zeit nicht. Ein als fertig gemeldetes Gebiet steht bei
@@ -179,8 +188,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 ## R. Umbau nach dem Technik-Manifest
 
 - **Texte nach Fluent**: Der Katalog steht (`fm-app/i18n/<sprache>/<bildschirm>.ftl`, Deutsch und Englisch, Aufruf `t().karte_naeher()`, ansehen mit
-  `?sprache=en`). Umgezogen sind Karte, Suche, Navigation und Listen. Es fehlen die Dateien, die `fm-app/src/text/fixed.rs` aufzählt; diese Liste wird
-  nur kürzer. Danach die Sprachwahl in den Einstellungen, ein Skill `texte` (Skill `skills-pflegen`) und Weblate.
+  `?sprache=en`). Umgezogen sind Karte, Suche, Navigation, Listen, Einstellungen und die Seite „Aktion“, die Sprache wählt man in den
+  Einstellungen. Es fehlen die Dateien, die `fm-app/src/text/fixed.rs` aufzählt; diese Liste wird nur kürzer. Danach ein Skill `texte` (Skill `skills-pflegen`) und Weblate.
 - **JS nach Rust** (neu entworfen, nicht übersetzt; `docs/MANIFEST-TECHNIK.md` §1):
   - `js/store.js` (IndexedDB): typisierte Schlüssel und Fehler; am wichtigsten, weil Ausgang und Kopie daran hängen.
   - `js/derive.js`: Auftragsliste zum Hintergrund-Thread; das Nachrichtenformat wird ein Rust-Typ, `derive-worker.js` bleibt nur Start.

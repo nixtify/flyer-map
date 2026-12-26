@@ -21,11 +21,13 @@ pub enum Heard {
 
 /// The words for what was heard.
 pub fn snack_of(heard: &Heard) -> Snack {
-    Snack::say(match heard {
-        Heard::No(reason) => format!("Nicht gespeichert: {}", crate::model::words::reason(reason)),
-        Heard::Later => "Der Server ist für heute voll. Deine Änderungen warten auf dem Gerät.".into(),
-        Heard::Shut => "Du hast keinen Zugang mehr zu dieser Aktion.".into(),
-        Heard::Update => crate::model::words::UPDATE_NEEDED.into(),
-        Heard::Said(text) | Heard::Done(text) => text.clone(),
-    })
+    match heard {
+        Heard::No(reason) => Snack::say(format!("Nicht gespeichert: {}", crate::model::words::reason(reason))),
+        // (nothing to report: the server takes nothing more today, or nothing from this person, or this version is known to be too old)
+        Heard::Later => Snack::tell("Der Server ist für heute voll. Deine Änderungen warten auf dem Gerät."),
+        Heard::Shut => Snack::tell("Du hast keinen Zugang mehr zu dieser Aktion."),
+        Heard::Update => Snack::tell(crate::model::words::UPDATE_NEEDED),
+        Heard::Said(text) => Snack::say(text),
+        Heard::Done(text) => Snack::tell(text),
+    }
 }

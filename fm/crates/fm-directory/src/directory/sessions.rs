@@ -25,12 +25,18 @@ pub fn insert_stmt(s: &Session, token_hash: &str) -> Stmt {
     stmt(sql, p)
 }
 
-/// The live session behind a token hash: not revoked, not expired, person not disabled.
+/// Not revoked, not expired, person not disabled.
+const LIVE: &str = "s.revoked_at IS NULL AND s.expires_at > ? AND NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = s.person_id AND p.disabled_at IS NOT NULL)";
+
+/// Which of these sessions (a JSON list of ids) are live, and whose they are.
+pub fn live_among_stmt(ids: &str, now: u64) -> Stmt {
+    stmt(format!("SELECT s.id, s.person_id FROM sessions s WHERE s.id IN (SELECT value FROM json_each(?)) AND {LIVE}"), params![ids, now])
+}
+
+/// The live session behind a token hash.
 pub fn live_by_token_stmt(token_hash: &str, now: u64) -> Stmt {
-    let sql = format!(
-        "SELECT {} FROM sessions s WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = s.person_id AND p.disabled_at IS NOT NULL)",
-        COLUMNS.split(", ").map(|c| format!("s.{c}")).collect::<Vec<_>>().join(", ")
-    );
+    let sql =
+        format!("SELECT {} FROM sessions s WHERE s.token_hash = ? AND {LIVE}", COLUMNS.split(", ").map(|c| format!("s.{c}")).collect::<Vec<_>>().join(", "));
     stmt(sql, params![token_hash, now])
 }
 

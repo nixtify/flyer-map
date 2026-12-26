@@ -17,6 +17,7 @@ navigation-lauf = Run
 navigation-lauf-in = Run in { $gebiet }
 navigation-gruppe = Group
 navigation-gruppe-name = Group { $name }
+navigation-aktion = Campaign
 navigation-menue = Menu
 navigation-tage = { $n ->
     [one] { $n } day left

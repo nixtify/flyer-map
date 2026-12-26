@@ -11,6 +11,7 @@ pub mod meldung;
 pub mod overview;
 #[cfg(test)]
 pub mod probe;
+pub mod rahmen;
 pub mod search;
 pub mod stand;
 pub mod template;

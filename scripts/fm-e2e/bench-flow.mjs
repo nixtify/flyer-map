@@ -89,6 +89,19 @@ async function work(page) {
   await page.waitForTimeout(800);
 }
 
+/** On the screen, clear of the bars: the open house with the most others close by. A loop around it holds several; for a single one the app
+ *  says no number. */
+async function crowd(page) {
+  return page.evaluate(() => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+    const open = ['dots', 'houses'].flatMap((s) => window.__field.all(s)).filter((f) => !f.s)
+      .map(({ geometry: g }) => m.project(g.type === 'Point' ? g.coordinates : g.coordinates[0][0]))
+      .filter((p) => p.x > 85 && p.x < c.width - 85 && p.y > 200 && p.y < c.height - 220).map((p) => [c.x + p.x, c.y + p.y]);
+    const near = ([x, y]) => open.filter((p) => Math.hypot(p[0] - x, p[1] - y) < 60).length;
+    return open.reduce((best, p) => (near(p) > near(best) ? p : best));
+  });
+}
+
 /** A spot of the map on the screen that is in no Gebiet and under no control (for a tap on "nothing"). */
 /** All the way back to the map: every open place, then the list. */
 async function home(page) {
@@ -223,13 +236,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.getByRole('radio', { name: 'Lasso' }).click();
   await page.waitForTimeout(400);
   ok((await tool(page)) === 'Werkzeug: Lasso', `${w}: Lasso in the hand`);
-  const houses = await page.evaluate(() => {
-    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
-    return m.queryRenderedFeatures({ layers: m.getStyle().layers.filter((l) => ['houses', 'dots'].includes(l['source-layer'])).map((l) => l.id) })
-      .map((f) => m.project(f.geometry.type === 'Point' ? f.geometry.coordinates : f.geometry.coordinates[0][0])).map((p) => [p.x + c.x, p.y + c.y]);
-  });
-  ok(houses.length > 4, `${w}: houses on screen (${houses.length})`);
-  const [cx, cy] = houses[Math.floor(houses.length / 2)];
+  const [cx, cy] = await crowd(page);
   const loop = Array.from({ length: 24 }, (_, i) => [cx + 70 * Math.cos((i / 23) * 2 * Math.PI), cy + 70 * Math.sin((i / 23) * 2 * Math.PI)]);
   await page.mouse.move(loop[0][0], loop[0][1]);
   await page.mouse.down();
@@ -339,7 +346,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await menu(page);
   await page.waitForTimeout(500);
   const places = await tiles(page);
-  ok(places.join('|') === 'Läufe|Gebiete|Team|Fortschritt|Einladen|Hilfe|Einstellungen', `way: the places (${places.join('|')})`);
+  ok(places.join('|') === 'Läufe|Gebiete|Team|Fortschritt|Einladen|Aktion|Hilfe|Einstellungen', `way: the places (${places.join('|')})`);
   const values = await page.locator('.tile').evaluateAll((all) => all.map((x) => x.querySelector('.tile-value')?.textContent ?? ''));
   ok(values[0] === '1 läuft' && /^\d+ %$/.test(values[1]) && Number(values[2]) >= 8 && values.slice(3).every((v) => v === ''), `way: what the tiles say (${values.join('|')})`);
   ok(await page.locator('.menu-rest').textContent() === 'Noch 5 Tage', 'way: how long the Aktion still goes');
@@ -598,6 +605,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await clock.click();
   const counted = await page.waitForFunction(() => document.querySelector('.lauf-sheet .stat-n')?.textContent === '1', null, { timeout: 8000 }).then(() => true, () => false);
   ok(counted, `marker: what the starter marks counts for the Lauf (${await page.locator('.lauf-sheet .stat-n').first().textContent()})`);
+  ok(await page.locator('.acts').getByRole('button', { name: 'Mitmachen' }).count() === 0, 'marker: the starter is in it already');
   ok(errors.length === 0, `marker: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
@@ -609,7 +617,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 {
   const { context, page, errors } = await open(390, 844, 'Mitglied');
   const names = await page.locator('.rail button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
-  ok(names.join('|') === 'Näher|Weiter weg|Alle Gebiete zeigen', `buttons: closer, farther, all Gebiete (${names.join('|')})`);
+  ok(names.join('|') === 'Näher|Weiter weg|Alle Gebiete zeigen|Häuser aller Gebiete zeigen', `buttons: closer, farther, all Gebiete, the houses of all (${names.join('|')})`);
   // all Gebiete: the map goes far enough out to hold every one of them (owner, 2026-11-29: the focus over all is wanted on the map)
   await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 18 }));
   await page.waitForTimeout(300);
@@ -690,16 +698,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const centre = () => page.evaluate(() => window.__fmMap.getCenter().toArray().join());
   const choose = async (name) => { await page.locator('.bench-tool').tap(); await page.waitForTimeout(300); await page.getByRole('radio', { name }).tap(); await page.waitForTimeout(400); };
   const said = () => page.evaluate(() => Number(document.querySelector('.bench-flash')?.textContent.replace(/\D/g, '') || 0));
-  // the middle of the open houses on screen
-  const [cx, cy] = await page.evaluate(() => {
-    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const xs = [];
-    for (const s of ['dots', 'houses']) for (const f of window.__field.all(s)) {
-      if (f.s) continue;
-      const g = f.geometry; const p = m.project(g.type === 'Point' ? g.coordinates : g.coordinates[0][0]);
-      if (p.x > 60 && p.x < c.width - 60 && p.y > 200 && p.y < c.height - 220) xs.push([c.x + p.x, c.y + p.y]);
-    }
-    xs.sort((a, b) => a[0] - b[0]); return xs[Math.floor(xs.length / 2)] ?? [195, 420];
-  });
+  const [cx, cy] = await crowd(page);
   // Tippen by finger
   await page.touchscreen.tap(cx, cy);
   await page.waitForTimeout(300);
@@ -733,7 +732,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   for (const p of line.slice(15)) await touch('touchMove', [p]);
   await touch('touchEnd', []);
   await page.waitForTimeout(400);
-  ok(await page.locator('.bench-flash').count() === 1 && await centre() === was, 'finger: Wischen sets the houses along it, the map stays');
+  ok(await page.evaluate(() => JSON.parse(window.__fmDiag()).counters['marking.brush']) === 1 && await centre() === was, 'finger: Wischen sets the houses along it, the map stays');
   // a finger that moves at once moves the map, and sets nothing
   const flashes = await page.locator('.bench-flash').getAttribute('data-seq');
   await touch('touchStart', [[200, 380]]);
@@ -1016,11 +1015,17 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const after = Number((await page.locator('.lauf-sheet .stat').nth(1).textContent()).replace(/\D/g, ''));
   ok(after === people + 1, `lauf: one more person counted (${people} -> ${after})`);
   // for those let in alone, by a link the Leitung hands on (here: copied); it holds an invitation code after "#", which no server sees
-  await page.locator('.lauf-sheet').getByRole('radio', { name: 'Nur mit Einladung' }).click();
-  await page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
+  await page.locator('.lauf-sheet').getByRole('radio', { name: 'Eingeladene' }).click();
+  await page.locator('.acts button[aria-label="Link teilen"]:enabled').click();
   await page.waitForTimeout(600);
   const link = await page.evaluate(() => navigator.clipboard.readText());
   ok(/#code=[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(link) && !link.includes('?'), `lauf: the link to join holds the code after # (${link.replace(/code=.*/, 'code=…')})`);
+  // the same link as a QR code; it stays while others mark and the numbers above it change
+  await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
+  await page.getByRole('img', { name: 'QR-Code der Einladung' }).waitFor({ timeout: 3000 });
+  const shown = async () => (await page.locator('.lauf-join .code-text').textContent()).trim();
+  ok(link.endsWith(`#code=${await shown()}`), 'lauf: the QR code holds the link that was shared');
+  await shot(page, 'lauf');
   // a Lauf ends after asking
   await page.getByRole('button', { name: 'Lauf beenden' }).click();
   await page.waitForTimeout(3000);
@@ -1060,6 +1065,27 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const linkRow = await page.locator('ul[aria-label="Offene Einladungen"] .list-item', { hasText: 'Gast im Lauf' }).first().textContent({ timeout: 5000 }).catch(() => '');
   ok(/Lauf in Nordstadt/.test(linkRow), `lauf: the link is listed as an invitation into the Lauf, by the name of its Gebiet (${linkRow})`);
   ok(errors.length === 0, `lauf: no errors: ${errors.join(' | ')}`);
+  // whoever comes next on this device gets nothing of it: another person in the same Lauf makes a link of their own
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const intoLauf = async () => {
+    await tile(page, 'Läufe');
+    await page.locator('.under .page .list-item').first().click();
+    await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor();
+    return shown();
+  };
+  const mine = await intoLauf();
+  // back to the map: from the Lauf to the list, from the list to the map
+  await page.keyboard.press('Escape');
+  await page.locator('.lauf-sheet').waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  await page.locator('.under .page').waitFor({ state: 'detached' });
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
+  await page.getByRole('button', { name: /^Aktion verlassen/ }).first().click();
+  await page.getByText('Mitglied', { exact: true }).first().click();
+  await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
+  ok(await intoLauf() !== mine, 'lauf: the next person on the device does not hand on the link of the one before');
   await context.close();
 }
 
@@ -1106,8 +1132,9 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await page.waitForTimeout(300);
   ok(short === stood && await choice() === stood, `invite: the tiles stay under the finger when another is tapped (${stood}, ${short}, ${await choice()})`);
   const helpers = await says(page);
+  ok((await choices(page, 'Link gilt')).length === 0, 'invite: how long the Abhol-Link holds is not asked');
   await pick('Wer', 'Leitung');
-  ok(helpers === 'Helfer in der ganzen Aktion, 1 Woche gültig' && await says(page) === 'Leitung in Süd, für eine Person, 1 Woche gültig', `invite: who has only the whole Aktion does not take the place along (${helpers}, then ${await says(page)})`);
+  ok(helpers === 'Helfer in der ganzen Aktion, für alle derselbe Link' && await says(page) === 'Leitung in Süd, für eine Person, 1 Woche gültig', `invite: who has only the whole Aktion does not take the place along (${helpers}, then ${await says(page)})`);
   await pick('Link gilt', '4 Wochen');
   await shot(page, 'invite-choice');
   const acts = page.locator('.shell ~ .page .acts');
@@ -1166,6 +1193,20 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await named.getByRole('button', { name: 'Einladung zurückziehen' }).click();
   await page.waitForTimeout(400);
   ok(await openOnes.count() === before + 2, 'invite: withdrawn');
+  // the Abhol-Link: another time, the same one again
+  const abhollink = async () => {
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await page.locator('.page').getByRole('button', { name: 'Einladen' }).click();
+    await pick('Wer', 'Helfer');
+    await acts.getByRole('button', { name: 'Link kopieren' }).click();
+    const text = await copied();
+    await shot(page, 'invite-abhollink');
+    await back();
+    return text;
+  };
+  const once = await abhollink();
+  ok(/#code=/.test(once) && await abhollink() === once, 'invite: there is one Abhol-Link, whenever it is asked for');
+  ok(await openOnes.count() === before + 3, 'invite: and one row for it');
   ok(errors.length === 0, `invite: no errors: ${errors.join(' | ')}`);
   await context.close();
   // on a computer the map and the list stay in reach beside it: something else opened over the QR code leads back to it, and a link that is
@@ -1194,6 +1235,16 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     ok(await open1.count() === rows - 1 && await code.count() === 0 && await says(page) === 'Mitglieder in Süd, 1 Woche gültig' && await page.locator('.invite [role="radiogroup"]').count() > 0, 'invite, wide: withdrawn, its code is gone and the choice is there');
     await sheet.getByRole('button', { name: 'QR-Code zeigen' }).click();
     ok(await code.textContent() !== first, 'invite, wide: the next link is a new one');
+    // the same for the link into a Lauf, on its page
+    await sheet.getByRole('button', { name: 'Schließen' }).click();
+    await page.locator('.rail-nav').getByRole('button', { name: 'Läufe' }).click();
+    await page.locator('ul[aria-label="Gerade unterwegs"] .list-text').first().click();
+    await page.locator('.rail-nav').getByRole('button', { name: 'Team' }).click();
+    await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor();
+    await open1.filter({ hasText: 'Gast im Lauf' }).first().getByRole('button', { name: 'Einladung zurückziehen' }).click();
+    await page.locator('.lauf-join .code-text').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    ok(await page.locator('.lauf-join .code-text').count() === 0, 'lauf, wide: withdrawn, its code is gone from the page of the Lauf');
     ok(errors.length === 0, `invite, wide: no errors: ${errors.join(' | ')}`);
     await context.close();
   }
@@ -1208,10 +1259,45 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await member.page.evaluate(() => { delete Navigator.prototype.share; });
   await tile(member.page, 'Läufe');
   await member.page.locator('.under .page .list-item').first().click();
-  await member.page.locator('.lauf-sheet button:not([aria-busy])', { hasText: 'Link teilen' }).click();
+  await member.page.locator('.acts button[aria-label="Link teilen"]:enabled').click();
   await member.page.waitForTimeout(600);
   ok(/#code=/.test(await member.page.evaluate(() => navigator.clipboard.readText())), 'invite: a member hands on the link to a Lauf');
   await member.context.close();
+}
+
+// 17b. the Läufe as a list (FEATURES.md P6): those under way first, and one the person may be in takes one tap to come along; one shut to them is
+//      not in the list at all
+{
+  const { context, page, errors } = await open(360, 740, 'Mitglied');
+  await tile(page, 'Läufe');
+  await page.locator('ul[aria-label="Beendet"] .list-item').first().waitFor();
+  const running = page.locator('ul[aria-label="Gerade unterwegs"] .list-item');
+  const ended = page.locator('ul[aria-label="Beendet"] .list-item');
+  ok(await ended.count() > 0 && await ended.getByRole('button', { name: /^Mitmachen/ }).count() === 0, 'laeufe: those that ended stand apart and offer nothing to join');
+  const join = running.getByRole('button', { name: 'Mitmachen in Nordstadt' });
+  ok(await join.count() === 1, `laeufe: coming along is offered (${(await running.allTextContents()).join(' / ')})`);
+  await page.waitForTimeout(400);
+  await shot(page, 'laeufe');
+  // others mark in it all the time: the button under the finger stays the one it was
+  await join.evaluate((el) => { el.dataset.kept = 'yes'; });
+  await page.waitForTimeout(6000);
+  ok(await join.getAttribute('data-kept') === 'yes', 'laeufe: the button stays while others mark');
+  await running.filter({ hasText: 'Nordstadt' }).locator('.list-text').click();
+  const main = page.locator('.shell ~ .page .acts button').last();
+  ok(await main.getAttribute('aria-label') === 'Mitmachen', 'laeufe: a tap on the row opens its page, coming along is the main action there');
+  await page.locator('.shell ~ .page').getByRole('button', { name: 'Zurück' }).click();
+  await join.click();
+  ok(await page.waitForSelector('.bench', { timeout: 5000 }).then(() => true, () => false), 'laeufe: one tap, and the person marks in it');
+  // while marking, the way to the page of the Lauf is the progress on the bench
+  await page.locator('.bench-ring').click();
+  await page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: 'Lauf ansehen' }).click();
+  await page.locator('.lauf-sheet').waitFor();
+  ok(await main.getAttribute('aria-label') === 'Markieren', 'laeufe: on its page the way leads back to marking');
+  await main.click();
+  await page.waitForTimeout(400);
+  ok(await page.locator('.bench').isVisible() && await page.locator('.page').count() === 0, 'laeufe: and there it is');
+  ok(errors.length === 0, `laeufe: no errors: ${errors.join(' | ')}`);
+  await context.close();
 }
 
 // 18. diagnostics (FEATURES.md P1, as v5): from the settings; what is wrong in words first; the parts (engine, sync, network, map, marking)
@@ -1346,7 +1432,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const blue = await page.evaluate(() => { const d = document.createElement('div'); d.style.color = 'var(--primary)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
   ok(await primary() !== green && /rgb\(\d+, \d+, (\d+)\)/.exec(blue) && Number(/rgb\((\d+), (\d+), (\d+)\)/.exec(blue)[3]) > Number(/rgb\((\d+), (\d+), (\d+)\)/.exec(blue)[1]), `settings: an accent colour (${blue})`);
   ok(await page.getByRole('radio', { name: 'Blau' }).getAttribute('aria-checked') === 'true', 'settings: the chosen colour is marked');
-  ok(await page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Vorlage"]').count() === 0, 'settings: templates only for who manages the Aktion');
+  ok(await page.getByRole('region', { name: 'Konto' }).isVisible() && await page.getByRole('button', { name: 'Aktion', exact: true }).count() === 0, 'settings: the way to the Aktion only for who runs it');
   await page.locator('.accent-swatch.own input').evaluate((el) => { el.value = '#ff0000'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.waitForTimeout(200);
   ok(await page.evaluate(() => document.documentElement.style.getPropertyValue('--ah')) === '0' && await page.locator('.accent-swatch.own').getAttribute('aria-checked') === 'true', 'settings: a colour of one\'s own');
@@ -1688,17 +1774,17 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
 //     the same file again plans nothing; a new Gruppe and a new Gebiet from a file are made; a foreign file is refused.
 {
   const { context, page, errors } = await open(390, 844, 'Leitung der Aktion');
-  await tile(page, 'Einstellungen');
-  const rows = page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Vorlage"]');
+  await tile(page, 'Aktion');
+  const rows = page.getByRole('region', { name: 'Vorlage' });
   await rows.waitFor();
-  const [download] = await Promise.all([page.waitForEvent('download'), rows.getByRole('button', { name: 'Als Vorlage speichern' }).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), rows.getByRole('button', { name: 'Als Datei speichern' }).click()]);
   const text = await readFile(await download.path(), 'utf8');
   const t = JSON.parse(text);
   ok(t.format === 'verteil-flyer-action-template' && t.version === 1 && t.areas.length >= 3 && t.teams.length >= 1 && /\.aktion\.json$/.test(download.suggestedFilename()),
     `vorlage: saved as a file (${t.areas.length} Gebiete, ${t.teams.length} Gruppen, ${download.suggestedFilename()})`);
   ok(!/"(marks|notes|houses|by)"/.test(text), 'vorlage: no progress and no people in it');
   const load = async (body) => {
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), rows.getByRole('button', { name: 'Vorlage laden' }).click()]);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), rows.getByRole('button', { name: 'Aus Datei laden' }).click()]);
     await chooser.setFiles({ name: 'v.aktion.json', mimeType: 'application/json', buffer: Buffer.from(body) });
     await page.waitForTimeout(500);
   };
@@ -2473,10 +2559,10 @@ for (const [persona, can, places] of [
   await context.close();
 
   /** The first screen of a server where nobody is signed in, on a phone with this camera (`null`: the person does not allow it). */
-  const first = async (camera, { signedIn = false, refuses = false, hash = '' } = {}) => {
+  const first = async (camera, { signedIn = false, refuses = false, hash = '', userAgent = undefined } = {}) => {
     const args = ['--use-fake-device-for-media-stream', ...(camera ? ['--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${camera}`] : ['--use-fake-ui-for-media-stream=deny'])];
     const own = await chromium.launch({ args });
-    const ctx = await own.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const ctx = await own.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'block', userAgent });
     const p = await ctx.newPage();
     const [errors, sent] = [[], []];
     p.on('pageerror', (e) => errors.push(String(e)));
@@ -2601,6 +2687,25 @@ for (const [persona, can, places] of [
     await p.evaluate(() => { for (const t of window.__tracks) t.stop(); });
     await scanner.getByText('Keine freie Kamera gefunden.').waitFor({ timeout: 3000 }).catch(() => {});
     ok(await scanner.getByText('Keine freie Kamera gefunden.').isVisible() && errors.length === 0, `scan: a camera that goes away is named: ${errors.join(' | ')}`);
+    await own.close();
+  }
+  {
+    // a link on an iPhone opens in Safari, never in the app on the home screen: both ways are offered, and the code goes over by hand
+    const userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+    const { own, p, field, errors, sent } = await first(without, { hash: `#code=${code}`, userAgent });
+    await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await p.getByLabel('Dein Name').fill('Mio');
+    await p.getByRole('button', { name: 'Ich habe die App' }).click();
+    ok((await p.locator('.join-code').textContent()).trim() === code && await field.count() === 0, 'join: who has the app sees the code to take along');
+    ok(await p.waitForFunction(() => document.activeElement?.classList.contains('join-card'), null, { timeout: 3000 }).then(() => true, () => false), 'join: the keyboard and a screen reader go on there');
+    await shot(p, 'join-app');
+    await p.getByRole('button', { name: 'Code kopieren' }).click();
+    await p.getByRole('button', { name: 'Code kopiert' }).waitFor({ timeout: 3000 });
+    ok(await p.evaluate(() => navigator.clipboard.readText()) === code && sent.length === 0, 'join: one tap copies it, and nothing is redeemed here');
+    await p.getByRole('button', { name: 'Hier mitmachen' }).click();
+    ok(await field.inputValue() === code && await p.getByLabel('Dein Name').inputValue() === 'Mio', 'join: back to joining here, as it was');
+    await shot(p, 'join-iphone');
+    ok(errors.length === 0, `join: no errors on an iPhone: ${errors.join(' | ')}`);
     await own.close();
   }
   {
@@ -2926,14 +3031,15 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await work(page);
   // every tile in view is there, and houses are in them
   const drawn = () => page.evaluate(() => (window.__fmMap.areTilesLoaded() ? ['houses', 'dots'].reduce((n, s) => n + window.__field.all(s).length, 0) : 0));
-  const back = async () => { for (let i = 0; i < 60 && !await drawn(); i++) await page.waitForTimeout(100); return drawn(); };
+  // what was seen, not counted once more: the map goes on loading tiles, and for that moment the count is 0
+  const back = async () => { let n = await drawn(); for (let i = 0; i < 60 && !n; i++) { await page.waitForTimeout(100); n = await drawn(); } return n; };
   const thread = () => page.workers().find((w) => w.url().includes('derive-worker'));
   const deaths = {
     'an error nobody caught': () => { setTimeout(() => { throw new Error('gone'); }); },
     'Rust stopped in its work': () => { self.onmessage({ data: { id: -1, kind: 'codes', get rgba() { throw new WebAssembly.RuntimeError('unreachable'); } } }); },
   };
   for (const [name, die] of Object.entries(deaths)) {
-    const before = await drawn(); const old = thread();
+    const before = await back(); const old = thread();
     // closer in, tiles nobody asked for before: the thread dies before it answers
     await old.evaluate(() => { const real = self.onmessage; self.onmessage = (e) => (e.data.kind === 'tile' ? undefined : real(e)); });
     await page.evaluate(() => { const m = window.__fmMap; m.jumpTo({ zoom: Math.floor(m.getZoom()) + 1.2 }); });
@@ -3177,6 +3283,280 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const gone = await found('Zuckerdorf 1');
   ok(gone.length === 0, `search: no address of a deleted Gebiet (${gone.slice(0, 3).join(' | ')})`);
   ok(errors.length === 0, `search: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 35. the houses of all Gebiete (FEATURES.md N9): the eye shows them where the map is near enough, each with its own marks, and only what is
+//     on the screen is asked for; it stays on until it is switched off
+{
+  const { context, page, errors } = await open(390, 844, 'Leitung der Aktion', false, { alone: true, city: true });
+  /** The Gebiete whose houses are in the tiles, each with how many of its houses are done. */
+  const shown = () => page.evaluate(() => {
+    const m = window.__fmMap; const out = {};
+    for (const kind of ['houses', 'dots']) for (const f of m.querySourceFeatures('fm-field', { sourceLayer: kind })) {
+      const g = (out[Math.floor(f.id / 2 ** 20)] ??= {});
+      g[f.id] = m.getFeatureState({ source: 'fm-field', sourceLayer: kind, id: f.id }).s ?? f.properties.s ?? 0;
+    }
+    return Object.fromEntries(Object.entries(out).map(([g, all]) => [g, Object.values(all).filter((s) => s === 1).length]));
+  });
+  const until = async (fits) => { let is; for (let i = 0; i < 100 && !fits(is = await shown()); i++) await page.waitForTimeout(100); return is; };
+  const many = (is) => Object.keys(is).length;
+  const engine = () => page.evaluate(() => JSON.parse(window.__fmDiag()).probes.engine.gebiete_held);
+  const seen = () => page.evaluate(() => Array.from({ length: 100 }, (_, i) => `stadt-${i + 1}`).filter((id) => window.__fmMap.getFeatureState({ source: 'fm-areas', id }).seen).length);
+  const near = (zoom) => page.evaluate((zoom) => { window.__fmMap.jumpTo({ zoom }); }, zoom);
+  const eye = (on) => page.getByRole('button', { name: on ? 'Häuser aller Gebiete zeigen' : 'Häuser aller Gebiete ausblenden' });
+
+  await near(15.5);
+  await page.waitForTimeout(800);
+  ok(many(await shown()) === 0 && await engine() === 0, 'all houses: none until asked for, and none loaded');
+  await near(11);
+  await page.waitForTimeout(300);
+  await eye(true).click();
+  await page.locator('.note.open', { hasText: 'näher heran' }).waitFor();
+  await page.waitForTimeout(500);
+  ok(await engine() === 0 && await seen() === 0, 'all houses: from afar the whole city stays with its green, and nothing is loaded');
+  await near(15.5);
+  const first = await until((is) => many(is) >= 4);
+  ok(many(first) >= 4 && await engine() < 20, `all houses: those of every Gebiet on the screen, and of no other (${many(first)} shown, ${await engine()} loaded)`);
+  ok(await seen() >= many(first), `all houses: their green and signs make way for them (${await seen()})`);
+  ok(Object.values(first).some((n) => n > 20) && new Set(Object.values(first)).size > 2, `all houses: each in the colours of its own marks (${Object.values(first)})`);
+
+  // work in one of them: the others stay, and a mark counts in the one
+  const [x, y] = await page.evaluate(() => { const c = window.__fmMap.getCanvas().getBoundingClientRect(); return [c.x + c.width / 2 - 40, c.y + c.height / 2 + 60]; });
+  await page.mouse.click(x, y);
+  await page.getByRole('button', { name: /Hier verteilen|Häuser ansehen/ }).first().click();
+  await page.waitForSelector('.bench');
+  await near(16.5);
+  await page.waitForTimeout(1200);
+  const before = await until((is) => many(is) >= 2);
+  const open_ = await page.evaluate(() => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect(); const on = Array.from({ length: 100 }, (_, i) => `stadt-${i + 1}`).find((id) => m.getFeatureState({ source: 'fm-areas', id }).on);
+    const ring = m.getSource('fm-areas').serialize().data.features.find((f) => f.properties.key === on).geometry.coordinates[0]; const xs = ring.map((p) => p[0]); const ys = ring.map((p) => p[1]);
+    for (const f of window.__field.all('houses')) {
+      const r = f.geometry.coordinates[0]; const at = [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]; const p = m.project(at);
+      const inside = at[0] > Math.min(...xs) && at[0] < Math.max(...xs) && at[1] > Math.min(...ys) && at[1] < Math.max(...ys);
+      if (!f.s && inside && document.elementFromPoint(c.x + p.x, c.y + p.y) === m.getCanvas()) return [c.x + p.x, c.y + p.y];
+    }
+    return null;
+  });
+  await page.evaluate(() => { window.__made = 0; const s = window.__fmMap.getSource('fm-field'); const real = s.setTiles; s.setTiles = function (...a) { window.__made += 1; return real.apply(this, a); }; });
+  await page.mouse.click(...open_);
+  const after = await until((is) => Object.keys(is).some((g) => is[g] === before[g] + 1));
+  const moved = Object.keys(after).filter((g) => after[g] !== before[g]);
+  ok(many(before) >= 2 && moved.length === 1 && await page.evaluate(() => window.__made) === 0, `all houses: a mark colours one house in one Gebiet, and no tile is made anew (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
+
+  // out of the Gebiet: its houses stay like those of the others
+  await page.getByRole('button', { name: 'Fertig', exact: true }).click();
+  await page.locator('.bench').waitFor({ state: 'detached' });
+  await page.waitForTimeout(600);
+  ok(many(await shown()) >= 2 && (await shown())[moved[0]] === after[moved[0]], 'all houses: done in the Gebiet, its houses stay with their marks');
+  await eye(false).click();
+  ok(many(await until((is) => many(is) === 0)) === 0 && await seen() === 0, 'all houses: switched off, the green is back');
+  const open2 = await page.evaluate(() => JSON.parse(window.__fmDiag()).probes);
+  ok(JSON.stringify(open2).includes('"sheets_open":0'), `all houses: and no marks are held any more`);
+  await eye(true).click();
+  ok(many(await until((is) => many(is) >= 2)) >= 2 && (await shown())[moved[0]] === after[moved[0]], 'all houses: on again, with the marks of now');
+  await page.reload();
+  await page.waitForSelector('#splash', { state: 'detached' });
+  await page.getByText('Leitung der Aktion', { exact: true }).first().click();
+  await eye(false).waitFor();
+  ok(await eye(false).getAttribute('aria-pressed') === 'true', 'all houses: it is still on after a restart');
+
+  // another colour scheme makes the map anew: everything comes back, each house with its mark
+  await page.waitForFunction(() => window.__fmMap?.getSource('fm-field'));
+  await near(15.5);
+  // (they come a few at a time: all are there when every Gebiet that is shown has its houses, and a second later still the same)
+  let light = {}; let last = '';
+  for (let i = 0; i < 20 && (many(light) < 2 || many(light) !== await seen() || JSON.stringify(light) !== last); i++) {
+    last = JSON.stringify(light);
+    await page.waitForTimeout(1000);
+    light = await shown();
+  }
+  const colour = () => page.evaluate(() => { const m = window.__fmMap; return m.getLayer('houses-fill') ? JSON.stringify(m.getPaintProperty('houses-fill', 'fill-color')) : ''; });
+  const day = await colour();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  let night = day;
+  for (let i = 0; i < 80 && (!night || night === day); i++) { await page.waitForTimeout(100); night = await colour(); }
+  const dark = await until((is) => JSON.stringify(is) === JSON.stringify(light));
+  ok(many(light) >= 2 && Object.values(light).some((n) => n > 20) && night && night !== day && JSON.stringify(dark) === JSON.stringify(light), `all houses: in the dark the same houses with the same marks (${JSON.stringify(light)} -> ${JSON.stringify(dark)})`);
+  ok(errors.length === 0, `all houses: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+{
+  // few Gebiete, all of them on the screen, but from where the map draws no house: that is said, and nothing is loaded
+  const { context, page, errors } = await open(390, 844, 'Leitung der Aktion', false, { alone: true });
+  await page.evaluate(() => { window.__fmMap.jumpTo({ zoom: 11.5 }); });
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Häuser aller Gebiete zeigen' }).click();
+  await page.locator('.note.open', { hasText: 'näher heran' }).waitFor();
+  const held = () => page.evaluate(() => JSON.parse(window.__fmDiag()).probes.engine.gebiete_held);
+  await page.waitForTimeout(500);
+  const far = await held();
+  await page.evaluate(() => { window.__fmMap.jumpTo({ zoom: 15.4 }); });
+  await page.waitForFunction(() => window.__fmMap.querySourceFeatures('fm-field', { sourceLayer: 'dots' }).length > 20, null, { timeout: 15000 });
+  ok(far === 0 && await held() > 0, `all houses: few Gebiete from afar: nothing is loaded until the map is near (${far}, ${await held()})`);
+  ok(errors.length === 0, `all houses, few: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 36. the settings and the page of the Aktion: black and contrast change the colours and stay, black only while it is dark; the width of the
+//     stroke is the one of the bench; another language makes every screen anew without losing the place or the marks; on the page of the Aktion a
+//     change waits for "Speichern", says which Läufe end with it, and a window that ends before it begins cannot be saved.
+{
+  const { context, page, errors } = await open(360, 740, 'Leitung der Aktion', true);
+  const token = (name) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+  // (by the button itself: its name changes with the language below)
+  const go = async (name) => {
+    await page.locator('.menu-btn').click();
+    await page.locator('.tile', { hasText: name }).click();
+  };
+  const settings = () => go('Einstellungen');
+  const toggle = (name) => page.getByRole('switch', { name });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await settings();
+  const before = { ground: await token('--surface'), line: await token('--outline-variant') };
+  await toggle('OLED-Schwarz').click();
+  await toggle('Mehr Kontrast').click();
+  ok(before.ground !== '#000000' && await token('--surface') === '#000000', `einstellungen: black (${before.ground} → ${await token('--surface')})`);
+  ok(await token('--outline-variant') !== before.line, `einstellungen: stronger lines (${before.line} → ${await token('--outline-variant')})`);
+  ok(await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content) === '#000000', 'einstellungen: the bar of the browser is black too');
+  await page.getByRole('radio', { name: 'Hell' }).click();
+  await toggle('OLED-Schwarz').waitFor({ state: 'detached' });
+  ok(await token('--surface') !== '#000000' && await toggle('Mehr Kontrast').getAttribute('aria-checked') === 'true', 'einstellungen: light is light, contrast stays');
+  await page.getByRole('radio', { name: 'Dunkel' }).click();
+  await page.getByRole('radio', { name: 'Breit' }).click();
+  ok(await page.evaluate(() => localStorage.getItem('fm-marking')) === 'w,1,0', 'einstellungen: the width of the stroke, as the bench keeps it');
+  // the language: the page stays open where it was, a second map does not stay behind
+  const gone = await page.evaluate(() => { window.__oldMap = window.__fmMap; return !!window.__oldMap; });
+  await page.getByRole('radio', { name: 'English' }).click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  await page.waitForFunction(() => window.__fmMap !== window.__oldMap && document.querySelectorAll('.map canvas').length === 1);
+  await page.waitForTimeout(300);
+  const [at, focused] = await page.evaluate(() => [Math.round(document.querySelector('#sprache')?.getBoundingClientRect().bottom), document.activeElement?.textContent]);
+  ok(gone && at > 0 && at < 740 - 80 && focused === 'English' && await page.evaluate(() => document.documentElement.lang) === 'en', `language: English at once, the person still at the choice, clear of the buttons (${at}, ${focused})`);
+  ok(await page.evaluate(() => window.__oldMap._removed === true), 'language: the map before gave its graphics back');
+  await page.reload();
+  await page.waitForSelector('#splash', { state: 'detached' });
+  ok(await token('--surface') === '#000000' && await token('--outline-variant') !== before.line, 'einstellungen: black and contrast after a reload');
+  await page.getByText('Leitung der Aktion', { exact: true }).first().click();
+  await page.waitForFunction(() => window.__fmMap && document.querySelector('.map canvas'));
+  await go('Settings');
+  ok(await page.getByRole('heading', { name: 'Settings' }).isVisible(), 'language: kept on the device');
+  await page.getByRole('radio', { name: 'Deutsch' }).click();
+  await page.getByRole('heading', { name: 'Einstellungen' }).waitFor();
+  await shot(page, 'einstellungen');
+
+  // the page of the Aktion: a tile on a phone, no row in the settings any more
+  ok(await button('Aktion').count() === 0, 'einstellungen: on a phone the Aktion is a tile, not a row here');
+  await button('Zurück').click();
+  // what the tile of the Läufe says, for the end of this block
+  const laeufe = async () => {
+    await page.locator('.menu-btn').click();
+    await page.locator('.menu-tiles.open').waitFor();
+    const value = (await page.locator('.tile', { hasText: 'Läufe' }).locator('.tile-value').allTextContents()).join();
+    await page.locator('.menu-btn').click();
+    await page.locator('.menu-tiles.open').waitFor({ state: 'detached' });
+    return value;
+  };
+  const under = await laeufe();
+  ok(under === '1 läuft', `aktion: one Lauf is under way before (${under})`);
+  await go('Aktion');
+  const deliver = page.getByRole('radiogroup', { name: 'Verteilen' });
+  const from = page.getByLabel('Anfang');
+  const to = page.getByLabel('Ende', { exact: true });
+  ok(await deliver.getByRole('radio', { name: 'Läuft' }).getAttribute('aria-checked') === 'true' && await button('Speichern').count() === 0, 'aktion: both tasks run, nothing to save');
+  await deliver.getByRole('radio', { name: 'Beendet' }).click();
+  const said = await page.locator('.page .banner').textContent();
+  ok(said === '1 Lauf endet beim Speichern', `aktion: says which Läufe end with it (${said})`);
+  await deliver.getByRole('radio', { name: 'Läuft' }).click();
+  ok(await page.locator('.page .banner').count() === 0 && await button('Speichern').count() === 0, 'aktion: back as it was, nothing to save');
+  await from.fill('2026-12-29');
+  await to.fill('2026-12-10');
+  ok(await page.getByText('Das Ende liegt vor dem Anfang').isVisible() && await button('Speichern').isDisabled(), 'aktion: an end before the start cannot be saved');
+  // one single day is a window
+  await to.fill('2026-12-29');
+  await page.getByRole('radiogroup', { name: 'Einsammeln' }).getByRole('radio', { name: 'Geplant' }).click();
+  await shot(page, 'aktion');
+  await button('Speichern').click();
+  await button('Speichern').waitFor({ state: 'detached' });
+  await button('Zurück').click();
+  await go('Aktion');
+  const kept = [await from.inputValue(), await to.inputValue(), await page.getByRole('radiogroup', { name: 'Einsammeln' }).getByRole('radio', { name: 'Geplant' }).getAttribute('aria-checked')];
+  ok(kept.join() === '2026-12-29,2026-12-29,true', `aktion: saved (${kept.join()})`);
+  await to.fill('');
+  await button('Speichern').click();
+  await button('Speichern').waitFor({ state: 'detached' });
+  ok(await to.inputValue() === '' && await from.inputValue() === '2026-12-29', 'aktion: a day taken out again');
+  // closed: nobody is out any more
+  await deliver.getByRole('radio', { name: 'Beendet' }).click();
+  await button('Speichern').click();
+  await button('Speichern').waitFor({ state: 'detached' });
+  await button('Zurück').click();
+  const after = await laeufe();
+  ok(!after.includes('läuft'), `aktion: with the task its Läufe have ended (${after})`);
+  // a desktop has no tiles: there the settings lead to it
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('.rail-nav').getByRole('button', { name: 'Einstellungen' }).click();
+  await button('Aktion').click();
+  await deliver.waitFor();
+  ok(true, 'aktion: on a desktop the way there is in the settings');
+  ok(errors.length === 0, `einstellungen, aktion: no errors: ${errors.join(' | ')}`);
+  await context.close();
+}
+
+// 37. another language while at work: the screens are made anew, but the map shows what it showed, the tool and the Strecke begun are still
+//     there, the panel asked for by ?diag=1 does not come back, and a language there is none of does not undo the chosen one
+{
+  const { context, page, errors } = await open(390, 844, 'Mitglied', false, { alone: true });
+  await work(page);
+  await page.keyboard.press('s');
+  await page.evaluate(() => window.__fmMap.jumpTo({ zoom: 17.2, bearing: 25 }));
+  await page.waitForTimeout(700);
+  const house = await page.evaluate(() => {
+    const m = window.__fmMap; const c = m.getCanvas().getBoundingClientRect();
+    for (const f of m.queryRenderedFeatures({ layers: ['houses-fill'] })) {
+      const r = f.geometry.coordinates[0].map((p) => m.project(p));
+      const x = r.reduce((a, p) => a + p.x, 0) / r.length, y = r.reduce((a, p) => a + p.y, 0) / r.length;
+      if (x > 80 && x < c.width - 100 && y > 250 && y < c.height - 300) return [c.x + x, c.y + y];
+    }
+    return null;
+  });
+  await page.mouse.click(house[0], house[1]);
+  await page.locator('.walk-set').waitFor();
+  const shown = () => page.evaluate(() => { const m = window.__fmMap, c = m.getCenter(); return [c.lng.toFixed(5), c.lat.toFixed(5), m.getZoom().toFixed(2), m.getBearing().toFixed(0)].join(); });
+  const [view, begun] = [await shown(), await page.locator('.walk-count').textContent()];
+  await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
+  await page.locator('.hits').getByRole('button', { name: 'Einstellungen' }).click();
+  for (const [language, title] of [['English', 'Settings'], ['Deutsch', 'Einstellungen']]) {
+    await page.evaluate(() => { window.__oldMap = window.__fmMap; });
+    await page.getByRole('radio', { name: language }).click();
+    await page.getByRole('heading', { name: title }).waitFor();
+    await page.waitForFunction(() => window.__fmMap !== window.__oldMap && window.__fmMap.loaded());
+  }
+  await page.locator('.page-back').click();
+  await page.locator('.walk-set').waitFor({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  ok(await shown() === view, `language: the map shows what it showed (${view} → ${await shown()})`);
+  const after = [await tool(page), await page.locator('.walk-count').textContent().catch(() => 'no Strecke')];
+  ok(after.join() === ['Werkzeug: Strecke', begun].join(), `language: tool and Strecke stay (${after.join()} for ${begun})`);
+
+  await page.goto(`${base}?debug&diag=1`);
+  await page.waitForSelector('#splash', { state: 'detached' });
+  await page.getByText('Mitglied', { exact: true }).first().click();
+  await page.getByRole('heading', { name: 'Diagnose' }).waitFor();
+  await page.locator('.page-back').click();
+  await page.locator('.menu-btn').click();
+  await page.locator('.tile', { hasText: 'Einstellungen' }).click();
+  await page.getByRole('radio', { name: 'English' }).click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  await page.waitForTimeout(800);
+  const titles = await page.locator('.page-title').allTextContents();
+  ok(titles.join() === 'Settings', `language: the panel of ?diag=1 does not come back (${titles.join()})`);
+  await page.goto(`${base}?debug&sprache=xx`);
+  await page.waitForSelector('#splash', { state: 'detached' });
+  const lang = await page.evaluate(() => document.documentElement.lang);
+  ok(lang === 'en', `language: one there is none of leaves the chosen one (${lang})`);
+  ok(errors.length === 0, `language: no errors: ${errors.join(' | ')}`);
   await context.close();
 }
 

@@ -97,7 +97,7 @@ pub(crate) fn act_ok(core: Core, ui: Ui, body: Body) -> bool {
     }
 }
 
-pub(crate) fn act(core: Core, ui: Ui, body: Body, done: &'static str) {
+pub(crate) fn act(core: Core, ui: Ui, body: Body, done: &str) {
     match core.check(&body) {
         Ok(()) => {
             core.act(body);
@@ -213,7 +213,7 @@ pub fn GebietSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                                 <Button label="Lauf starten" tone=Tone::Tonal icon=IconName::Flag on_click={ let g = g2.clone(); move |()| ui.show(Place::StartLauf(g.clone())) } />
                             </Show>
                             <Show when=move || s.may_collect && s.stand == Some(Sammelstand::Frei) && s.art == Art::Abholen>
-                                <Button label="Übernehmen" tone=Tone::Tonal icon=IconName::Hand on_click={ let g = g3.clone(); move |()| act(core, ui, super::abholen::take(&g), "Übernommen") } />
+                                <Button label=t().einsammeln_uebernehmen() tone=Tone::Tonal icon=IconName::Hand on_click={ let g = g3.clone(); move |()| act(core, ui, super::abholen::take(&g), "Übernommen") } />
                             </Show>
                             <Show when=move || s.sammelt>
                                 <Button label="Zurückgeben" tone=Tone::Tonal icon=IconName::Undo on_click={ let g = g4.clone(); move |()| act(core, ui, Body::Release { gebiet: g.clone(), at: None }, "Zurückgegeben") } />

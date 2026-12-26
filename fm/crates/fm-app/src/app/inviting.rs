@@ -3,10 +3,11 @@
 use super::state::{Place, Ui};
 use crate::{
     core::Core,
-    model::einladen::{places, start_at, Target, Who, HOLDS},
+    model::einladen::{places, start_at, Link, Target, Who, HOLDS},
 };
-use fm_protocol::{Invite, Offer};
-use fm_rights::{may_grant, Role, Scope};
+use fm_domain::LaufId;
+use fm_protocol::Invite;
+use fm_rights::{Role, Scope};
 use leptos::prelude::*;
 
 /// Every role and place the person may invite to. What is offered; the directory decides.
@@ -24,8 +25,7 @@ pub fn targets(core: Core) -> Vec<Target> {
         std::iter::once(whole)
             .chain(gruppen)
             .flat_map(|(scope, name)| roles.map(|role| (role, scope.clone(), name.clone())))
-            .filter(|(role, scope, _)| may_grant(access, now, *role, scope).is_allowed())
-            .filter_map(|(role, scope, name)| Target::new(role, scope, name))
+            .filter_map(|(role, scope, name)| Target::new(access, now, role, scope, name))
             .collect()
     })
     .unwrap_or_default()
@@ -43,8 +43,11 @@ pub struct Inviting {
     tapped: StoredValue<Option<Scope>>,
     pub days: RwSignal<u32>,
     /// The links made so far: who goes back to a choice hands on the same one.
-    made: RwSignal<Vec<(Offer, Invite)>>,
+    made: RwSignal<Vec<(Link, Invite)>>,
     pub busy: RwSignal<bool>,
+    /// The link into the Lauf it was last made for (`beitreten::lauf`). It lasts as long as a page of a Lauf is open or lies on
+    /// the way back.
+    pub lauf: RwSignal<Option<(LaufId, Invite)>>,
     /// Counts the times it was over: an answer for an earlier time does nothing any more.
     round: StoredValue<u32>,
 }
@@ -59,6 +62,7 @@ impl Default for Inviting {
             days: RwSignal::new(HOLDS),
             made: RwSignal::new(Vec::new()),
             busy: RwSignal::new(false),
+            lauf: RwSignal::new(None),
             round: StoredValue::new(0),
         }
     }
@@ -69,14 +73,19 @@ fn is_inviting(place: &Place) -> bool {
 }
 
 /// The choice and its links last as long as one of the two screens is open or lies on the way back (beside the map something else can be
-/// opened over it).
+/// opened over it). The same holds for the link on the page of a Lauf.
 pub fn watch(ui: Ui) {
+    let within = move |is: fn(&Place) -> bool| ui.place.with(|p| p.as_ref().is_some_and(is)) || ui.trail.with(|t| t.iter().any(is));
     Effect::new(move |_| {
-        if !ui.place.with(|p| p.as_ref().is_some_and(is_inviting)) && !ui.trail.with(|t| t.iter().any(is_inviting)) {
+        if !within(is_inviting) {
             ui.inviting.clear();
         }
     });
-    on_cleanup(move || ui.inviting.clear());
+    Effect::new(move |_| {
+        if !within(|p| matches!(p, Place::Lauf(_))) {
+            ui.inviting.lauf.set(None);
+        }
+    });
 }
 
 impl Inviting {
@@ -88,6 +97,12 @@ impl Inviting {
                 self.choose_who(*first);
             }
         }
+    }
+
+    /// The person leaves the Aktion: nothing of theirs stays for whoever comes next on this device.
+    pub fn over(self) {
+        self.clear();
+        self.lauf.set(None);
     }
 
     fn clear(self) {
@@ -118,24 +133,32 @@ impl Inviting {
         self.there().into_iter().nth(self.place.get())
     }
 
-    fn offer(self) -> Option<Offer> {
-        self.target().map(|t| t.offer(self.days.get()))
+    fn link(self) -> Option<Link> {
+        self.target().map(|t| t.link(self.days.get()))
+    }
+
+    /// Everybody who collects comes by this link: how long it holds is not chosen here.
+    pub fn is_abhollink(self) -> bool {
+        self.link() == Some(Link::Abholen)
     }
 
     /// The link lets one person in only.
     pub fn for_one(self) -> bool {
-        self.offer().is_some_and(|o| o.max_uses == 1)
+        matches!(self.link(), Some(Link::Own(o)) if o.max_uses == 1)
     }
 
     /// The invitation for what is chosen, if there is one already.
     pub fn ready(self) -> Option<Invite> {
-        let now = self.offer()?;
+        let now = self.link()?;
         self.made.with(|all| all.iter().find(|(o, _)| *o == now).map(|(_, invite)| invite.clone()))
     }
 
     /// The invitation was withdrawn or holds for another time now: its link is no longer the one for the choice.
     pub fn forget(self, id: &str) {
         self.made.update(|all| all.retain(|(_, invite)| invite.id != id));
+        if self.lauf.with_untracked(|l| l.as_ref().is_some_and(|(_, invite)| invite.id == id)) {
+            self.lauf.set(None);
+        }
     }
 
     pub fn choose_who(self, who: Who) {
@@ -150,10 +173,11 @@ impl Inviting {
 
     /// A new invitation for what is chosen, in place of the one there was.
     pub fn make(self, core: Core, ui: Ui, then: Then) {
-        let Some(wanted) = untrack(|| self.offer()).filter(|_| !self.busy.get_untracked()) else { return };
+        let Some(wanted) = untrack(|| self.link()).filter(|_| !self.busy.get_untracked()) else { return };
         let round = self.round.get_value();
         self.busy.set(true);
-        core.invite(wanted.clone(), move |answer| {
+        let link = wanted.clone();
+        let done = move |answer: Result<Invite, String>| {
             // (it may be over by now)
             if self.round.get_value() != round {
                 return;
@@ -161,7 +185,7 @@ impl Inviting {
             self.busy.set(false);
             match answer {
                 Ok(invite) => {
-                    let still = untrack(|| self.offer()).as_ref() == Some(&wanted);
+                    let still = untrack(|| self.link()).as_ref() == Some(&wanted);
                     self.made.update(|all| {
                         all.retain(|(o, _)| *o != wanted);
                         all.push((wanted, invite.clone()));
@@ -173,7 +197,11 @@ impl Inviting {
                 }
                 Err(why) => ui.say(why),
             }
-        });
+        };
+        match link {
+            Link::Abholen => core.abhollink(done),
+            Link::Own(offer) => core.invite(offer, done),
+        }
     }
 
     /// The invitation for what is chosen: the one there is, or a new one.

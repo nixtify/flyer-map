@@ -22,9 +22,9 @@ export async function load() {
   return ml.getVersion ? ml.getVersion() : '';
 }
 
-export function create(container, style, lng, lat, zoom) {
+export function create(container, style, lng, lat, zoom, bearing) {
   const map = new ml.Map({
-    container, style: JSON.parse(style), center: [lng, lat], zoom, attributionControl: false, fadeDuration: 0, pitchWithRotate: false,
+    container, style: JSON.parse(style), center: [lng, lat], zoom, bearing, attributionControl: false, fadeDuration: 0, pitchWithRotate: false,
     maxPitch: 0, clickTolerance: 6, pixelRatio: Math.min(devicePixelRatio || 1, 2),
   });
   // marking is made of taps and strokes: tap-then-drag zoom is off (pinch and rotate stay)

@@ -2,11 +2,15 @@
 //! way to every place (each a page of its own, FEATURES.md N) and what can be done on the map; a desktop a navigation rail, a list panel that stays, the map,
 //! and details in a column at the end. One sheet at a time, at the object it is about.
 use super::{
-    beitreten::einladen::{Einladen, EinladenQr},
+    beitreten::{
+        einladen::{Einladen, EinladenQr},
+        JoinPage,
+    },
     bench::{Bench, DrawBench},
     bilanz::{Auswertung, Fortschritt, Zeitleiste},
     controls::Rail,
     credit::Credit,
+    einstellungen::Settings,
     forms::{SaveDrawing, StartLauf},
     gebiet::GebietSheet,
     help::Help,
@@ -14,16 +18,15 @@ use super::{
     install::Install,
     marker::Marker,
     nav::NavRail,
-    settings::Settings,
     studio::Section,
     topbar::TopBar,
 };
 use crate::{
     app::{
         actions,
-        state::{Camera, Form, Place, Tool, Ui},
+        state::{Form, Place, Tool, Ui},
     },
-    core::{snack_of, Core, Heard},
+    core::Core,
     map::MapView,
     model::uhr,
     platform::focus::{arrive, focus_back, Spot},
@@ -54,6 +57,7 @@ fn title(core: Core, place: &Place) -> String {
             .flatten()
             .unwrap_or_else(|| t().navigation_lauf()),
         Place::Settings => t().navigation_einstellungen(),
+        Place::Aktion => t().navigation_aktion(),
         Place::Help => t().navigation_hilfe(),
         Place::Install => t().installieren_titel(),
         Place::Diagnose => t().navigation_diagnose(),
@@ -66,6 +70,7 @@ fn title(core: Core, place: &Place) -> String {
             core.read(|i| i.device.world().gruppe(g).map(|x| t().navigation_gruppe_name(&x.name))).flatten().unwrap_or_else(|| t().navigation_gruppe())
         }
         Place::Invite | Place::InviteQr => t().allgemein_einladen(),
+        Place::Join => t().beitreten_titel(),
         Place::SaveDrawing => t().navigation_neues_gebiet(),
         Place::Fortschritt => t().bilanz_fortschritt(),
         Place::Verlauf(blatt) => {
@@ -82,6 +87,7 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::Lauf(l) => view! { <crate::screens::lauf::LaufSheet core=core ui=ui lauf=l /> }.into_any(),
         Place::House(g, k) => view! { <HouseSheet core=core ui=ui gebiet=g key=k /> }.into_any(),
         Place::Settings => view! { <Settings core=core ui=ui /> }.into_any(),
+        Place::Aktion => view! { <crate::screens::aktion::AktionSheet core=core ui=ui /> }.into_any(),
         Place::Help => view! { <Help core=core ui=ui /> }.into_any(),
         Place::Install => view! { <Install /> }.into_any(),
         Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
@@ -93,6 +99,7 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
         Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
         Place::Invite => view! { <Einladen core=core ui=ui /> }.into_any(),
+        Place::Join => view! { <JoinPage core=core ui=ui /> }.into_any(),
         Place::InviteQr => view! { <EinladenQr core=core ui=ui /> }.into_any(),
         Place::SaveDrawing => view! { <SaveDrawing core=core ui=ui /> }.into_any(),
         Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
@@ -110,11 +117,10 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     crate::app::way_back::watch(ui);
     // the screen stays on while marking, as long as that is wanted (P1, as v5)
     Effect::new(move |_| crate::platform::keep_awake(ui.awake.get() && ui.working.with(Option::is_some)));
-    // diagnose mode (`?diag=1` or kept on): the readout on the map, and with `?diag=1` the panel once at the start (as v5)
+    // diagnose mode (`?diag=1` or kept on): the readout on the map
     let diag_mode = crate::diag::mode();
-    if web_sys::window().and_then(|w| w.location().search().ok()).is_some_and(|s| s.contains("diag=1")) {
-        ui.show(Place::Diagnose);
-    }
+    crate::app::entry::watch(core, ui);
+    crate::screens::meldung::asked_for(core, ui);
     // the device's clock: it sends on its beat, and the try-out server stores on its own
     let pulse = set_interval_with_handle(
         move || {
@@ -130,35 +136,6 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     on_cleanup(move || {
         if let Some(h) = pulse {
             h.clear();
-        }
-    });
-    Effect::new(move |_| {
-        if let Some((_, heard)) = core.heard.get() {
-            // what went well is said quietly; a message is for what went wrong (FEATURES.md U9)
-            match heard {
-                Heard::Done(text) => ui.note(text),
-                other => {
-                    if other == Heard::Update {
-                        crate::platform::worker::look();
-                    }
-                    ui.snack.set(Some(snack_of(&other)))
-                }
-            }
-        }
-    });
-    // the first time the world is there: show all of it
-    let shown = StoredValue::new(false);
-    Effect::new(move |_| {
-        if shown.get_value() {
-            return;
-        }
-        let rings: Vec<[f64; 2]> =
-            core.read(|i| i.device.world().gebiete.values().filter(|h| !h.deleted).flat_map(|h| h.value.ring.clone()).collect()).unwrap_or_default();
-        let b = fm_field::geo::Bounds::of(&rings);
-        if !b.is_empty() {
-            shown.set_value(true);
-            ui.camera.set(Some(Camera::Fit([b.min[0], b.min[1], b.max[0], b.max[1]])));
-            crate::app::actions::back_out(core, ui);
         }
     });
     // the keys of a desktop: Escape closes what is on top (and lets a Strecke go), Enter sets a Strecke; while working, 1 2 3 choose the status, A T W S L the tool, Ctrl+Z goes back
@@ -366,7 +343,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 view! { <Sheet open=true title=heading on_close=move |()| ui.close() on_back=move |()| ui.back() side=side end=true>{body}</Sheet> }.into_any()
             }
         }}
-        <Snackbar snack=ui.snack />
+        <Snackbar snack=ui.snack on_failed=crate::screens::meldung::on_failed(core, ui) />
         <Note noted=ui.noted />
         {diag_mode.then(|| view! { <crate::screens::diag::Readout core=core ui=ui /> })}
     }

@@ -57,6 +57,38 @@ pub struct StoredBase {
     pub tallies: BTreeMap<BlattId, Tally>,
 }
 
+/// The copy as it is written, without its own copy of what is in it.
+#[derive(Serialize)]
+struct Written<'a> {
+    stale: bool,
+    sight: u32,
+    form: u32,
+    access: &'a AccessSet,
+    cursor: u64,
+    world: &'a World,
+    sheets: BTreeMap<&'a BlattId, &'a Sheet>,
+    with_notes: BTreeSet<&'a BlattId>,
+    tallies: &'a BTreeMap<BlattId, Tally>,
+}
+
+impl StoredBase {
+    /// To be written: the copy with only those of its sheets that `keeps` names. What is only looked at in passing is fetched again.
+    pub fn keeping(&self, keeps: impl Fn(&BlattId) -> bool) -> impl Serialize + '_ {
+        let StoredBase { stale, sight, form, access, cursor, world, sheets, with_notes, tallies } = self;
+        Written {
+            stale: *stale,
+            sight: *sight,
+            form: *form,
+            access,
+            cursor: *cursor,
+            world,
+            sheets: sheets.iter().filter(|(b, _)| keeps(b)).collect(),
+            with_notes: with_notes.iter().filter(|b| keeps(b)).collect(),
+            tallies,
+        }
+    }
+}
+
 /// At most this many answered edits are held back for a stored copy that does not catch up (a device that cannot write its copy at all).
 pub const HOLD_MAX: usize = 1000;
 

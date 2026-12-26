@@ -1,4 +1,4 @@
-//! The list of the Meldungen as long as it is open: what was loaded, searched is still there after reading one of them. It lives
+//! The list of the Meldungen as long as it is open: what was loaded and searched is still there after reading one of them. It lives
 //! beside the pages, so an answer that comes when its page is left still reaches it.
 use crate::{
     app::state::{Place, Ui},

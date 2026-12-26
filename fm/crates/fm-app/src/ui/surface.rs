@@ -68,6 +68,17 @@ pub fn List(#[prop(optional, into)] heading: Option<Signal<String>>, children: C
     }
 }
 
+/// A part of a page under its heading, one after another in the `stack` of the page. The heading also names it for assistive technology.
+#[component]
+pub fn Block(#[prop(into)] heading: Signal<String>, children: Children) -> impl IntoView {
+    view! {
+        <section class="block" aria-label=move || heading.get()>
+            <h3>{move || heading.get()}</h3>
+            {children()}
+        </section>
+    }
+}
+
 /// So many rows of a long list are drawn at once; an old phone takes its time for a thousand.
 pub const ROWS: usize = 60;
 

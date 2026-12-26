@@ -27,6 +27,7 @@ pub enum Kind {
 pub enum Cmd {
     StartLauf,
     People,
+    Join,
     NewGebiet,
     Settings,
     Help,

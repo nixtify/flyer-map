@@ -13,6 +13,7 @@ use crate::{
         search::{self, recent, Cmd, Entry, Fitness, Found, Kind, Target, PER_KIND},
         words,
     },
+    screens::beitreten::can_join,
     text::t,
 };
 use fm_domain::{GebietId, LaufStatus};
@@ -34,6 +35,7 @@ impl PartialEq for Held {
 fn commands(core: Core) -> Vec<Entry> {
     let now = crate::core::now();
     let start = !super::marker::startable(core).is_empty();
+    let join = can_join(core);
     let t = t();
     core.read(|i| {
         let d = &i.device;
@@ -41,6 +43,7 @@ fn commands(core: Core) -> Vec<Entry> {
             (Cmd::StartLauf, start, t.marker_lauf_starten(), t.suche_lauf_starten_auch()),
             (Cmd::People, rights::may_manage_people(d, now), t.allgemein_einladen(), t.suche_einladen_auch()),
             (Cmd::NewGebiet, rights::may_draw(d, now), t.suche_neues_gebiet(), t.suche_neues_gebiet_auch()),
+            (Cmd::Join, join, t.beitreten_titel(), t.suche_beitreten_auch()),
             (Cmd::Settings, true, t.navigation_einstellungen(), t.suche_einstellungen_auch()),
             (Cmd::Help, true, t.navigation_hilfe(), t.suche_hilfe_auch()),
             (Cmd::Gebiete, true, t.navigation_gebiete(), t.suche_gebiete_auch()),

@@ -115,12 +115,15 @@ hilfe-dazuholen = Wie kommt jemand dazu?
 hilfe-dazuholen-antwort = Einladen kann die Leitung, mit einem Link oder QR-Code.
 hilfe-dazuholen-auch = einladen freunde link qr scannen zugang
 hilfe-vorlage = Wie kopiere ich Gebiete?
-hilfe-vorlage-antwort = „Als Vorlage speichern“ in den Einstellungen sichert Gruppen und Gebiete als Datei. In der anderen Aktion nimmst du „Vorlage laden“. Markierungen kommen nicht mit.
+hilfe-vorlage-antwort = „Als Datei speichern“ auf der Seite „Aktion“ sichert Gruppen und Gebiete als Datei. In der anderen Aktion nimmst du „Aus Datei laden“. Markierungen kommen nicht mit.
 hilfe-vorlage-auch = vorlage aktion übertragen datei
 
 hilfe-netz = Was passiert ohne Netz?
 hilfe-netz-antwort = Du arbeitest normal weiter. Alles bleibt auf dem Gerät und wird gesendet, sobald wieder Netz da ist. Melde dich vorher nicht ab, sonst ist es weg.
 hilfe-netz-auch = offline internet empfang funkloch verbindung
+hilfe-melden = Wie melde ich ein Problem?
+hilfe-melden-antwort = Tippe an der Fehlermeldung auf „Melden“ oder in den Einstellungen auf „Problem melden“. Technische Logs gehen mit, du kannst sie vorher ansehen oder weglassen.
+hilfe-melden-auch = fehler bug idee wunsch feedback absturz
 hilfe-updates = Wie bekomme ich Updates?
 hilfe-updates-antwort = Von selbst, wenn gerade niemand arbeitet. Beim Markieren fragt die App vorher. Selbst nachsehen kannst du in den Einstellungen mit „Nach Updates suchen“.
 hilfe-updates-auch = version neu aktualisieren

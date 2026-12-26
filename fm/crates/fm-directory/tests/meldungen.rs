@@ -183,6 +183,28 @@ fn a_day_has_only_so_many_for_a_device_a_person_and_an_aktion() {
 }
 
 #[test]
+fn a_refused_report_does_not_count_against_the_others() {
+    let w = World::new();
+    let (owner, org) = w.organisation("anna");
+    let aktion = w.aktion(&owner, &org);
+    let n = std::cell::Cell::new(0);
+    let send = |cookie: &str| {
+        n.set(n.get() + 1);
+        w.post("/v6/meldungen", report(&format!("m{}", n.get()), &aktion), Some(cookie))
+    };
+    for _ in 0..api::PER_DEVICE {
+        assert_eq!(send(&owner).status, 201);
+    }
+    for _ in 0..api::PER_AKTION {
+        let refused = send(&owner);
+        assert_eq!((refused.status, refused.code()), (429, "rate_limited"), "this device is full");
+    }
+    assert_eq!(count(&w, "quota WHERE key LIKE 'meldung|%' AND used = 5"), 3, "device, person and Aktion");
+    assert_eq!(send(&w.guest(&owner, "member", gruppe(&org, &aktion))).status, 201, "the Aktion is still open");
+    assert_eq!(rows(&w), u64::from(api::PER_DEVICE) + 1);
+}
+
+#[test]
 fn after_ninety_days_it_is_gone() {
     let w = World::new();
     let (owner, org) = w.organisation("anna");
@@ -314,4 +336,22 @@ fn it_was_not_written_later_than_it_came_and_nothing_of_it_is_logged() {
     let audit = w.get(&format!("/v6/audit?org={org}"), &owner).json.to_string();
     let said = w.logs.borrow().join("\n") + &audit;
     assert!(!said.contains("Nordstadt") && !said.contains("events") && !said.contains("/v6/meldungen/m1"), "{said}");
+}
+
+#[test]
+fn once_a_day_all_that_is_over_goes_without_anybody_signing_in() {
+    let w = World::new();
+    let (owner, org) = w.organisation("anna");
+    let aktion = w.aktion(&owner, &org);
+    let now = w.clock.get();
+    for n in 0..1_200 {
+        block_on(table::insert(&w.app.db, &row(format!("old{n}"), &aktion, now - table::KEPT_MS - 1), None)).unwrap();
+    }
+    block_on(table::insert(&w.app.db, &row("new".into(), &aktion, now - table::KEPT_MS), None)).unwrap();
+    block_on(w.app.daily());
+    assert_eq!((rows(&w), count(&w, "meldungen WHERE id = 'new'")), (1, 1));
+    assert!(w.logs.borrow().last().unwrap().contains("\"meldungen\":1200"), "the log says how many, and nothing about them");
+    block_on(w.app.db.batch(&[stmt("DROP TABLE meldungen", params![])])).unwrap();
+    block_on(w.app.daily());
+    assert!(w.errors().last().unwrap().contains("daily"), "and says so when it did not work");
 }

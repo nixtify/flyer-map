@@ -206,24 +206,54 @@ pub fn Menu(open: RwSignal<bool>, items: Vec<MenuItem>, #[prop(default = "top ri
 #[derive(Clone)]
 pub struct Snack {
     pub text: String,
-    pub action: Option<(String, Callback<()>)>,
+    pub action: Option<SnackAction>,
+    /// It tells of something that did not work: that can be reported, when there is nothing else to do about it.
+    pub failed: bool,
+}
+
+type SnackAction = (String, Callback<()>);
+
+/// What a [`Snackbar`] offers where something failed.
+#[derive(Clone, Copy)]
+pub struct OnFailed {
+    pub label: Callback<(), String>,
+    /// Whether it can be done now.
+    pub when: Signal<bool>,
+    /// Given what the message said.
+    pub run: Callback<String>,
 }
 
 impl Snack {
+    /// Something did not work.
     pub fn say(text: impl Into<String>) -> Snack {
-        Snack { text: text.into(), action: None }
+        Snack { text: text.into(), action: None, failed: true }
+    }
+
+    /// Something the person has to know, and no fault.
+    pub fn tell(text: impl Into<String>) -> Snack {
+        Snack { text: text.into(), action: None, failed: false }
+    }
+
+    /// The one thing that can be done about it.
+    pub fn with(text: impl Into<String>, label: impl Into<String>, run: impl Fn() + Send + Sync + 'static) -> Snack {
+        Snack { text: text.into(), action: Some((label.into(), Callback::new(move |()| run()))), failed: false }
     }
 }
 
 /// One line about something that just happened. It leaves by itself after a while, or when it is closed.
 #[component]
-pub fn Snackbar(snack: RwSignal<Option<Snack>>) -> impl IntoView {
+pub fn Snackbar(
+    snack: RwSignal<Option<Snack>>,
+    /// What can be done about something that failed and says nothing itself.
+    #[prop(optional)]
+    on_failed: Option<OnFailed>,
+) -> impl IntoView {
     // the last words stay while it moves out
     let shown = RwSignal::new(None::<Snack>);
     let turn = StoredValue::new(0u32);
     Effect::new(move |_| {
         if let Some(now) = snack.get() {
-            let long = now.action.is_some();
+            let long = now.action.is_some() || now.failed && on_failed.is_some_and(|f| f.when.get_untracked());
             shown.set(Some(now));
             turn.update_value(|t| *t += 1);
             let mine = turn.get_value();
@@ -238,28 +268,27 @@ pub fn Snackbar(snack: RwSignal<Option<Snack>>) -> impl IntoView {
             );
         }
     });
+    let button = move |label: String, run: Box<dyn Fn()>| {
+        let press = move |_| {
+            snack.set(None);
+            run()
+        };
+        view! { <button type="button" class="btn state text" on:click=press>{label}</button> }
+    };
+    let action = move || {
+        let now = shown.get()?;
+        match (now.action, on_failed) {
+            (Some((label, run)), _) => Some(button(label, Box::new(move || run.run(())))),
+            (None, Some(f)) if now.failed && f.when.get_untracked() => Some(button(f.label.run(()), Box::new(move || f.run.run(now.text.clone())))),
+            _ => None,
+        }
+    };
+    let open = move || snack.with(Option::is_some);
     view! {
-        <div class="snackbar" class:open=move || snack.get().is_some() role="status" aria-live="polite">
+        // (closed it is only out of sight: nothing in it can be reached)
+        <div class="snackbar" class:open=open inert=move || !open() role="status" aria-live="polite">
             <span class="grow">{move || shown.get().map(|s| s.text)}</span>
-            {move || {
-                shown
-                    .get()
-                    .and_then(|s| s.action)
-                    .map(|(label, run)| {
-                        view! {
-                            <button
-                                type="button"
-                                class="btn state text"
-                                on:click=move |_| {
-                                    snack.set(None);
-                                    run.run(())
-                                }
-                            >
-                                {label}
-                            </button>
-                        }
-                    })
-            }}
+            {action}
             <IconButton icon=IconName::Close label=t().allgemein_schliessen() on_click=move |()| snack.set(None) />
         </div>
     }

@@ -11,7 +11,7 @@ pub(crate) struct Overlay {
 }
 
 impl Overlay {
-    fn mark(&mut self, blatt: &BlattId, mark: &MarkIn) {
+    pub fn mark(&mut self, blatt: &BlattId, mark: &MarkIn) {
         let held = self.marks.entry(blatt.clone()).or_default();
         if held.get(&mark.key).is_none_or(|old| old.op < mark.op) {
             held.insert(mark.key.clone(), mark.clone());
