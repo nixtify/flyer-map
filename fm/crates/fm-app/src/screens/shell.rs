@@ -117,6 +117,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     if web_sys::window().and_then(|w| w.location().search().ok()).is_some_and(|s| s.contains("diag=1")) {
         ui.show(Place::Diagnose);
     }
+    crate::screens::meldung::asked_for(core, ui);
     // the device's clock: it sends on its beat, and the try-out server stores on its own
     let pulse = set_interval_with_handle(move || core.pulse(), std::time::Duration::from_millis(250)).ok();
     on_cleanup(move || {
@@ -324,7 +325,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 view! { <Sheet open=true title=heading on_close=move |()| ui.close() on_back=move |()| ui.back() side=side end=true>{body}</Sheet> }.into_any()
             }
         }}
-        <Snackbar snack=ui.snack />
+        <Snackbar snack=ui.snack on_failed=crate::screens::meldung::on_failed(core, ui) />
         <Note noted=ui.noted />
         {diag_mode.then(|| view! { <crate::screens::diag::Readout core=core ui=ui /> })}
     }

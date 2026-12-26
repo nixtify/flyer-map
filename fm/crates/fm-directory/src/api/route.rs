@@ -6,19 +6,19 @@ pub enum Part {
     Push,
     Snapshot,
     Marks,
-    Notes,
     Catchup,
     Live,
 }
 
 impl Part {
+    pub const ALL: [Part; 5] = [Part::Push, Part::Snapshot, Part::Marks, Part::Catchup, Part::Live];
+
     /// The path the Akteur itself serves it under (`akteur::serve`; the live channel is the Durable Object's own).
     pub fn internal_path(self) -> &'static str {
         match self {
             Part::Push => "/push",
             Part::Snapshot => "/snapshot",
             Part::Marks => "/marks",
-            Part::Notes => "/notes",
             Part::Catchup => "/catchup",
             Part::Live => "/live",
         }
@@ -95,7 +95,6 @@ pub fn route(path: &str) -> Option<Route> {
         ["aktionen", a, "push"] => Route::Akteur(id(a)?, Part::Push),
         ["aktionen", a, "snapshot"] => Route::Akteur(id(a)?, Part::Snapshot),
         ["aktionen", a, "marks"] => Route::Akteur(id(a)?, Part::Marks),
-        ["aktionen", a, "notes"] => Route::Akteur(id(a)?, Part::Notes),
         ["aktionen", a, "catchup"] => Route::Akteur(id(a)?, Part::Catchup),
         ["aktionen", a, "live"] => Route::Akteur(id(a)?, Part::Live),
         ["invites"] => Route::Invites,
@@ -139,7 +138,6 @@ impl Route {
             Route::Akteur(_, Part::Push) => "/v6/aktionen/:id/push",
             Route::Akteur(_, Part::Snapshot) => "/v6/aktionen/:id/snapshot",
             Route::Akteur(_, Part::Marks) => "/v6/aktionen/:id/marks",
-            Route::Akteur(_, Part::Notes) => "/v6/aktionen/:id/notes",
             Route::Akteur(_, Part::Catchup) => "/v6/aktionen/:id/catchup",
             Route::Akteur(_, Part::Live) => "/v6/aktionen/:id/live",
             Route::Invites => "/v6/invites",
@@ -169,7 +167,7 @@ mod tests {
         assert_eq!(route("/v6/aktionen/a1/live"), Some(Route::Akteur("a1".into(), Part::Live)));
         assert_eq!(route("/v6/devices/"), Some(Route::Devices), "a trailing slash is tolerated");
         assert_eq!(route("/v6/aktionen/a1"), Some(Route::Aktion("a1".into())), "one Aktion (renaming it)");
-        for bad in ["/v5/me", "/v6/", "/v6/nope", "/v6/devices/a b", "/v6/aktionen/a b", "/v6/me/x/y"] {
+        for bad in ["/v5/me", "/v6/", "/v6/nope", "/v6/devices/a b", "/v6/aktionen/a b", "/v6/me/x/y", "/v6/aktionen/a1/notes"] {
             assert_eq!(route(bad), None, "{bad}");
         }
     }

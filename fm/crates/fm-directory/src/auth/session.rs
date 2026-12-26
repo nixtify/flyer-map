@@ -34,7 +34,7 @@ pub fn new(env: &Env, person_id: &str, via: &str, label: &str) -> Opening {
     Opening { insert: sessions::insert_stmt(&session, &token::hash_token(&secret)), session, set_cookie: cookie(&secret, ttl_ms / 1000) }
 }
 
-/// Nothing runs here by the clock: somebody signing in is the moment that comes even when nobody looks at the Meldungen any more.
+/// Somebody signing in takes some old Meldungen along; all of them go once a day (`App::daily`).
 pub async fn opened<D: Db>(db: &D, env: &Env) {
     if let Err(e) = meldungen::sweep(db, env.now()).await {
         // the person is signed in all the same, and the next one tries again

@@ -266,6 +266,10 @@ Gerät (Browser)                                       Cloudflare
   Schnappschuss andere Rechte als der Kanal, verbindet es sich neu. Erst wenn auch der Schnappschuss verweigert wird (auch: abgemeldet), ist der Zugang zu.
   Kommt gar kein Kanal zustande, sagt der Browser nicht, warum; darum fragt das Gerät bei den nächsten Versuchen auch nach dem Schnappschuss.
   Dabei zählt nur, ob er verweigert wird; was das Gerät hält, bleibt.
+- **Wer verbunden ist, wird nachgefragt** (`fm-aktion/src/channel/standing.rs`): Die Nachricht, dass eine Sitzung oder ein Recht endet, trennt sofort.
+  Verlassen darf sich darauf niemand, deshalb fragt der Akteur das Verzeichnis einmal je Minute nach allen Verbundenen (eine Rundreise zu D1), bevor er
+  etwas ausliefert oder annimmt. Wer nicht mehr angemeldet ist oder andere Rechte hat, wird getrennt. Schläft der Akteur, fragt er beim Aufwachen.
+  Antwortet das Verzeichnis nicht, gilt sein letztes Wort höchstens fünf Minuten, danach arbeiten die Geräte ohne Netz weiter.
 - **Verbinden** wird nach jedem Versuch seltener (1 s bis 60 s), bis der Strom wieder läuft, auch wenn der Kanal aufgeht und dann nichts passt.
 - **Limit erreicht**: der Akteur antwortet mit eigenem Grund, die Geräte arbeiten offline weiter und versuchen es in großen Abständen.
 - **Format**: JSON über serde, Protokollversion in jedem Rahmen; neue Felder sind verträglich, weil ein gespeicherter Ausgang auch die nächste
@@ -290,9 +294,10 @@ Gerät (Browser)                                       Cloudflare
 - **Meldungen aus der App** (`fm-directory/src/api/meldungen.rs`): Melden darf, wer die Aktion betreten darf, lesen und abhaken nur, wer sie verwaltet.
   Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB
   (`fm-protocol/src/meldung.rs`, für App und Server). Die Liste beginnt mit dem Offenen, auch wenn es alt ist.
-  Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie,
-  sobald sich jemand anmeldet oder etwas meldet: nach der Uhr läuft hier nichts. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
-  steht in ihnen, welche Person und welche Sitzung an dem Tag gemeldet hat, lesbar nur mit Zugriff auf die Datenbank. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.
+  Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie
+  einmal am Tag nach der Uhr (`App::daily`, Cron in `scripts/fm-edge-deploy.sh`; ein kostenloses Konto hat fünf davon), ein Teil schon, wenn sich jemand
+  anmeldet oder etwas meldet. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
+  steht in ihnen, welche Person und welche Sitzung an dem Tag gemeldet hat, lesbar nur mit Zugriff auf die Datenbank. Die Sicherung von D1 (Time Travel) hält Gelöschtes im kostenlosen Tarif noch sieben Tage. Wer viele Gäste-Zugänge einlöst, kann das Tageslimit einer Aktion aufbrauchen.
 
 ### 4.5 Zwei Links und der Weg zurück
 
@@ -395,6 +400,7 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Anfragen, Worker und Durable Objects | je 100 000 | Sync über den WebSocket (20 Nachrichten zählen als eine Anfrage), App als statische Dateien |
 | Rechenzeit je Anfrage, Worker | 10 ms (Warten zählt nicht) | Ableiten auf dem Gerät, schlanker Rand ohne Engine, wenige Rundreisen zu D1 |
 | Rechenzeit je Anfrage oder Nachricht, Durable Objects | 30 s | kein Engpass |
+| Zeilen gelesen, D1 | 5 Mio. | der Akteur fragt einmal je Minute nach allen Verbundenen (§4.3), nur solange er wach ist; ohne Antwort enden Live-Verbindungen nach fünf Minuten, die Geräte arbeiten offline weiter |
 | Zeilen geschrieben, D1 | 100 000 | keine Schreibzugriffe im Normalbetrieb einer Sitzung |
 | Speicher, D1 | 500 MB je Datenbank | nur kleine Zeilen; allein Logs von Meldungen sind groß und zusammen auf 200 MB begrenzt (§4.4) |
 | Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |
