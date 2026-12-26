@@ -5,11 +5,15 @@ use crate::{
     app::{actions, state::Ui},
     core::Core,
     model::{bilanz, einladen::MANY, lauf, overview, words},
-    screens::{beitreten::teilen::hand_on_lauf, bilanz::moment, gebiet::act},
+    screens::{
+        beitreten::teilen::hand_on_lauf,
+        bilanz::{hold, moment},
+        gebiet::act,
+    },
     text::t,
     ui::*,
 };
-use fm_domain::{Action, BlattId, Body, GebietId, Join, LaufId, LaufStatus};
+use fm_domain::{Action, Body, GebietId, Join, LaufId, LaufStatus};
 use fm_protocol::{Offer, PeopleAsk};
 use fm_rights::{Role, Scope};
 use leptos::prelude::*;
@@ -139,24 +143,9 @@ pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     let id = lauf.clone();
     let info = Memo::new(move |_| seen(core, ui, &id));
     // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
-    let gebiet = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.gebiet.clone())).flatten();
-    if let Some(g) = gebiet {
-        let mine = StoredValue::new(false);
-        let g2 = g.clone();
-        // (the person can stop working there while the page is open: from then on it holds them itself)
-        Effect::new(move |_| {
-            ui.working.track();
-            let own = BlattId::own(&g2);
-            if core.peek(|i| !i.device.opened().contains(&own) && i.device.may_in(Action::Read, &own, crate::core::now())).unwrap_or(false) {
-                core.open(&g2);
-                mine.set_value(true);
-            }
-        });
-        on_cleanup(move || {
-            if mine.get_value() && ui.working.get_untracked().as_ref() != Some(&g) {
-                core.close(&g);
-            }
-        });
+    let blatt = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.clone())).flatten();
+    if let Some(blatt) = blatt {
+        hold(core, ui, blatt);
     }
     let (ending, sharing) = (RwSignal::new(false), RwSignal::new(false));
     let lauf_id = StoredValue::new(lauf.clone());

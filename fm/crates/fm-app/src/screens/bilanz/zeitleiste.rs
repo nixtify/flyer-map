@@ -78,13 +78,18 @@ fn seen(core: Core, blatt: &BlattId, online: bool) -> Option<Seen> {
 }
 
 /// The page holds the marks of the Gebiet while it is open, unless something else holds them anyway or they are not for this person.
-fn hold(core: Core, ui: Ui, blatt: BlattId) {
-    if !core.peek(|i| !i.device.opened().contains(&blatt) && i.device.may_in(Action::Read, &blatt, crate::core::now())).unwrap_or(false) {
-        return;
-    }
-    core.open_blatt(&blatt);
+pub fn hold(core: Core, ui: Ui, blatt: BlattId) {
+    let (own, mine) = (blatt.clone(), StoredValue::new(false));
+    // (the person can stop working there while the page is open: from then on it holds them itself)
+    Effect::new(move |_| {
+        ui.working.track();
+        if core.peek(|i| !i.device.opened().contains(&own) && i.device.may_in(Action::Read, &own, crate::core::now())).unwrap_or(false) {
+            core.open_blatt(&own);
+            mine.set_value(true);
+        }
+    });
     on_cleanup(move || {
-        if ui.working.get_untracked().map(|g| BlattId::own(&g)).as_ref() != Some(&blatt) {
+        if mine.get_value() && ui.working.get_untracked().map(|g| BlattId::own(&g)).as_ref() != Some(&blatt) {
             core.close_blatt(&blatt);
         }
     });

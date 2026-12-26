@@ -10,6 +10,7 @@ pub mod einsatz;
 mod people;
 mod phone;
 mod proof;
+mod tabs;
 mod weather;
 mod wires;
 
