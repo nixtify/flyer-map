@@ -1,7 +1,7 @@
 //! What the lead does with a Lauf as a whole: name it, take it back (and take that back), delete it.
 use super::{
     lauf::{active, find, set},
-    sheet, validate, Judged, J,
+    validate, Judged, No, J,
 };
 use crate::{answer::Reason, blatt::BlattId, event::Event, ids::LaufId, model::Lauf, rights::Ctx, state::Sheets, world::World};
 use fm_rights::Action;
@@ -31,11 +31,13 @@ pub(super) fn rename(world: &World, cx: &Ctx, id: &LaufId, name: Option<&str>) -
     Ok(Judged::one(set(Lauf { name, rev: lauf.rev + 1, ..lauf.clone() })))
 }
 
-/// Its sheet, and those its houses were handed to since. All of them must be held.
+/// Its sheet, and those its houses were handed to since. The server must hold all of them; a device judges ahead with those it has.
 fn sheets_of(lauf: &Lauf, sheets: &impl Sheets) -> J<Vec<BlattId>> {
     let all: Vec<BlattId> = [&lauf.blatt].into_iter().chain(&lauf.auch).cloned().collect();
-    all.iter().try_for_each(|blatt| sheet(sheets, blatt).map(|_| ()))?;
-    Ok(all)
+    match all.iter().find(|blatt| sheets.counts(blatt).is_none()) {
+        Some(blatt) => Err(No::Sheet(blatt.clone())),
+        None => Ok(all),
+    }
 }
 
 /// One word about the Lauf in each sheet it has houses in, however many those are: every copy of the sheet knows what lies beneath its marks.
@@ -51,8 +53,11 @@ pub(super) fn withdraw(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufI
 }
 
 /// What becomes of its marks is part of the command, not read off the Lauf: who deletes it decides that, whatever somebody else switched meanwhile.
-pub(super) fn remove(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufId, gilt: bool) -> J<Judged> {
+pub(super) fn remove(world: &World, sheets: &impl Sheets, cx: &Ctx, id: &LaufId, gilt: bool, ended_at: Option<u64>) -> J<Judged> {
     let lauf = over(world, cx, id)?;
+    if lauf.ended_at != ended_at {
+        return Err(Reason::RevMismatch { current: lauf.rev }.into());
+    }
     let bis = lauf.ended_at.unwrap_or(cx.now);
     let word = |blatt| match gilt {
         true => Event::LaufGilt { blatt, lauf: id.clone(), gilt, rev: lauf.rev + 1 },

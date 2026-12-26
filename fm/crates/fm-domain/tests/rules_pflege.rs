@@ -20,12 +20,12 @@ fn count_again(id: &str) -> Body {
     Body::RunWithdraw { id: l(id), gilt: true }
 }
 /// Deleted, its houses stay.
-fn remove(id: &str) -> Body {
-    Body::RunRemove { id: l(id), gilt: true }
+fn remove(b: &Bench, id: &str) -> Body {
+    Body::RunRemove { id: l(id), gilt: true, ended_at: b.world.laeufe[&l(id)].ended_at }
 }
 /// Deleted with its houses.
-fn drop_all(id: &str) -> Body {
-    Body::RunRemove { id: l(id), gilt: false }
+fn drop_all(b: &Bench, id: &str) -> Body {
+    Body::RunRemove { id: l(id), gilt: false, ended_at: b.world.laeufe[&l(id)].ended_at }
 }
 fn done_in(lauf: &str, n: usize, wall: u64, who: &str) -> Body {
     marks("a1", vec![in_lauf(lauf, mark(house(n), Status::Completed, stamp(wall, who)))])
@@ -91,17 +91,20 @@ fn a_lauf_taken_back_leaves_every_house_as_it_was_and_can_count_again() {
 #[test]
 fn only_the_lead_there_takes_back_or_deletes_and_only_what_is_over() {
     let mut b = two_laeufe();
-    for body in [withdraw("l2"), remove("l2")] {
+    let gone = remove(&b, "l2");
+    for body in [withdraw("l2"), gone] {
         assert_eq!(b.no(&anna(), body.clone()), NOT_ALLOWED);
         assert_ne!(b.no(&ben(), body.clone()), Reason::RunActive);
         assert_ne!(b.no(&guest("gast", &["l2"]), body), Reason::RunActive);
     }
     b.ok(&anna(), run_start("l3", "a1"));
     assert_eq!(b.no(&lead(), withdraw("l3")), Reason::RunActive);
-    assert_eq!(b.no(&lead(), remove("l3")), Reason::RunActive);
+    let gone = remove(&b, "l3");
+    assert_eq!(b.no(&lead(), gone), Reason::RunActive);
     b.ok(&admin(), run_start("l4", "a2"));
     b.ok(&admin(), end("l4"));
-    assert!(matches!(b.no(&lead(), remove("l4")), Reason::Forbidden { .. } | Reason::NotFound));
+    let gone = remove(&b, "l4");
+    assert!(matches!(b.no(&lead(), gone), Reason::Forbidden { .. } | Reason::NotFound));
     b.ok(&admin(), withdraw("l4"));
 }
 
@@ -145,13 +148,15 @@ fn nothing_is_added_to_a_lauf_taken_back_and_nobody_goes_on_with_it() {
 #[test]
 fn deleting_a_lauf_leaves_its_houses_or_takes_them_along() {
     let mut b = two_laeufe();
-    b.ok(&lead(), remove("l1"));
+    let gone = remove(&b, "l1");
+    b.ok(&lead(), gone);
     assert_eq!((completed(&b), b.world.laeufe.len()), (vec![1, 2, 3], 1));
     assert_eq!(b.no(&anna(), run_start("l1", "a1")), Reason::Exists, "its id is not used again");
 
     b.ok(&lead(), withdraw("l2"));
     assert_eq!(completed(&b), [1, 3], "house 1 is done by a Lauf nobody lists any more");
-    b.ok(&lead(), drop_all("l2"));
+    let gone = drop_all(&b, "l2");
+    b.ok(&lead(), gone);
     assert_eq!(completed(&b), [1, 3]);
     assert!(b.world.laeufe.is_empty() && !b.sheet("a1").marks.contains_key(&house(2)), "nothing is kept of it");
     // the phone that was offline all the while
@@ -166,17 +171,32 @@ fn deleting_a_lauf_leaves_its_houses_or_takes_them_along() {
 #[test]
 fn what_becomes_of_the_houses_is_said_with_the_deletion() {
     for back in [false, true] {
-        for (body, left) in [(remove("l2"), vec![1, 2, 3]), (drop_all("l2"), vec![1, 3])] {
+        for (gilt, left) in [(true, vec![1, 2, 3]), (false, vec![1, 3])] {
             let mut b = two_laeufe();
             hand_over(&mut b, &[1]);
             if back {
                 b.ok(&lead(), withdraw("l2"));
             }
+            let body = if gilt { remove(&b, "l2") } else { drop_all(&b, "l2") };
             b.ok(&lead(), body);
             let all: Vec<usize> = (0..9).filter(|n| both(&b, *n) != (false, false)).collect();
             assert_eq!((all, houses_of_l1(&b)), (left.clone(), u32::from(left.len() == 2)), "taken back before: {back}");
         }
     }
+}
+
+/// Deleted from what somebody saw a while ago: in the meantime the others went on with it.
+#[test]
+fn a_lauf_that_went_on_since_is_not_deleted() {
+    let mut b = two_laeufe();
+    let seen = drop_all(&b, "l2");
+    b.ok(&lead(), Body::RunResume { id: l("l2"), at: None });
+    assert_eq!(b.no(&lead(), seen.clone()), Reason::RunActive);
+    b.now = NOW + 60_000;
+    b.ok(&anna(), done_in("l2", 5, NOW + 50_000, "anna"));
+    b.ok(&anna(), end("l2"));
+    assert!(matches!(b.no(&lead(), seen), Reason::RevMismatch { .. }));
+    assert_eq!(completed(&b), [1, 2, 3, 5]);
 }
 fn houses_of_l1(b: &Bench) -> u32 {
     b.world.laeufe[&l("l1")].houses
@@ -187,7 +207,8 @@ fn houses_of_l1(b: &Bench) -> u32 {
 fn what_was_marked_after_the_end_does_not_go_with_the_lauf() {
     let mut b = two_laeufe();
     b.ok(&lead(), withdraw("l2"));
-    b.ok(&lead(), drop_all("l2"));
+    let gone = drop_all(&b, "l2");
+    b.ok(&lead(), gone);
     b.now = NOW + 9_000;
     b.ok(&anna(), done_in("l2", 7, NOW + 5_000, "phone"));
     assert_eq!(completed(&b), [1, 3, 7]);
@@ -209,7 +230,8 @@ fn an_earlier_end_does_not_take_a_mark_out_of_its_lauf() {
     assert_eq!((b.world.laeufe[&l("l1")].ended_at, completed(&b)), (Some(NOW + 40_000), vec![1]));
     b.ok(&lead(), withdraw("l1"));
     assert_eq!(completed(&b), Vec::<usize>::new());
-    b.ok(&lead(), drop_all("l1"));
+    let gone = drop_all(&b, "l1");
+    b.ok(&lead(), gone);
     assert_eq!(completed(&b), Vec::<usize>::new());
     assert!(!b.sheet("a1").marks.contains_key(&house(1)), "nothing is kept of it");
 }
@@ -277,7 +299,8 @@ fn houses_handed_to_another_gebiet_are_taken_back_there_too() {
     b.ok(&lead(), count_again("l2"));
     assert_eq!((both(&b, 2), houses(&b)), ((false, true), (0, 2)));
     b.ok(&lead(), withdraw("l2"));
-    b.ok(&lead(), drop_all("l2"));
+    let gone = drop_all(&b, "l2");
+    b.ok(&lead(), gone);
     assert_eq!(both(&b, 2), (false, false));
     assert!(!b.sheet("a2").marks.contains_key(&house(2)), "nothing is kept of it");
 }
@@ -336,7 +359,8 @@ fn that_a_lauf_is_gone_reaches_who_knew_of_it() {
     let Body::Gebiet { gebiet: a1 } = area("a1", Art::Austeilen, Some("nord"), None, square(0, 0), b.rev("a1")) else { unreachable!() };
     b.ok(&admin(), Body::Gebiet { gebiet: GebietIn { einsammeln: Some(gruppe("nord")), ..a1 } });
     b.ok(&anna(), run_start("l3", "a1!e"));
-    let events = b.run(&lead(), remove("l1")).events;
+    let gone = remove(&b, "l1");
+    let events = b.run(&lead(), gone).events;
     let event = events.iter().find(|e| matches!(e, Event::LaufRemoved { .. })).expect("gone");
     let sees = |who: &Caller| Ctx::new(&b.frame.org, &b.frame.aktion, who, &b.world, b.now, &b.frame.limits).sees(&b.world, event);
     assert!(sees(&admin()) && sees(&lead()) && sees(&anna()) && sees(&ben()), "an ended Lauf is everybody's to see");
@@ -352,5 +376,6 @@ fn a_lauf_is_taken_back_in_a_deleted_gebiet_too() {
     b.ok(&admin(), gone);
     b.ok(&admin(), withdraw("l2"));
     assert_eq!(completed(&b), [1, 3]);
-    b.ok(&admin(), drop_all("l2"));
+    let gone = drop_all(&b, "l2");
+    b.ok(&admin(), gone);
 }

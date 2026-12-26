@@ -448,3 +448,35 @@ fn an_update_loses_no_house_of_a_gebiet_that_is_held() {
         assert_eq!(count(again.world()), None, "and that he left since");
     }
 }
+
+/// Deleted without a network, with the page closed and so its sheet let go: the Lauf stays gone, whatever else is done and even after a restart.
+#[test]
+fn a_lauf_deleted_offline_does_not_come_back() {
+    for gilt in [false, true] {
+        let mut rig = Rig::live(lead());
+        let l1 = LaufId::new("l1");
+        rig.other(&admin(), run_start("l1", "a1"));
+        rig.beat();
+        rig.other(&admin(), Body::RunEnd { id: l1.clone(), at: None });
+        rig.other(&admin(), Body::RunWithdraw { id: l1.clone(), gilt: false });
+        rig.beat();
+        rig.open("a1");
+        rig.drop_connection();
+        let ended_at = rig.device.world().laeufe[&l1].ended_at;
+        let (_, dos) = rig.device.act(Body::RunRemove { id: l1.clone(), gilt, ended_at }, rig.now);
+        rig.run(dos);
+        let dos = rig.device.close(&blatt("a1"));
+        rig.run(dos);
+        let (_, dos) = rig.device.act(run_start("l2", "a1"), rig.now);
+        rig.run(dos);
+        assert!(!rig.device.world().laeufe.contains_key(&l1), "after another change");
+        rig.restart();
+        assert!(!rig.device.world().laeufe.contains_key(&l1), "after a restart");
+        for ms in [60_000, PACE, PACE] {
+            rig.tick(ms);
+            rig.bring();
+            rig.beat();
+        }
+        assert_eq!((rig.device.waiting(), rig.device.world().laeufe.get(&l1)), (0, None), "and on the server");
+    }
+}
