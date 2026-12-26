@@ -147,6 +147,10 @@ fn go(core: Core, ui: Ui, wanted: bool) {
         return;
     }
     ui.arriving.set(None);
+    // it waits no longer: neither does its message, whose button would do nothing now
+    if told && ui.snack.with_untracked(|s| s.as_ref().is_some_and(|s| s.text == t().beitreten_wartet())) {
+        ui.snack.set(None);
+    }
     match step {
         Step::First { code } => {
             actions::leave(core, ui);
