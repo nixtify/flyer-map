@@ -57,6 +57,23 @@ pub struct StoredBase {
     pub tallies: BTreeMap<BlattId, Tally>,
 }
 
+impl StoredBase {
+    /// The copy with only those of its sheets that `keeps` names: what is only looked at in passing is fetched again.
+    pub fn keeping(&self, keeps: impl Fn(&BlattId) -> bool) -> StoredBase {
+        StoredBase {
+            stale: self.stale,
+            sight: self.sight,
+            form: self.form,
+            access: self.access.clone(),
+            cursor: self.cursor,
+            world: self.world.clone(),
+            sheets: self.sheets.iter().filter(|(b, _)| keeps(b)).map(|(b, s)| (b.clone(), s.clone())).collect(),
+            with_notes: self.with_notes.iter().filter(|b| keeps(b)).cloned().collect(),
+            tallies: self.tallies.clone(),
+        }
+    }
+}
+
 /// At most this many answered edits are held back for a stored copy that does not catch up (a device that cannot write its copy at all).
 pub const HOLD_MAX: usize = 1000;
 

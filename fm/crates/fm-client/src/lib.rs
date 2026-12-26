@@ -12,6 +12,7 @@ mod presence;
 mod stored;
 mod sync;
 mod tabs;
+mod turns;
 mod view;
 
 pub use device::{Device, Do, Notice};
