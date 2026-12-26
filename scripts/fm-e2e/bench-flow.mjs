@@ -2444,7 +2444,9 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   const days = await page.locator('.bilanz section').evaluateAll((all) => all.map((s) => [s.querySelector('h3').textContent, s.querySelectorAll('.list-item').length]));
   const dates = days.map(([day]) => { const [d, m] = day.split('.').map(Number); return new Date(new Date().getFullYear() - (m > new Date().getMonth() + 1 ? 1 : 0), m - 1, d).getTime(); });
   ok(days.reduce((n, [, laeufe]) => n + laeufe, 0) === 6 && dates.every((d, i) => i === 0 || d < dates[i - 1]), `bilanz ${persona}: all six ended Läufe by day, the latest first (${days.join(' | ')})`);
-  ok(/Personen? · .*\d+ fertig/.test(await page.locator('.bilanz .list-item').first().textContent()), `bilanz ${persona}: each says how many were out, how long and how many houses (${await page.locator('.bilanz .list-item').first().textContent()})`);
+  // (how many are done in the try-out Aktion is diced: in the small Gebiet „Am Hang“ a Lauf may have done none, and then no number stands there)
+  const said = await page.locator('.bilanz .list-item').allTextContents();
+  ok(said.every((r) => /Personen? · /.test(r)) && said.filter((r) => /\d+ fertig/.test(r)).length >= 5, `bilanz ${persona}: each says how many were out, how long and how many houses (${said.join(' | ')})`);
   await page.locator('.bilanz .list-item').first().click();
   ok(await page.locator('.lauf-sheet').waitFor({ timeout: 4000 }).then(() => true, () => false), `bilanz ${persona}: a tap opens the Lauf`);
   await page.locator('.shell ~ .page').getByRole('button', { name: 'Zurück' }).click();
