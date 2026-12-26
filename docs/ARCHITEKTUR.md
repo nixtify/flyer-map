@@ -196,8 +196,15 @@ Gerät (Browser)                                       Cloudflare
   wird gleich und jedes Mal, wenn die Live-Verbindung aufgeht. Die Id vergibt das Gerät, deshalb kommt nichts doppelt an. Mit geht der Bericht
   dieser Seite und so viel vom aufgehobenen Log, wie in 200 kB passt, das Älteste fällt weg. Wer das Log vorher ansieht, sendet genau dieses.
   `scripts/fm-e2e/meldung-flow.mjs` füllt die App mit erkennbaren Namen, Orten, Codes und Passwörtern und sucht sie im angekommenen Log.
-- **Ein Schreiber je Gerät**: der Stempel enthält die Geräte-Id; zwei Tabs mit derselben Id würden gleiche Stempel für verschiedene
-  Änderungen erzeugen. Eine Sperre dagegen (Web Lock, „hier übernehmen“) ist noch nicht gebaut (`docs/FEATURES.md`, Abschnitt I).
+- **Ein Schreiber je Browser** (`fm-client/src/tabs.rs`, `fm-app/src/core/tabs.rs`): ist die App mehrfach offen, führt ein Tab. Nur er sendet und nur er
+  schreibt Ausgang und Kopie; welcher es ist, regelt ein Web Lock, den der Browser beim Schließen sofort weitergibt. Die anderen hören den Server über
+  einen eigenen Kanal, zeigen den Ausgang des führenden Tabs und legen ihm ihre Änderungen als Zettel in `localStorage`. Er nimmt sie in den Ausgang,
+  speichert ihn und räumt den Zettel weg. Es führt der Tab, den die Person sieht: Browser
+  lassen einen verdeckten nur einmal je Minute laufen. Er übernimmt, sobald der führende sagt, dass er verdeckt ist oder nicht mehr senden kann, oder
+  einen Zettel 1,5 s liegen lässt.
+  Mit welchem Lauf die Person unterwegs ist, hält jeder Tab für sich. Ein neuer Start macht mit dem des Tabs weiter, in
+  dem die Person zuletzt losgegangen ist, markiert oder eine Notiz geschrieben hat; ein Tab, in dem niemand etwas tut, ändert daran nichts.
+  Jeder Tab hat bei jedem Start einen eigenen Namen in seinen Stempeln. Ohne Web Locks (alte Browser) führt jeder Tab für sich.
 - Abmelden löscht alles, was die Person auf dem Gerät hält, außer den Kartenstücken; Ungesendetes wird vorher genannt.
 
 ### 4.3 Der Weg zum Server

@@ -2,7 +2,8 @@
 # Runs on every push to `main` (every merged pull request), or by hand. It uses its own secret FM8_CLOUDFLARE_API_TOKEN (an
 # API token of the owner's Cloudflare account: Workers Scripts, D1, Workers KV Storage edit); the secrets of production and version 7 are never read here.
 # The two secrets of the Worker (SEAL_KEY, SETUP_KEY_SHA256) are not set here: the setup key must not pass through a runner or a log. They are
-# set once from where the key is kept (SECRETS=only scripts/fm-edge-deploy.sh).
+# set once by hand in the Cloudflare dashboard, as the app itself shows on its first start, or from where the key is kept (SECRETS=only
+# scripts/fm-edge-deploy.sh).
 name: Ausliefern
 
 on:
