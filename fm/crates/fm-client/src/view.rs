@@ -6,7 +6,7 @@ use crate::{
 use fm_domain::{BlattId, GebietId, Key, Mark, NoteId, Notiz, Sheet, Status, Tally, World};
 use fm_protocol::Online;
 use fm_rights::{Action, Capability};
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 impl Device {
     /// The Lauf the person is out with on this device, while it is under way.
@@ -118,7 +118,7 @@ impl Device {
 
     /// The marks and notes of an opened sheet with the pending edits laid over them; `None` while the sheet is not held.
     pub fn sheet(&self, blatt: &BlattId) -> Option<Sheet> {
-        let mut sheet = self.base.sheets.get(blatt)?.clone();
+        let mut sheet = self.held(blatt)?.into_owned();
         let by = &self.me.principal;
         for mark in self.overlay.marks.get(blatt).into_iter().flat_map(|m| m.values()) {
             sheet.put_mark(&mark.key, Mark { status: mark.status, op: mark.op.clone(), by: by.clone(), lauf: mark.lauf.clone(), removed: false });
@@ -129,7 +129,7 @@ impl Device {
 
     /// The notes of an opened sheet, those of this device that wait among them (without a copy of its many marks); `None` while it is not held.
     pub fn notes(&self, blatt: &BlattId) -> Option<BTreeMap<NoteId, Notiz>> {
-        let mut only = Sheet { notes: self.base.sheets.get(blatt)?.notes.clone(), ..Sheet::default() };
+        let mut only = Sheet { notes: self.held(blatt)?.notes.clone(), ..Sheet::default() };
         self.lay_notes(blatt, &mut only);
         Some(only.notes)
     }
@@ -153,9 +153,15 @@ impl Device {
         }
     }
 
-    /// Is the sheet here (opened, and brought by the server)?
+    /// An opened sheet without the pending edits. In a Gebiet just drawn on this device, which the server does not know yet, there is nothing.
+    fn held(&self, blatt: &BlattId) -> Option<Cow<'_, Sheet>> {
+        let begins = || self.opening.contains_key(blatt) && self.is_new(&blatt.gebiet);
+        self.base.sheets.get(blatt).map(Cow::Borrowed).or_else(|| begins().then(Cow::default))
+    }
+
+    /// Is the sheet here (opened, and brought by the server or just begun on this device)?
     pub fn holds_sheet(&self, blatt: &BlattId) -> bool {
-        self.base.sheets.contains_key(blatt)
+        self.held(blatt).is_some()
     }
 
     /// Is there a mark of this device on it that the copy does not hold yet?
@@ -171,7 +177,7 @@ impl Device {
     /// How far a Gebiet is in one task: counted from its sheet when that is held (pending edits included), else as the server last said. `None`: the
     /// server said nothing of it, because it is not for the person to know.
     pub fn known_tally(&self, blatt: &BlattId) -> Option<Tally> {
-        let Some(sheet) = self.base.sheets.get(blatt) else { return self.base.tallies.get(blatt).copied() };
+        let Some(sheet) = self.held(blatt) else { return self.base.tallies.get(blatt).copied() };
         Some(sheet.tally_with(self.overlay.marks.get(blatt).into_iter().flat_map(|m| m.values()).map(|m| (&m.key, &m.op, m.status))))
     }
 

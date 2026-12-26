@@ -555,7 +555,6 @@ await until('the map of the Grenzhof', async () => {
 }, 60000);
 ok(silent === 1 && asked.length > askedBefore + 1, `a server that falls silent is waited for once (${silent}), the map source gives every cell`);
 await lea.context.unroute(/\/v7\/karte\/s\//);
-await lea.context.unroute(/\/api\/interpreter/);
 // and what pinned it is at the server: nothing of hers waits in this Aktion
 const waitingOf = () => lea.page.evaluate((a) => {
   const k = Object.keys(localStorage).find((x) => x.startsWith('fm7/out/') && x.endsWith(`/${a}`));
@@ -571,6 +570,45 @@ if (waits.marks + waits.notes + waits.queue.length + waits.inflight.length + wai
   console.log('her sync:', JSON.stringify(told.probes?.sync), JSON.stringify(waits.what));
 }
 ok(waits.marks + waits.notes + waits.queue.length + waits.inflight.length + waits.settling === 0, `the map pinned is at the server, nothing of hers waits (${JSON.stringify(waits)})`);
+
+// a Gebiet drawn here and worked in at once, before the server has it: what is marked stays to be seen when the server has confirmed it
+// (drawn north of the others, where the made-up place has houses too)
+const [south, north, west] = [Math.min(...PIECE.ring.map((p) => p[1])), Math.max(...PIECE.ring.map((p) => p[1])), Math.min(...PIECE.ring.map((p) => p[0]))];
+if (await lea.page.getByRole('button', { name: 'Fertig' }).isVisible()) await lea.page.getByRole('button', { name: 'Fertig' }).click();
+await lea.page.evaluate((c) => window.__fmMap.jumpTo({ center: c, zoom: 17 }), [west, north + 2 * (north - south)]);
+await sleep(800);
+await lea.page.getByRole('button', { name: 'Markieren' }).click();
+await lea.page.locator('.marker-card').getByRole('button', { name: 'Neues Gebiet zeichnen' }).click();
+await lea.page.waitForSelector('.bench');
+const sheet = await lea.page.evaluate(() => { const c = window.__fmMap.getContainer().getBoundingClientRect(); return [c.x + c.width / 2, c.y + c.height / 2]; });
+for (const [dx, dy] of [[-160, -160], [160, -160], [160, 160], [-160, 160]]) { await lea.page.mouse.click(sheet[0] + dx, sheet[1] + dy); await sleep(150); }
+await lea.page.getByRole('button', { name: 'Fertig' }).click();
+await lea.page.getByLabel('Name des Gebiets').fill('Gezeichnet');
+await lea.page.getByRole('region', { name: 'Neues Gebiet' }).getByRole('button', { name: 'Speichern' }).click();
+await lea.page.waitForFunction(() => /Gebiet angelegt( ·|,)/.test(document.querySelector('.note.open, .bench-flash.quiet')?.textContent ?? ''), null, { timeout: 30000 });
+await lea.page.waitForFunction(() => window.__field.all('houses').length > 3, null, { timeout: 15000 });
+await sleep(800);
+const drawn = await lea.page.evaluate(() => {
+  const m = window.__fmMap; const c = m.getContainer().getBoundingClientRect();
+  return window.__field.all('houses').filter((f) => !f.s).map((f) => {
+    const r = f.geometry.coordinates[0]; const p = m.project([(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]);
+    return { key: f.key, x: c.x + p.x, y: c.y + p.y };
+  // (only one that nothing lies on: a tap there reaches the map)
+  }).filter((h) => document.elementFromPoint(h.x, h.y)?.tagName === 'CANVAS').slice(0, 2);
+});
+ok(drawn.length === 2, `two open houses in the drawn Gebiet (${drawn.length})`);
+for (const h of drawn) {
+  await lea.page.mouse.click(h.x, h.y);
+  await lea.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, h.key);
+}
+await until('the drawn Gebiet and its marks to be sent', async () => { const w = await waitingOf(); return w.marks + w.notes + w.queue.length + w.inflight.length + w.settling === 0; }, 30000);
+// two beats of 4 s more
+await sleep(9000);
+const states = await Promise.all(drawn.map((h) => houseState(lea.page, h.key)));
+ok(states.every((s) => s === 1), `marked in a Gebiet just drawn, and still to be seen once the server has it (${states})`);
+await lea.page.getByRole('button', { name: 'Fertig' }).click();
+await lea.page.locator('.bench').waitFor({ state: 'detached' });
+await lea.context.unroute(/\/api\/interpreter/);
 
 // 5. a passkey: added on the desktop, then signing in without a password
 const cdp = await lea.context.newCDPSession(lea.page);
