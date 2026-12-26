@@ -251,7 +251,6 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     // again, and with it nobody takes a second place
     let wanted = invitation.grant_for(now);
     if let Some(e) = existing.filter(|e| holds(&e.access, now, &wanted)) {
-        brake::succeeded(c.db, c.env, &keys).await?;
         return Ok(Response::json(200, &redeemed(c, &row, (&e.person, &e.session), None).await?));
     }
     // it is worth what its maker may hand out now: somebody whose rights ended has no way back in, nor for others, through a link of theirs
@@ -260,7 +259,6 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let grant = grant.map_err(|failure| if failure.code == Code::Unavailable { failure } else { invalid() })?;
     // once more with what it really gives: a maker whose own right ends cuts it short, and that is what was given the first time
     if let Some(e) = existing.filter(|e| holds(&e.access, now, &grant)) {
-        brake::succeeded(c.db, c.env, &keys).await?;
         return Ok(Response::json(200, &redeemed(c, &row, (&e.person, &e.session), None).await?));
     }
     if !invites::take_place(c.db, &row.id, now).await? {
