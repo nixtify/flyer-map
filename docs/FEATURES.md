@@ -129,7 +129,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.
 - W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig: melden mit einem Satz, Logs vorher ansehen
-  oder weglassen, ohne Netz warten lassen, Liste für die Leitung (Offenes zuerst) mit Suche und Abhaken. Es fehlt: „Melden“ direkt an jeder Fehlermeldung.
+  oder weglassen, ohne Netz warten lassen, Liste für die Leitung (Offenes zuerst) mit Suche und Abhaken. An jeder Fehlermeldung
+  in einer Aktion steht „Melden“ und nimmt ihre Worte mit, nach einem Absturz auch. Vor dem Beitreten geht es nicht, dort gibt es noch keine Leitung.
 - W11 Statistik: Fortschritt aller Gebiete mit ihren beendeten Läufen, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung (Personenstunden, Häuser je
   Personenstunde je Gruppe und Gebiet, Personen je Lauf), CSV. Gerechnet wird in `fm-bilanz`. Beendete Läufe bleiben für immer im Schnappschuss.
   Läuft ein Einsammel-Lauf 12 Stunden ohne Pause, gilt er als vergessen: seine Häuser zählen, seine Zeit nicht. Ein als fertig gemeldetes Gebiet steht bei
