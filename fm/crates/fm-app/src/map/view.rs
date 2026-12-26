@@ -312,13 +312,6 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         }
     });
 
-    // one finger draws with Wischen and Lasso; otherwise it moves the map
-    Effect::new(move |_| {
-        epoch.track();
-        let pan = !ui.hand().strokes() || ui.drawing.with(Option::is_some);
-        with(|h| bridge::drag_pan(&h.map, pan));
-    });
-
     Effect::new(move |_| {
         epoch.track();
         let Some(cam) = ui.camera.get() else { return };

@@ -21,7 +21,7 @@ export function readField() {
   const ends = (f) => [f.geometry.coordinates[0], f.geometry.coordinates.at(-1)];
   window.__field = {
     key: (id) => id % PER_GEBIET,
-    all: (kind) => all(kind).map((f) => ({ key: f.key, geometry: f.geometry, ...of(kind, f) })),
+    all: (kind) => all(kind).map((f) => ({ key: f.key, id: f.id, geometry: f.geometry, ...of(kind, f) })),
     /** Status `s` and the flags `sel`, `hint`, `note`; nothing when it is not in the tiles on screen. */
     state: (kind, key) => { const f = all(kind).find((f) => f.key === key); return f ? of(kind, f) : {}; },
     /** The street between two crossings a piece (by its number on the map) is part of: on from both its ends while just one other goes on. */

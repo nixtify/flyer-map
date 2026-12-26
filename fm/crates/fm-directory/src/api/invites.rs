@@ -1,5 +1,5 @@
 //! Invitations: handing them out, listing and withdrawing them, and redeeming one (the way guests and new members come in).
-use super::{akteur, opt_capabilities, opt_int, opt_text, Ctx};
+use super::{akteur, opt_capabilities, opt_int, opt_text, Ctx, Json};
 use crate::directory::audit::Event;
 use crate::{
     akteur::Akteure,
@@ -47,6 +47,17 @@ pub(super) async fn handed_out<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, g
     Ok(given)
 }
 
+/// What an invitation without a name of its own is called.
+const UNNAMED: &str = "Einladung";
+
+/// The name the body gives an invitation. An empty one is an answer too: it has none. `None`: nothing is said of it.
+fn label_in(body: &Json) -> Done<Option<String>> {
+    if body.get("label").and_then(Value::as_str).is_some_and(|l| l.trim().is_empty()) {
+        return Ok(Some(UNNAMED.into()));
+    }
+    Ok(opt_text(body, "label", 60)?.map(|l| clean_name(&l, UNNAMED)))
+}
+
 /// `POST /v6/invites` `{role, scope, plus?, minus?, label?, max_uses?, valid_hours?, grant_hours?}`. The code is in the answer, once.
 pub async fn create<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let me = c.me()?;
@@ -72,7 +83,7 @@ pub async fn create<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     let max_uses = opt_int(&body, "max_uses", 1, 100_000)?.map_or(1, |n| n as u32);
     let valid_ms = opt_int(&body, "valid_hours", 1, 24 * 365)?.unwrap_or(72) * 3_600_000;
     let code = invite::new_code(&c.env.bytes::<{ invite::CODE_LEN }>());
-    let label = clean_name(&opt_text(&body, "label", 60)?.unwrap_or_default(), "Einladung");
+    let label = label_in(&body)?.unwrap_or_else(|| UNNAMED.into());
     let row = InviteRow { grant_ttl_ms: ttl_ms, ..new_row(c, me, &grant, &code, label, max_uses, now + valid_ms) };
     c.db.batch(&[invites::insert_stmt(&row), audit::record_stmt(now, &made(me, &row))]).await?;
     Ok(Response::json(201, &json!({ "invite": public(&row), "code": invite::display(&code), "link": format!("/beitreten/{code}") })))
@@ -173,10 +184,7 @@ pub async fn change<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
     if row.revoked_at.is_some() {
         return Err(fail(Code::NotFound, "not found"));
     }
-    let label = match opt_text(&body, "label", 60)? {
-        Some(l) => clean_name(&l, "Einladung"),
-        None => row.label.clone(),
-    };
+    let label = label_in(&body)?.unwrap_or_else(|| row.label.clone());
     let not_after = match opt_int(&body, "valid_hours", 1, 24 * 365)? {
         Some(h) => Some(c.now() + h * 3_600_000),
         None => row.not_after,

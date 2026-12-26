@@ -41,12 +41,9 @@ extern "C" {
     pub fn unproject(map: &MlMap, x: f64, y: f64) -> Float64Array;
     pub fn project(map: &MlMap, lng: f64, lat: f64) -> Float64Array;
     pub fn view(map: &MlMap) -> Float64Array;
-    /// Does the mouse move the map?
-    #[wasm_bindgen(js_name = dragPan)]
-    pub fn drag_pan(map: &MlMap, on: bool);
-    /// Does one finger move the map? (Two always do.)
-    #[wasm_bindgen(js_name = fingerPan)]
-    pub fn finger_pan(map: &MlMap, on: bool);
+    /// Does one finger or the mouse move the map? (Two fingers always do.)
+    #[wasm_bindgen(js_name = oneMoves)]
+    pub fn one_moves(map: &MlMap, on: bool);
 
     #[wasm_bindgen(js_name = zoomBy)]
     pub fn zoom_by(map: &MlMap, delta: f64);
