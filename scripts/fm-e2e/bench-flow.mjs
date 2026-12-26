@@ -1491,7 +1491,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await part('Personen');
   await page.locator('ul[aria-label="Personen"] .list-item', { hasText: 'Mio Demir' }).click();
   await page.getByRole('button', { name: 'Person entfernen' }).click();
-  ok(/endet sofort/.test(await page.locator('.shell ~ .page .stack, .page .stack').last().textContent()), 'gruppe: before somebody goes it says what that means');
+  ok(/Mio Demir.*endet sofort/.test(await page.locator('.shell ~ .page .stack, .page .stack').last().textContent()), 'gruppe: before somebody goes it says what that means');
   await page.locator('.acts').last().getByRole('button', { name: 'Person entfernen' }).click();
   await page.waitForTimeout(500);
   ok(await page.locator('ul[aria-label="Personen"] .list-item', { hasText: 'Mio Demir' }).count() === 0, 'gruppe: somebody removed is not listed any more');

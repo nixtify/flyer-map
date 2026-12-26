@@ -121,7 +121,11 @@ pub fn Entfernen(seite: Seite, who: String) -> impl IntoView {
     let who = StoredValue::new(who);
     let busy = RwSignal::new(false);
     let grants = Memo::new(move |_| who.with_value(|w| theirs(seite, w)));
-    let name = untrack(|| seite.members()).into_iter().find(|p| who.with_value(|w| *w == p.principal)).map(|p| p.name).unwrap_or_default();
+    // (known once the people are, and still said while they go)
+    let name = Memo::new(move |was: Option<&String>| {
+        let there = seite.members().into_iter().find(|p| who.with_value(|w| *w == p.principal)).map(|p| p.name);
+        there.or_else(|| was.cloned()).unwrap_or_default()
+    });
     let remove = move || {
         busy.set(true);
         let asks = grants.get_untracked().into_iter().map(|grant| PeopleAsk::Revoke { principal: who.get_value(), grant }).collect();
@@ -144,7 +148,7 @@ pub fn Entfernen(seite: Seite, who: String) -> impl IntoView {
     view! {
         <div class="stack">
             <ul class="list">
-                <Row headline=name lead=Lead::Icon(IconName::Users) />
+                <Row headline=Signal::derive(move || name.get()) lead=Lead::Icon(IconName::Users) />
                 <Row headline=t().gruppe_zugang_endet() lead=Lead::Icon(IconName::Lock) />
             </ul>
         </div>
