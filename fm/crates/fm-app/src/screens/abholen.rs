@@ -3,11 +3,7 @@
 use crate::{
     app::state::{Place, Ui},
     core::Core,
-    model::{
-        overview::{self, Progress},
-        search::natural,
-        words,
-    },
+    model::{overview, search::natural, words},
     text::t,
     ui::*,
 };
@@ -38,7 +34,7 @@ fn parts(core: Core, main: &GebietId) -> Vec<(GebietId, String, String, u32)> {
                         Some(Sammelstand::Fertig) => t().einsammeln_fertig(),
                         Some(Sammelstand::Frei) | None => t().einsammeln_frei(),
                     };
-                    let p = Progress::of(&i.device.tally(&BlattId::own(&g.id)), overview::houses(g)).percent();
+                    let p = overview::progress(&i.device, g).unwrap_or_default().percent();
                     (g.id.clone(), g.name.clone(), who.to_string(), p)
                 })
                 .collect()

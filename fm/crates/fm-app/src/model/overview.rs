@@ -4,6 +4,13 @@ pub use fm_bilanz::{houses, Progress};
 use fm_domain::{Art, BlattId, Gebiet, GebietId, Lauf, LaufStatus, World};
 use fm_rights::Role;
 
+/// How far a Gebiet is, for the lists and the map alike. `None` when this device cannot know: no map counted its houses yet, or the server
+/// did not say.
+pub fn progress(device: &fm_client::Device, g: &Gebiet) -> Option<Progress> {
+    let houses = Some(houses(g)).filter(|n| *n > 0)?;
+    Some(Progress::of(&device.known_tally(&BlattId::own(&g.id))?, houses))
+}
+
 /// The line under a Gebiet's name: its Gruppe (or what kind it is) and its size.
 pub fn gebiet_line(world: &World, g: &Gebiet, houses: u32) -> String {
     let owner = match (g.art, g.gruppe.as_ref().and_then(|id| world.gruppe(id)), g.parent.as_ref().and_then(|p| world.gebiet(p))) {
