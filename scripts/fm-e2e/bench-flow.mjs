@@ -2318,6 +2318,16 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     await page.locator('.zeit-plus').first().waitFor();
     const points = await page.locator('.zeit').allTextContents();
     ok(points.length === 2 && /als Ganzes fertig gemeldet.*\+100 %/.test(points[0]) && /nicht beendet/.test(points[1]), `bilanz: its timeline says both (${points.join(' | ')})`);
+    // every other place says the same, such as its own page
+    await home(page);
+    await page.locator('.top .searchbar input').click();
+    await page.locator('.start-place', { hasText: 'Gebiete' }).click();
+    await page.locator('.page .list-item', { hasText: 'Ost 2' }).first().click();
+    await page.locator('.gebiet-sheet').waitFor();
+    // (its houses may still be put together)
+    await page.locator('.gebiet-sheet .title.tabular', { hasText: /^100 %$/ }).waitFor({ timeout: 8000 }).catch(() => {});
+    const whole = await page.locator('.gebiet-sheet .title.tabular').textContent();
+    ok(/^100 %$/.test(whole), `bilanz: the page of a Gebiet said to be done as a whole says 100 % (${whole})`);
   }
   ok(errors.length === 0, `bilanz ${persona}: no errors: ${errors.join(' | ')}`);
   await context.close();

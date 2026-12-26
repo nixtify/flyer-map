@@ -57,7 +57,7 @@ fn seen(core: Core, ui: Ui, g: &GebietId) -> Option<Seen> {
             line: overview::gebiet_line(world, gebiet, houses),
             art: gebiet.art,
             rev: gebiet.rev,
-            progress: Progress::of(&i.device.tally(&BlattId::own(g)), houses),
+            progress: overview::counted(&i.device, &BlattId::own(g), houses).unwrap_or(Progress { houses, ..Progress::default() }),
             joins: {
                 let mine = i.device.lauf().filter(|l| world.laeufe.get(*l).is_some_and(|x| x.blatt == BlattId::own(g)));
                 mine.or(run.as_ref().map(|r| &r.0)).filter(|l| i.device.may_join(l, now)).cloned()
