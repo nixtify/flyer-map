@@ -178,6 +178,7 @@ fn all() -> Vec<Topic> {
         topic!(Leading, Led, hilfe_dazuholen, hilfe_dazuholen_antwort, hilfe_dazuholen_auch),
         topic!(Leading, Manages, hilfe_vorlage, hilfe_vorlage_antwort, hilfe_vorlage_auch),
         topic!(App, Remote, hilfe_netz, hilfe_netz_antwort, hilfe_netz_auch),
+        topic!(App, Remote, hilfe_melden, hilfe_melden_antwort, hilfe_melden_auch),
         topic!(App, Remote, hilfe_updates, hilfe_updates_antwort, hilfe_updates_auch),
         topic!(App, Anyone, hilfe_aussehen, hilfe_aussehen_antwort, hilfe_aussehen_auch),
         topic!(App, Remote, hilfe_abmelden, hilfe_abmelden_antwort, hilfe_abmelden_auch),

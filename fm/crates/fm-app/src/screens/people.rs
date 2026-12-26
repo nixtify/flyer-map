@@ -74,10 +74,10 @@ pub(crate) fn ask(core: Core, ui: Ui, list: RwSignal<Vec<Person>>, invites: RwSi
     }
 }
 
-/// The marks of every Gebiet the person may see, held while the team page is open (for what the team did, P7); those not worked in are let
-/// go again when it closes.
-fn hold_all(core: Core, ui: Ui) {
-    let ids: Vec<fm_domain::GebietId> = core
+/// The marks of every Gebiet the person may see, held while the team page is open (for what the team did, P7); let go
+/// again when it closes.
+fn hold_all(core: Core) {
+    let all: Vec<BlattId> = core
         .peek(|i| {
             let now = crate::core::now();
             i.device
@@ -85,21 +85,12 @@ fn hold_all(core: Core, ui: Ui) {
                 .gebiete
                 .values()
                 .filter(|h| !h.deleted && i.device.may(fm_domain::Action::Read, &h.value.id, now))
-                .map(|h| h.value.id.clone())
+                .map(|h| BlattId::own(&h.value.id))
                 .collect()
         })
         .unwrap_or_default();
-    let fresh: Vec<_> = ids.into_iter().filter(|g| !core.peek(|i| i.device.opened().contains(&BlattId::own(g))).unwrap_or(true)).collect();
-    for g in &fresh {
-        core.open(g);
-    }
-    on_cleanup(move || {
-        for g in &fresh {
-            if ui.working.get_untracked().as_ref() != Some(g) {
-                core.close(g);
-            }
-        }
-    });
+    core.look_at(&all, &[]);
+    on_cleanup(move || core.look_at(&[], &all));
 }
 
 /// What the team did today, from the marks held (P7): per person, and the latest changes.
@@ -119,7 +110,7 @@ pub fn People(core: Core, ui: Ui) -> impl IntoView {
     let list = RwSignal::new(Vec::<Person>::new());
     let invites = RwSignal::new(Vec::new());
     follow(core, list, invites);
-    hold_all(core, ui);
+    hold_all(core);
     let today = Memo::new(move |_| activity(core));
     let online = Memo::new(move |_| core.read(|i| i.device.online().iter().map(|o| o.principal.clone()).collect::<Vec<_>>()).unwrap_or_default());
     let me = core.peek(|i| i.device.me().principal.clone()).unwrap_or_default();

@@ -65,10 +65,9 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
         Some(there) if there.aktion_id == row.aktion_id => {}
         Some(_) => return Err(fail(Code::Conflict, "this id is taken")),
         None => {
-            for (whose, most) in [(&me.session.id, PER_DEVICE), (&me.person.id, PER_PERSON), (&row.aktion_id, PER_AKTION)] {
-                if !quota::take(c.db, &format!("{}|{whose}", meldungen::COUNTED), most, now).await? {
-                    return Err(fail(Code::RateLimited, "enough reports for today"));
-                }
+            let [device, person, aktion] = [&me.session.id, &me.person.id, &row.aktion_id].map(|whose| format!("{}|{whose}", meldungen::COUNTED));
+            if !quota::take_all(c.db, &[(&device, PER_DEVICE), (&person, PER_PERSON), (&aktion, PER_AKTION)], now).await? {
+                return Err(fail(Code::RateLimited, "enough reports for today"));
             }
             meldungen::insert(c.db, &row, log.as_deref()).await?;
         }

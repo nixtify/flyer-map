@@ -292,7 +292,7 @@ pub fn Gallery() -> impl IntoView {
                     <Button
                         label="Snackbar"
                         tone=Tone::Tonal
-                        on_click=move |()| snack.set(Some(Snack { text: "12 Häuser als erledigt markiert".into(), action: Some(("Zurück".into(), Callback::new(move |()| say("Zurückgenommen")))) }))
+                        on_click=move |()| snack.set(Some(Snack::with("12 Häuser als erledigt markiert", "Zurück", move || say("Zurückgenommen"))))
                     />
                 </div>
             </Part>

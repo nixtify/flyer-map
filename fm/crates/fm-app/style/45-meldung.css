@@ -22,12 +22,9 @@
 .meldungen.wide > * { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 1rem; }
 /* the strip under the actions (24-page.css) stands under the one chosen, the list goes down to the edge */
 .sheet.side:has(.meldungen.wide) .sheet-body::after { display: none; }
-.meldungen-one:has(.acts) { display: flex; flex-direction: column; padding-bottom: 0; }
+.meldungen.wide > .meldungen-one { margin-inline: -1rem; padding-inline: 1rem; }
+.meldungen-one:has(.acts) { display: flex; flex-direction: column; }
 .meldungen-one:has(.acts) > * { flex: none; }
-.meldungen-one:has(.acts)::after {
-  content: ""; flex: none; position: sticky; z-index: 1; bottom: 0; height: calc(var(--safe-bottom) + 4rem); margin-top: 1.5rem;
-  background: var(--sheet-bg); box-shadow: 0 -0.5rem 1rem 0.5rem var(--sheet-bg);
-}
 /* (the search keeps its height however long the list is) */
 .meldungen.wide > .meldungen-list > * { flex: none; }
 .meldungen-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }

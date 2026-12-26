@@ -1,5 +1,5 @@
 //! Opening an Aktion of the real server, and the ways the network host reaches the device and what it keeps.
-use super::{directory, now, remote, store, Core, Heard, Inner, Server, INNER};
+use super::{directory, now, remote, store, Core, Heard, Inner, Server, INNER, KEPT};
 use fm_client::{Device, Do};
 use leptos::prelude::*;
 use std::{cell::Cell, collections::HashMap};
@@ -48,10 +48,12 @@ impl Core {
                     grounds: HashMap::new(),
                     grounding: Default::default(),
                     unusable: HashMap::new(),
+                    holds: Default::default(),
                     next_beat: at,
                     minute: at / super::MINUTE_MS,
                 })
             });
+            KEPT.set(Some(true));
             self.persona.set(None);
             self.running.set(true);
             self.pulse();
