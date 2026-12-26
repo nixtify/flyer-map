@@ -10,7 +10,7 @@ use crate::{
     aktion::{Aktion, Read},
     journal::Journal,
 };
-use fm_domain::{BlattId, Caller, LaufId, Reason, Tally};
+use fm_domain::{BlattId, Caller, Event, LaufId, Reason, Tally};
 use fm_protocol::{Catchup, ClientFrame, ClientMsg, Online, ProtocolError, ServerMsg, You, MAX_COMMANDS, MAX_PAGE_ENTRIES, SIGHT};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -266,7 +266,7 @@ impl Channel {
         }
         let from = done.entries.first().map_or(done.head, |e| e.seq - 1);
         // (of a Gebiet that is new too: that nothing is done there yet is something to be told)
-        let drawn = done.entries.iter().filter_map(|e| if let fm_domain::Event::GebietSet { gebiet, .. } = &e.event { Some(gebiet) } else { None });
+        let drawn = done.entries.iter().filter_map(|e| if let Event::GebietSet { gebiet, .. } = &e.event { Some(gebiet) } else { None });
         let mut touched: BTreeSet<BlattId> = done.entries.iter().filter_map(|e| e.event.sheet()).cloned().collect();
         touched.extend(drawn.flat_map(|g| g.blaetter()).map(|(_, blatt)| blatt));
         let tallies: BTreeMap<BlattId, Tally> = touched.into_iter().map(|g| (g.clone(), aktion.tally(&g))).collect();
@@ -287,6 +287,14 @@ impl Channel {
                 out.push(Out::Send(*id, ServerMsg::Resync { head: done.head, floor: aktion.floor() }));
                 continue;
             }
+            // it hears of these as they begin and end: that is no change of sight it would have to start over for, now or later
+            for entry in &done.entries {
+                match &entry.event {
+                    Event::GebietSet { gebiet, .. } if gebiet.rev == 1 && cx.knows(gebiet) => conn.sight.extend(Aktion::<J>::sight_of(&cx, gebiet)),
+                    Event::GebietRemoved { id, .. } => conn.sight.retain(|blatt, _| blatt.gebiet != *id),
+                    _ => {}
+                }
+            }
             let entries: Vec<_> = done.entries.iter().filter_map(|e| cx.told(aktion.world(), e)).collect();
             if !done.entries.is_empty() {
                 out.push(Out::Send(*id, ServerMsg::Entries { from, entries, head: done.head }));
@@ -297,7 +305,7 @@ impl Channel {
             }
         }
         // a Lauf that ended (or was closed to others) has nobody in it any more
-        if done.rights_moved || done.entries.iter().any(|e| matches!(e.event, fm_domain::Event::LaufSet { .. } | fm_domain::Event::LaufEnded { .. })) {
+        if done.rights_moved || done.entries.iter().any(|e| matches!(e.event, Event::LaufSet { .. } | Event::LaufEnded { .. })) {
             for (id, conn) in &mut self.conns {
                 if conn.lauf.as_ref().is_some_and(|l| fm_domain::judge::may_join(aktion.world(), &aktion.ctx(&conn.caller, now), l).is_err()) {
                     conn.lauf = None;
@@ -307,7 +315,7 @@ impl Channel {
             }
         }
         // who may know that somebody is out with a Lauf changes with who may see it
-        self.presence_due |= done.entries.iter().any(|e| matches!(e.event, fm_domain::Event::LaufSet { moved: true, .. }));
+        self.presence_due |= done.entries.iter().any(|e| matches!(e.event, Event::LaufSet { moved: true, .. }));
         if std::mem::take(&mut self.presence_due) {
             for (id, conn) in self.conns.iter().filter(|(_, c)| c.subscribed) {
                 let cx = aktion.ctx(&conn.caller, now);

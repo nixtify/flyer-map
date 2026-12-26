@@ -125,9 +125,12 @@ impl<J: Journal> Aktion<J> {
     pub fn sight(&self, caller: &Caller, now: u64) -> BTreeMap<BlattId, bool> {
         let cx = self.ctx(caller, now);
         let live = self.state.world.gebiete.values().filter(|h| !h.deleted).map(|h| &h.value);
-        live.filter(|g| cx.knows(g))
-            .flat_map(|g| g.blaetter().into_iter().map(|(_, blatt)| (blatt.clone(), cx.may_in(fm_rights::Action::Read, g, &blatt))).collect::<Vec<_>>())
-            .collect()
+        live.filter(|g| cx.knows(g)).flat_map(|g| Self::sight_of(&cx, g)).collect()
+    }
+
+    /// The part of [`Aktion::sight`] that is about one Gebiet the caller knows of.
+    pub(crate) fn sight_of(cx: &Ctx, gebiet: &fm_domain::Gebiet) -> Vec<(BlattId, bool)> {
+        gebiet.blaetter().into_iter().map(|(_, blatt)| (blatt.clone(), cx.may_in(fm_rights::Action::Read, gebiet, &blatt))).collect()
     }
 
     /// How far a Gebiet is in one task (live marks by status), as it is stored.
