@@ -40,6 +40,7 @@ impl Sim {
         let mine: Vec<BlattId> = sheets.filter(|b| self.phones[p].device.may_in(fm_domain::Action::Mark, b, now)).collect();
         let own = (!mine.is_empty() && self.rng.chance(80)).then(|| self.rng.pick(&mine).clone());
         let phone = &mut self.phones[p];
+        let mut marked = Vec::new();
         let dos = match body {
             Body::Marks { blatt, marks } => {
                 let blatt = own.unwrap_or(blatt);
@@ -48,13 +49,8 @@ impl Sim {
                     // half of the marks go to houses hardly anybody else touches: an edit that is lost there stays lost and is seen
                     let key = if wide.0 { house(100 + wide.1) } else { m.key };
                     wide = (!wide.0, wide.1 / 7 + 13);
-                    if let Ok(more) = phone.device.mark(&blatt, std::slice::from_ref(&key), m.status, now) {
-                        let stamp = phone.device.outbox().marks[&blatt][&key].op.clone();
-                        assert!(phone.newest.as_ref().is_none_or(|before| *before < stamp), "{}: a stamp that is not later than the one before", phone.name);
-                        phone.newest = Some(stamp.clone());
-                        phone.made.insert((blatt.clone(), key), (stamp, m.status));
-                        dos.extend(more);
-                    }
+                    dos.extend(phone.mark(&blatt, std::slice::from_ref(&key), m.status, now));
+                    marked.push((blatt.clone(), key));
                 }
                 dos
             }
@@ -66,6 +62,7 @@ impl Sim {
             other => phone.device.act(other, now).1,
         };
         self.count("acts");
+        self.stands(p, &marked);
         self.perform(p, dos);
     }
 

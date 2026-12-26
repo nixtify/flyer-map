@@ -1,41 +1,22 @@
 //! The numbers the screens show about a Gebiet and the Läufe, worked out from the device's state.
 use crate::text::t;
-use fm_domain::{Art, BlattId, Gebiet, GebietId, Lauf, LaufStatus, Status, Tally, World};
+pub use fm_bilanz::{houses, Progress};
+use fm_domain::{Art, BlattId, Gebiet, GebietId, Lauf, LaufStatus, World};
 use fm_rights::Role;
 
-/// How far a Gebiet is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Progress {
-    pub houses: u32,
-    pub done: u32,
-    pub later: u32,
-    pub nope: u32,
+/// How far a Gebiet is, for the lists and the map alike. `None` when this device cannot know: no map counted its houses yet, or the server
+/// did not say.
+pub fn progress(device: &fm_client::Device, g: &Gebiet) -> Option<Progress> {
+    let houses = Some(houses(g)).filter(|n| *n > 0)?;
+    counted(device, &BlattId::own(&g.id), houses)
 }
 
-impl Progress {
-    pub fn of(tally: &Tally, houses: u32) -> Progress {
-        let at = |s: Status| tally.houses[s.index()];
-        Progress { houses, done: at(Status::Completed), later: at(Status::Later), nope: at(Status::NotDeliverable) }
-    }
-    /// Done or not deliverable: nothing more to do there.
-    pub fn settled(&self) -> u32 {
-        self.done + self.nope
-    }
-    pub fn percent(&self) -> u32 {
-        crate::ui::percent(self.settled(), self.houses)
-    }
-    pub fn open(&self) -> u32 {
-        self.houses.saturating_sub(self.done + self.later + self.nope)
-    }
+/// How far one sheet with `houses` houses is ([`fm_bilanz::stand`]). `None`: the server did not say how its houses stand.
+pub fn counted(device: &fm_client::Device, blatt: &BlattId, houses: u32) -> Option<Progress> {
+    Some(fm_bilanz::stand(device.world(), blatt, &device.known_tally(blatt)?, houses))
 }
 
 /// The line under a Gebiet's name: its Gruppe (or what kind it is) and its size.
-/// How many houses a Gebiet has, as counted when its map was pinned (0 before): known without putting its ground together, so a list of
-/// many Gebiete costs nothing on the background thread.
-pub fn houses(g: &Gebiet) -> u32 {
-    g.map.as_ref().map_or(0, |m| m.houses)
-}
-
 pub fn gebiet_line(world: &World, g: &Gebiet, houses: u32) -> String {
     let owner = match (g.art, g.gruppe.as_ref().and_then(|id| world.gruppe(id)), g.parent.as_ref().and_then(|p| world.gebiet(p))) {
         (Art::Abholen, _, Some(main)) => t().gebiete_abholen_in(&main.name),
@@ -102,15 +83,20 @@ pub fn strongest(roles: impl Iterator<Item = Role>) -> Option<Role> {
 mod tests {
     use super::*;
 
+    /// In the try-out somebody said of "Ost 2" that all of it is done, and marked no house there.
     #[test]
-    fn progress_counts_what_is_settled() {
-        let mut t = Tally::default();
-        t.houses[Status::Completed.index()] = 6;
-        t.houses[Status::NotDeliverable.index()] = 2;
-        t.houses[Status::Later.index()] = 1;
-        let p = Progress::of(&t, 10);
-        assert_eq!((p.settled(), p.percent(), p.open()), (8, 80, 1));
-        assert_eq!(Progress::of(&t, 0).percent(), 0);
+    fn a_gebiet_said_to_be_done_as_a_whole_is_at_100_in_lists_and_on_the_map() {
+        let now = 1_800_000_000_000;
+        let mut local = fm_local::Local::new(fm_local::Persona::Admin, now);
+        let mut device = fm_client::Device::new(fm_local::frame(), local.me().clone(), "dev", fm_client::Config::default(), None, None, now);
+        device.connected();
+        for said in local.connect(now) {
+            device.frame(said, now);
+        }
+        device.got_snapshot(local.snapshot(now).expect("the Admin sees all"), now);
+        let ost = device.world().gebiet(&GebietId::new("ost-2")).expect("in the try-out");
+        let p = progress(&device, ost).expect("its houses are counted");
+        assert_eq!((p.percent(), p.done, p.open()), (100, houses(ost), 0));
     }
 
     #[test]

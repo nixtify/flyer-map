@@ -11,8 +11,9 @@ use crate::{
     status::Status,
     uhr::Change,
 };
-use fm_rights::{GebietId, GruppeId};
+use fm_rights::{Capability, GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Command {
@@ -29,6 +30,9 @@ pub struct MarkIn {
     /// The Lauf the person was in when they made it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lauf: Option<LaufId>,
+    /// Added after the end of that Lauf ("nachgetragen"): it counts for it, and says nothing about its time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub nachtrag: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,7 +48,7 @@ pub struct NoteIn {
     pub rev: OpId,
     #[serde(default)]
     pub deleted: bool,
-    /// A Sonder-Marker (on a house or a street piece only); its hint is the text.
+    /// A Sondermarker; the text says more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<Pin>,
 }
@@ -57,13 +61,16 @@ pub struct GruppeIn {
     pub color: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u16>,
+    /// The switches for its Members, all of them; absent: they stay as they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schalter: Option<BTreeMap<Capability, bool>>,
     pub base_rev: u64,
 }
 
 impl GruppeIn {
     /// The Gruppe as it is: what an edit of it starts from.
     pub fn of(g: &Gruppe) -> GruppeIn {
-        GruppeIn { id: g.id.clone(), name: g.name.clone(), color: g.color, size: g.size, base_rev: g.rev }
+        GruppeIn { id: g.id.clone(), name: g.name.clone(), color: g.color, size: g.size, schalter: None, base_rev: g.rev }
     }
 }
 
@@ -130,6 +137,37 @@ pub struct LaufIn {
     pub at: Option<u64>,
 }
 
+/// Take a Gebiet over to collect in it, or join those who did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CollectIn {
+    pub gebiet: GebietId,
+    /// The Lauf that begins, if none is under way there. (Absent in what a device kept from before Läufe said who collects: refused.)
+    #[serde(default = "no_lauf")]
+    pub lauf: LaufId,
+    /// How many people are out with this device.
+    #[serde(default)]
+    pub persons: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+}
+
+fn no_lauf() -> LaufId {
+    LaufId::new("")
+}
+
+/// A Gebiet is done in one task as a whole, or that is taken back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FertigIn {
+    #[serde(rename = "gebiet")]
+    pub blatt: BlattId,
+    pub fertig: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+    /// How long it took, by a guess, when nobody was out with a Lauf (ms).
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub geschaetzt: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum Body {
@@ -162,14 +200,14 @@ pub enum Body {
         id: GebietId,
         base_rev: u64,
     },
-    /// Take a free Gebiet over to collect in it.
-    Collect {
-        gebiet: GebietId,
-    },
-    /// Give a Gebiet back: the one who took it, or an Admin.
+    Collect(CollectIn),
+    /// Stop collecting in a Gebiet, for oneself. When the last has left it is free. (Who runs the Aktion frees it with `RunEnd`.)
     Release {
         gebiet: GebietId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<u64>,
     },
+    Fertig(FertigIn),
     RunStart {
         run: LaufIn,
     },
@@ -204,6 +242,11 @@ pub enum Body {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ended_at: Option<u64>,
     },
+    /// How long people were out in an ended Lauf beyond what its clock knows, by somebody's guess (ms; 0 takes it back).
+    RunEstimate {
+        id: LaufId,
+        ran: u64,
+    },
     /// Remove marks and notes of a Gebiet for good, in all its tasks (tombstones remain). Without `keys`: every orphan of a deleted Gebiet; with `keys`: those of a
     /// live or deleted Gebiet. `expect` must equal what would be removed: the person has seen the numbers and agreed to them.
     Cleanup {
@@ -231,7 +274,13 @@ impl Body {
     /// Say when it happens, if it matters and is not said yet: the clock of a Lauf goes by the moment on the device, not by when the server hears.
     pub fn happens_at(&mut self, now: u64) {
         match self {
-            Body::RunStart { run: LaufIn { at, .. } } | Body::RunUpdate { at, .. } | Body::RunEnd { at, .. } | Body::RunResume { at, .. } => {
+            Body::RunStart { run: LaufIn { at, .. } }
+            | Body::RunUpdate { at, .. }
+            | Body::RunEnd { at, .. }
+            | Body::RunResume { at, .. }
+            | Body::Collect(CollectIn { at, .. })
+            | Body::Release { at, .. }
+            | Body::Fertig(FertigIn { at, .. }) => {
                 at.get_or_insert(now);
             }
             _ => {}
@@ -248,13 +297,15 @@ impl Body {
             Body::GruppeRemove { .. } => "gruppe-remove",
             Body::Gebiet { .. } => "gebiet",
             Body::GebietRemove { .. } => "gebiet-remove",
-            Body::Collect { .. } => "collect",
+            Body::Collect(..) => "collect",
             Body::Release { .. } => "release",
+            Body::Fertig(..) => "fertig",
             Body::RunStart { .. } => "run-start",
             Body::RunUpdate { .. } => "run-update",
             Body::RunEnd { .. } => "run-end",
             Body::RunResume { .. } => "run-resume",
             Body::RunCorrect { .. } => "run-correct",
+            Body::RunEstimate { .. } => "run-estimate",
             Body::Cleanup { .. } => "cleanup",
             Body::Move { .. } => "move",
             Body::MapPin { .. } => "map-pin",

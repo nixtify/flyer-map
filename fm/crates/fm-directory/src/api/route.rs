@@ -27,6 +27,7 @@ impl Part {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
+    Setup,
     Organisations,
     SignInPassword,
     SignInPasskeyOptions,
@@ -48,6 +49,7 @@ pub enum Route {
     /// One Aktion: renaming it (P3).
     Aktion(String),
     People(String),
+    Abhollink(String),
     Akteur(String, Part),
     Invites,
     Invite(String),
@@ -67,6 +69,7 @@ pub fn route(path: &str) -> Option<Route> {
     let parts: Vec<&str> = rest.split('/').collect();
     let id = |s: &str| is_id(s).then(|| s.to_string());
     Some(match parts.as_slice() {
+        ["setup"] => Route::Setup,
         ["organisations"] => Route::Organisations,
         ["session", "password"] => Route::SignInPassword,
         ["session", "passkey-options"] => Route::SignInPasskeyOptions,
@@ -87,6 +90,7 @@ pub fn route(path: &str) -> Option<Route> {
         ["aktionen"] => Route::Aktionen,
         ["aktionen", a] => Route::Aktion(id(a)?),
         ["aktionen", a, "people"] => Route::People(id(a)?),
+        ["aktionen", a, "abhollink"] => Route::Abhollink(id(a)?),
         ["aktionen", a, "push"] => Route::Akteur(id(a)?, Part::Push),
         ["aktionen", a, "snapshot"] => Route::Akteur(id(a)?, Part::Snapshot),
         ["aktionen", a, "marks"] => Route::Akteur(id(a)?, Part::Marks),
@@ -108,6 +112,7 @@ impl Route {
     /// The path with ids replaced, for log lines and metrics (no ids in the log).
     pub fn template(&self) -> &'static str {
         match self {
+            Route::Setup => "/v6/setup",
             Route::Organisations => "/v6/organisations",
             Route::SignInPassword => "/v6/session/password",
             Route::SignInPasskeyOptions => "/v6/session/passkey-options",
@@ -128,6 +133,7 @@ impl Route {
             Route::Aktionen => "/v6/aktionen",
             Route::Aktion(_) => "/v6/aktionen/:id",
             Route::People(_) => "/v6/aktionen/:id/people",
+            Route::Abhollink(_) => "/v6/aktionen/:id/abhollink",
             Route::Akteur(_, Part::Push) => "/v6/aktionen/:id/push",
             Route::Akteur(_, Part::Snapshot) => "/v6/aktionen/:id/snapshot",
             Route::Akteur(_, Part::Marks) => "/v6/aktionen/:id/marks",

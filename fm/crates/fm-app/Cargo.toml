@@ -13,10 +13,14 @@ fm-client = { path = "../fm-client" }
 fm-domain = { path = "../fm-domain" }
 fm-field = { path = "../fm-field" }
 fm-area = { path = "../fm-area" }
+fm-bilanz = { path = "../fm-bilanz" }
 fm-local = { path = "../fm-local" }
 fm-maps = { path = "../fm-maps" }
 fm-protocol = { path = "../fm-protocol" }
+fm-tiles = { path = "../fm-tiles" }
+fm-qr = { path = "../fm-qr" }
 fm-rights = { path = "../fm-rights" }
+fm-identity = { path = "../fm-identity" }
 fm-diag = { path = "../fm-diag" }
 serde.workspace = true
 serde_json.workspace = true
@@ -27,8 +31,9 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = [
-  "console", "Window", "History", "ScrollIntoViewOptions", "ScrollLogicalPosition", "Document", "Element", "HtmlElement", "Node", "Storage", "Location", "UrlSearchParams", "MediaQueryList", "Navigator", "HtmlDivElement",
-  "Event", "EventTarget", "PointerEvent", "TouchEvent", "TouchList", "Touch", "AddEventListenerOptions", "HtmlCanvasElement", "CanvasRenderingContext2d", "CanvasWindingRule", "Request", "RequestInit", "RequestCredentials", "Response", "Headers", "WebSocket", "MessageEvent", "CloseEvent", "BinaryType", "KeyboardEvent", "HtmlInputElement", "HtmlTextAreaElement", "DomRect", "DomTokenList", "CssStyleDeclaration", "AbortController", "AbortSignal", "NodeList",
+  "console", "Window", "Document", "Element", "FocusOptions", "ScrollIntoViewOptions", "ScrollLogicalPosition", "HtmlElement", "Node", "Storage", "Location", "UrlSearchParams", "MediaQueryList", "Navigator", "HtmlDivElement",
+  "Event", "EventTarget", "PointerEvent", "TouchEvent", "TouchList", "Touch", "AddEventListenerOptions", "HtmlCanvasElement", "CanvasRenderingContext2d", "CanvasWindingRule", "TextMetrics", "Request", "RequestInit", "RequestCredentials", "Response", "Headers", "WebSocket", "MessageEvent", "CloseEvent", "BinaryType", "KeyboardEvent", "HtmlInputElement", "HtmlTextAreaElement", "DomRect", "DomTokenList", "CssStyleDeclaration", "AbortController", "AbortSignal", "NodeList", "Crypto",
+  "HtmlDialogElement", "History", "MediaStreamTrackState", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlMediaElement", "HtmlVideoElement", "ImageData", "DomException",
   "ServiceWorkerContainer", "ServiceWorkerRegistration", "ServiceWorker", "ServiceWorkerState",
 ] }
 

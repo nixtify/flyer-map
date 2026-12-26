@@ -17,3 +17,5 @@ gebiete-keins-weg = Gebiete werden auf der Karte gezeichnet. Danach kommen Häus
 gebiete-abholen-in = Abholen · in { $gebiet }
 gebiete-abholen = Abholen
 gebiete-keiner-gruppe = noch keiner Gruppe zugeteilt
+# $prozent (Number) - 0 bis 100
+gebiete-prozent = { $prozent } %

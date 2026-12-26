@@ -3,20 +3,21 @@
 use crate::{
     app::{
         actions,
-        finding::{self, Finder},
         state::{Camera, Place, StudioTab, Ui},
     },
     core::Core,
     map::layers::gruppe_color,
     model::{
-        overview::{self, Progress},
+        overview,
         search::{Cmd, Entry, Kind, Target},
     },
-    screens::topbar::{open_studio, run_cmd},
+    screens::{
+        finding::{self, Finder},
+        topbar::{open_studio, run_cmd},
+    },
     text::t,
     ui::*,
 };
-use fm_domain::BlattId;
 use leptos::prelude::*;
 
 /// Rows under one heading, and where the first of them stands among all.
@@ -67,6 +68,7 @@ fn cmd_icon(cmd: Cmd) -> IconName {
         Cmd::Help => IconName::Help,
         Cmd::Gebiete => IconName::MapPin,
         Cmd::Team => IconName::Users,
+        Cmd::Progress => IconName::Chart,
         Cmd::Dark => IconName::Moon,
         Cmd::Light => IconName::Sun,
         Cmd::ShowAll => IconName::Fit,
@@ -85,11 +87,7 @@ fn front(core: Core, entry: &Entry) -> AnyView {
         Target::Gebiet(g) => {
             let g = g.clone();
             let done = Signal::derive(move || {
-                core.read(|i| {
-                    let houses = i.device.world().gebiet(&g).map_or(0, overview::houses);
-                    Progress::of(&i.device.tally(&BlattId::own(&g)), houses).percent()
-                })
-                .unwrap_or_default()
+                core.read(|i| i.device.world().gebiet(&g).and_then(|g| overview::progress(&i.device, g))).flatten().map_or(0, |p| p.percent())
             });
             view! { <Ring value=done meter=Meter::Done /> }.into_any()
         }
@@ -104,12 +102,12 @@ fn front(core: Core, entry: &Entry) -> AnyView {
 fn go(core: Core, ui: Ui, entry: Entry) {
     ui.searching.set(false);
     match entry.target {
-        Target::Gruppe(g) => ui.show(Place::Gruppe(g)),
+        Target::Gruppe(g) => ui.enter(Place::Gruppe(g)),
         Target::Gebiet(g) => {
             actions::show_gebiet(core, ui, &g);
-            ui.show(Place::Gebiet(g));
+            ui.enter(Place::Gebiet(g));
         }
-        Target::Lauf(l) => ui.show(Place::Lauf(l)),
+        Target::Lauf(l) => ui.enter(Place::Lauf(l)),
         Target::House(g, key) => {
             if ui.working.get_untracked().as_ref() != Some(&g) {
                 actions::work_in(core, ui, &g);
@@ -118,13 +116,11 @@ fn go(core: Core, ui: Ui, entry: Entry) {
                 let d = 0.0006;
                 ui.camera.set(Some(Camera::Fit([at[0] - d, at[1] - d, at[0] + d, at[1] + d])));
             }
-            ui.selected.set(Some(key.clone()));
-            ui.show(Place::House(g, key));
+            ui.enter(Place::House(g, key));
         }
         // the team, with this person in its field
         Target::Person(p) => {
             finding::remember(core, Target::Person(p));
-            ui.close();
             open_studio(ui, StudioTab::Personen);
             ui.filter.set(entry.title);
         }
@@ -233,7 +229,7 @@ pub fn Suche(hits: Hits) -> impl IntoView {
                     .collect_view()
             }}
             <p class="body muted search-none" role="status" hidden=move || !hits.nothing()>
-                {move || if finder.coming() { t().allgemein_laedt() } else { t().allgemein_nichts_gefunden() }}
+                {move || if finder.missing.get() { t().suche_adressen_fehlen() } else { t().allgemein_nichts_gefunden() }}
             </p>
         </div>
     }

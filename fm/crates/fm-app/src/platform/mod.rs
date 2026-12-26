@@ -1,5 +1,8 @@
-//! What the browser offers besides the page: a short vibration, a sound, the width of the screen.
+//! What the browser offers besides the page: the camera, a short vibration, a sound, the width of the screen.
 pub mod back;
+pub mod camera;
+pub mod focus;
+pub mod install;
 pub mod vibration;
 pub mod worker;
 
@@ -17,8 +20,6 @@ const SOUND_KEY: &str = "fm-sound";
 extern "C" {
     #[wasm_bindgen(js_name = shareLink)]
     fn share_link(url: &str, title: &str) -> js_sys::Promise;
-    #[wasm_bindgen(js_name = codeFromLink)]
-    fn code_from_link() -> String;
     #[wasm_bindgen(js_name = copyText)]
     fn copy_text(text: &str) -> js_sys::Promise;
     #[wasm_bindgen(js_name = pickFile)]
@@ -43,17 +44,40 @@ pub fn copy(text: String, done: impl FnOnce(bool) + 'static) {
     });
 }
 
-/// Hand a link on (the share sheet of the phone, else the clipboard); `done` hears "shared", "copied" or "" (cancelled, not possible).
-pub fn share(url: String, title: String, done: impl FnOnce(String) + 'static) {
+/// What became of a link that was to be handed on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handed {
+    Shared,
+    Copied,
+    /// The person closed the share sheet.
+    Cancelled,
+    /// The browser does it only straight after a tap, and that was too long ago (the link had to be made first), or not at all.
+    Refused,
+}
+
+/// Hand a link on (the share sheet of the phone, else the clipboard); `done` hears what became of it.
+pub fn share(url: String, title: String, done: impl FnOnce(Handed) + 'static) {
     wasm_bindgen_futures::spawn_local(async move {
         let answer = wasm_bindgen_futures::JsFuture::from(share_link(&url, &title)).await.ok().and_then(|v| v.as_string()).unwrap_or_default();
-        done(answer);
+        done(match answer.as_str() {
+            "shared" => Handed::Shared,
+            "copied" => Handed::Copied,
+            "cancelled" => Handed::Cancelled,
+            _ => Handed::Refused,
+        });
     });
 }
 
-/// The invitation code a link brought along (`…#code=…`), once.
-pub fn linked_code() -> Option<String> {
-    Some(code_from_link()).filter(|c| !c.is_empty())
+/// `f` runs whenever the page is hidden or left: on a phone the last moment that is sure to come. For the life of the page.
+pub fn on_put_away(f: impl Fn() + 'static) {
+    let f = std::rc::Rc::new(f);
+    let g = f.clone();
+    let _ = window_event_listener(leptos::ev::pagehide, move |_| f());
+    let _ = window_event_listener(leptos::ev::visibilitychange, move |_| {
+        if document().hidden() {
+            g();
+        }
+    });
 }
 
 /// The address of the app with an invitation code: opening it fills in the code (after `#`, so it never reaches a server's log).
@@ -153,6 +177,11 @@ pub fn dark_signal() -> Signal<bool> {
         cb.forget();
     }
     now.into()
+}
+
+/// Is the main way to point at things a mouse (or a trackpad), not a finger?
+pub fn mouse() -> bool {
+    window().match_media("(pointer: fine)").ok().flatten().is_some_and(|m| m.matches())
 }
 
 /// Does the browser say it has a network? Follows it as it comes and goes, as long as the owner that asked lives.

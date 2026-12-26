@@ -1,5 +1,5 @@
-//! Where one goes in the app. A desktop has a navigation rail at the side (the lists open beside the map); a phone and a tablet go from the
-//! search bar (the start panel, `startfeld.rs`; the places are pages of their own).
+//! Where one goes in the app. A desktop has a navigation rail at the side (the lists open beside the map); a phone and a tablet have the tiles
+//! (`kacheln.rs`; the places are pages of their own).
 use crate::{
     app::state::{Place, StudioTab, Ui},
     text::t,
@@ -33,7 +33,7 @@ fn NavItem(#[prop(into)] icon: IconName, label: String, #[prop(into)] on: Signal
     }
 }
 
-/// The rail of a tablet or desktop. Choosing the section that is open closes its panel (the map gets the room).
+/// The rail of a desktop. Choosing the section that is open closes its panel (the map gets the room).
 #[component]
 pub fn NavRail(ui: Ui) -> impl IntoView {
     let item = move |tab: StudioTab| {
@@ -60,9 +60,9 @@ pub fn NavRail(ui: Ui) -> impl IntoView {
             {item(StudioTab::Laeufe)}
             {item(StudioTab::Personen)}
             <span class="grow"></span>
-            <NavItem icon=IconName::Chart label=t().navigation_diagnose() on=Signal::derive(move || ui.place.get() == Some(Place::Diagnose)) on_click=move |()| ui.show(Place::Diagnose) />
-            <NavItem icon=IconName::Help label=t().navigation_hilfe() on=Signal::derive(move || ui.place.get() == Some(Place::Help)) on_click=move |()| ui.show(Place::Help) />
-            <NavItem icon=IconName::Settings label=t().navigation_einstellungen() on=Signal::derive(move || ui.place.get() == Some(Place::Settings)) on_click=move |()| ui.show(Place::Settings) />
+            <NavItem icon=IconName::Chart label=t().navigation_diagnose() on=Signal::derive(move || ui.place.get() == Some(Place::Diagnose)) on_click=move |()| ui.enter(Place::Diagnose) />
+            <NavItem icon=IconName::Help label=t().navigation_hilfe() on=Signal::derive(move || ui.place.get() == Some(Place::Help)) on_click=move |()| ui.enter(Place::Help) />
+            <NavItem icon=IconName::Settings label=t().navigation_einstellungen() on=Signal::derive(move || ui.place.get() == Some(Place::Settings)) on_click=move |()| ui.enter(Place::Settings) />
         </nav>
     }
 }

@@ -1,0 +1,15 @@
+[package]
+name = "fm-qr"
+version.workspace = true
+edition.workspace = true
+description = "QR codes: the squares of one for a text, and the texts of those in a camera picture. Pure values."
+publish.workspace = true
+
+[dependencies]
+# drawing one: no dependencies of its own, no unsafe code
+qrcodegen = "1.8"
+# finding one in a picture (Safari cannot do it by itself, docs/ARCHITEKTUR.md §5b); without `image`, the pictures come from the camera
+rqrr = { version = "0.11", default-features = false }
+
+[lints]
+workspace = true

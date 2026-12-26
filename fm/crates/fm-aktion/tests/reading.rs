@@ -1,7 +1,9 @@
 //! What is read is cut to who reads: the world, a sheet, the entries missed. And the keeping adds nothing to the rules and loses nothing: random
 //! beats against the server and against the bare rules end in the same state, through waking and through failed writes.
-use fm_aktion::{Aktion, Config, Fault, MemJournal};
-use fm_domain::{clock::ClockState, handle, judge::SERVER, Art, BlattId, Body, Caller, Event, Frame, Key, Limits, Reason, Sheet, Status, World};
+use fm_aktion::{Aktion, Config, Fault, MemJournal, Read};
+use fm_domain::{
+    clock::ClockState, handle, judge::SERVER, Art, Aufgabe, BlattId, Body, Caller, Event, FertigIn, Frame, Key, Limits, Reason, Sheet, Status, World,
+};
 use fm_protocol::{Catchup, SheetPage};
 use fm_testkit::*;
 use std::collections::BTreeMap;
@@ -47,17 +49,116 @@ fn the_snapshot_shows_each_caller_the_world_it_may_see() {
         )
     };
     assert_eq!(seen(&mut a, &admin()), ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 1), "nothing deleted");
-    assert_eq!(seen(&mut a, &anna()), ("a1 a2".into(), "a1".into(), 2, 1), "the outlines of her world, the progress of her Gruppe");
-    assert_eq!(seen(&mut a, &ben()), ("a1 a2".into(), "a2".into(), 2, 0), "a Lauf is of those who may read its Gebiet");
+    assert_eq!(seen(&mut a, &anna()), ("a1 a2".into(), "a1 a1!e a2 a2!e".into(), 2, 1), "the outlines of her world and how far it is");
+    assert_eq!(seen(&mut a, &ben()), ("a1 a2".into(), "a1 a1!e a2 a2!e".into(), 2, 0), "a Lauf under way is of those who may read its Gebiet");
     assert_eq!(
         seen(&mut a, &helper("hugo")),
-        ("a1 a2 h h1 h2".into(), "a1!e a2!e h h1 h2".into(), 2, 0),
-        "a Helper may collect everywhere, and learns nothing of the distributing"
+        ("a1 a2 h h1 h2".into(), "a1 a1!e a2 a2!e h h1 h2".into(), 2, 0),
+        "a Helper may collect everywhere, and learns of the distributing only how far it is"
     );
+    assert_eq!(seen(&mut a, &guest("gast", &["l1"])), ("a1".into(), "a1".into(), 0, 1), "a guest of the Lauf: that Gebiet in that task, nothing else");
     assert!(matches!(a.snapshot(&stranger(), NOW), Err(Reason::Forbidden { .. })));
     let snapshot = a.snapshot(&anna(), NOW).expect("snapshot");
     assert_eq!((snapshot.head, snapshot.tallies[&blatt("a1")].houses), (a.head(), [0, 1, 0, 0]));
     assert!(snapshot.world.gebiete.values().all(|h| !h.deleted));
+}
+
+/// That a Gebiet is done is part of how far it is: whoever is told the one is told the other, in a snapshot as by an event.
+#[test]
+fn whoever_knows_how_far_a_gebiet_is_knows_that_it_is_done() {
+    let mut a = furnished(Config::default());
+    beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
+    // of another Gruppe; and in the very Gebiet of the guest's Lauf, but in the task that is not theirs
+    let collected = a.world().gebiet(&gebiet("a1")).and_then(|g| g.blatt(Aufgabe::Einsammeln)).expect("they are collected in too");
+    for (cid, blatt) in [("other", blatt("a2")), ("task", collected)] {
+        beat(&mut a, cid, &admin(), Body::Fertig(FertigIn { blatt: blatt.clone(), fertig: true, at: None, geschaetzt: 0 }));
+        let event = Event::FertigSet { blatt: blatt.clone(), fertig: Some(a.world().fertig[&blatt].clone()) };
+        for (who, knows) in [(admin(), true), (anna(), true), (ben(), true), (helper("hugo"), true), (guest("gast", &["l1"]), false)] {
+            let snapshot = a.snapshot(&who, NOW).expect("snapshot");
+            assert_eq!((snapshot.world.fertig.contains_key(&blatt), a.ctx(&who, NOW).sees(a.world(), &event)), (knows, knows), "{blatt} {who:?}");
+        }
+    }
+}
+
+/// What was done stays part of how far the Aktion is, however long ago it was (FEATURES.md W11).
+#[test]
+fn a_lauf_that_ended_long_ago_is_still_in_the_snapshot() {
+    let mut a = furnished(Config::default());
+    beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
+    beat(&mut a, "e1", &lead(), Body::RunEnd { id: fm_domain::LaufId::new("l1"), at: None });
+    let half_a_year = NOW + 180 * 24 * 60 * 60 * 1000;
+    for who in [admin(), anna(), ben()] {
+        let laeufe = a.snapshot(&who, half_a_year).expect("snapshot").world.laeufe;
+        assert_eq!(laeufe.keys().map(|l| l.as_str()).collect::<Vec<_>>(), ["l1"], "{}", who.principal);
+    }
+}
+
+/// Everybody is told of a Lauf that ended and of a Gebiet that is done, but who collected there only those who read its sheet, and each their own
+/// part. In a snapshot as by an entry, and nowhere in what goes out.
+#[test]
+fn who_collected_is_for_those_who_work_there() {
+    let mut a = furnished(Config::default());
+    beat(&mut a, "give", &admin(), collected_by(area("a1", Art::Austeilen, Some("nord"), None, square(0, 0), 1), "nord"));
+    let before = a.head();
+    beat(&mut a, "c1", &anna(), collect("s1", "a1"));
+    beat(&mut a, "c2", &lead(), collect("s1", "a1"));
+    let id = fm_domain::LaufId::new("s1");
+    let blatt = a.world().laeufe[&id].blatt.clone();
+    beat(&mut a, "done", &anna(), Body::Fertig(FertigIn { blatt, fertig: true, at: None, geschaetzt: 0 }));
+    assert_eq!(a.world().laeufe[&id].status, fm_domain::LaufStatus::Ended);
+    // whose names are in what the caller gets, once in the snapshot and once in the entries
+    let told = |a: &mut Aktion<MemJournal>, who: &Caller| {
+        let world = serde_json::to_string(&a.snapshot(who, NOW).expect("snapshot").world).expect("json");
+        let Ok(Catchup::Entries { entries, .. }) = a.catchup(who, before, 100, NOW) else { panic!("{who:?} starts over") };
+        assert!(entries.iter().any(|e| matches!(e.event, Event::LaufEnded { .. })) && entries.iter().any(|e| matches!(e.event, Event::FertigSet { .. })));
+        let entries = serde_json::to_string(&entries).expect("json");
+        [world, entries].map(|text| [anna(), lead()].map(|p| text.contains(&format!("\"{}\"", p.principal))))
+    };
+    for who in [anna(), lead(), admin(), viewer()] {
+        assert_eq!(told(&mut a, &who), [[true; 2]; 2], "{who:?}");
+    }
+    assert_eq!(told(&mut a, &ben()), [[false; 2]; 2]);
+    // now it is collected by the others: they read who was there, and Anna knows no more than her part
+    beat(&mut a, "pass", &admin(), collected_by(area("a1", Art::Austeilen, Some("sued"), None, square(0, 0), 2), "sued"));
+    let along = |a: &mut Aktion<MemJournal>, who: &Caller| {
+        let lauf = a.snapshot(who, NOW).expect("snapshot").world.laeufe[&id].clone();
+        (lauf.by, lauf.mit.into_iter().map(|m| m.wer).collect::<Vec<_>>())
+    };
+    let (anna, lead) = (anna(), lead());
+    assert_eq!(along(&mut a, &ben()), (anna.principal.clone(), vec![anna.principal.clone(), lead.principal.clone()]));
+    assert_eq!(along(&mut a, &anna), (anna.principal.clone(), vec![anna.principal.clone()]));
+    assert_eq!(along(&mut a, &lead), (String::new(), vec![lead.principal.clone()]));
+}
+
+/// Who comes later counts the same Läufe under the same names as who was there: the Gebiet and the Gruppe of a Lauf come along when they are gone.
+#[test]
+fn what_a_lauf_names_stays_in_the_snapshot_when_it_is_deleted() {
+    let mut a = furnished(Config::default());
+    let id = fm_domain::LaufId::new("l1");
+    beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
+    beat(&mut a, "e1", &lead(), Body::RunEnd { id: id.clone(), at: None });
+    beat(&mut a, "give", &admin(), area("a1", Art::Austeilen, None, None, square(0, 0), 1));
+    beat(&mut a, "gx", &admin(), Body::GebietRemove { id: gebiet("a1"), base_rev: 2 });
+    beat(&mut a, "rx", &admin(), Body::GruppeRemove { id: fm_domain::GruppeId::new("nord"), base_rev: 1 });
+    for who in [admin(), ben()] {
+        let s = a.snapshot(&who, NOW).expect("snapshot");
+        let (lauf, name) = (&s.world.laeufe[&id], who.principal.clone());
+        let (g, gruppe) = (&s.world.gebiete[&gebiet("a1")], &s.world.gruppen[lauf.gruppe.as_ref().expect("a Gruppe")]);
+        assert!(g.deleted && gruppe.deleted, "{name}: they come as what they are");
+        assert_eq!((g, gruppe), (&a.world().gebiete[&gebiet("a1")], &a.world().gruppen[&gruppe.value.id]), "{name}");
+        assert!(!s.tallies.contains_key(&blatt("a1")), "{name}: nobody asks how far it is any more");
+    }
+}
+
+#[test]
+fn a_deleted_gruppe_is_known_before_the_lauf_that_names_it_is_seen() {
+    let mut a = furnished(Config::default());
+    beat(&mut a, "l1", &lead(), run_start("l1", "a1"));
+    beat(&mut a, "give", &admin(), area("a1", Art::Austeilen, None, None, square(0, 0), 1));
+    beat(&mut a, "rx", &admin(), Body::GruppeRemove { id: fm_domain::GruppeId::new("nord"), base_rev: 1 });
+    let s = a.snapshot(&ben(), NOW).expect("snapshot");
+    assert!(s.world.laeufe.is_empty(), "under way, and not his to see");
+    assert!(s.world.gruppen.get(&fm_domain::GruppeId::new("nord")).is_some_and(|h| h.deleted), "when it ends he is told of the Lauf, not of the Gruppe");
 }
 
 #[test]
@@ -81,7 +182,64 @@ fn a_sheet_goes_out_as_it_is_stored_plus_what_came_after() {
     assert!(matches!(a.sheet(&anna(), &blatt("a2"), NOW), Err(Reason::Forbidden { .. })), "the outline is not the marks");
     assert_eq!(a.sheet(&anna(), &blatt("h1"), NOW), Err(Reason::NotFound));
     a.submit(0, &anna(), command("open", one("a1", 3, NOW)), NOW);
-    assert_eq!(a.sheet(&anna(), &blatt("a1"), NOW), Err(Reason::Storage), "while a beat is open nothing is read");
+    let (stored, rows) = (a.head(), a.journal_mut().rows_written);
+    assert_eq!((read(&mut a), stored), (page, 10), "what is stored, and nothing of the open beat");
+    assert!(!a.store_first(fm_aktion::Read::Stored) && a.journal_mut().rows_written == rows && a.has_open(), "it costs no row, and the beat goes on");
+    assert_eq!(a.snapshot(&anna(), NOW), Err(Reason::Storage), "the world holds the open beat: that is stored first");
+}
+
+/// Whoever collects along reads the notes there. That somebody came, left or was done is stored before a sheet or the log is read: a beat that is lost
+/// must not have decided who was told of a note.
+#[test]
+fn nobody_reads_notes_by_what_is_not_stored() {
+    let mut a = furnished(Config::default());
+    let (hugo, heidi) = (helper("hugo"), helper("heidi"));
+    beat(&mut a, "c1", &hugo, collect("l1", "h1"));
+    // (hugo stays: the Lauf goes on whether she is there or not)
+    for (cid, body) in [("c2", collect("l2", "h1")), ("r", release("h1"))] {
+        a.submit(0, &heidi, command(cid, body), NOW);
+        assert!(a.store_first(Read::Stored), "{cid}");
+        assert_eq!(a.sheet(&heidi, &blatt("h1"), NOW).err(), Some(Reason::Storage), "{cid}");
+        assert!(a.commit().answers[0].1.verdict.is_accepted(), "{cid}");
+        assert_eq!(a.sheet(&heidi, &blatt("h1"), NOW).map(|bytes| bytes.notes), Ok(cid == "c2"), "{cid}");
+    }
+}
+
+/// Who may not read the notes gets the sheet without them, whether they are stored, or came since. The others get the very bytes.
+#[test]
+fn a_sheet_goes_out_without_the_notes_to_those_who_may_not_read_them() {
+    let write = |n: usize, text: &str| Body::Note {
+        note: fm_domain::NoteIn {
+            id: fm_domain::NoteId::new(format!("n{n}")),
+            key: house(n),
+            blatt: blatt("h1"),
+            flag: None,
+            // (what looks like an empty list of notes is still a text)
+            text: format!("{text} \"n\":[]"),
+            rev: stamp(NOW, "admin"),
+            deleted: false,
+            pin: None,
+        },
+    };
+    let mut a = furnished(Config::default());
+    beat(&mut a, "n1", &admin(), write(1, "stored"));
+    beat(&mut a, "m1", &admin(), one("h1", 1, NOW));
+    a.rest().expect("saved");
+    beat(&mut a, "n2", &admin(), write(2, "since"));
+    beat(&mut a, "m2", &admin(), one("h1", 2, NOW));
+    let hugo = helper("hugo");
+    let read = |a: &mut Aktion<MemJournal>, who: &Caller| {
+        let bytes = a.sheet(who, &blatt("h1"), NOW).expect("sheet");
+        let mut sheet = Sheet::default();
+        assert!(bytes.page().expect("readable").lay_over(&mut sheet));
+        (String::from_utf8(bytes.to_json()).expect("text"), sheet.marks.len(), sheet.notes.len())
+    };
+    let (text, marks, notes) = read(&mut a, &hugo);
+    assert!(!text.contains("stored") && !text.contains("since"), "{text}");
+    assert_eq!((marks, notes), (2, 0));
+    beat(&mut a, "c", &hugo, collect("s1", "h1"));
+    let (_, marks, notes) = read(&mut a, &hugo);
+    assert_eq!((marks, notes), (2, 2), "he collects there now");
 }
 
 #[test]
@@ -213,4 +371,26 @@ fn the_keeping_adds_nothing_to_the_rules_and_loses_nothing() {
         }
         assert!(failed > 10 && server.head() > 150, "seed {seed}: {failed} failed beats or reads, head {}", server.head());
     }
+}
+
+/// A whole season of Läufe has to come through a phone's network with the snapshot: 500, each with a clock that was changed 20 times.
+#[test]
+fn a_long_history_keeps_the_snapshot_small() {
+    let mut a = furnished(Config::default());
+    let bare = serde_json::to_vec(&a.snapshot(&admin(), NOW).expect("snapshot")).expect("json").len();
+    for n in 0..500 {
+        let (began, id) = (NOW + n * 60_000 * 90, fm_domain::LaufId::new(format!("lauf-{n}")));
+        let mut say = |cid: String, body: Body, at: u64| a.submit(0, &admin(), command(&cid, body), at);
+        say(format!("s{n}"), run_start(id.as_str(), "a1"), began);
+        for change in 1..=20u64 {
+            let persons = Some(2 + (change % 2) as u16);
+            say(format!("c{n}-{change}"), Body::RunUpdate { id: id.clone(), persons, join: None, paused: None, at: None }, began + change * 60_000);
+        }
+        say(format!("e{n}"), Body::RunEnd { id, at: None }, began + 30 * 60_000);
+        assert!(a.commit().answers.iter().all(|(_, answer)| answer.verdict.is_accepted()), "Lauf {n}");
+    }
+    let snapshot = a.snapshot(&admin(), NOW + 60 * 24 * 60 * 60 * 1000).expect("snapshot");
+    assert_eq!(snapshot.world.laeufe.len(), 500);
+    let bytes = serde_json::to_vec(&snapshot).expect("json").len() - bare;
+    assert!(bytes < 500_000, "{bytes} bytes before compression, {} for a Lauf", bytes / 500);
 }

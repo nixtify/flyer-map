@@ -216,6 +216,13 @@ pub fn Gallery() -> impl IntoView {
                 </div>
             </Part>
 
+            <Part title="Aufklappen">
+                <Disclosures heading="Markieren">
+                    <Disclosure title="Wie nehme ich etwas zurück?" open=true>"Tippe auf „Zurück“. Ein ganzer Wischzug zählt als ein Schritt."</Disclosure>
+                    <Disclosure title="Was zählt als Fortschritt?">"Gezählt werden Häuser, nicht Straßen."</Disclosure>
+                </Disclosures>
+            </Part>
+
             <Part title="Felder">
                 <TextField label="Name des Gebiets" value=name on_input=move |v| name.set(v) icon=IconName::Pen help="Bis zu 60 Zeichen" max=60u32 />
                 <TextField label="Einladungscode" value=Signal::stored(String::from("K7Q2MX")) on_input=move |_| () code=true />
@@ -232,6 +239,16 @@ pub fn Gallery() -> impl IntoView {
                     value=tab
                     on_change=move |t| tab.set(t)
                 />
+            </Part>
+
+            <Part title="Kacheln">
+                <Tiles>
+                    <Tile icon=IconName::Flag label="Läufe" value=Some("12:34".to_string()) on_click=noop />
+                    <Tile icon=IconName::MapPin label="Gebiete" value=Some("62 %".to_string()) on_click=noop />
+                    <Tile icon=IconName::Users label="Team" value=Some("8".to_string()) on_click=noop />
+                    <Tile icon=IconName::Help label="Hilfe" on_click=noop />
+                    <Tile icon=IconName::Settings label="Einstellungen" on_click=noop />
+                </Tiles>
             </Part>
 
             <Part title="Rückmeldung">
@@ -278,6 +295,9 @@ pub fn Gallery() -> impl IntoView {
                         on_click=move |()| snack.set(Some(Snack { text: "12 Häuser als erledigt markiert".into(), action: Some(("Zurück".into(), Callback::new(move |()| say("Zurückgenommen")))) }))
                     />
                 </div>
+            </Part>
+            <Part title="QR-Code">
+                <QrCode text="https://flyer.example/#code=ABCDE-FGHJK" label="QR-Code" />
             </Part>
         </main>
 

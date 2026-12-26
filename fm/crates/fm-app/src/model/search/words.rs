@@ -99,11 +99,17 @@ pub fn words(text: &str) -> Vec<Word> {
     fold(text).split_whitespace().map(Word::new).collect()
 }
 
+/// How well the text answers the query: as well as the word of the query that fits worst.
+pub fn strength(text: &str, query: &str) -> Fit {
+    let have = words(text);
+    let best = |q: Word| have.iter().map(|w| q.fit(w)).min().unwrap_or(Fit::None);
+    words(query).into_iter().map(best).max().unwrap_or(Fit::Whole)
+}
+
 /// The query fits the text the way the search finds things: every word of the query fits some word of the text. A list filtered by a field
 /// (FEATURES.md U11) keeps what fits; an empty query keeps everything.
 pub fn fits(text: &str, query: &str) -> bool {
-    let have = words(text);
-    words(query).iter().all(|q| have.iter().any(|w| q.fit(w) != Fit::None))
+    strength(text, query) != Fit::None
 }
 
 /// Text in the order people expect: numbers by their value, so "Weg 2" comes before "Weg 10".

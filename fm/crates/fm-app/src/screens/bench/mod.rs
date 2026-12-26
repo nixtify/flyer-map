@@ -17,7 +17,7 @@ use crate::{
     ui::*,
 };
 pub use draw::DrawBench;
-use fm_domain::{Action, BlattId, Status};
+use fm_domain::{Action, Status};
 use leptos::prelude::*;
 use pick::{pick_code, take, trigger, Pick, Slide};
 
@@ -96,8 +96,7 @@ pub fn Bench(core: Core, ui: Ui) -> impl IntoView {
     });
     let progress = Memo::new(move |_| {
         let Some(g) = ui.working.get() else { return 0 };
-        let houses = core.ground(&g).map_or(0, |gr| gr.field.houses.len() as u32);
-        core.read(|i| crate::model::overview::Progress::of(&i.device.tally(&BlattId::own(&g)), houses).percent()).unwrap_or(0)
+        core.read(|i| crate::model::overview::progress(&i.device, i.device.world().gebiet(&g)?)).flatten().map_or(0, |p| p.percent())
     });
     let slide = StoredValue::new(None::<Slide>);
     let hover = RwSignal::new(None::<String>);

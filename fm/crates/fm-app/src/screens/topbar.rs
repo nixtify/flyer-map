@@ -1,5 +1,6 @@
-//! The top of the screen: the search bar, which is also where commands are given, with who is out now. Opened, it stays where it is: only the
-//! glass turns into the way back, and what was found (`suche.rs`) stands under it, on a phone or tablet as a page over the whole screen.
+//! The top of the screen: the search bar, which is also where commands are given. At rest it says on a phone how far it is (`stand.rs`), on a
+//! desktop who is signed in, with who is out now under it. Opened, it stays where it is: only the glass turns into the way back, and what was
+//! found (`suche.rs`) stands under it, on a phone or tablet as a page over the whole screen.
 use crate::{
     app::{
         actions,
@@ -7,10 +8,10 @@ use crate::{
     },
     core::Core,
     model::search::Cmd,
-    platform::back::closes,
     screens::{
-        live::{self, LiveDot, LiveStrip},
-        startfeld::Startfeld,
+        live::{self, LiveStrip},
+        marker,
+        stand::Stand,
         suche::{Hits, Suche},
     },
     text::t,
@@ -27,16 +28,15 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
             ui.to_map();
             ui.drawing.set(Some(Vec::new()));
         }
-        // where one is at work, or in the only Gebiet there is; else the marker asks which one
+        // where one is at work, else the card of the marker asks which Gebiet
         Cmd::StartLauf => {
-            let may = crate::app::finding::may_start_in(core);
-            let here = ui.working.get_untracked().filter(|g| may.contains(g)).or_else(|| (may.len() == 1).then(|| may[0].clone()));
+            let here = ui.working.get_untracked().filter(|g| marker::startable(core).contains(g));
             if let Some(gebiet) = here {
-                return ui.show(Place::StartLauf(gebiet));
+                return ui.enter(Place::StartLauf(gebiet));
             }
             actions::stop_working(core, ui);
             ui.to_map();
-            ui.choosing.set(true);
+            marker::ask_start(core, ui);
         }
         Cmd::Gebiete => open_studio(ui, StudioTab::Gebiete),
         Cmd::Laeufe => open_studio(ui, StudioTab::Laeufe),
@@ -45,8 +45,9 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
             open_studio(ui, StudioTab::Personen);
             crate::screens::access::open(ui);
         }
-        Cmd::Settings => ui.show(Place::Settings),
-        Cmd::Help => ui.show(Place::Help),
+        Cmd::Progress => ui.enter(Place::Fortschritt),
+        Cmd::Settings => ui.enter(Place::Settings),
+        Cmd::Help => ui.enter(Place::Help),
         Cmd::Dark => ui.theme.set(Theme::Dark),
         Cmd::Light => ui.theme.set(Theme::Light),
         Cmd::ShowAll => {
@@ -57,15 +58,15 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
                 ui.camera.set(Some(Camera::Fit([b.min[0], b.min[1], b.max[0], b.max[1]])));
             }
         }
-        Cmd::Leave => {
-            ui.close();
-            actions::stop_working(core, ui);
-            core.stop();
-        }
+        Cmd::Leave => actions::leave(core, ui),
     }
 }
 
+/// Open a list. On a phone it takes the place of whatever is open, on a desktop it stands beside it.
 pub fn open_studio(ui: Ui, tab: StudioTab) {
+    if ui.form.get_untracked() == Form::Phone {
+        ui.close();
+    }
     ui.filter.set(String::new());
     ui.studio_tab.set(tab);
     ui.studio.set(true);
@@ -78,11 +79,12 @@ fn shortcut(ui: Ui, field: NodeRef<leptos::html::Input>) {
             return;
         }
         e.prevent_default();
-        let covered = ui.form.get_untracked() == Form::Phone && (ui.studio.get_untracked() || ui.place.with_untracked(Option::is_some));
-        if covered || document().query_selector(".dialog.open").ok().flatten().is_some() {
+        let covered = untrack(|| ui.covered() || ui.listed());
+        if covered || document().query_selector(".dialog.open, dialog[open]").ok().flatten().is_some() {
             return;
         }
         ui.bare.set(false);
+        ui.menu.set(false);
         ui.choosing.set(false);
         ui.pick(None);
         ui.searching.set(true);
@@ -96,20 +98,6 @@ fn shortcut(ui: Ui, field: NodeRef<leptos::html::Input>) {
         });
     });
     on_cleanup(move || keys.remove());
-}
-
-/// What the way back of the device (a gesture on Android, the arrow of a browser) closes, one step at a time: the search, the card of the
-/// marker, an open place and the places that led to it, the list that lies over the map of a phone.
-fn back_steps(ui: Ui) {
-    let one = |open: RwSignal<bool>| closes(Signal::derive(move || usize::from(open.get())), move || open.set(false));
-    let list = move || ui.studio.get() && ui.form.get() == Form::Phone;
-    closes(Signal::derive(move || usize::from(list())), move || {
-        ui.filter.set(String::new());
-        ui.studio.set(false);
-    });
-    closes(Signal::derive(move || ui.place.with(|p| p.as_ref().map_or(0, |_| 1 + ui.trail.with(Vec::len)))), move || ui.back());
-    one(ui.choosing);
-    one(ui.searching);
 }
 
 /// On a desktop a press beside the search closes it (on the map the tap itself does, and does nothing else: `actions::tap`).
@@ -129,10 +117,8 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
     let phone = Signal::derive(move || ui.form.get() == Form::Phone);
     let open = ui.searching;
     let page = Signal::derive(move || open.get() && phone.get());
-    // a phone or tablet still has the start panel before anything is typed (FEATURES.md N1)
-    let start = Signal::derive(move || ui.search.with(|q| q.trim().is_empty()));
     let hits = Hits::new(core, ui);
-    crate::app::finding::remember_places(core, ui);
+    super::finding::remember_places(core, ui);
     let field = NodeRef::<leptos::html::Input>::new();
     let blur = move || {
         if let Some(field) = field.get_untracked() {
@@ -146,7 +132,6 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
             blur();
         }
     });
-    back_steps(ui);
     shortcut(ui, field);
     close_beside(ui);
     let focus = move || {
@@ -183,7 +168,7 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
                     autocomplete="off"
                     autocapitalize="off"
                     spellcheck="false"
-                    placeholder=t().suche_feld()
+                    placeholder=move || if phone.get() { t().suche_feld_kurz() } else { t().suche_feld() }
                     aria-label=t().suche_feld()
                     aria-controls="treffer"
                     aria-keyshortcuts="Control+K Meta+K"
@@ -209,12 +194,11 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
                     when=move || open.get()
                     fallback=move || {
                         view! {
-                            <Show when=move || phone.get()>
-                                <LiveDot ui=ui runs=runs />
+                            <Show when=move || !phone.get() fallback=move || view! { <Stand core=core ui=ui /> }>
+                                <button type="button" class="avatar-btn state" aria-label=t().navigation_konto() title=t().navigation_konto() on:click=move |_| ui.enter(Place::Settings)>
+                                    <Avatar name=my_name />
+                                </button>
                             </Show>
-                            <button type="button" class="avatar-btn state" aria-label=t().navigation_konto() title=t().navigation_konto() on:click=move |_| ui.show(Place::Settings)>
-                                <Avatar name=my_name />
-                            </button>
                         }
                     }
                 >
@@ -245,9 +229,6 @@ pub fn TopBar(core: Core, ui: Ui) -> impl IntoView {
         <Show when=move || page.get()>
             // reading on through the hits puts the keyboard away
             <div class="search-page" on:touchmove=move |_| blur()>
-                <Show when=move || start.get()>
-                    <Startfeld core=core ui=ui runs=runs />
-                </Show>
                 <Suche hits=hits />
             </div>
         </Show>

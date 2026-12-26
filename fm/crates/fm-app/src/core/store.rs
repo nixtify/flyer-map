@@ -8,7 +8,7 @@
 use super::{Inner, Server, INNER};
 use fm_client::StoredBase;
 use std::{cell::Cell, time::Duration};
-use wasm_bindgen::{prelude::*, JsCast};
+use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(module = "/js/store.js")]
 extern "C" {
@@ -29,12 +29,37 @@ const SMALL: usize = 512 * 1024;
 thread_local! {
     /// A write of the copy is due.
     static DUE: Cell<bool> = const { Cell::new(false) };
+    static LISTENING: Cell<bool> = const { Cell::new(false) };
     /// The outbox last went to the device whole.
     static SAFE: Cell<bool> = const { Cell::new(true) };
+    /// There is room again since somebody last asked.
+    static ROOM: Cell<bool> = const { Cell::new(false) };
 }
 
 fn local() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
+}
+
+/// Something small beside the outbox, for the other tabs. `false`: it could not be written.
+pub(super) fn put_small(key: &str, text: &str) -> bool {
+    local().is_some_and(|s| s.set_item(key, text).is_ok())
+}
+
+pub(super) fn read_small(key: &str) -> Option<String> {
+    local()?.get_item(key).ok().flatten()
+}
+
+pub(super) fn drop_small(key: &str) {
+    if let Some(s) = local() {
+        let _ = s.remove_item(key);
+    }
+}
+
+/// Everything kept under keys that begin so.
+pub(super) fn with_prefix(prefix: &str) -> Vec<(String, String)> {
+    let Some(store) = local() else { return Vec::new() };
+    let keys = (0..store.length().unwrap_or(0)).filter_map(|i| store.key(i).ok().flatten());
+    keys.filter(|k| k.starts_with(prefix)).filter_map(|k| Some((k.clone(), store.get_item(&k).ok().flatten()?))).collect()
 }
 
 /// Would a new start of the app lose no edit?
@@ -42,10 +67,17 @@ pub fn outbox_safe() -> bool {
     SAFE.get()
 }
 
+/// Is there room again after there was none? Says so once.
+pub(super) fn has_room_again() -> bool {
+    ROOM.replace(false)
+}
+
 /// Keep the outbox now. `Err` when the device has no room for it even after giving up what can be fetched again.
 pub fn keep_outbox(key: &str, json: &str) -> Result<(), ()> {
     let kept = write_outbox(key, json);
-    SAFE.set(kept.is_ok());
+    if !SAFE.replace(kept.is_ok()) && kept.is_ok() {
+        ROOM.set(true);
+    }
     kept
 }
 
@@ -60,6 +92,8 @@ fn write_outbox(key: &str, json: &str) -> Result<(), ()> {
     for k in old {
         let _ = store.remove_item(&k);
     }
+    // and what the log set aside: an edit is worth more
+    let _ = store.remove_item(crate::diag::kept::ASIDE_KEY);
     store.set_item(key, json).map_err(|_| ())
 }
 
@@ -73,30 +107,11 @@ pub fn keep_base_soon(stale_key: &str, stale: bool) {
     if DUE.replace(true) {
         return;
     }
-    flush_when_hidden();
+    // closed or put away within the gathering second: write what is due now, not never
+    if !LISTENING.replace(true) {
+        crate::platform::on_put_away(write_base);
+    }
     leptos::prelude::set_timeout(write_base, GATHER);
-}
-
-/// The app is closed or put away within the gathering second: write what is due now, not never.
-fn flush_when_hidden() {
-    thread_local! {
-        static LISTENING: Cell<bool> = const { Cell::new(false) };
-    }
-    if LISTENING.replace(true) {
-        return;
-    }
-    let Some(window) = web_sys::window() else { return };
-    let flush = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(|e: web_sys::Event| {
-        let hidden = web_sys::window().and_then(|w| w.document()).is_some_and(|d| d.hidden());
-        if e.type_() == "pagehide" || hidden {
-            write_base();
-        }
-    });
-    let f = flush.as_ref().unchecked_ref();
-    let _ = window.add_event_listener_with_callback("pagehide", f);
-    let _ = window.add_event_listener_with_callback("visibilitychange", f);
-    // for the life of the page
-    flush.forget();
 }
 
 fn write_base() {
@@ -106,7 +121,8 @@ fn write_base() {
     let what = INNER.with(|i| {
         let guard = i.try_borrow().ok()?;
         match guard.as_ref()? {
-            Inner { server: Server::Remote(r), device, .. } => {
+            // (a tab that no longer leads writes nothing)
+            Inner { server: Server::Remote(r), device, .. } if r.may_write(device) => {
                 Some((r.key("base"), r.key("stale"), serde_json::to_string(device.base()).ok()?, device.base().stale, device.base().cursor))
             }
             _ => None,
@@ -146,12 +162,12 @@ fn write_base() {
         INNER.with(|i| {
             if let Ok(mut guard) = i.try_borrow_mut() {
                 if let Some(Inner { server: Server::Remote(r), device, .. }) = guard.as_mut() {
-                    if r.key("base") == key {
+                    if r.key("base") == key && r.may_write(device) {
                         r.stored_cursor = cursor;
-                        if r.stored_settling.iter().any(|(at, _)| *at <= cursor) {
-                            let out = device.outbox().keeping(&r.stored_settling, r.stored_cursor);
+                        if r.stored.settling.iter().any(|(at, _)| *at <= cursor) {
+                            let out = device.outbox().keeping(&r.stored.settling, r.stored_cursor);
                             if keep_outbox(&r.key("out"), &serde_json::to_string(&out).unwrap_or_default()).is_ok() {
-                                r.stored_settling = out.settling;
+                                r.stored = out;
                             }
                         }
                     }
@@ -175,23 +191,29 @@ pub async fn base(key: &str, stale_key: &str) -> Option<StoredBase> {
 /// The keys of what `person` kept in `localStorage`.
 fn keys_of(store: &web_sys::Storage, person: &str) -> Vec<String> {
     let n = store.length().unwrap_or(0);
-    let mine = |k: &String| ["out", "base", "stale", "recent"].iter().any(|what| k.starts_with(&format!("fm7/{what}/{person}/")));
+    let mine =
+        |k: &String| ["out", "base", "stale", "note", "who", "no", "lauf", "away", "recent"].iter().any(|what| k.starts_with(&format!("fm7/{what}/{person}/")));
     (0..n).filter_map(|i| store.key(i).ok().flatten()).filter(mine).collect()
 }
 
 /// How many edits of `person` on this device the server has not confirmed yet (in any Aktion).
 pub fn unsent(person: &str) -> usize {
     let Some(store) = local() else { return 0 };
-    keys_of(&store, person)
-        .iter()
-        .filter(|k| k.starts_with("fm7/out/"))
-        .filter_map(|k| store.get_item(k).ok().flatten())
-        .filter_map(|t| serde_json::from_str::<fm_client::StoredOutbox>(&t).ok())
-        .map(|o| o.marks.values().map(|m| m.len()).sum::<usize>() + o.notes.len() + o.queue.len() + o.inflight.len())
-        .sum()
+    let keys = keys_of(&store, person);
+    let texts = |what: &'static str| keys.iter().filter(move |k| k.starts_with(what)).filter_map(|k| store.get_item(k).ok().flatten());
+    let kept: usize = texts("fm7/out/").filter_map(|t| serde_json::from_str::<fm_client::StoredOutbox>(&t).ok()).map(|o| o.waiting()).sum();
+    // what the other tabs left and nobody took yet (each note of a tab holds what was in the one before)
+    let mut left = std::collections::HashMap::new();
+    for key in keys.iter().filter(|k| k.starts_with("fm7/note/")) {
+        let note = store.get_item(key).ok().flatten().and_then(|t| serde_json::from_str::<fm_client::Untold>(&t).ok());
+        let most = left.entry(key.rsplit_once('-').map(|(tab, _)| tab)).or_insert(0);
+        *most = note.map_or(0, |n| n.len()).max(*most);
+    }
+    kept + left.values().sum::<usize>()
 }
 
-/// Take everything `person` kept on this device off it (signing out on a shared device). The pieces of map stay: they are no one's.
+/// Take everything `person` kept on this device off it (signing out on a shared device), and the log with it. The pieces of map stay: they are no
+/// one's.
 pub async fn forget(person: &str) {
     if let Some(store) = local() {
         for k in keys_of(&store, person) {
@@ -201,4 +223,6 @@ pub async fn forget(person: &str) {
     if supported() {
         let _ = remove_prefix(&format!("fm7/base/{person}/")).await;
     }
+    super::meldung::forget(person).await;
+    crate::diag::forget().await;
 }

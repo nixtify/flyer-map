@@ -9,12 +9,16 @@ use std::collections::BTreeMap;
 const SIDE: i64 = 10;
 const BLOCKS: (i64, i64) = (9, 6);
 const GRUPPEN: [&str; 5] = ["Nord", "Süd", "Ost", "West", "Mitte"];
-/// How much is done, in percent of the houses.
-const DONE: u64 = 45;
+/// How much is done, in percent of the houses: from nothing to all of it, 45 in the mean, spread over the city.
+const DONE: [u64; 10] = [0, 100, 45, 20, 70, 10, 90, 30, 60, 25];
+
+fn done(n: i64) -> u64 {
+    DONE[((n * 7 + n / SIDE * 3) % 10) as usize]
+}
 
 pub(crate) fn build(local: &mut Local, now: u64) {
     for (n, name) in GRUPPEN.iter().enumerate() {
-        let gruppe = GruppeIn { id: gruppe_id(n), name: (*name).into(), color: n as u8, size: None, base_rev: 0 };
+        let gruppe = GruppeIn { id: gruppe_id(n), name: (*name).into(), color: n as u8, size: None, schalter: None, base_rev: 0 };
         put(local, "p-kim", Body::Gruppe { gruppe }, now);
     }
     let mut pieces: BTreeMap<String, Piece> = BTreeMap::new();
@@ -61,8 +65,14 @@ fn gebiet(local: &mut Local, n: i64, pieces: &mut BTreeMap<String, Piece>, now: 
     let field = assemble(&named.into_iter().map(|(_, p)| p).collect::<Vec<_>>(), &ring);
     let marks: Vec<MarkIn> = (0u64..)
         .zip(&field.houses)
-        .filter(|_| local.roll(100) < DONE)
-        .map(|(i, house)| MarkIn { key: house.key.clone(), status: Status::Completed, op: stamp("p-kim", now - 60 * 60 * 1000 + i, 0), lauf: None })
+        .filter(|_| local.roll(100) < done(n))
+        .map(|(i, house)| MarkIn {
+            key: house.key.clone(),
+            status: Status::Completed,
+            op: stamp("p-kim", now - 60 * 60 * 1000 + i, 0),
+            lauf: None,
+            nachtrag: false,
+        })
         .collect();
     for chunk in marks.chunks(fm_domain::limits::MAX_MARKS) {
         put(local, "p-kim", Body::Marks { blatt: BlattId::own(&id), marks: chunk.to_vec() }, now);

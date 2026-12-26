@@ -1,11 +1,12 @@
 //! The search that is also the command line: Gruppen, Gebiete, Läufe, people, addresses and what the app can do, found by any word or the
-//! start of one. What there is to find is put together once ([`Part`]); a keystroke only looks it through ([`find`]).
-mod index;
+//! start of one. The addresses are held ready (`super::addresses`), they are tens of thousands; [`find`] puts the few best of them in their
+//! place among everything else, which is a few hundred entries and gone through with every key.
+mod rank;
 pub mod recent;
 mod words;
 
-pub use index::{find, Found, Part, Shared};
-pub use words::{fits, fold, natural};
+pub use rank::{find, Fitness, Found, Line, Typed, PER_KIND};
+pub use words::{fits, fold, natural, strength, words, Fit, Word};
 
 use fm_domain::{GebietId, GruppeId, Key, LaufId};
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,7 @@ pub enum Cmd {
     Gebiete,
     Laeufe,
     Team,
+    Progress,
     Dark,
     Light,
     ShowAll,

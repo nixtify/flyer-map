@@ -1,8 +1,10 @@
 ### suche.ftl
 
 suche-feld = Search or command
-suche-oeffnen = Open search
+suche-feld-kurz = Search
 suche-schliessen = Close search
+suche-adressen-fehlen = Nothing found. The addresses of some areas are not here.
+suche-oeffnen = Open search
 suche-leeren = Clear
 suche-treffer = Results
 suche-zuletzt = Last opened
@@ -15,7 +17,6 @@ suche-gruppe-mit = { $n ->
    *[other] Group · { $n } areas
 }
 suche-person = Person
-suche-lauf-starten = Start a run
 suche-lauf-starten-auch = begin go distribute
 suche-neues-gebiet = Draw a new area
 suche-neues-gebiet-auch = create add outline

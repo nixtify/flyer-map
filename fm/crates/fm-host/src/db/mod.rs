@@ -1,5 +1,6 @@
 //! The database seam. Handlers only see [`Db`]: SQLite natively (tests, tools), D1 in the Worker. Rows come back as JSON objects (that is what D1
 //! gives) and are read into small typed structs where they are used.
+pub mod counted;
 #[cfg(target_arch = "wasm32")]
 pub mod d1;
 #[cfg(not(target_arch = "wasm32"))]
@@ -98,6 +99,9 @@ impl DbError {
 #[allow(async_fn_in_trait)] // single-threaded hosts (the Worker, the tests): no Send bound wanted
 pub trait Db {
     async fn all(&self, stmt: &Stmt) -> Result<Vec<Row>, DbError>;
+    /// The rows of several questions, all from the same state, in one trip. A trip costs the Worker computing time of its own, whatever it asks
+    /// (ARCHITEKTUR.md §5a): questions that do not need each other's answer go together.
+    async fn read<const N: usize>(&self, stmts: [Stmt; N]) -> Result<[Vec<Row>; N], DbError>;
     /// Runs all statements in one transaction; returns the changed rows per statement.
     async fn batch(&self, stmts: &[Stmt]) -> Result<Vec<u64>, DbError>;
 
@@ -109,6 +113,11 @@ pub trait Db {
 /// Read rows into a struct.
 pub fn decode<T: DeserializeOwned>(rows: Vec<Row>) -> Result<Vec<T>, DbError> {
     rows.into_iter().map(|row| serde_json::from_value(Value::Object(row)).map_err(|e| DbError { message: format!("row shape: {e}") })).collect()
+}
+
+/// The first of `rows`.
+pub fn one<T: DeserializeOwned>(rows: Vec<Row>) -> Result<Option<T>, DbError> {
+    decode_one(rows.into_iter().next())
 }
 
 pub fn decode_one<T: DeserializeOwned>(row: Option<Row>) -> Result<Option<T>, DbError> {

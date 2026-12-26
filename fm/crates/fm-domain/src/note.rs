@@ -1,44 +1,81 @@
 //! Field notes: a quick flag and/or a short text on a street, a house or a whole Gebiet. The note itself is `model::Notiz`; here are its flag, the
 //! keys a note may hang on and the one rule for its text.
+use crate::answer::Reason;
 use serde::{Deserialize, Serialize};
 
 pub const NOTE_TEXT_MAX: usize = 500;
 pub const PIN_TITLE_MAX: usize = 160;
 
-/// A Sonder-Marker (FEATURES.md P8, as v5): something to fetch at a house or a street piece, with a title and how it stands. It rides on a note
-/// (whose text is its hint) and never counts as progress.
+/// A Sondermarker (FEATURES.md P8): something about a house, a street piece, a point or a whole Gebiet that somebody has to see to. It is open until
+/// somebody has. It rides on a note, whose text says more, and never counts as progress.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pin {
+    #[serde(default)]
+    pub art: PinArt,
+    /// A name of its own. Those of before kinds have one, a new one needs none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
+    /// Where in the Gebiet, for one that is on the Gebiet and on no house.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub punkt: Option<Punkt>,
     pub status: PinStatus,
 }
 
-/// How a Sonder-Marker stands (v5: open, collected, unavailable, needs-follow-up).
+/// What a Sondermarker is about.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PinArt {
+    /// Somebody was there and left it out.
+    Vergessen,
+    /// Nobody was there yet, and somebody asks.
+    NichtAbgeholt,
+    /// Anything else: its text says what.
+    #[default]
+    Besonderheit,
+}
+
+impl PinArt {
+    pub const ALL: [PinArt; 3] = [PinArt::Vergessen, PinArt::NichtAbgeholt, PinArt::Besonderheit];
+}
+
+/// Has somebody seen to it? (The four of before are read as these two.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PinStatus {
+    #[serde(alias = "needs-follow-up")]
     Open,
-    Collected,
-    Unavailable,
-    NeedsFollowUp,
+    #[serde(alias = "collected", alias = "unavailable")]
+    Done,
 }
 
 impl PinStatus {
-    pub const ALL: [PinStatus; 4] = [PinStatus::Open, PinStatus::Collected, PinStatus::NeedsFollowUp, PinStatus::Unavailable];
-    pub fn label(self) -> &'static str {
-        match self {
-            PinStatus::Open => "Offen",
-            PinStatus::Collected => "Abgeholt",
-            PinStatus::Unavailable => "Nicht da",
-            PinStatus::NeedsFollowUp => "Nachfassen",
-        }
+    pub const ALL: [PinStatus; 2] = [PinStatus::Open, PinStatus::Done];
+}
+
+/// A place on the map, in millionths of a degree (a tenth of a metre): the same number on every device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Punkt(i32, i32);
+
+impl Punkt {
+    pub fn new([lng, lat]: [f64; 2]) -> Punkt {
+        Punkt((lng * 1e6).round() as i32, (lat * 1e6).round() as i32)
+    }
+    pub fn at(self) -> [f64; 2] {
+        [f64::from(self.0) / 1e6, f64::from(self.1) / 1e6]
     }
 }
 
-/// A pin with its title cleaned as every text is; `None` when no title is left.
-pub fn clean_pin(pin: &Pin) -> Option<Pin> {
+/// The Sondermarker with its name cleaned as every text is, on a note with this key and (cleaned) text; or what is wrong with it. A point is a place in
+/// a Gebiet, and what is neither forgotten nor asked for has to be said in words.
+pub fn clean_pin(pin: &Pin, key: &str, text: &str) -> Result<Pin, Reason> {
     let title = clean(&pin.title, PIN_TITLE_MAX);
-    (!title.is_empty()).then_some(Pin { title, status: pin.status })
+    if pin.punkt.is_some() && !key.starts_with("a:") {
+        return Err(Reason::BadKey);
+    }
+    if pin.art == PinArt::Besonderheit && title.is_empty() && text.is_empty() {
+        return Err(Reason::BadText);
+    }
+    Ok(Pin { title, ..pin.clone() })
 }
 
 /// What a flag says in one tap. `Dog` and `Danger` are no longer offered but may sit in older notes: they are still read, shown and synced.
@@ -127,9 +164,26 @@ mod tests {
         assert_eq!(clean_text("  hi\u{0007}\tthere \n"), "hi\tthere");
         assert_eq!(clean_text(&"x".repeat(600)).len(), 500);
         assert_eq!(clean_text(&"😀".repeat(300)).chars().count(), 250, "an emoji is two units, as in JavaScript");
-        let pin = |title: &str| Pin { title: title.into(), status: PinStatus::Open };
-        assert_eq!(clean_pin(&pin(" \u{0007} ")), None);
-        assert_eq!(clean_pin(&pin(&"x".repeat(200))).map(|p| p.title.len()), Some(160));
-        assert_eq!(serde_json::to_string(&PinStatus::NeedsFollowUp).unwrap(), "\"needs-follow-up\"");
+    }
+
+    #[test]
+    fn a_sondermarker_says_what_it_is_about() {
+        let pin = |art, title: &str| Pin { art, title: title.into(), punkt: None, status: PinStatus::Open };
+        assert_eq!(clean_pin(&pin(PinArt::Besonderheit, " \u{0007} "), "h:1", ""), Err(Reason::BadText));
+        assert!(clean_pin(&pin(PinArt::Besonderheit, ""), "h:1", "Hinterhof").is_ok() && clean_pin(&pin(PinArt::Vergessen, ""), "a:g", "").is_ok());
+        assert_eq!(clean_pin(&pin(PinArt::Vergessen, &"x".repeat(200)), "h:1", "").map(|p| p.title.len()), Ok(160));
+        let there = Pin { punkt: Some(Punkt::new([9.123_456_7, 48.5])), ..pin(PinArt::Vergessen, "") };
+        assert!(clean_pin(&there, "a:g", "").is_ok_and(|p| p.punkt.is_some_and(|p| p.at() == [9.123_457, 48.5])));
+        assert_eq!(clean_pin(&there, "h:1", ""), Err(Reason::BadKey), "a house is a place already");
+    }
+
+    /// What was stored before there were kinds, word for word.
+    #[test]
+    fn the_sondermarker_of_before_are_read() {
+        for (status, now) in [("open", PinStatus::Open), ("needs-follow-up", PinStatus::Open), ("collected", PinStatus::Done), ("unavailable", PinStatus::Done)]
+        {
+            let read: Pin = serde_json::from_str(&format!("{{\"title\":\"Altpapier\",\"status\":\"{status}\"}}")).unwrap();
+            assert_eq!(read, Pin { art: PinArt::Besonderheit, title: "Altpapier".into(), punkt: None, status: now });
+        }
     }
 }

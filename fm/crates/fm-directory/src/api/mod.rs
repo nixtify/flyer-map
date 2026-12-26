@@ -1,4 +1,5 @@
 //! The HTTP handlers of `/v6`, one file per resource. A handler gets a [`Ctx`], returns `Done<Response>`, and uses `?` for every refusal.
+pub mod abhollink;
 pub mod accounts;
 pub mod akteur;
 pub mod aktionen;
@@ -10,6 +11,7 @@ pub mod people;
 pub mod recovery;
 pub mod route;
 pub mod second_factor;
+pub mod setup;
 pub mod sign_in;
 
 use crate::{

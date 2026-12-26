@@ -26,6 +26,11 @@ database_name = "flyer-map-local"
 database_id = "00000000-0000-0000-0000-000000000007"
 migrations_dir = "../fm-directory/migrations"
 
+# prepared map: the files of another Worker (scripts/fm-edge-local.sh runs one beside this)
+[[services]]
+binding = "KARTEN"
+service = "flyer-map-local-karten"
+
 # pieces of map: Workers KV (R2 needs a payment method on the account)
 [[kv_namespaces]]
 binding = "PIECES"

@@ -23,10 +23,10 @@ fn refused(b: &mut Bench, who: &Caller, body: Body) -> Vec<Reason> {
     }
 }
 
-/// With a Lauf `l1` in `a1` that is open by its link.
+/// With a Lauf `l1` in `a1`.
 fn with_lauf() -> Bench {
     let mut b = Bench::furnished();
-    assert!(b.run(&anna(), link_lauf("l1", "a1")).rights_moved, "whoever was let in already is told of the Gebiet");
+    assert!(b.run(&anna(), run_start("l1", "a1")).rights_moved, "whoever was let in already is told of the Gebiet");
     b
 }
 
@@ -59,14 +59,12 @@ fn the_access_ends_with_the_lauf_and_is_there_again_when_it_goes_on() {
     assert_eq!(refused(&mut b, &gast, one("a1", NOW + 1)), [Reason::RunEnded]);
     assert!(b.run(&anna(), Body::RunResume { id: LaufId::new("l1"), at: None }).rights_moved);
     assert_eq!(b.ok(&gast, one("a1", NOW + 1)), (1, 0));
-    assert!(!b.run(&anna(), update(Some(Join::Team))).rights_moved, "nobody new comes in, who is there stays");
-    assert_eq!(b.ok(&gast, one("a1", NOW + 2)), (1, 0));
-    assert!(b.run(&anna(), update(Some(Join::Closed))).rights_moved);
-    assert_eq!(b.no(&gast, one("a1", NOW + 3)), Reason::Forbidden { why: Why::NoGrant }, "closed: its opener's alone");
+    b.ok(&anna(), update(Some(Join::Privat)));
+    assert_eq!(b.ok(&gast, one("a1", NOW + 2)), (1, 0), "private: who was let in stays");
 }
 
 #[test]
-fn who_may_start_a_lauf_there_lets_guests_into_one_that_is_open_by_link() {
+fn who_may_start_a_lauf_there_lets_guests_into_it() {
     let mut b = with_lauf();
     let given = lets_in(&b, &anna()).expect("anna works there");
     assert_eq!((given.role, given.minus.len(), given.not_after), (Role::Guest, 0, Some(b.now + fm_rights::GUEST_MS)));
@@ -77,9 +75,9 @@ fn who_may_start_a_lauf_there_lets_guests_into_one_that_is_open_by_link() {
     let mut short = anna();
     short.access.grants[0].minus.push(Capability::WriteMessages);
     assert_eq!(lets_in(&b, &short).expect("still").minus, [Capability::WriteMessages]);
-    b.ok(&anna(), update(Some(Join::Team)));
-    assert_eq!(lets_in(&b, &anna()), Err(Reason::Forbidden { why: Why::NoGrant }), "not by link any more");
-    b.ok(&anna(), update(Some(Join::Link)));
+    b.ok(&anna(), update(Some(Join::Privat)));
+    assert!(lets_in(&b, &anna()).is_ok() && lets_in(&b, &admin()).is_ok());
+    assert_eq!(lets_in(&b, &lead()), Err(Reason::NotFound), "who was not let in lets nobody in");
     b.ok(&anna(), end());
     assert_eq!(lets_in(&b, &anna()), Err(Reason::RunEnded));
 }
@@ -151,12 +149,8 @@ fn a_guest_hands_in_for_two_hours_what_was_done_before_the_end() {
 }
 
 #[test]
-fn who_was_put_out_or_whose_access_ran_out_hands_nothing_in() {
-    let mut b = with_lauf();
+fn whose_access_ran_out_hands_nothing_in() {
     let gast = guest("gast", &["l1"]);
-    b.ok(&anna(), update(Some(Join::Closed)));
-    b.ok(&anna(), end());
-    assert!(matches!(b.no(&gast, one("a1", NOW)), Reason::Forbidden { .. }), "closed on purpose");
     let mut b = with_lauf();
     b.ok(&anna(), end());
     b.now += 1_000;

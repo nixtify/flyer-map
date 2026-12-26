@@ -13,7 +13,6 @@
   padding: 0 calc(var(--edge) + var(--safe-right)) calc(1.5rem + var(--safe-bottom)) calc(var(--edge) + var(--safe-left));
 }
 @keyframes search-in { from { opacity: 0; } }
-.search-page .startfeld { padding: 0; background: none; box-shadow: none; max-height: none; overflow: visible; animation: none; }
 
 /* the hits: the best one large, the others kind by kind */
 .hits { display: flex; flex-direction: column; }

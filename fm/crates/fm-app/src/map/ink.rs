@@ -193,19 +193,25 @@ fn status_colour(status: Status) -> &'static str {
 
 /// Keep the ink up to date: the corners of a Gebiet being drawn as a map layer; the lasso and Wischen on the canvas.
 pub fn follow(ui: Ui, stroke: RwSignal<Vec<LngLat>>, epoch: RwSignal<u32>) {
-    Effect::new(move |_| {
-        epoch.track();
+    // what the layer was given last, and since which start of the style: the finger tools draw on the canvas, so while the finger moves the
+    // layer is not given the same nothing again with every step
+    Effect::new(move |before: Option<(u32, String)>| {
         let live = stroke.get();
         let (tool, free) = (ui.tool.get(), ui.drawing.with(Option::is_none));
         let (lasso, brush) = (free && tool == Tool::Lasso, free && tool == Tool::Brush);
-        let data = match ui.drawing.get() {
-            Some(points) => layers::ink(&points, true, true),
-            None if lasso || brush => layers::ink(&[], false, false),
-            None => layers::ink(&live, false, false),
-        };
+        let layer = (
+            epoch.get(),
+            match ui.drawing.get() {
+                Some(points) => layers::ink(&points, true, true),
+                None if lasso || brush => layers::ink(&[], false, false),
+                None => layers::ink(&live, false, false),
+            },
+        );
         let colour = status_colour(ui.paint.get());
         with(|h| {
-            measure::feed(&h.map, layers::INK, &data);
+            if before.as_ref() != Some(&layer) {
+                measure::feed(&h.map, layers::INK, &layer.1);
+            }
             let ink = if brush {
                 Ink::Stroke(&live, colour, 2.0 * ui.marking.get_untracked().brush.reach_px())
             } else if lasso {
@@ -215,5 +221,6 @@ pub fn follow(ui: Ui, stroke: RwSignal<Vec<LngLat>>, epoch: RwSignal<u32>) {
             };
             draw(&h.map, ink);
         });
+        layer
     });
 }
