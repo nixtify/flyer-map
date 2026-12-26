@@ -131,10 +131,10 @@ fn share_link(core: Core, ui: Ui, lauf: &LaufId, name: String, busy: RwSignal<bo
 pub fn LaufSheet(core: Core, ui: Ui, lauf: LaufId) -> impl IntoView {
     let id = lauf.clone();
     let info = Memo::new(move |_| seen(core, ui, &id));
-    // who did how much is in the marks of the Gebiet: the page holds them while it is open (unless the person works there anyway)
+    // who did how much is in the marks of the Gebiet: the page holds them while it is open
     let blatt = core.peek(|i| i.device.world().laeufe.get(&lauf).map(|l| l.blatt.clone())).flatten();
     if let Some(blatt) = blatt {
-        hold(core, ui, blatt);
+        hold(core, blatt);
     }
     let (ending, sharing) = (RwSignal::new(false), RwSignal::new(false));
     let lauf_id = StoredValue::new(lauf.clone());

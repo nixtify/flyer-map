@@ -326,6 +326,10 @@ Gerät (Browser)                                       Cloudflare
   nach denen die Karte fragt (`fm://z/x/y`): bis Zoom 15 Punkte, ab 16 Umrisse, Straßen ab 14. Ein Haus hat auf der Karte eine Zahl: Platz
   des Gebiets mal 2^20 plus Stelle im `Field`. Die Kachel trägt den Status, den es beim Auslegen hatte; was sich danach ändert, sagt die App
   der Karte je Haus (`fm-app/src/map/paint.rs`), ohne dass eine Kachel neu gemacht wird.
+- **Häuser aller Gebiete** (`fm-app/src/map/city.rs`): Geladen wird nur, was im Bild ist, bei mehr als 40 Gebieten oder unter Zoom 12 nichts; 60
+  bleiben für den Weg zurück. `Device::turn` sagt je Blatt, ob sich ein Status geändert haben kann, also sieht die Karte bei einer Markierung nur
+  ein Gebiet durch. Wer ein Blatt braucht, hält es (`core/holds.rs`), es geht mit dem Letzten. Was nur zum Ansehen da ist, kommt nicht in die Kopie
+  auf dem Gerät: eine beendete App sagt niemandem, dass sie fertig ist, und die Blätter blieben für immer.
 - **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
   übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist
   sein ganzer Umriss ein Weg, der selbst schon Gebäude ist, zählt nur dieser und übernimmt Adresse, Art und Innenhöfe. Innenhöfe (`holes`)
@@ -471,6 +475,7 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 | Im Stillstand ruht die App | `measure-city.mjs` (`?stadt`: 100 Gebiete, rund 40 000 Häuser): die Karte bekommt keine neuen Daten, solange nichts geschieht |
 | Die Suche bleibt flüssig | `measure-city.mjs`: Obergrenze für die Rechenzeit je Buchstabe bei rund 40 000 Adressen; `model/addresses.rs` findet dasselbe wie die einfache Suche (Test) |
 | Eine volle Stadt bleibt leicht | `measure-map.mjs`: 39 000 Häuser und 96 000 Straßenstücke auf der Karte; Obergrenzen für Eckpunkte je Bild und für die Rechenzeit nach dem Loslassen, im Stillstand kein Bild |
+| Alle Häuser einblenden bleibt leicht | `measure-all-houses.mjs`: Obergrenzen für das Einschalten, eine Markierung mit allen Gebieten im Bild und das Weiterziehen, im Stillstand Ruhe; `fm-sim`: ändert sich ein Status, bewegt sich `Device::turn` |
 | Größe spielt keine Rolle | Übersicht ohne Markierungen; Gebiete laden nach Bedarf |
 | Der Gratis-Tarif hält | Tests halten geschriebene und gelesene Zeilen je Takt und je Aufwachen fest |
 

@@ -46,6 +46,10 @@ impl Bounds {
     pub fn has(&self, p: [f64; 2]) -> bool {
         (0..2).all(|i| p[i] >= self.min[i] && p[i] <= self.max[i])
     }
+    /// Do the boxes share a point?
+    pub fn meets(&self, other: &Bounds) -> bool {
+        (0..2).all(|i| self.min[i] <= other.max[i] && other.min[i] <= self.max[i])
+    }
     pub fn is_empty(&self) -> bool {
         self.min[0] > self.max[0]
     }

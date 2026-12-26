@@ -36,12 +36,11 @@ pub fn show_gebiet(core: Core, ui: Ui, gebiet: &GebietId) {
 
 /// Work in a Gebiet: its houses come onto the map, and a person who may mark there has the tapping tool in the hand.
 pub fn work_in(core: Core, ui: Ui, gebiet: &GebietId) {
-    if let Some(old) = ui.working.get_untracked() {
-        if &old != gebiet {
-            core.close(&old);
-        }
+    let old = ui.working.get_untracked();
+    if old.as_ref() != Some(gebiet) {
+        core.open(gebiet);
+        old.iter().for_each(|old| core.close(old));
     }
-    core.open(gebiet);
     ui.working.set(Some(gebiet.clone()));
     ui.searching.set(false);
     ui.choosing.set(false);
