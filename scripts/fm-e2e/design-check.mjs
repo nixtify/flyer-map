@@ -154,7 +154,7 @@ for (const [width, height, letters] of [[320, 568, 16], [360, 780, 24], [320, 64
   await page.getByRole('button', { name: 'Zurück' }).click({ timeout: 2000 }).catch(() => {});
   await step(page, `${tag} laeufe`, () => place(page, 'Läufe'));
   await step(page, `${tag} lauf`, () => page.locator('ul[aria-label="Gerade unterwegs"] .list-text').first().click());
-  await step(page, `${tag} lauf qr`, () => page.locator('.lauf-sheet').getByRole('button', { name: 'QR-Code zeigen' }).click());
+  await step(page, `${tag} lauf qr`, () => page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click());
   await context.close();
 }
 

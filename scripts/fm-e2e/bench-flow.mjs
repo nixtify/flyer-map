@@ -979,7 +979,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const link = await page.evaluate(() => navigator.clipboard.readText());
   ok(/#code=[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(link) && !link.includes('?'), `lauf: the link to join holds the code after # (${link.replace(/code=.*/, 'code=…')})`);
   // the same link as a QR code; it stays while others mark and the numbers above it change
-  await page.locator('.lauf-sheet').getByRole('button', { name: 'QR-Code zeigen' }).click();
+  await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
   await page.getByRole('img', { name: 'QR-Code der Einladung' }).waitFor({ timeout: 3000 });
   const shown = async () => (await page.locator('.lauf-join .code-text').textContent()).trim();
   ok(link.endsWith(`#code=${await shown()}`), 'lauf: the QR code holds the link that was shared');
@@ -1026,7 +1026,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   const intoLauf = async () => {
     await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
     await page.locator('.startfeld ul[aria-label="Gerade unterwegs"] .list-item').first().click();
-    await page.locator('.lauf-sheet').getByRole('button', { name: 'QR-Code zeigen' }).click();
+    await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
     await page.locator('.lauf-join .code-text').waitFor();
     return shown();
   };
@@ -1178,7 +1178,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
     await page.locator('.rail-nav').getByRole('button', { name: 'Läufe' }).click();
     await page.locator('ul[aria-label="Gerade unterwegs"] .list-text').first().click();
     await page.locator('.rail-nav').getByRole('button', { name: 'Team' }).click();
-    await sheet.getByRole('button', { name: 'QR-Code zeigen' }).click();
+    await page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click();
     await page.locator('.lauf-join .code-text').waitFor();
     await open1.filter({ hasText: 'Gast im Lauf' }).first().getByRole('button', { name: 'Einladung zurückziehen' }).click();
     await page.locator('.lauf-join .code-text').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
