@@ -245,12 +245,18 @@ const l = await mark(first);
 await until('the mark at the server', () => atServer(l), 30000);
 const next = laufOf(l);
 ok(next && next !== lauf, 'a mark carries the next Lauf');
-await sleep(3000);
-const fresh = await tab(out);
-const m = await mark(fresh);
+// (the person closes the tabs they used: the one put away is left alone, leads, and stores the outbox)
+const led2 = await leader();
+await second.page.close();
+await first.page.close();
+const leads = () => idle.page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('fm7/who/'))));
+await until('the tab put away to lead', async () => (await leads()) !== led2);
+await sleep(1000);
+first = await tab(out);
+const m = await mark(first);
 await until('the mark at the server', () => atServer(m), 30000);
 ok(laufOf(m) === next, 'and a new start goes on in that one');
-await fresh.page.close();
+second = await tab(out);
 await idle.page.close();
 
 
