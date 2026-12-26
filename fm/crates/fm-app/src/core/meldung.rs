@@ -209,10 +209,11 @@ pub async fn set_done(id: &str, done: bool) -> Result<Reported, Not> {
 }
 
 /// Take what waits of `person` off the device.
-pub async fn forget(person: &str) {
+pub async fn forget(person: &str) -> Result<(), ()> {
     if supported() {
-        let _ = remove_prefix(&prefix(person)).await;
+        remove_prefix(&prefix(person)).await.map_err(|_| ())?;
     }
+    Ok(())
 }
 
 #[cfg(test)]

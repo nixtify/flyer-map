@@ -164,13 +164,14 @@ pub fn previous() -> Vec<Event> {
     PREVIOUS.with(|p| p.borrow().clone())
 }
 
-pub(super) async fn forget() {
+pub(super) async fn forget() -> Result<(), ()> {
     set_aside(&[]);
     LEFT.with(|l| l.borrow_mut().clear());
     PREVIOUS.with(|p| p.borrow_mut().clear());
     if supported() {
         // before the next write: the chunk so far must not come back with it
         WRITER.with(|w| *w.borrow_mut() = Some(Writer::new(PAGE.get(), &super::version(), Vec::new())));
-        let _ = JsFuture::from(remove_prefix(kept::PREFIX)).await;
+        JsFuture::from(remove_prefix(kept::PREFIX)).await.map_err(|_| ())?;
     }
+    Ok(())
 }

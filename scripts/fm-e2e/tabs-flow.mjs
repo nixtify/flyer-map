@@ -1,5 +1,5 @@
 // The app open in two tabs of one browser against the real server on workerd (run by scripts/fm-edge-local.sh): only one tab sends, both show
-// the same, and nothing is lost when the one that sends is closed, frozen or signed out.
+// the same, and nothing is lost when the one that sends is closed, frozen or signed out. Then signing out itself, when the server or the browser does not play along.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -261,16 +261,64 @@ ok(laufOf(m) === next, 'and a new start goes on in that one');
 second = await tab(out);
 await idle.page.close();
 
-
-// signed out in one tab: nothing of the person stays on the device, whatever the other tab still does
+// signed out in one of three tabs while the server cannot be reached: nothing of the person stays on the device and every tab is out, but it is not
+// said to be done, and nobody comes in with the old session
+const last = await tab(out);
+await until('nothing left unsent', async () => !/"h:/.test(`${await kept(second.page, 'out')}${await kept(second.page, 'note')}`), 30000);
+const signOut = async (page) => {
+  await page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
+  await page.getByText('Andere Aktion wählen').click();
+  await page.getByRole('button', { name: 'Abmelden', exact: true }).click();
+};
+const session = async () => (await context.cookies(base.replace('127.0.0.1', 'localhost'))).find((x) => x.name === '__Host-fm')?.value;
+const who = (value) => fetch(`${base}/v6/me`, { headers: { cookie: `__Host-fm=${value}` } }).then((r) => r.status);
+const old = await session();
+ok((await who(old)) === 200, 'the session lives');
+await context.route('**/v6/session/logout', (r) => r.abort());
 await second.page.getByRole('button', { name: 'Fertig', exact: true }).first().click();
-await second.page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
-await second.page.getByText('Andere Aktion wählen').click();
-await second.page.getByRole('button', { name: 'Abmelden', exact: true }).click();
-await first.page.waitForSelector('.start', { timeout: 10000 });
+await signOut(second.page);
+const tabs = [first, second, last].map((t) => t.page);
+const unfinished = (page) => page.getByText('Abmelden ist noch nicht fertig').waitFor({ timeout: 10000 });
+for (const page of tabs) await unfinished(page);
 await sleep(2500);
-const left = await second.page.evaluate(() => Object.keys(localStorage).filter((k) => /^fm7\/(out|base|stale|note|who|no|lauf|away)\//.test(k)));
-ok(left.length === 0, `signed out in one tab, the other is out too and leaves nothing behind (${left})`);
+const left = await second.page.evaluate(() => Object.keys(localStorage).filter((name) => /^fm7\/(out|base|stale|note|who|no|lauf|away|last)/.test(name)));
+ok(left.length === 0, `all three tabs are out and nothing is left behind (${left})`);
+await second.page.reload();
+await unfinished(second.page);
+ok((await second.page.getByLabel('Passwort').count()) === 0 && (await second.page.getByText('Hallo').count()) === 0, 'nor does a new start let anybody in');
+ok((await who(old)) === 200, 'the server has not heard of it yet');
+await context.unroute('**/v6/session/logout');
+await second.page.evaluate(() => dispatchEvent(new Event('online')));
+await second.page.getByLabel('Passwort').waitFor();
+ok((await who(old)) === 401 && !(await session()), 'with the network back it is made good by itself');
+for (const page of [tabs[0], tabs[2]]) {
+  await page.getByRole('button', { name: 'Nochmal versuchen' }).click();
+  await page.getByLabel('Passwort').waitFor();
+  await page.close();
+}
+
+// the browser does not delete: the session ends, and what is left is said until it is gone
+const signIn = async (page) => {
+  await page.getByLabel('Name').fill('tabea');
+  await page.getByLabel('Passwort').fill('correct horse battery');
+  await page.locator('.start-card .btn.filled').first().click();
+  await page.getByText('Hallo Tabea').waitFor();
+};
+await signIn(second.page);
+const again = await session();
+await second.page.evaluate(() => { IDBObjectStore.prototype.delete = () => { throw new DOMException('broken', 'UnknownError'); }; });
+await second.page.getByRole('button', { name: 'Abmelden', exact: true }).click();
+const rest = second.page.getByText('ließ sich nicht alles löschen');
+await rest.waitFor();
+ok((await who(again)) === 401, 'what cannot be deleted does not keep the session alive');
+await second.page.reload();
+await second.page.getByLabel('Passwort').waitFor();
+await until('the rest to be deleted', async () => (await second.page.evaluate(() => localStorage.getItem('fm7/abmelden-rest'))) === null);
+ok((await rest.count()) === 0, 'and it goes with the next start');
+await signIn(second.page);
+await second.page.reload();
+await second.page.getByText('Hallo Tabea').waitFor();
+ok(true, 'who signs in afterwards stays signed in');
 
 ok(errors.length === 0, `no errors in the pages: ${errors.slice(0, 3).join(' | ')}`);
 await browser.close();

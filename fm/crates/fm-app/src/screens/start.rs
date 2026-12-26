@@ -3,6 +3,7 @@
 use crate::{
     app::{arrive, state::Ui},
     core::{
+        abmelden::{self, Left},
         directory::{self, AktionRow, Me},
         setup, Core,
     },
@@ -13,6 +14,7 @@ use crate::{
 use fm_local::Persona;
 use fm_rights::Role;
 use leptos::{prelude::*, task::spawn_local};
+use std::time::Duration;
 
 fn about(p: Persona) -> (Role, &'static str, IconName) {
     match p {
@@ -23,6 +25,9 @@ fn about(p: Persona) -> (Role, &'static str, IconName) {
         Persona::Helper => (Role::Helper, "Teile eines Sammelbezirks übernehmen und abholen", IconName::Hand),
     }
 }
+
+/// So often signing out is tried again while the server does not confirm it.
+const LEAVING_AGAIN: Duration = Duration::from_secs(20);
 
 /// What is known about the server.
 #[derive(Clone, PartialEq)]
@@ -35,6 +40,8 @@ enum Found {
     /// Signed out, and whether it is set up is not known: signing in is offered.
     Unsure,
     SignedOut,
+    /// Somebody signed out here, and the server has not confirmed it: until then nobody else can come in.
+    Leaving,
     SignedIn(Me, Vec<AktionRow>),
 }
 
@@ -42,6 +49,10 @@ enum Found {
 /// person went into the try-out), so nothing here may count on it: every write after an `await` is a `try_`.
 fn look(found: RwSignal<Found>) {
     spawn_local(async move {
+        if abmelden::go_on().await == Some(Left::Session) {
+            found.try_set(Found::Leaving);
+            return;
+        }
         let now = match directory::me().await {
             Err(()) => Found::Alone,
             Ok(None) => match setup::ask().await {
@@ -50,6 +61,7 @@ fn look(found: RwSignal<Found>) {
                 None => Found::Unsure,
             },
             Ok(Some(me)) => {
+                abmelden::welcome(&me.id);
                 let list = directory::aktionen().await;
                 Found::SignedIn(me, list)
             }
@@ -119,6 +131,7 @@ pub fn Start(core: Core, ui: Ui) -> impl IntoView {
                     },
                     None => view! { <Aktionen core=core me=me list=list found=found /> <Join core=core ui=ui known=true on_joined=joined /> }.into_any(),
                 },
+                Found::Leaving => view! { <Leaving found=found /> }.into_any(),
                 Found::New(missing) => view! { <super::einrichten::Einrichten missing=missing on_done=move |()| look(found) /> }.into_any(),
                 Found::SignedOut | Found::Unsure => match ui.invited.get() {
                     Some(c) => view! { <Join core=core ui=ui code=c on_joined=joined /> <SignIn found=found /> }.into_any(),
@@ -166,10 +179,13 @@ fn Aktionen(core: Core, me: Me, list: Vec<AktionRow>, found: RwSignal<Found>) ->
     };
     let leave = move || {
         spawn_local(async move {
-            directory::forget();
-            crate::core::store::forget(&person.get_value()).await;
-            directory::sign_out().await;
-            look(found);
+            let person = person.get_value();
+            match abmelden::sign_out(&person).await {
+                Left::Session => {
+                    found.try_set(Found::Leaving);
+                }
+                Left::Nothing | Left::Traces => look(found),
+            }
         })
     };
     view! {
@@ -265,6 +281,38 @@ fn Aktionen(core: Core, me: Me, list: Vec<AktionRow>, found: RwSignal<Found>) ->
     }
 }
 
+/// Signed out here, but not at the server. It is tried again by itself.
+#[component]
+fn Leaving(found: RwSignal<Found>) -> impl IntoView {
+    let t = crate::text::t();
+    let again = window_event_listener(leptos::ev::online, move |_| look(found));
+    let timer = set_interval_with_handle(move || look(found), LEAVING_AGAIN);
+    on_cleanup(move || {
+        again.remove();
+        if let Ok(timer) = timer {
+            timer.clear();
+        }
+    });
+    view! {
+        <section class="start-card">
+            <h2 class="title-l">{t.abmelden_offen_titel()}</h2>
+            <p class="body muted">{t.abmelden_offen()}</p>
+            <Button label=t.abmelden_nochmal() tone=Tone::Filled icon=IconName::Exit on_click=move |()| look(found) />
+        </section>
+    }
+}
+
+/// Something of who signed out here is still on the device: said for as long as it is so.
+#[component]
+fn Traces() -> impl IntoView {
+    let stay = RwSignal::new(false);
+    spawn_local(async move {
+        let still = abmelden::traces_stay().await;
+        stay.try_set(still);
+    });
+    move || stay.get().then(|| view! { <Banner icon=IconName::Warning text=crate::text::t().abmelden_rest() kind=BannerKind::Error /> })
+}
+
 #[component]
 fn SignIn(found: RwSignal<Found>) -> impl IntoView {
     let (handle, password, error, busy) = (RwSignal::new(String::new()), RwSignal::new(String::new()), RwSignal::new(None::<String>), RwSignal::new(false));
@@ -281,6 +329,7 @@ fn SignIn(found: RwSignal<Found>) -> impl IntoView {
         });
     };
     view! {
+        <Traces />
         <section class="start-card">
             <h2 class="title-l">"Anmelden"</h2>
             <TextField label="Name" value=handle on_input=move |v| handle.set(v) icon=IconName::Users autofocus=true />

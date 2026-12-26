@@ -1,6 +1,7 @@
 //! The app's one connection to its data: the device (`fm_client::Device`, the same state machine the simulation proves) and the server it
 //! talks to: the try-out Aktion on the device itself (`fm_local`), or the real server over the network ([`remote`]). The interface never
 //! holds data of its own: it reads through [`Core`] and re-reads when `rev` moves.
+pub mod abmelden;
 mod derive;
 pub mod directory;
 mod einladen;

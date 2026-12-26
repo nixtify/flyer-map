@@ -67,7 +67,7 @@ pub fn route(path: &str) -> String {
     }
     let path = path.split(['?', '#']).next().unwrap_or("");
     // only the words of our own paths stay; whatever else stands in a path (an id, a name) becomes ":id"
-    const WORDS: [&str; 33] = [
+    const WORDS: [&str; 32] = [
         "v6",
         "v7",
         "aktionen",
@@ -87,7 +87,6 @@ pub fn route(path: &str) -> String {
         "push",
         "snapshot",
         "marks",
-        "notes",
         "catchup",
         "live",
         "passkeys",
