@@ -484,6 +484,7 @@ Schwer rückgängig zu machen; ändern nur mit dem Eigentümer, dann hier mit Da
 | Niemand sieht oder ändert, was er nicht darf | Tests je Rolle und Angriff, auf dem Server und in der Simulation |
 | Tests prüfen wirklich | je Regel ein absichtlich eingebauter Fehler, der einen Test rot macht |
 | Gesten bleiben flüssig | `measure.mjs` (CPU vierfach gedrosselt); Ziel: Antippen bis Farbe unter einem Bild auf einem Mittelklasse-Telefon |
+| Mittlere und schwache Handys | `measure-phones.mjs`: Start, Gebiet öffnen, Tipp, Bewegen, Speicher und Stillstand bei 4- und 6-fach gebremstem Seitenprozess, gegen Zielwerte; Simulation ohne Grafikkarte, keine Schranke |
 | Im Stillstand ruht die App | `measure-city.mjs` (`?stadt`: 100 Gebiete, rund 40 000 Häuser): die Karte bekommt keine neuen Daten, solange nichts geschieht |
 | Die Suche bleibt flüssig | `measure-city.mjs`: Obergrenze für die Rechenzeit je Buchstabe bei rund 40 000 Adressen; `model/addresses.rs` findet dasselbe wie die einfache Suche (Test) |
 | Eine volle Stadt bleibt leicht | `measure-map.mjs`: 39 000 Häuser und 96 000 Straßenstücke auf der Karte; Obergrenzen für Eckpunkte je Bild und für die Rechenzeit nach dem Loslassen, im Stillstand kein Bild |
