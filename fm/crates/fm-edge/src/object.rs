@@ -6,6 +6,8 @@
 //!
 //! The beat is a timer in memory and not an alarm: an alarm is a written row for every beat (ARCHITEKTUR.md §5a), and there is nothing it could
 //! save. An open beat lies in memory only; if the object is ended before the timer runs, its devices got no answer and send again.
+mod standing;
+
 use crate::{journal::DoJournal, serve, PACE_MS};
 use fm_aktion::{Aktion, Channel, Config, ConnState, Out};
 use fm_directory::akteur::{
@@ -44,6 +46,7 @@ pub struct AktionObject(Rc<Akteur>);
 /// What the object is, shared with the timer of its beat.
 struct Akteur {
     state: State,
+    env: Env,
     host: RefCell<Option<Host>>,
     /// The timer of the next beat runs.
     beat_set: Cell<bool>,
@@ -121,13 +124,14 @@ impl Akteur {
         self.state.wait_until(async move {
             Delay::from(Duration::from_millis(wait)).await;
             akteur.beat_set.set(false);
-            if let Err(e) = akteur.beat() {
+            if let Err(e) = akteur.beat().await {
                 worker::console_error!("beat: {e}");
             }
         });
     }
 
-    fn beat(&self) -> Result<()> {
+    async fn beat(self: &Rc<Self>) -> Result<()> {
+        self.check_standing().await?;
         let outs = self.with_host(None, |h| {
             let mut outs = h.channel.commit(&mut h.aktion, now());
             outs.extend(h.channel.sweep(&h.aktion, now()));
@@ -148,7 +152,7 @@ impl Akteur {
         let id = id.ok_or_else(|| failure("no Aktion"))?;
         // not `accept()`: the runtime keeps the socket across sleep
         self.state.accept_websocket_with_tags(&pair.server, &[&id.to_string()]);
-        let state = ConnState { principal: link.principal.clone(), access: link.access.clone(), subscribed: false, lauf: None };
+        let state = ConnState { principal: link.principal.clone(), access: link.access.clone(), subscribed: false, lauf: None, confirmed: now() };
         let _ = pair.server.serialize_attachment(&Attached { id, org: link.org.clone(), aktion: link.aktion.clone(), session: link.session.clone(), state });
         let outs = self.with_host(Some(&link), |h| h.channel.connect(&h.aktion, id, caller, now()))?.unwrap_or_default();
         self.carry_out(outs);
@@ -172,8 +176,9 @@ impl Akteur {
         Response::ok("ok")
     }
 
-    fn answer(&self, link: Link, path_and_query: &str, body: &[u8]) -> Result<Response> {
+    async fn answer(self: &Rc<Self>, link: Link, path_and_query: &str, body: &[u8]) -> Result<Response> {
         let Some(part) = serve::part(path_and_query) else { return Response::error("not found", 404) };
+        self.check_standing().await?;
         let caller = Caller::new(&link.principal, link.access.clone());
         let served = self.with_host(Some(&link), |h| serve::serve(&mut h.aktion, &mut h.channel, &caller, part, body, now()))?;
         let served = served.ok_or_else(|| failure("no Aktion"))?;
@@ -183,7 +188,8 @@ impl Akteur {
         Ok(response)
     }
 
-    fn message(self: &Rc<Self>, ws: &WebSocket, text: &str) -> Result<()> {
+    async fn message(self: &Rc<Self>, ws: &WebSocket, text: &str) -> Result<()> {
+        self.check_standing().await?;
         let Some(id) = attached(ws).map(|a| a.id) else { return Ok(()) };
         let Ok(frame) = serde_json::from_str::<ClientFrame>(text) else {
             let _ = ws.close(Some(1007), Some("malformed"));
@@ -215,8 +221,8 @@ impl Akteur {
 }
 
 impl DurableObject for AktionObject {
-    fn new(state: State, _env: Env) -> Self {
-        AktionObject(Rc::new(Akteur { state, host: RefCell::new(None), beat_set: Cell::new(false) }))
+    fn new(state: State, env: Env) -> Self {
+        AktionObject(Rc::new(Akteur { state, env, host: RefCell::new(None), beat_set: Cell::new(false) }))
     }
 
     async fn fetch(&self, mut req: Request) -> Result<Response> {
@@ -233,12 +239,12 @@ impl DurableObject for AktionObject {
         if url.path() == "/live" && req.headers().get("upgrade")?.as_deref() == Some("websocket") {
             return self.0.upgrade(link);
         }
-        self.0.answer(link, &path_and_query, &body)
+        self.0.answer(link, &path_and_query, &body).await
     }
 
     async fn websocket_message(&self, ws: WebSocket, message: WebSocketIncomingMessage) -> Result<()> {
         match message {
-            WebSocketIncomingMessage::String(text) => self.0.message(&ws, &text),
+            WebSocketIncomingMessage::String(text) => self.0.message(&ws, &text).await,
             WebSocketIncomingMessage::Binary(_) => {
                 let _ = ws.close(Some(1003), Some("text frames only"));
                 Ok(())
