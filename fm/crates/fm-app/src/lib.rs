@@ -54,13 +54,18 @@ fn App() -> impl IntoView {
     }
 }
 
+/// Did the app stop with a fault? Then its card is there.
+pub(crate) fn has_crashed() -> bool {
+    web_sys::window().and_then(|w| w.document()).is_some_and(|d| d.get_element_by_id("crash").is_some())
+}
+
 /// After a fault the app cannot go on (the WebAssembly is stopped): a plain page element, made without the app, says so and offers a reload.
 /// In a real Aktion every edit the person saw take effect is in the outbox already, so a reload loses none.
 fn crashed() {
-    let Some(doc) = web_sys::window().and_then(|w| w.document()) else { return };
-    if doc.get_element_by_id("crash").is_some() {
+    if has_crashed() {
         return;
     }
+    let Some(doc) = web_sys::window().and_then(|w| w.document()) else { return };
     let Ok(el) = doc.create_element("div") else { return };
     el.set_id("crash");
     let _ = el.set_attribute("role", "alertdialog");

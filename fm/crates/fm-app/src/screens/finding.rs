@@ -36,6 +36,7 @@ fn commands(core: Core) -> Vec<Entry> {
     let now = crate::core::now();
     let start = !super::marker::startable(core).is_empty();
     let join = can_join(core);
+    let report = super::meldung::can_report(core);
     let t = t();
     core.read(|i| {
         let d = &i.device;
@@ -46,6 +47,7 @@ fn commands(core: Core) -> Vec<Entry> {
             (Cmd::Join, join, t.beitreten_titel(), t.suche_beitreten_auch()),
             (Cmd::Settings, true, t.navigation_einstellungen(), t.suche_einstellungen_auch()),
             (Cmd::Help, true, t.navigation_hilfe(), t.suche_hilfe_auch()),
+            (Cmd::Report, report, t.meldung_melden(), t.hilfe_melden_auch()),
             (Cmd::Gebiete, true, t.navigation_gebiete(), t.suche_gebiete_auch()),
             (Cmd::Laeufe, true, t.navigation_laeufe(), t.suche_laeufe_auch()),
             (Cmd::Team, rights::in_a_team(d, now), t.navigation_team(), t.suche_team_auch()),

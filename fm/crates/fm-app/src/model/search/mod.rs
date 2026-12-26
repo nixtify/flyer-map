@@ -31,6 +31,7 @@ pub enum Cmd {
     NewGebiet,
     Settings,
     Help,
+    Report,
     Gebiete,
     Laeufe,
     Team,

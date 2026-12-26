@@ -67,6 +67,7 @@ fn cmd_icon(cmd: Cmd) -> IconName {
         Cmd::NewGebiet => IconName::Pen,
         Cmd::Settings => IconName::Settings,
         Cmd::Help => IconName::Help,
+        Cmd::Report => IconName::Pen,
         Cmd::Gebiete => IconName::MapPin,
         Cmd::Team => IconName::Users,
         Cmd::Progress => IconName::Chart,

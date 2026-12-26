@@ -6,3 +6,5 @@ pub const MAX_TEXT: usize = 1_000;
 pub const MAX_LOG: usize = 200_000;
 /// How many the server takes from one device a day. As many wait on a device without a network.
 pub const PER_DEVICE: u32 = 5;
+/// Where it hurts, if the sender says so: map, marking, Lauf, sync, inviting, signing in, elsewhere.
+pub const BEREICHE: [&str; 7] = ["karte", "markieren", "lauf", "abgleich", "einladen", "anmelden", "sonst"];

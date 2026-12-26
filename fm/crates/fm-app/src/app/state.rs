@@ -2,7 +2,7 @@
 //! All of it is signals in one `Copy` handle, so every closure can hold it.
 pub use super::places::Place;
 use crate::ui::{Snack, Theme};
-use fm_domain::{GebietId, Key, Status};
+use fm_domain::{Aufgabe, GebietId, Key, Status};
 use leptos::prelude::*;
 
 /// What a finger on the map does.
@@ -54,6 +54,13 @@ pub enum StudioTab {
     Gebiete,
     Laeufe,
     Personen,
+}
+
+/// What the feed of a desktop shows, for the map beside it: every Gebiet as far as it is in this task, and the chosen one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Feeding {
+    pub aufgabe: Aufgabe,
+    pub gebiet: Option<GebietId>,
 }
 
 /// What the map is asked to do.
@@ -129,6 +136,7 @@ pub struct Ui {
     /// How the tools take streets and houses (P10).
     pub marking: RwSignal<super::marking::Marking>,
     pub place: RwSignal<Option<Place>>,
+    pub feeding: RwSignal<Option<Feeding>>,
     /// The places that led to the open one, the nearest last: the way back goes through them one by one.
     pub trail: RwSignal<Vec<Place>>,
     /// How far down the places of the way were scrolled, and how far the open one starts.
@@ -213,6 +221,7 @@ impl Ui {
             paint: RwSignal::new(Status::Completed),
             marking: RwSignal::new(super::marking::Marking::kept()),
             place: RwSignal::new(None),
+            feeding: RwSignal::new(None),
             trail: RwSignal::new(Vec::new()),
             scrolled: StoredValue::new(Vec::new()),
             drawing: RwSignal::new(None),

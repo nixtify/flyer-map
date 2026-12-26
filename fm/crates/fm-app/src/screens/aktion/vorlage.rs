@@ -88,7 +88,7 @@ pub fn Vorlage(core: Core, ui: Ui) -> impl IntoView {
     let load = move || {
         crate::platform::open_file(".json,application/json", 1024 * 1024, move |picked| match picked {
             None => {}
-            Some(Err(())) => ui.say(t.aktion_vorlage_zu_gross()),
+            Some(Err(())) => ui.tell(t.aktion_vorlage_zu_gross()),
             Some(Ok(text)) => match template::parse(&text) {
                 Err(why) => ui.say(why),
                 Ok(read) => {

@@ -210,7 +210,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
 
     // the Gebiete whose houses are shown besides those of the one worked in
     let city = super::city::follow(core, ui, screen);
-    super::areas::follow(core, ui, dark, epoch, city);
+    super::areas::follow(core, ui, epoch, city);
 
     // the houses and streets on the map and their colours, those of the Gebiet being worked in and of the others that are shown: every change
     // the device knows of
@@ -322,7 +322,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             return;
         }
         // keep what is shown clear of the bars, the rail, the list panel and a sheet
-        let (form, list, sheet, busy) = (ui.form.get_untracked(), ui.studio.get_untracked(), ui.sheet_open(), ui.working.with_untracked(Option::is_some));
+        let (form, list, sheet, busy) = (ui.form.get_untracked(), untrack(|| ui.list_shown()), ui.sheet_open(), ui.working.with_untracked(Option::is_some));
         let (left, right, bottom) = match form {
             crate::app::state::Form::Phone => (
                 16.0,
@@ -335,7 +335,17 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
                     150.0
                 },
             ),
-            _ => (if list { 96.0 + 392.0 } else { 120.0 }, if sheet { 440.0 } else { 80.0 }, if busy { 96.0 } else { 60.0 }),
+            _ => (
+                if list { 96.0 + 392.0 } else { 120.0 },
+                if untrack(|| ui.spread()) {
+                    840.0
+                } else if sheet {
+                    440.0
+                } else {
+                    80.0
+                },
+                if busy { 96.0 } else { 60.0 },
+            ),
         };
         with(|h| match cam {
             Camera::Fit([w, s, e, n]) => bridge::fit(&h.map, w, s, e, n, 150.0, right, bottom, left, true),

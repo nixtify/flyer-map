@@ -157,7 +157,8 @@ impl Updates {
     }
 
     fn settle(self) {
-        if !self.there.get_value() {
+        // (after a fault the card for it stays until the person answers it: whichever way they take leads to the new version)
+        if !self.there.get_value() || crate::has_crashed() {
             return;
         }
         let next = next(self.moment());

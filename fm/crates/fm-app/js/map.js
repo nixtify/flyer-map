@@ -114,10 +114,6 @@ export function tell(map, source, key, json) { if (map.getSource(source)) map.se
 export function setProperty(map, source, key, name, value) {
   map.getSource(source)?.updateData({ update: [{ id: key, addOrUpdateProperties: [{ key: name, value }] }] });
 }
-export function setImage(map, name, image, ratio) {
-  if (map.hasImage(name)) map.removeImage(name);
-  map.addImage(name, image, { pixelRatio: ratio });
-}
 
 export function unproject(map, x, y) { const l = map.unproject([x, y]); return new Float64Array([l.lng, l.lat]); }
 export function project(map, lng, lat) { const p = map.project([lng, lat]); return new Float64Array([p.x, p.y]); }

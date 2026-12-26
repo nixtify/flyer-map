@@ -1,4 +1,4 @@
-//! Reports from the app: who sends, who reads, how many, how long.
+//! Reports from the app: who sends, who reads, how many, how long. The list is in meldungen_liste.rs.
 mod support;
 use fm_directory::{
     api::meldungen as api,
@@ -8,25 +8,12 @@ use fm_host::db::{stmt, Db};
 use fm_host::params;
 use futures::executor::block_on;
 use serde_json::{json, Value};
-use support::*;
+use support::{meldungen::*, *};
 
 const DAY: u64 = 86_400_000;
 
-fn report(id: &str, aktion: &str) -> Value {
-    json!({ "id": id, "aktion_id": aktion, "art": "fehler", "text": "Nordstadt geht nicht auf", "version": "Version 41", "geraet": "Safari 18, iOS", "log": "{\"events\":[]}" })
-}
-
-fn with(mut body: Value, key: &str, value: Value) -> Value {
-    body[key] = value;
-    body
-}
-
 fn gruppe(org: &str, aktion: &str) -> Value {
     json!({ "kind": "gruppe", "org": org, "aktion": aktion, "gruppe": "nord" })
-}
-
-fn list(w: &World, cookie: &str, aktion: &str) -> Reply {
-    w.get(&format!("/v6/meldungen?aktion={aktion}"), cookie)
 }
 
 fn count(w: &World, from: &str) -> u64 {
@@ -35,11 +22,6 @@ fn count(w: &World, from: &str) -> u64 {
 
 fn rows(w: &World) -> u64 {
     count(w, "meldungen")
-}
-
-fn row(id: String, aktion: &str, at: u64) -> table::MeldungRow {
-    let (art, text, version, geraet) = ("idee".into(), "x".into(), "v".into(), "g".into());
-    table::MeldungRow { id, aktion_id: aktion.into(), at, written_at: 0, art, text, version, geraet, done_at: None }
 }
 
 #[test]
@@ -236,45 +218,17 @@ fn only_the_newest_keep_their_log_and_the_list_goes_on_page_by_page() {
     }
     let log = |n: usize| block_on(table::log_of(&w.app.db, &format!("m{n:03}"))).unwrap();
     assert!((0..5).all(|n| log(n).is_none()) && (5..kept + 5).all(|n| log(n).is_some()));
-    let (mut ids, mut next) = (Vec::new(), String::new());
+    let (mut all, mut next) = (Vec::new(), String::new());
     loop {
         let page = w.get(&format!("/v6/meldungen?aktion={aktion}{next}"), &owner).json;
-        ids.extend(page["meldungen"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_string()));
+        all.extend(ids(&page));
         match page["next"].as_str() {
             Some(n) => next = format!("&before={n}"),
             None => break,
         }
     }
     let newest_first: Vec<String> = (0..kept + 5).rev().map(|n| format!("m{n:03}")).collect();
-    assert_eq!(ids, newest_first);
-}
-
-#[test]
-fn what_is_open_comes_first_however_old_it_is() {
-    let w = World::new();
-    let (owner, org) = w.organisation("anna");
-    let aktion = w.aktion(&owner, &org);
-    for n in 0..120 {
-        // the oldest five are open
-        block_on(table::insert(&w.app.db, &row(format!("m{n:03}"), &aktion, w.clock.get() - 1000 + n), None)).unwrap();
-        if n >= 5 {
-            block_on(table::set_done(&w.app.db, &format!("m{n:03}"), Some(n))).unwrap();
-        }
-    }
-    let ids = |page: &Value| page["meldungen"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
-    let first = list(&w, &owner, &aktion).json;
-    assert_eq!(ids(&first)[..7], ["m004", "m003", "m002", "m001", "m000", "m119", "m118"]);
-    let second = w.get(&format!("/v6/meldungen?aktion={aktion}&before={}", first["next"].as_str().unwrap()), &owner).json;
-    assert_eq!((ids(&second).len(), ids(&second)[0].as_str(), second["next"].is_null()), (20, "m024", true));
-    for wrong in ["", "1", "2.5.m001", "0.x.m001"] {
-        assert_eq!(w.get(&format!("/v6/meldungen?aktion={aktion}&before={wrong}"), &owner).status, 400, "{wrong}");
-    }
-    let plan = block_on(
-        w.app.db.all(&stmt(format!("EXPLAIN QUERY PLAN SELECT id {}", table::PAGE), params![aktion.as_str(), 0u32, 0u32, 0u32, 1u32, 1u32, "", 100u32])),
-    )
-    .unwrap();
-    let plan = serde_json::to_string(&plan).unwrap();
-    assert!(plan.contains("meldungen_open_first") && !plan.contains("TEMP B-TREE"), "a page must not sort all of them: {plan}");
+    assert_eq!(all, newest_first);
 }
 
 #[test]

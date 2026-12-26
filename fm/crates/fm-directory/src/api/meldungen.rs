@@ -5,14 +5,14 @@ use super::{opt_int, opt_text, text, Ctx};
 use crate::{
     directory::{
         aktionen,
-        meldungen::{self, MeldungRow},
+        meldungen::{self, Filter, MeldungRow},
         quota,
     },
     error::{fail, Code, Done},
 };
 use fm_host::{db::Db, http::response::Response};
 use fm_identity::{Action, AktionId, OrgId, Resource};
-pub use fm_protocol::meldung::{MAX_LOG, MAX_TEXT, PER_DEVICE};
+pub use fm_protocol::meldung::{BEREICHE, MAX_LOG, MAX_TEXT, PER_DEVICE};
 use serde_json::json;
 
 /// A log is JSON inside JSON: every quotation mark in it is escaped on the way.
@@ -21,6 +21,15 @@ const MAX_BODY: usize = 2 * MAX_LOG + 10_000;
 pub const PER_PERSON: u32 = 10;
 pub const PER_AKTION: u32 = 50;
 const PAGE: u32 = 100;
+const ARTEN: [&str; 2] = ["fehler", "idee"];
+
+/// What was named has to be one of those there are.
+fn one_of(key: &str, value: Option<&str>, known: &[&str]) -> Done<()> {
+    match value {
+        Some(v) if !known.contains(&v) => Err(fail(Code::InvalidRequest, format!("{key}: one of {}", known.join(", ")))),
+        _ => Ok(()),
+    }
+}
 
 /// May the caller do this in the Aktion? Somebody who may not even enter it does not learn that it exists.
 async fn allowed<D: Db>(c: &Ctx<'_, D>, action: Action, aktion_id: &str) -> Done<()> {
@@ -29,7 +38,7 @@ async fn allowed<D: Db>(c: &Ctx<'_, D>, action: Action, aktion_id: &str) -> Done
     c.allow(action, &Resource::aktion(&OrgId::new(&row.org_id), &AktionId::new(&row.id)))
 }
 
-/// `POST /v6/meldungen` `{id, aktion_id, art, text, version, geraet, written_at?, log?}`. The device chooses the id, so that sending it again after a lost
+/// `POST /v6/meldungen` `{id, aktion_id, art, text, version, geraet, written_at?, log?, bereich?, schwer?}`. The device chooses the id, so that sending it again after a lost
 /// answer reports nothing twice.
 pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
     let me = c.me()?;
@@ -39,20 +48,33 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
         return Err(fail(Code::InvalidRequest, "id: letters, digits and . _ : -"));
     }
     let art = text(&body, "art", 10)?;
-    if !matches!(art.as_str(), "fehler" | "idee") {
-        return Err(fail(Code::InvalidRequest, "art: fehler or idee"));
-    }
+    one_of("art", Some(&art), &ARTEN)?;
+    let bereich = opt_text(&body, "bereich", 20)?;
+    one_of("bereich", bereich.as_deref(), &BEREICHE)?;
+    let schwer = match body.get("schwer") {
+        None | Some(serde_json::Value::Null) => false,
+        Some(v) => v.as_bool().ok_or_else(|| fail(Code::InvalidRequest, "schwer: true or false"))?,
+    };
+    // who says where it hurts may leave it at that
+    let words = match body.get("text").and_then(serde_json::Value::as_str) {
+        Some("") if bereich.is_some() => String::new(),
+        _ => text(&body, "text", MAX_TEXT)?,
+    };
     let now = c.now();
     let row = MeldungRow {
         aktion_id: text(&body, "aktion_id", 80)?,
         at: now,
         // the clock of a device can be anything: later than now it cannot have been
         written_at: opt_int(&body, "written_at", 0, u64::MAX)?.unwrap_or(now).min(now),
+        // only a fault can be serious
+        schwer: schwer && art != "idee",
+        bereich,
         art,
-        text: text(&body, "text", MAX_TEXT)?,
+        text: words,
         version: text(&body, "version", 120)?,
         geraet: text(&body, "geraet", 120)?,
         done_at: None,
+        rang: 0,
         id,
     };
     let log = opt_text(&body, "log", MAX_LOG)?;
@@ -75,32 +97,33 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
     Ok(Response::json(201, &json!({ "ok": true })))
 }
 
-/// Where a page of the list ends, and the next one begins: `<0 open, 1 done>.<at>.<id>`.
+/// Where a page of the list ends, and the next one begins: `<0 open and serious, 1 open, 2 done>.<at>.<id>`.
 fn cursor(row: &MeldungRow) -> String {
-    format!("{}.{}.{}", u8::from(row.done_at.is_some()), row.at, row.id)
+    format!("{}.{}.{}", row.rang, row.at, row.id)
 }
 
-fn after(cursor: &str) -> Option<(bool, u64, &str)> {
-    let (done, rest) = cursor.split_once('.')?;
+fn after(cursor: &str) -> Option<(u8, u64, &str)> {
+    let (rang, rest) = cursor.split_once('.')?;
     let (at, id) = rest.split_once('.')?;
-    let done = match done {
-        "0" => false,
-        "1" => true,
-        _ => return None,
-    };
-    Some((done, at.parse().ok()?, id))
+    let rang = rang.parse().ok().filter(|r| *r <= 2)?;
+    Some((rang, at.parse().ok()?, id))
 }
 
-/// `GET /v6/meldungen?aktion=<id>&before=<next>`: the open ones first, then the done ones, each the newest first, without the logs. `next` continues, if there are more.
+/// `GET /v6/meldungen?aktion=<id>&before=<next>&art=<art>&bereich=<bereich>`: the open and serious ones first, then the open, then the done ones,
+/// each the newest first, without the logs. `next` continues with the same filters, if there are more.
 pub async fn list<D: Db>(c: &Ctx<'_, D>) -> Done {
     let aktion = c.request.query("aktion").ok_or_else(|| fail(Code::InvalidRequest, "aktion missing"))?;
     allowed(c, Action::ManageAktion, &aktion).await?;
+    let (art, bereich) = (c.request.query("art"), c.request.query("bereich"));
+    one_of("art", art.as_deref(), &ARTEN)?;
+    one_of("bereich", bereich.as_deref(), &BEREICHE)?;
     let before = c.request.query("before");
     let before = match before.as_deref() {
         None => None,
         Some(b) => Some(after(b).ok_or_else(|| fail(Code::InvalidRequest, "before: what `next` said"))?),
     };
-    let rows = meldungen::of_aktion(c.db, &aktion, before, PAGE, c.now()).await?;
+    let filter = Filter { art: art.as_deref(), bereich: bereich.as_deref() };
+    let rows = meldungen::of_aktion(c.db, &aktion, filter, before, PAGE, c.now()).await?;
     let next = rows.last().filter(|_| rows.len() == PAGE as usize).map(cursor);
     Ok(Response::json(200, &json!({ "meldungen": rows, "next": next })))
 }

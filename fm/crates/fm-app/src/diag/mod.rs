@@ -108,9 +108,9 @@ pub fn install() {
 }
 
 /// Everything recorded goes: from this page, from the device.
-pub async fn forget() {
+pub async fn forget() -> Result<(), ()> {
     with(MemoryRecorder::clear);
-    kept::forget().await;
+    kept::forget().await
 }
 
 /// A fault that stops the app: recorded (and kept for the next page) before the page is lost.

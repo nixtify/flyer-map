@@ -29,6 +29,8 @@ leptos = { version = "0.8", features = ["csr"] }
 fluent-typed = "0.10"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
+# several requests at once, a few at a time (in the tree anyway, by leptos)
+futures-util = "0.3"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = [
   "console", "Window", "Document", "Element", "FocusOptions", "ScrollIntoViewOptions", "ScrollLogicalPosition", "HtmlElement", "Node", "Storage", "Location", "UrlSearchParams", "MediaQueryList", "Navigator", "HtmlDivElement",

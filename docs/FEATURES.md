@@ -49,7 +49,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - Ein Haus mit mehreren Hausnummern zeigt sie („Marktstraße 5, 5a, Am Wall 2“, ab der fünften „…“); Blöcke mit Innenhof sind Häuser.
 - Fortschritt in Häusern (Erledigt und Geht nicht, durch alle).
 - „Grün wächst“ (Wahl des Eigentümers): auf der Karte wird die Fläche jedes Gebiets mit dem Fortschritt grüner, der Rand trägt die Farbe der
-  Gruppe, ein Schild nennt die Prozente. Was das Gerät nicht weiß, heißt „? %“.
+  Gruppe. Darin stehen die Prozente, der Name darüber erst, wenn er mit deutlichem Rand ins Gebiet passt. Beides ist Kartenschrift und wächst
+  beim Zoomen mit. Was das Gerät nicht weiß, heißt „? %“.
 
 **Gruppen und Aktion**
 - P2 Gruppen: Fenster aus der Überschrift, umbenennen, Farbe (auch eigene), löschen wenn leer, Gebiete zuweisen. U7: Gruppenwahl als Liste
@@ -140,13 +141,17 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W8 Sicherheit mit Angriffstests prüfen und verbessern.
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.
-- W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig: melden mit einem Satz, Logs vorher ansehen
-  oder weglassen, ohne Netz warten lassen, Liste für die Leitung (Offenes zuerst) mit Suche und Abhaken. An jeder Fehlermeldung
+- W10 Fehler oder Idee aus der App melden, technische Logs nur auf eigene Auswahl. Fertig: melden mit einem Satz, vorher alles ansehen,
+  was gesendet wird (der Schalter für die Logs ist anfangs aus, nur für die Leitung an), ohne Netz warten lassen, Liste für die Leitung mit Suche und Abhaken.
+  „Wo hakt es?“ ist freiwillig, reicht aber auch ohne Text; über die Suche („Problem melden“) beginnt das Melden damit. Schwere Fehler (Abgleich,
+  Anmelden, oder das Log zeigt, dass Arbeit verloren gehen kann) stehen vor dem übrigen Offenen, gefiltert wird nach Art und Bereich. An jeder Fehlermeldung
   in einer Aktion steht „Melden“ und nimmt ihre Worte mit, nach einem Absturz auch. Vor dem Beitreten geht es nicht, dort gibt es noch keine Leitung.
 - W11 Statistik: Fortschritt aller Gebiete mit ihren beendeten Läufen, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung (Personenstunden, Häuser je
   Personenstunde je Gruppe und Gebiet, Personen je Lauf), CSV. Gerechnet wird in `fm-bilanz`. Beendete Läufe bleiben für immer im Schnappschuss.
   Läuft ein Einsammel-Lauf 12 Stunden ohne Pause, gilt er als vergessen: seine Häuser zählen, seine Zeit nicht. Ein als fertig gemeldetes Gebiet steht bei
   100 % mit dem Hinweis, dass es als Ganzes gemeldet ist. Seine geschätzte Dauer steht nur in der Zeitleiste, weil niemand sagt, wie viele unterwegs waren.
+  Ein kleiner Umschalter zeigt statt der Gebiete die beendeten Läufe nach Tag. Am PC steht die Zeitleiste des gewählten Gebiets neben allen Gebieten,
+  die Karte zeigt es im Stand der gewählten Aufgabe, und die Liste links macht so lange Platz.
   Fortschritt und Zeitleiste sagen auch, wie lang die Straßen und wie groß die Fläche sind. Gezählt werden die Straßen beim Anheften der Karte
   (`MapPins.streets_m`): Gebiete von vorher sagen nur ihre Fläche, bis ihre Karte neu gemacht wird,
   also bis ihr Umriss sich ändert. Eine Straße auf der Grenze zählt in beiden Gebieten, wenn in beiden Häuser daran stehen.
@@ -201,6 +206,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - **Zu lange Dateien teilen** (über 300 Zeilen): `fm-app/src/core/mod.rs`, `fm-app/src/map/layers.rs`, `fm-app/src/screens/start.rs`,
   `fm-app/src/map/view.rs`, `fm-client/src/device.rs`, `fm-client/tests/device.rs`.
 - Die Engine aus der Byte-Gleichheit mit v5 lösen (camelCase, JS-Zahlenformat); die Testvektoren in `fm-pack` bleiben als Verhaltensprüfung.
+- Abmelden, seltene Reste: Ein anderer Tab kann seine Kopie oder sein Protokoll knapp nach dem Löschen noch einmal ablegen, und antwortet
+  IndexedDB gar nicht, wartet das Abmelden darauf ohne Zeitgrenze (`fm-app/src/core/abmelden.rs`).
 - Kommentare und Namen bereinigen, die noch „aus 6“ oder „v5 request“ sagen.
 
 ## V. Aus v5, noch nicht in Version 8

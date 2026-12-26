@@ -61,8 +61,11 @@ fn title(core: Core, place: &Place) -> String {
         Place::Help => t().navigation_hilfe(),
         Place::Install => t().installieren_titel(),
         Place::Diagnose => t().navigation_diagnose(),
+        Place::MeldenBereich => t().meldung_wo_hakt_es(),
+        Place::MeldungenBereich => t().meldung_bereich(),
         Place::Melden => t().meldung_titel(),
-        Place::MeldenLog | Place::MeldungLog(_) => t().meldung_technische_logs(),
+        Place::MeldenLog => t().meldung_was_gesendet_wird(),
+        Place::MeldungLog(_) => t().meldung_technische_logs(),
         Place::Meldungen => t().meldung_liste(),
         Place::Meldung(_) => t().meldung_eine(),
         Place::Notes(_) => t().navigation_hinweise(),
@@ -92,6 +95,8 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::Install => view! { <Install /> }.into_any(),
         Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
         Place::Melden => view! { <crate::screens::meldung::Melden core=core ui=ui /> }.into_any(),
+        Place::MeldenBereich => view! { <crate::screens::meldung::MeldenBereich core=core ui=ui /> }.into_any(),
+        Place::MeldungenBereich => view! { <crate::screens::meldung::MeldungenBereich core=core ui=ui /> }.into_any(),
         Place::MeldenLog => view! { <crate::screens::meldung::MeldenLog core=core ui=ui /> }.into_any(),
         Place::Meldungen => view! { <crate::screens::meldung::Meldungen core=core ui=ui /> }.into_any(),
         Place::Meldung(id) => view! { <crate::screens::meldung::Meldung core=core ui=ui id=id /> }.into_any(),
@@ -279,8 +284,9 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             class="shell"
             class:phone=phone
             class:desktop=move || !phone.get()
-            class:with-list=move || ui.studio.get() && !phone.get()
+            class:with-list=move || ui.list_shown() && !phone.get()
             class:with-sheet=move || open.get() && !phone.get()
+            class:spread=move || ui.spread()
             class:working=move || ui.working.with(Option::is_some)
             class:left-hand=move || ui.left_hand.get()
             class:bare=move || ui.bare.get()
@@ -291,7 +297,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             <MapView core=core ui=ui on_tap=on_tap on_stroke=on_stroke />
             <Show when=move || !phone.get()>
                 <NavRail ui=ui />
-                <Show when=move || ui.studio.get()>
+                <Show when=move || ui.list_shown()>
                     <aside class="panel" aria-label=t().navigation_liste()>
                         <Section core=core ui=ui />
                     </aside>

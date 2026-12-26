@@ -3,8 +3,8 @@ use crate::{
     model::{lauf::duration, search, words},
     text::t,
 };
-use fm_bilanz::{Auswertung, Eintrag, Feed, Groesse, Meldung, Progress, Summe, Verlauf, Zeile};
-use fm_domain::{BlattId, Lauf, LaufId, LaufTime, World};
+use fm_bilanz::{most_persons, vergessen, Auswertung, Eintrag, Feed, Groesse, Meldung, Progress, Summe, Verlauf, Zeile};
+use fm_domain::{BlattId, Gebiet, GebietId, Lauf, LaufId, LaufTime, World};
 
 const HOUR_MS: f64 = 3_600_000.0;
 
@@ -126,6 +126,21 @@ pub struct FeedRows {
     pub done: Vec<FeedRow>,
 }
 
+impl FeedRows {
+    /// The rows whose Gebiet fits `query` (all, when it is empty).
+    pub fn fitting(mut self, query: &str) -> FeedRows {
+        self.open.retain(|row| search::fits(&row.name, query));
+        self.done.retain(|row| search::fits(&row.name, query));
+        self
+    }
+
+    /// The row of the wanted Gebiet, else the first.
+    pub fn chosen(&self, wanted: Option<&GebietId>) -> Option<&FeedRow> {
+        let mut all = self.open.iter().chain(&self.done);
+        all.clone().find(|row| Some(&row.blatt.gebiet) == wanted).or_else(|| all.next())
+    }
+}
+
 fn laeufe_line(laeufe: &[&Lauf], moment: &impl Fn(u64) -> Moment) -> String {
     let Some(end) = laeufe.first().and_then(|l| l.ended_at) else { return t().bilanz_noch_kein_lauf() };
     t().bilanz_zuletzt(t().bilanz_laeufe(laeufe.len() as u32), moment(end).tag())
@@ -166,11 +181,10 @@ pub fn feed_line(feed: &Feed) -> String {
     }
 }
 
-/// The rows whose Gebiet fits `query` (all, when it is empty).
-pub fn feed_rows(feed: &Feed, aufgabe: fm_domain::Aufgabe, query: &str, moment: impl Fn(u64) -> Moment) -> FeedRows {
+pub fn feed_rows(feed: &Feed, aufgabe: fm_domain::Aufgabe, moment: impl Fn(u64) -> Moment) -> FeedRows {
     let mut rows = FeedRows::default();
     let mut put = |zeile: &Zeile, haupt: Option<&str>| {
-        let Some(blatt) = zeile.gebiet.blatt(aufgabe).filter(|_| search::fits(&zeile.gebiet.name, query)) else { return };
+        let Some(blatt) = zeile.gebiet.blatt(aufgabe) else { return };
         let done = zeile.gemeldet.is_some() || zeile.stand.is_some_and(|p| p.percent() == 100);
         let row = feed_row(zeile, haupt, blatt, &moment);
         if done { &mut rows.done } else { &mut rows.open }.push(row);
@@ -186,6 +200,49 @@ pub fn feed_rows(feed: &Feed, aufgabe: fm_domain::Aufgabe, query: &str, moment: 
         by_name(&main.teile).into_iter().for_each(|i| put(&main.teile[i], Some(&main.gebiet.name)));
     }
     rows
+}
+
+/// One ended Lauf in the feed by day.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct LaufRow {
+    pub lauf: LaufId,
+    pub blatt: BlattId,
+    /// The Gebiet it was in.
+    pub name: String,
+    /// The day it ended: "Heute", "22.12.".
+    pub tag: String,
+    pub line: String,
+    pub houses: u32,
+}
+
+/// The Gebiet the feed of a desktop begins with: one somebody is out in, else the one of the latest Lauf.
+pub fn lately(feed: &Feed) -> Option<GebietId> {
+    let mut all = feed.gebiete.iter().flat_map(|main| std::iter::once(main).chain(&main.teile));
+    let out = all.find(|z| z.unterwegs.is_some()).map(|z| z.gebiet);
+    out.or_else(|| feed.laeufe().first().map(|(gebiet, _)| *gebiet)).map(|gebiet| gebiet.id.clone())
+}
+
+/// The feed by day: every ended Lauf, the latest first.
+pub fn lauf_rows(feed: &Feed, today: Moment, moment: impl Fn(u64) -> Moment) -> Vec<LaufRow> {
+    let row = |(gebiet, lauf): (&Gebiet, &Lauf)| {
+        let end = lauf.ended_at?;
+        let day = moment(end);
+        Some(LaufRow {
+            lauf: lauf.id.clone(),
+            blatt: lauf.blatt.clone(),
+            name: gebiet.name.clone(),
+            tag: if day.same_day(today) { t().bilanz_heute() } else { day.tag() },
+            line: persons_and_time(most_persons(lauf, end), &lauf.time(end), vergessen(lauf)),
+            houses: lauf.houses,
+        })
+    };
+    feed.laeufe().into_iter().filter_map(row).collect()
+}
+
+/// "3 Personen · 1 h 35 min"
+fn persons_and_time(persons: u16, time: &LaufTime, vergessen: bool) -> String {
+    let time = if vergessen { t().bilanz_vergessen() } else { how_long(time) };
+    format!("{} · {}", t().allgemein_personen(u32::from(persons)), time)
 }
 
 /// One point of the timeline.
@@ -212,12 +269,11 @@ fn punkt(e: &Eintrag, held: bool, today: Moment, moment: &impl Fn(u64) -> Moment
     let begin = moment(e.started_at);
     let title = if e.under_way { t().bilanz_laeuft_seit(said(begin, today)) } else { t().bilanz_beginn(begin.tag(), begin.uhrzeit()) };
     let houses = e.anteil.done + e.anteil.nope;
-    let time = if e.vergessen { t().bilanz_vergessen() } else { how_long(&e.time) };
     Punkt {
         lauf: Some(e.lauf.clone()),
         under_way: e.under_way,
         title,
-        line: format!("{} · {}", t().allgemein_personen(u32::from(e.persons)), time),
+        line: persons_and_time(e.persons, &e.time, e.vergessen),
         plus: held.then(|| plus(e.anteil.percent, houses)),
         houses,
     }

@@ -24,9 +24,11 @@ pub enum Place {
     Diagnose,
     /// Report a problem or an idea, and what goes along (FEATURES.md W10).
     Melden,
+    MeldenBereich,
     MeldenLog,
-    /// What was reported in this Aktion, one of it by its id, and its log.
+    /// What was reported in this Aktion, only of one Bereich if wanted, one of it by its id, and its log.
     Meldungen,
+    MeldungenBereich,
     Meldung(String),
     MeldungLog(String),
     /// Invite people: whom, where to, how long the link holds, and the link (P5).
@@ -103,6 +105,17 @@ impl Ui {
     /// A sheet leaves the map in view beside or above it: on a phone only the one of a house, everything else is a page over it.
     pub fn sheet_open(self) -> bool {
         self.place.with_untracked(|p| matches!((p, self.form.get_untracked()), (Some(Place::House(..)), _) | (Some(_), Form::Desktop)))
+    }
+
+    /// The feed stands wide beside the map of a desktop, with the timeline of one Gebiet next to it.
+    pub fn spread(self) -> bool {
+        self.form.get() == Form::Desktop && self.place.with(|p| p == &Some(Place::Fortschritt))
+    }
+
+    /// The list is there to see. On a desktop it steps aside for the feed, and for what was opened from it.
+    pub fn list_shown(self) -> bool {
+        let feed = || self.place.with(|p| p == &Some(Place::Fortschritt)) || self.trail.with(|t| t.contains(&Place::Fortschritt));
+        self.studio.get() && !(self.form.get() == Form::Desktop && feed())
     }
 
     /// The open place lies over the whole screen: nothing under it can be reached.

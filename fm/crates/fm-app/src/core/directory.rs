@@ -75,10 +75,6 @@ pub async fn redeem(code: &str, name: &str) -> Result<Joined, String> {
     }
 }
 
-pub async fn sign_out() {
-    let _ = net::json("POST", "/v6/session/logout", Some(json!({}))).await;
-}
-
 pub async fn aktionen() -> Vec<AktionRow> {
     match net::json("GET", "/v6/aktionen", None).await {
         Ok((200, v)) => serde_json::from_value(v["aktionen"].clone()).unwrap_or_default(),

@@ -1,7 +1,7 @@
 //! A log as it is sent: everything in it can be read here, by who sends it before and by who gets it after.
 use super::{eine::findings, Blank};
 use crate::{
-    model::meldung::{at, history},
+    model::meldung::{at, history, span, when},
     model::overview::clock,
     screens::diag::{env_name, level_icon, probe, shown, table, value},
     text::t,
@@ -66,6 +66,10 @@ pub fn LogView(text: String) -> impl IntoView {
     let shown = RwSignal::new(LINES);
     let r = &sent.report;
     let mut env = vec![(t().meldung_version(), r.build.clone())];
+    if let Some((from, to)) = span(&sent) {
+        let when = |ms| when(ms, to, offset);
+        env.push((t().meldung_zeitraum(), t().meldung_von_bis(when(from), when(to))));
+    }
     env.extend(r.env.iter().map(|(k, v)| (env_name(k), value(v))));
     let missing = r.events_dropped + r.breadcrumbs_dropped;
     let problems = (!r.problems.is_empty()).then(|| {

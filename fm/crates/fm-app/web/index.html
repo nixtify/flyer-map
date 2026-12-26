@@ -49,8 +49,9 @@
             if (asked || !reg.waiting || (window.fmUpdates && !document.getElementById('crash'))) return;
             asked = true;
             workers.addEventListener('controllerchange', function () {
-              // an app that runs meanwhile is left alone, somebody may be working in it: the next start is the new build
-              if (document.getElementById('splash') || document.getElementById('crash')) location.reload();
+              // an app that runs meanwhile is left alone, somebody may be working in it, and so is the card after a fault, somebody may want to
+              // report it: the next start is the new build
+              if (document.getElementById('splash')) location.reload();
             });
             reg.waiting.postMessage('take-over');
           }

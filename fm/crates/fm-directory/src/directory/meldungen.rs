@@ -4,7 +4,7 @@ use fm_host::{
     db::{decode, decode_one, stmt, Db, DbError},
     params,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// How long a Meldung is kept.
 pub const KEPT_MS: u64 = 90 * 86_400_000;
@@ -31,9 +31,27 @@ pub struct MeldungRow {
     pub version: String,
     pub geraet: String,
     pub done_at: Option<u64>,
+    pub bereich: Option<String>,
+    #[serde(deserialize_with = "flag")]
+    pub schwer: bool,
+    /// Its place in the list: the database works it out, nobody writes or is told it.
+    #[serde(default, skip_serializing)]
+    pub rang: u8,
 }
 
-const COLUMNS: &str = "id, aktion_id, at, written_at, art, text, version, geraet, done_at";
+/// SQLite has no truth values, it says 0 or 1.
+fn flag<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    u8::deserialize(d).map(|n| n != 0)
+}
+
+/// Which Meldungen of the list are asked for; `None` is all of them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Filter<'a> {
+    pub art: Option<&'a str>,
+    pub bereich: Option<&'a str>,
+}
+
+const COLUMNS: &str = "id, aktion_id, at, written_at, art, text, version, geraet, done_at, bereich, schwer, rang";
 
 /// By `rowid`, not `id`: this order is the one of the index, so it reads as many rows as keep a log and not the whole table.
 pub const BARE_OF_ALL: &str = "UPDATE meldungen SET log = NULL WHERE id = (SELECT id FROM meldungen ORDER BY at DESC, rowid DESC LIMIT 1 OFFSET ?)";
@@ -41,7 +59,7 @@ pub const BARE_OF_ALL: &str = "UPDATE meldungen SET log = NULL WHERE id = (SELEC
 /// Nothing changes when a Meldung with this id is there already.
 pub async fn insert<D: Db>(db: &D, row: &MeldungRow, log: Option<&str>) -> Result<(), DbError> {
     let sql =
-        "INSERT INTO meldungen (id, aktion_id, at, written_at, art, text, version, geraet, log) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING";
+        "INSERT INTO meldungen (id, aktion_id, at, written_at, art, text, version, geraet, log, bereich, schwer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING";
     let p = params![
         row.id.as_str(),
         row.aktion_id.as_str(),
@@ -51,7 +69,9 @@ pub async fn insert<D: Db>(db: &D, row: &MeldungRow, log: Option<&str>) -> Resul
         row.text.as_str(),
         row.version.as_str(),
         row.geraet.as_str(),
-        log
+        log,
+        row.bereich.as_deref(),
+        row.schwer
     ];
     let bare = "UPDATE meldungen SET log = NULL WHERE id = (SELECT id FROM meldungen WHERE aktion_id = ? ORDER BY at DESC, rowid DESC LIMIT 1 OFFSET ?)";
     db.batch(&[stmt(sql, p), stmt(bare, params![row.aktion_id.as_str(), LOGS]), stmt(BARE_OF_ALL, params![LOGS_OF_ALL])]).await.map(|_| ())
@@ -71,15 +91,24 @@ pub async fn log_of<D: Db>(db: &D, id: &str) -> Result<Option<String>, DbError> 
     Ok(decode_one::<L>(db.first(&stmt("SELECT log FROM meldungen WHERE id = ?", params![id])).await?)?.and_then(|l| l.log))
 }
 
-/// A page of the list of an Aktion, from the place `(done, at, id)` on.
-pub const PAGE: &str =
-    "FROM meldungen WHERE aktion_id = ? AND at >= ? AND ((done_at IS NOT NULL) > ? OR ((done_at IS NOT NULL) = ? AND (at < ? OR (at = ? AND id < ?)))) \
-     ORDER BY (done_at IS NOT NULL), at DESC, id DESC LIMIT ?";
+/// A page of the list of an Aktion, from the place `(rang, at, id)` on. The `+` keeps SQLite on the index of the order: through the one of
+/// `at` it would sort every Meldung of the Aktion for each page.
+pub const PAGE: &str = "FROM meldungen WHERE aktion_id = ? AND +at >= ? AND (rang > ? OR (rang = ? AND (at < ? OR (at = ? AND id < ?)))) \
+     AND (? IS NULL OR art = ?) AND (? IS NULL OR bereich = ?) ORDER BY rang, at DESC, id DESC LIMIT ?";
 
-/// The open ones first, each kind the newest first; `before` is whether the last one seen was done, its time and its id.
-pub async fn of_aktion<D: Db>(db: &D, aktion_id: &str, before: Option<(bool, u64, &str)>, limit: u32, now: u64) -> Result<Vec<MeldungRow>, DbError> {
-    let (done, at, id) = before.unwrap_or((false, u64::MAX >> 1, ""));
-    let p = params![aktion_id, now.saturating_sub(KEPT_MS), u32::from(done), u32::from(done), at, at, id, limit];
+/// The open and serious ones first, then the open, then the done ones, each the newest first; `before` is the rank, time and id of the last one seen.
+pub async fn of_aktion<D: Db>(
+    db: &D,
+    aktion_id: &str,
+    filter: Filter<'_>,
+    before: Option<(u8, u64, &str)>,
+    limit: u32,
+    now: u64,
+) -> Result<Vec<MeldungRow>, DbError> {
+    let (rang, at, id) = before.unwrap_or((0, u64::MAX >> 1, ""));
+    let rang = u32::from(rang);
+    let Filter { art, bereich } = filter;
+    let p = params![aktion_id, now.saturating_sub(KEPT_MS), rang, rang, at, at, id, art, art, bereich, bereich, limit];
     decode(db.all(&stmt(format!("SELECT {COLUMNS} {PAGE}"), p)).await?)
 }
 

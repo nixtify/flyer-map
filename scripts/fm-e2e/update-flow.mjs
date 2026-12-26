@@ -223,6 +223,19 @@ await page.reload();
 await within('the repaired build', async () => await build() === 'G' && await page.evaluate(() => !document.getElementById('splash')), 30000);
 ok(true, 'after a build that cannot start the next one takes over at once');
 
+// 7b. after a fault the card stays until it is answered, somebody may want to report it; what it leads to is the new build
+await page.evaluate(() => { try { window.__fmFail(); } catch { /* the fault itself */ } });
+await page.locator('#crash').waitFor();
+const [stopped] = await appCaches();
+host.publish('G2');
+await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
+await within('the new build to take over', async () => { const now = await appCaches(); return now.length === 1 && now[0] !== stopped; });
+await page.waitForTimeout(500);
+ok(await build() === 'G' && await page.locator('#crash').isVisible(), 'a new build does not take the card away');
+await page.getByRole('link', { name: 'Neu laden' }).click();
+await within('the build after the fault', async () => await build() === 'G2' && await page.evaluate(() => !document.getElementById('splash')), 30000);
+ok(true, 'and is there after the reload');
+
 // 8. an app from before updates were its own to take: the new build takes over in silence, what somebody writes stays, the next start is new
 host.publish('old', (dir) => writeFileSync(join(dir, 'fm_app.js'), "export default async () => { document.getElementById('splash').remove(); document.body.append(document.createElement('textarea')); };"));
 await comeBack();
