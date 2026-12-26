@@ -131,8 +131,10 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W8 Sicherheit mit Angriffstests prüfen und verbessern.
 - W9 Zwei Links: `main` und der zuletzt geprüfte Pull Request laufen (`docs/ARCHITEKTUR.md` §4.5). Unstable zeigt immer einen Pull Request mit allen,
   auf denen er aufbaut, nicht alle offenen zusammen.
-- W10 Fehler oder Idee aus der App melden, technische Logs gehen mit. Fertig: melden mit einem Satz, Logs vorher ansehen
-  oder weglassen, ohne Netz warten lassen, Liste für die Leitung (Offenes zuerst) mit Suche und Abhaken. An jeder Fehlermeldung
+- W10 Fehler oder Idee aus der App melden, technische Logs nur auf eigene Auswahl. Fertig: melden mit einem Satz, vorher alles ansehen,
+  was gesendet wird (der Schalter für die Logs ist anfangs aus, nur für die Leitung an), ohne Netz warten lassen, Liste für die Leitung mit Suche und Abhaken.
+  „Wo hakt es?“ ist freiwillig, reicht aber auch ohne Text; über die Suche („Problem melden“) beginnt das Melden damit. Schwere Fehler (Abgleich,
+  Anmelden, oder das Log zeigt, dass Arbeit verloren gehen kann) stehen vor dem übrigen Offenen, gefiltert wird nach Art und Bereich. An jeder Fehlermeldung
   in einer Aktion steht „Melden“ und nimmt ihre Worte mit, nach einem Absturz auch. Vor dem Beitreten geht es nicht, dort gibt es noch keine Leitung.
 - W11 Statistik: Fortschritt aller Gebiete mit ihren beendeten Läufen, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung (Personenstunden, Häuser je
   Personenstunde je Gruppe und Gebiet, Personen je Lauf), CSV. Gerechnet wird in `fm-bilanz`. Beendete Läufe bleiben für immer im Schnappschuss.
