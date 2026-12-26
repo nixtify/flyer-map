@@ -41,6 +41,8 @@ pub fn work_in(core: Core, ui: Ui, gebiet: &GebietId) {
         core.open(gebiet);
         old.iter().for_each(|old| core.close(old));
     }
+    // a step back is taken where the person sees it: those in another Gebiet are over
+    ui.undo.update(|steps| steps.retain(|step| step.gebiet == *gebiet));
     ui.working.set(Some(gebiet.clone()));
     ui.searching.set(false);
     ui.choosing.set(false);
@@ -95,6 +97,7 @@ pub fn leave(core: Core, ui: Ui) {
     ui.close();
     stop_drawing(ui);
     stop_working(core, ui);
+    ui.undo.set(Vec::new());
     ui.arriving.set(None);
     // (the next Aktion would say it once more)
     ui.noted.set(None);
@@ -120,12 +123,15 @@ pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle:
     fm_diag::breadcrumb(&format!("mark.{tool}"), Some(change.keys.len() as i64));
     match marked {
         Ok(()) => {
-            ui.undo.update(|u| {
-                u.push(change.undo);
-                if u.len() > 50 {
-                    u.remove(0);
-                }
-            });
+            // (what is done on the page of another Gebiet is not what "Zurück" stands for on the bench)
+            if ui.working.with_untracked(|w| w.as_ref() == Some(gebiet)) {
+                ui.undo.update(|u| {
+                    u.push(change.undo);
+                    if u.len() > 50 {
+                        u.remove(0);
+                    }
+                });
+            }
             // more than one house: the count rises over the bar (one house is told by its colour on the map)
             let houses = change.keys.iter().filter(|k| k.kind() == Some(fm_domain::EntityKind::House)).count();
             if houses > 1 {
