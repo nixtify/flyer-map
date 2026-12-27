@@ -86,10 +86,12 @@ fn rights_that_changed_unheard_do_not_leave_her_waiting() {
     let mut more = anna().access.grants;
     more.extend(ben().access.grants);
     rig.who = Caller::new("anna", AccessSet::new(more));
-    rig.other(&admin(), area("a9", fm_domain::Art::Austeilen, Some("nord"), None, square(4, 4), 0));
-    rig.beat();
+    for (rev, gruppe) in ["sued", "nord"].into_iter().enumerate() {
+        rig.other(&admin(), area("a9", fm_domain::Art::Austeilen, Some(gruppe), None, square(4, 4), rev as u64));
+        rig.beat();
+    }
     let since = rig.now;
-    assert!(rig.wants_snapshot, "a new Gebiet of hers");
+    assert!(rig.wants_snapshot, "one that is hers only now");
     while !rig.device.is_live() || rig.device.me().access.grants.len() < 2 {
         rig.bring_once();
         rig.tick(500);

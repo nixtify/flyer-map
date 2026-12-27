@@ -212,6 +212,52 @@ fn one_opened_while_an_older_snapshot_was_on_its_way_stays_open() {
     assert_eq!((rig.stored("spaet", 1), rig.status("spaet", 1)), (Some(Status::Completed), Status::Completed));
 }
 
+/// The server did not take it, the device asks what became of it, and meanwhile the person draws it again: it waits for the new one to begin.
+#[test]
+fn one_drawn_again_while_it_was_asked_for_stays_open() {
+    let mut rig = Rig::live(admin());
+    let dos = rig.device.open(&blatt("neu"), rig.now);
+    rig.run(dos);
+    rig.wants_sheets.clear();
+    draw(&mut rig, "neu");
+    let dos = rig.device.frame(fm_protocol::ServerMsg::Resync { head: 1, floor: 1 }, rig.now);
+    rig.run(dos);
+    rig.bring_once();
+    rig.tick(PACE);
+    rig.beat();
+    rig.bring();
+    rig.mark("neu", 1, Status::Completed);
+    rig.tick(PACE);
+    rig.beat();
+    assert_eq!((rig.stored("neu", 1), rig.status("neu", 1)), (Some(Status::Completed), Status::Completed));
+}
+
+/// Somebody else draws one: whoever hears of it from its first moment has all there is, and nobody fetches everything anew for it.
+#[test]
+fn one_that_somebody_else_draws_costs_nobody_a_snapshot() {
+    let mut rig = Rig::live(anna());
+    rig.open("a1");
+    rig.other(&admin(), area("neu", Art::Austeilen, Some("nord"), None, square(5, 5), 0));
+    rig.beat();
+    assert!(!rig.wants_snapshot && rig.wants_sheets.is_empty() && rig.device.is_live());
+    rig.open("neu");
+    rig.mark("neu", 1, Status::Completed);
+    rig.tick(PACE);
+    rig.beat();
+    assert_eq!((rig.stored("neu", 1), rig.status("neu", 1)), (Some(Status::Completed), Status::Completed));
+    // nor later, when the rights of others change (one that is none of her business goes to another Gruppe), or when it is deleted
+    let elsewhere = |rig: &mut Rig, gruppe: Option<&str>, rev| {
+        rig.other(&admin(), area("a2", Art::Austeilen, gruppe, None, square(1, 0), rev));
+        rig.beat();
+    };
+    elsewhere(&mut rig, None, 1);
+    assert!(!rig.wants_snapshot && rig.device.is_live(), "drawn");
+    rig.other(&admin(), Body::GebietRemove { id: gebiet("neu"), base_rev: 1 });
+    rig.beat();
+    elsewhere(&mut rig, Some("sued"), 2);
+    assert!(!rig.wants_snapshot && rig.device.is_live(), "deleted");
+}
+
 /// The server was set back to an earlier state: the device takes it over once, and does not ask on and on.
 #[test]
 fn a_server_that_was_set_back_is_believed() {
