@@ -125,6 +125,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 **Offline**
 - Start ohne Netz aus dem Service Worker, Weiterarbeiten in der zuletzt geöffneten Aktion; Änderungen im Ausgang, nachgeliefert beim
   Wiederverbinden. Abmelden räumt das Gerät.
+- Der Stand der drei zuletzt bearbeiteten Gebiete bleibt auf dem Gerät. Fehlen dem offenen Gebiet Häuser oder Stand, steht es unter der Suche.
 
 **Ausprobieren**
 - Probe-Aktion ganz im Gerät, mit erfundener Stadt und Personen je Rolle.
@@ -165,7 +166,7 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   also bis ihr Umriss sich ändert. Eine Straße auf der Grenze zählt in beiden Gebieten, wenn in beiden Häuser daran stehen.
   „Läufe auf der Karte“ (Knopf neben dem Balken) gibt jedem Lauf eine Farbe, seinem Punkt und seinen Häusern: am PC auf der Karte daneben, auf dem Handy
   mit der Karte oben und der Zeitleiste als Blatt darunter. Ein Lauf lässt sich allein zeigen (PC: Zeiger oder Tastatur, Handy: antippen). Die sechs
-  neuesten Läufe haben eine eigene Farbe (`model/lauffarben.rs`), die ein neuer Lauf nicht ändert, ältere teilen sich das Grau von „Ohne Lauf“.
+  neuesten Läufe haben eine eigene Farbe (`model/lauffarben.rs`), die ein neuer Lauf nicht ändert, ältere und zurückgenommene sind grau wie „Ohne Lauf“.
   Es fehlen Sonderänderungen und der genaue Stand
   eines Sammelgebiets: Häuser, die in ihm und in einem Teilgebiet erledigt sind, lassen sich nicht unterscheiden. Gezählt wird der höhere Stand, der Fortschritt
   sagt dann „mindestens“, und die Zeitleiste kennt nur die Häuser des Gebiets selbst.

@@ -370,7 +370,9 @@ Gerät (Browser)                                       Cloudflare
 - **Häuser aller Gebiete** (`fm-app/src/map/city.rs`): Geladen wird nur, was im Bild ist, bei mehr als 40 Gebieten oder unter Zoom 12 nichts; 60
   bleiben für den Weg zurück. `Device::turn` sagt je Blatt, ob sich ein Status geändert haben kann, also sieht die Karte bei einer Markierung nur
   ein Gebiet durch. Wer ein Blatt braucht, hält es (`core/holds.rs`), es geht mit dem Letzten. Was nur zum Ansehen da ist, kommt nicht in die Kopie
-  auf dem Gerät: eine beendete App sagt niemandem, dass sie fertig ist, und die Blätter blieben für immer.
+  auf dem Gerät: eine beendete App sagt niemandem, dass sie fertig ist, und die Blätter blieben für immer. Die drei Gebiete, in denen zuletzt
+  gearbeitet wurde (das offene eingerechnet), behalten ihr Blatt, damit ihr Stand ohne Netz da ist; Platz macht eins erst, wenn ein neueres da ist. Fehlt ein Blatt, ist der Stand eines Hauses unbekannt
+  (`Device::known_status`), nicht offen: ein Tipp setzt dann nur den gewählten Status, und zurücknehmen lässt sich nur, was das Gerät kannte.
 - **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
   übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist
   sein ganzer Umriss ein Weg, der selbst schon Gebäude ist, zählt nur dieser und übernimmt Adresse, Art und Innenhöfe. Innenhöfe (`holes`)

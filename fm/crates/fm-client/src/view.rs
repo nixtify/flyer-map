@@ -114,13 +114,23 @@ impl Device {
 
     /// The status of a house or street piece as the person sees it now.
     pub fn status(&self, blatt: &BlattId, key: &Key) -> Status {
+        self.marked(blatt, key).unwrap_or(Status::Open)
+    }
+
+    /// The same, but `None` where the device cannot tell: nobody marked it here, and the sheet that would say so is not held. Whoever writes
+    /// a status because of the one before asks this, or a guessed "open" would go out as a newer word than the true one.
+    pub fn known_status(&self, blatt: &BlattId, key: &Key) -> Option<Status> {
+        self.marked(blatt, key).or_else(|| self.holds_sheet(blatt).then_some(Status::Open))
+    }
+
+    fn marked(&self, blatt: &BlattId, key: &Key) -> Option<Status> {
         let confirmed = self.base.sheets.get(blatt).and_then(|s| s.marks.get(key));
         let pending = self.overlay.marks.get(blatt).and_then(|m| m.get(key));
         match (confirmed, pending) {
-            (Some(c), Some(p)) if c.op >= p.op => c.status,
-            (_, Some(p)) => p.status,
-            (Some(c), None) => c.status,
-            (None, None) => Status::Open,
+            (Some(c), Some(p)) if c.op >= p.op => Some(c.status),
+            (_, Some(p)) => Some(p.status),
+            (Some(c), None) => Some(c.status),
+            (None, None) => None,
         }
     }
 

@@ -83,9 +83,9 @@ pub fn hold(core: Core, blatt: BlattId) {
     if !core.peek(|i| i.device.may_in(Action::Read, &blatt, crate::core::now())).unwrap_or(false) {
         return;
     }
-    core.open_blatt(&blatt);
+    core.open_page(&blatt);
     // (only when the next page is there: it may need the same marks, and without the network they would not come again)
-    on_cleanup(move || leptos::task::spawn_local(async move { core.close_blatt(&blatt) }));
+    on_cleanup(move || leptos::task::spawn_local(async move { core.close_page(&blatt) }));
 }
 
 #[component]

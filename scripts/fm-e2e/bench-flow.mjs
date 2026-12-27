@@ -1501,7 +1501,7 @@ for (const [w, h] of [[360, 740], [390, 844]]) {
   await home(page);
   await page.locator('.top .searchbar input').click();
   await page.locator('.top .searchbar input').fill('Fortschritt');
-  await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click();
+  await page.locator('.hits .list-item', { hasText: 'Fortschritt' }).first().click();
   await page.locator('.bilanz .list-item', { hasText: 'Südviertel' }).click();
   const point = page.locator('.zeit', { hasText: 'Samstagsrunde' });
   await point.waitFor();
@@ -3845,7 +3845,8 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await eye(false).click();
   ok(many(await until((is) => many(is) === 0)) === 0 && await seen() === 0, 'all houses: switched off, the green is back');
   const open2 = await page.evaluate(() => JSON.parse(window.__fmDiag()).probes);
-  ok(JSON.stringify(open2).includes('"sheets_open":0'), `all houses: and no marks are held any more`);
+  // (those of the last three Gebiete worked in stay, for going on without the network)
+  ok(Number(/"sheets_open":(\d+)/.exec(JSON.stringify(open2))[1]) <= 3, `all houses: and the marks of all the others are let go`);
   await eye(true).click();
   ok(many(await until((is) => many(is) >= 2)) >= 2 && (await shown())[moved[0]] === after[moved[0]], 'all houses: on again, with the marks of now');
   await page.reload();
@@ -4084,7 +4085,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await context.close();
 }
 
-// 37. the mouse on a desktop does as the finger does (owner, 2026-12-26): with every tool it moves the map when it moves at once and marks nothing;
+// 39. the mouse on a desktop does as the finger does (owner, 2026-12-26): with every tool it moves the map when it moves at once and marks nothing;
 //     with Wischen and Lasso it draws once it has rested a moment, shown by the ring, and then the map stays
 {
   const { context, page, errors } = await open(1280, 800, 'Mitglied', false, { alone: true });

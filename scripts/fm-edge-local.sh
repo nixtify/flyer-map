@@ -52,6 +52,7 @@ D1_STATE="$WORK/state" BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" SHEL
 BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/update-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/meldung-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/tabs-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
+BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/offline-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 # last: it ends the server on purpose, to see the app start without one
 OVERPASS_BIN="$OVERPASS_BIN" SHELF="$SHELF" SERVER_PGID="$DEV" BASE="http://127.0.0.1:$PORT" SETUP_KEY="$SETUP_KEY" PIECE="$PIECE" PIECE_FILE="$WORK/piece.bin" NODE_PATH="$(npm root -g)" node "$ROOT/scripts/fm-e2e/app-flow.mjs" || { echo "--- server log"; tail -40 "$WORK/dev.log"; exit 1; }
 # every block the Durable Object stored cost one row (journal.rs says so in the log when the platform counted more)

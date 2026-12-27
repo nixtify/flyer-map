@@ -117,6 +117,8 @@ async function check(page, where) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/design-${where.replace(/[^a-z0-9]+/gi, '-')}.png` });
 }
 
+// (the others of the try-out mark as the dice fall: now and then nobody has yet, and the page says so where the list of who marked is to be judged)
+const marked = (page) => page.locator('ul[aria-label="Wer hat wie viel"] .list-item').first().waitFor();
 const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click();
 async function menu(page) { await page.locator('.menu-btn').click(); await page.locator('.menu-tiles.open').waitFor(); }
 async function place(page, label) { await menu(page); await page.locator('.tile', { hasText: label }).click(); }
@@ -153,7 +155,7 @@ for (const [width, height, letters] of [[320, 568, 16], [360, 780, 24], [320, 64
   await close(page);
   await page.getByRole('button', { name: 'Zurück' }).click({ timeout: 2000 }).catch(() => {});
   await step(page, `${tag} laeufe`, () => place(page, 'Läufe'));
-  await step(page, `${tag} lauf`, () => page.locator('ul[aria-label="Gerade unterwegs"] .list-text').first().click());
+  await step(page, `${tag} lauf`, async () => { await page.locator('ul[aria-label="Gerade unterwegs"] .list-text').first().click(); await marked(page); });
   await step(page, `${tag} lauf qr`, () => page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click());
   await context.close();
 }
@@ -185,6 +187,7 @@ for (const [width, height] of SIZES) {
       await step(page, `${tag} lauf`, async () => {
         await place(page, 'Läufe');
         await page.locator('.page .list-item').first().click();
+        await marked(page);
       });
       await close(page);
     } else {
