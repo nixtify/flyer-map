@@ -51,7 +51,10 @@ pub fn Geraet(core: Core, ui: Ui) -> impl IntoView {
                     <Icon name=IconName::Chevron />
                 </Row>
                 <Show when=move || meldung::can_report(core)>
-                    <Row headline=t.meldung_melden() lead=Lead::Icon(IconName::Warning) on_click=move |()| ui.show(Place::Melden)>
+                    <Row headline=t.meldung_melden() lead=Lead::Icon(IconName::Warning) on_click=move |()| ui.show(meldung::fault(core))>
+                        <Icon name=IconName::Chevron />
+                    </Row>
+                    <Row headline=t.meldung_idee_einreichen() lead=Lead::Icon(IconName::Message) on_click=move |()| ui.show(meldung::idea(core))>
                         <Icon name=IconName::Chevron />
                     </Row>
                 </Show>

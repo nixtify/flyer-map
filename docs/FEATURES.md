@@ -11,7 +11,7 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 ## A. Was die App kann
 
 **Navigation (Telefon und Tablet; der Desktop hat Seitenleiste, Liste und Details rechts, N8)**
-- N1 Kachelmenü: der Knopf unten links klappt die Orte auf (Läufe, Gebiete, Team, Fortschritt, Einladen, Aktion, Melden, Hilfe, Einstellungen; nur, was man darf), jeder mit der
+- N1 Kachelmenü: der Knopf unten links klappt die Orte auf (Läufe, Gebiete, Team, Fortschritt, Einladen, Aktion, Melden, Idee, Hilfe, Einstellungen; nur, was man darf), jeder mit der
   Zahl, die zählt, darüber die Restzeit der Aktion.
 - Suche: Gruppen, Gebiete, Läufe, Personen, Adressen und Befehle; der beste Treffer groß oben, der Rest nach Art, höchstens vier je Art.
   Umlaute (ü, ue, u) und Groß/Klein egal, ein Tippfehler verziehen. Adressen findet sie in allen Gebieten der Aktion und sagt, wenn Karten
@@ -151,7 +151,7 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 - W10 Fehler oder Idee aus der App melden, technische Logs nur auf eigene Auswahl. Fertig: melden mit einem Satz, vorher alles ansehen,
   was gesendet wird (der Schalter für die Logs ist anfangs aus, nur für die Leitung an), ohne Netz warten lassen, Liste für die Leitung mit Suche und Abhaken.
   Ein Screenshot kann mit, ausgewählt aus den Bildern des Geräts: den Bildschirm selbst aufnehmen können Browser auf Android nicht.
-  „Wo hakt es?“ ist freiwillig, reicht aber auch ohne Text; über die Kachel „Melden“ und die Suche („Problem melden“) beginnt das Melden damit. Schwere Fehler (Abgleich,
+  „Wo hakt es?“ ist freiwillig, reicht aber auch ohne Text; über die Kachel „Melden“ und die Suche („Problem melden“) beginnt das Melden damit. Eine Idee hat ihren eigenen Einstieg: Kachel, Einstellungen und Suche. Schwere Fehler (Abgleich,
   Anmelden, oder das Log zeigt, dass Arbeit verloren gehen kann) stehen vor dem übrigen Offenen, gefiltert wird nach Art und Bereich. An jeder Fehlermeldung
   in einer Aktion steht „Melden“ und nimmt ihre Worte mit, nach einem Absturz auch. Vor dem Beitreten geht es nicht, dort gibt es noch keine Leitung.
 - W11 Statistik: Fortschritt aller Gebiete mit ihren beendeten Läufen, Verlauf je Gebiet als Zeitleiste, Auswertung für die Leitung (Personenstunden, Häuser je

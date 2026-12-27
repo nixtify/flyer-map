@@ -17,11 +17,12 @@ fn day(ms: u64) -> i64 {
     ((ms / 60_000) as i64 - zone).div_euclid(24 * 60)
 }
 
-fn go(ui: Ui, ziel: &Ziel) {
+fn go(core: Core, ui: Ui, ziel: &Ziel) {
     ui.menu.set(false);
     match ziel {
         Ziel::Liste(tab) => super::topbar::open_studio(ui, *tab),
         Ziel::Ort(place) => ui.enter(Place::clone(place)),
+        Ziel::Idee => ui.enter(super::meldung::idea(core)),
     }
 }
 
@@ -60,7 +61,7 @@ pub fn Kacheln(core: Core, ui: Ui) -> impl IntoView {
             {move || rest.get().map(|rest| view! { <p class="menu-rest">{rest}</p> })}
             <Tiles>
                 <For each=move || tiles.get() key=|k| k.name.clone() let:k>
-                    <Tile icon=k.icon label=k.name.clone() value=value(k.name) on_click=move |()| go(ui, &k.ziel) />
+                    <Tile icon=k.icon label=k.name.clone() value=value(k.name) on_click=move |()| go(core, ui, &k.ziel) />
                 </For>
             </Tiles>
         </nav>

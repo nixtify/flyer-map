@@ -32,6 +32,7 @@ pub enum Cmd {
     Settings,
     Help,
     Report,
+    Idea,
     Gebiete,
     Laeufe,
     Team,

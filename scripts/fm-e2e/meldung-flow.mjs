@@ -252,7 +252,24 @@ await view(p, 'menue');
 await p.locator('.menu-tiles.open .tile', { hasText: 'Melden' }).click();
 await form.getByText('Idee statt Fehler').waitFor();
 await away(p);
+// an idea has a way of its own: from the menu, the search and the settings, each right to its words
 const find = p.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+const byTile = () => tile(p, 'Idee');
+const bySearch = async () => { await find.fill('vorschlag'); await p.locator('.hits').getByText('Idee einreichen').click(); };
+const bySettings = async () => { await settings(p); await form.getByText('Idee einreichen').click(); };
+for (const [way, go] of Object.entries({ byTile, bySearch, bySettings })) {
+  await go();
+  await form.locator('textarea').waitFor();
+  is(await form.getByRole('radio', { name: 'Idee' }).getAttribute('aria-checked'), 'true', `an idea, ${way}`);
+  await away(p);
+}
+// (what is written stays, and is what was tapped last)
+await byTile();
+await form.locator('textarea').fill('Dunkle Karte');
+await report(p);
+is([await form.getByRole('radio', { name: 'Fehler' }).getAttribute('aria-checked'), await form.locator('textarea').inputValue()], ['true', 'Dunkle Karte'], 'a fault was asked for');
+await form.locator('textarea').fill('');
+await away(p);
 await find.fill('feedback');
 await p.locator('.hits').getByText('Problem melden').click();
 await form.getByText('Idee statt Fehler').waitFor();
@@ -373,15 +390,17 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
   await l.locator('.start .list-item', { hasText: SECRET.aktion }).click();
   await ownPlace(l).waitFor();
   if (!wide) {
-    // whoever leads has every tile, on a server one more than in the try-out: the smallest phone still shows all at once, each with its whole name
+    // whoever leads has every tile, on a server two more than in the try-out: a small phone, also held sideways, still shows all at once, each with its whole name
     await away(l);
-    await l.setViewportSize({ width: 320, height: 568 });
     await ownPlace(l).click();
     await l.locator('.menu-tiles.open .tile', { hasText: 'Melden' }).waitFor();
-    await l.waitForTimeout(400);
-    if (SHOTS) await l.screenshot({ path: `${SHOTS}/meldung-menue-320.png` });
-    is(await l.locator('.menu-tiles .tile').count(), 9, 'all the tiles');
-    is(await l.evaluate(() => [...document.querySelectorAll('.menu-tiles, .menu-tiles .tile')].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText)), [], 'the menu fits on the smallest phone');
+    is(await l.locator('.menu-tiles .tile').count(), 10, 'all the tiles');
+    for (const [w, h] of [[320, 568], [360, 640], [740, 360]]) {
+      await l.setViewportSize({ width: w, height: h });
+      await l.waitForTimeout(400);
+      if (SHOTS) await l.screenshot({ path: `${SHOTS}/meldung-menue-leitung-${w}.png` });
+      is(await l.evaluate(() => [...document.querySelectorAll('.menu-tiles, .menu-tiles .tile')].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText)), [], `the menu fits at ${w}x${h}`);
+    }
     await l.keyboard.press('Escape');
     await l.setViewportSize({ width, height });
   }

@@ -27,6 +27,8 @@ pub struct Blick<'a> {
 pub enum Ziel {
     Liste(StudioTab),
     Ort(Place),
+    /// Writing down an idea.
+    Idee,
 }
 
 struct Kachel {
@@ -77,7 +79,8 @@ const KACHELN: &[Kachel] = &[
         ziel: |_| Ziel::Ort(Place::Aktion),
         wer: |b| rights::may_run_aktion(b.device, b.now),
     },
-    Kachel { icon: IconName::Message, name: || t().meldung_titel(), wert: |_| None, ziel: |_| Ziel::Ort(Place::MeldenBereich), wer: |b| b.melden },
+    Kachel { icon: IconName::Warning, name: || t().meldung_titel(), wert: |_| None, ziel: |_| Ziel::Ort(Place::MeldenBereich), wer: |b| b.melden },
+    Kachel { icon: IconName::Message, name: || t().meldung_idee(), wert: |_| None, ziel: |_| Ziel::Idee, wer: |b| b.melden },
     Kachel { icon: IconName::Help, name: || t().navigation_hilfe(), wert: |_| None, ziel: |_| Ziel::Ort(Place::Help), wer: |_| true },
     Kachel { icon: IconName::Settings, name: || t().navigation_einstellungen(), wert: |_| None, ziel: |_| Ziel::Ort(Place::Settings), wer: |_| true },
 ];
@@ -144,7 +147,7 @@ mod tests {
         let guest = kacheln(&Blick { device: &guest(), team: 0, melden: true, now: NOW });
         assert_eq!(
             guest.iter().map(|k| k.name.as_str()).collect::<Vec<_>>().join(" "),
-            "Läufe Gebiete Melden Hilfe Einstellungen",
+            "Läufe Gebiete Melden Idee Hilfe Einstellungen",
             "a guest of one Lauf, on a server"
         );
     }

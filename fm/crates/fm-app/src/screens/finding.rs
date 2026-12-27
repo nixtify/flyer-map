@@ -48,6 +48,7 @@ fn commands(core: Core) -> Vec<Entry> {
             (Cmd::Settings, true, t.navigation_einstellungen(), t.suche_einstellungen_auch()),
             (Cmd::Help, true, t.navigation_hilfe(), t.suche_hilfe_auch()),
             (Cmd::Report, report, t.meldung_melden(), t.hilfe_melden_auch()),
+            (Cmd::Idea, report, t.meldung_idee_einreichen(), t.meldung_idee_auch()),
             (Cmd::Gebiete, true, t.navigation_gebiete(), t.suche_gebiete_auch()),
             (Cmd::Laeufe, true, t.navigation_laeufe(), t.suche_laeufe_auch()),
             (Cmd::Team, rights::in_a_team(d, now), t.navigation_team(), t.suche_team_auch()),

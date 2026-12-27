@@ -20,6 +20,7 @@
   .tiles { --tile-h: 4.25rem; grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
   .tile { row-gap: 0; padding-block: 0.5rem; }
   .tile:last-child:nth-child(n), .tile:first-child:nth-last-child(even) { grid-column: auto; }
+  .tile:first-child .tile-name { font: var(--type-title); }
   .tile:only-child:nth-child(n) { grid-column: 1 / -1; }
 }
 /* a phone held sideways has no height for a symbol over its name */
@@ -27,4 +28,6 @@
   .tiles { --tile-h: 3rem; }
   .tile { grid-template: "icon name value" 1fr / auto auto 1fr; align-items: center; gap: 0.5rem; padding-block: 0; }
   .tile:first-child .tile-name { font: var(--type-title); }
+  /* nor for another row: nine fill three as they are, a wide one would begin a fourth */
+  .tile:first-child:nth-last-child(3n + 9), .tile:last-child:nth-child(3n + 9) { grid-column: auto; }
 }
