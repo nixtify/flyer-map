@@ -97,6 +97,7 @@ impl Sim {
     /// The weather clears: no more faults, and everything is carried out until nothing is on the way and nobody waits for an answer.
     pub fn settle(&mut self) {
         self.rough = false;
+        let mut still = 0;
         for round in 0..20_000 {
             self.now += 250;
             for p in 0..self.phones.len() {
@@ -122,7 +123,9 @@ impl Sim {
                         && p.down.is_empty()
                         && p.device.cursor() == self.server.head()
             };
-            if round > 5 && self.phones.iter().all(quiet) {
+            // (what a phone only asks for with its next tick shows in the round after)
+            still = if self.phones.iter().all(quiet) { still + 1 } else { 0 };
+            if round > 5 && still >= 2 {
                 return;
             }
         }

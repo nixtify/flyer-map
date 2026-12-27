@@ -9,14 +9,26 @@ use futures_util::{lock::Mutex, stream, StreamExt, TryStreamExt};
 use leptos::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 
+/// What came of making a map.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Made {
+    /// It is pinned; the Gebiet holds so many houses.
+    Houses(u32),
+    /// The Gebiet is gone or has another outline since: whoever gave it that one makes its map, this one is for nobody.
+    Overtaken,
+}
+
 impl Core {
+    /// The outline of a Gebiet as it is now.
+    fn outline(self, gebiet: &GebietId) -> Option<Vec<[f64; 2]>> {
+        self.peek(|i| i.device.world().gebiet(gebiet).map(|g| g.ring.clone())).flatten()
+    }
+
     /// Make the map of a Gebiet that has none (it was just drawn): derive the pieces of its cells from the source, upload them, pin them.
     /// The work of the device of whoever may draw it; every other device then only loads. `done` hears how many houses it holds; it is a
     /// plain closure, not a `Callback`: the work outlives the sheet that started it, and with it what that sheet owns.
-    pub fn prepare_map(self, gebiet: &GebietId, done: impl FnOnce(Result<u32, Reason>) + 'static) {
-        let Some((ring, rev)) = self.peek(|i| i.device.world().gebiet(gebiet).map(|g| (g.ring.clone(), g.rev))).flatten() else {
-            return done(Err(Reason::NotFound));
-        };
+    pub fn prepare_map(self, gebiet: &GebietId, done: impl FnOnce(Result<Made, Reason>) + 'static) {
+        let Some(ring) = self.outline(gebiet) else { return done(Err(Reason::NotFound)) };
         let Some(cells) = fm_domain::map::cells_of(&ring) else { return done(Err(Reason::TooLarge { limit: fm_domain::map::MAX_PINS as u32 })) };
         let gebiet = gebiet.clone();
         if self.is_remote() {
@@ -25,8 +37,10 @@ impl Core {
             let (g, making) = (gebiet.clone(), self.making);
             let started = crate::diag::now();
             let last = RefCell::new(vec![started; cells.len() + 1]);
+            let this = Making::new(name, parts);
+            let run = this.run;
             making.update(|m| {
-                m.insert(gebiet.clone(), Making::new(name, parts));
+                m.insert(gebiet.clone(), this);
             });
             // every step in the log too: which part of how many, which step (and server), how long the part took for the step before; no names
             let report = move |part: u32, step: Step| {
@@ -46,22 +60,32 @@ impl Core {
                 }
                 fm_diag::emit(level, "map", Some("map.make"), &format!("Karte: {what}"), &fields);
                 making.update(|m| {
-                    if let Some(making) = m.get_mut(&g) {
+                    if let Some(making) = m.get_mut(&g).filter(|m| m.run == run) {
                         making.at(part, step);
                     }
                 });
             };
             wasm_bindgen_futures::spawn_local(async move {
-                let out = prepare_remote(self, gebiet.clone(), ring, rev, cells, &report).await;
+                let mut out = prepare_remote(self, gebiet.clone(), &ring, cells, &report).await;
+                // (whatever stopped it: it is not wanted any more)
+                if self.outline(&gebiet).as_ref() != Some(&ring) {
+                    out = Ok(Made::Overtaken);
+                }
+                let end = || {
+                    making.update(|m| {
+                        if m.get(&gebiet).is_some_and(|m| m.run == run) {
+                            m.remove(&gebiet);
+                        }
+                    })
+                };
                 match &out {
-                    Ok(houses) => {
+                    Ok(Made::Overtaken) => end(),
+                    Ok(Made::Houses(houses)) => {
                         let ms = crate::diag::now() - started;
                         fm_diag::observe("map.make_ms", ms);
                         let fields = [("houses", (*houses).into()), ("parts", parts.into()), ("ms", ms.round().into())];
                         fm_diag::emit(fm_diag::Level::Info, "map", Some("map.made"), "Karte gemacht", &fields);
-                        making.update(|m| {
-                            m.remove(&gebiet);
-                        })
+                        end()
                     }
                     // a reason the source gave is said already; anything else in plain words
                     Err(reason) => {
@@ -94,13 +118,13 @@ impl Core {
                 }
                 named.push((name, bytes));
             }
-            done(self.pin(&gebiet, &ring, rev, &named).await);
+            done(self.pin(&gebiet, &ring, &named).await);
         });
     }
 
     /// Pin pieces that are uploaded (in the order of the Gebiet's cells); answers how many houses the Gebiet holds. What the pieces hold
     /// inside the outline is worked out on the background thread and kept for the map.
-    pub(crate) async fn pin(self, gebiet: &GebietId, ring: &[[f64; 2]], rev: u64, named: &[(String, Rc<Vec<u8>>)]) -> Result<u32, Reason> {
+    pub(crate) async fn pin(self, gebiet: &GebietId, ring: &[[f64; 2]], named: &[(String, Rc<Vec<u8>>)]) -> Result<Made, Reason> {
         let cells = fm_domain::map::cells_of(ring).ok_or(Reason::BadValue)?;
         if cells.len() != named.len() {
             return Err(Reason::BadValue);
@@ -108,11 +132,14 @@ impl Core {
         let (ground, engine) = derive::ground(named, ring).await.map_err(|_| Reason::BadValue)?;
         let houses = ground.field.houses.len() as u32;
         let pins = cells.into_iter().zip(named).map(|(cell, (name, _))| fm_domain::map::Pin { cell, name: name.clone() }).collect();
+        // the map belongs to the outline: a new name or another Gruppe meanwhile takes nothing from it
+        let now = self.peek(|i| i.device.world().gebiet(gebiet).filter(|g| g.ring == ring).map(|g| g.rev)).flatten();
+        let Some(rev) = now else { return Ok(Made::Overtaken) };
         let body = Body::MapPin { gebiet: gebiet.clone(), base_rev: rev, map: ground.field.pinned(pins, engine) };
         self.check(&body)?;
         self.act(body);
         self.keep_ground(gebiet, named.iter().map(|(n, _)| n.clone()).collect(), ground);
-        Ok(houses)
+        Ok(Made::Houses(houses))
     }
 }
 
@@ -139,7 +166,7 @@ const AT_ONCE: usize = 4;
 
 /// Make the map of a Gebiet on the real server: the piece of each cell, prepared or else made here from the raw data of the map source, is
 /// uploaded by its name and pinned (ARCHITEKTUR.md §5; the device asks the map source, never the edge). `report` hears each step of each part.
-async fn prepare_remote(core: Core, gebiet: GebietId, ring: Vec<[f64; 2]>, rev: u64, cells: Vec<CellId>, report: &impl Fn(u32, Step)) -> Result<u32, Reason> {
+async fn prepare_remote(core: Core, gebiet: GebietId, ring: &[[f64; 2]], cells: Vec<CellId>, report: &impl Fn(u32, Step)) -> Result<Made, Reason> {
     let lists = prepared::Lists::of(&cells).await;
     // the map source is everybody's: it is asked for one part after the other, and only once the last one is up (if none may be uploaded, it
     // is not asked for more)
@@ -160,7 +187,7 @@ async fn prepare_remote(core: Core, gebiet: GebietId, ring: Vec<[f64; 2]>, rev: 
     let mut named: Vec<(u32, Named)> = stream::iter(parts).buffer_unordered(AT_ONCE).try_collect().await?;
     named.sort_by_key(|(part, _)| *part);
     let named: Vec<_> = named.into_iter().map(|(_, piece)| piece).collect();
-    core.pin(&gebiet, &ring, rev, &named).await
+    core.pin(&gebiet, ring, &named).await
 }
 
 /// The piece goes up under its name, and is kept as loaded: opening the Gebiet next need not fetch it again.

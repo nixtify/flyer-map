@@ -95,6 +95,7 @@ pub fn leave(core: Core, ui: Ui) {
     ui.close();
     stop_drawing(ui);
     stop_working(core, ui);
+    ui.undo.set(Vec::new());
     ui.arriving.set(None);
     // (the next Aktion would say it once more)
     ui.noted.set(None);
@@ -142,8 +143,15 @@ pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle:
     }
 }
 
+/// Is there a step to take back in the Gebiet worked in?
+pub fn can_undo(ui: Ui) -> bool {
+    ui.working.with(|w| w.as_ref().is_some_and(|gebiet| ui.undo.with(|steps| tools::last_step(steps, gebiet).is_some())))
+}
+
+/// Take back the last step in the Gebiet worked in, where the person sees it. Those made in another wait until they are back there.
 pub fn undo(core: Core, ui: Ui) {
-    let Some(step) = ui.undo.try_update(Vec::pop).flatten() else { return };
+    let Some(gebiet) = ui.working.get_untracked() else { return };
+    let Some(step) = ui.undo.try_update(|steps| tools::last_step(steps, &gebiet).map(|at| steps.remove(at))).flatten() else { return };
     fm_diag::count("marking.undo", 1);
     fm_diag::breadcrumb("undo", Some(step.before.len() as i64));
     for (status, keys) in tools::undo_groups(&step) {

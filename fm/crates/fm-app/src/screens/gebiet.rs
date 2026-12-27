@@ -5,7 +5,7 @@ use crate::{
         actions,
         state::{Place, Ui},
     },
-    core::Core,
+    core::{making::Made, Core},
     model::{
         overview::{self, Progress},
         words,
@@ -139,8 +139,9 @@ pub fn GebietSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
                 ui.note("Die Häuser werden ermittelt …");
                 core.prepare_map(
                     &g5,
-                    move |done: Result<u32, fm_domain::Reason>| match done {
-                        Ok(n) => ui.note(format!("Karte bereit · {}", words::houses(n))),
+                    move |done| match done {
+                        Ok(Made::Overtaken) => {}
+                        Ok(Made::Houses(n)) => ui.note(format!("Karte bereit · {}", words::houses(n))),
                         Err(r) => ui.say(format!("Geht nicht: {}", words::reason(&r))),
                     },
                 )

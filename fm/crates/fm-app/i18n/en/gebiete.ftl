@@ -14,3 +14,5 @@ gebiete-abholen-in = Collecting · in { $gebiet }
 gebiete-abholen = Collecting
 gebiete-keiner-gruppe = not in a group yet
 gebiete-prozent = { $prozent }%
+gebiete-weg-geloescht = The area you were working in was deleted.
+gebiete-weg-vergeben = { $name } is no longer one of your areas.

@@ -54,6 +54,10 @@ pub struct StoredBase {
     /// Those of the sheets that were cut with their notes. Kept with the copy: an app killed before the notes came still knows that they are missing.
     #[serde(default)]
     pub with_notes: BTreeSet<BlattId>,
+    /// Those of the sheets nobody shows any more, held on for what was done here and is not confirmed (`Device::close`). Kept with the copy: an app
+    /// killed meanwhile still lets them go.
+    #[serde(default)]
+    pub leaving: BTreeSet<BlattId>,
     pub tallies: BTreeMap<BlattId, Tally>,
 }
 
@@ -68,13 +72,14 @@ struct Written<'a> {
     world: &'a World,
     sheets: BTreeMap<&'a BlattId, &'a Sheet>,
     with_notes: BTreeSet<&'a BlattId>,
+    leaving: &'a BTreeSet<BlattId>,
     tallies: &'a BTreeMap<BlattId, Tally>,
 }
 
 impl StoredBase {
     /// To be written: the copy with only those of its sheets that `keeps` names. What is only looked at in passing is fetched again.
     pub fn keeping(&self, keeps: impl Fn(&BlattId) -> bool) -> impl Serialize + '_ {
-        let StoredBase { stale, sight, form, access, cursor, world, sheets, with_notes, tallies } = self;
+        let StoredBase { stale, sight, form, access, cursor, world, sheets, with_notes, leaving, tallies } = self;
         Written {
             stale: *stale,
             sight: *sight,
@@ -84,6 +89,7 @@ impl StoredBase {
             world,
             sheets: sheets.iter().filter(|(b, _)| keeps(b)).collect(),
             with_notes: with_notes.iter().filter(|b| keeps(b)).collect(),
+            leaving,
             tallies,
         }
     }

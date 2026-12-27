@@ -2,7 +2,10 @@
 //! onto neighbours as for a new Gebiet), or starts over; "Fertig" saves it. A Gebiet with a new outline holds other houses: its map is made
 //! again on this device. Whether the outline may be (no overlap, its Abholen parts still inside) is the rules' to say (`judge::gebiet`).
 use super::state::{Camera, Ui};
-use crate::{core::Core, model::words};
+use crate::{
+    core::{making::Made, Core},
+    model::words,
+};
 use fm_domain::{Body, GebietId, GebietIn};
 use leptos::prelude::*;
 
@@ -65,8 +68,9 @@ pub fn save(core: Core, ui: Ui) {
     core.act(body);
     ui.reshaping.set(None);
     ui.drawing.set(None);
-    core.prepare_map(&g, move |done: Result<u32, fm_domain::Reason>| match done {
-        Ok(houses) => ui.note(format!("Umriss gespeichert · {}", words::houses(houses))),
+    core.prepare_map(&g, move |done| match done {
+        Ok(Made::Overtaken) => {}
+        Ok(Made::Houses(houses)) => ui.note(format!("Umriss gespeichert · {}", words::houses(houses))),
         Err(reason) => ui.say(format!("Umriss gespeichert, die Häuser noch nicht: {}", words::reason(&reason))),
     });
 }

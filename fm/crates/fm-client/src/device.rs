@@ -299,6 +299,7 @@ impl Device {
 
     /// Start to hold the marks and notes of a Gebiet in one task (the person opened it).
     pub fn open(&mut self, blatt: &BlattId, now: u64) -> Vec<Do> {
+        self.base.leaving.remove(blatt);
         if self.base.sheets.contains_key(blatt) || self.opening.contains_key(blatt) || validate::id(blatt.gebiet.as_str()).is_err() {
             return Vec::new();
         }
@@ -314,16 +315,32 @@ impl Device {
         !self.base.world.gebiete.contains_key(gebiet) && self.seen.gebiete.contains_key(gebiet)
     }
 
-    /// Let the marks and notes of a Gebiet go (it is no longer shown). Pending edits in it stay pending.
+    /// Let the marks and notes of a Gebiet go (it is no longer shown). Pending edits in it stay pending, and with them the sheet: how far the Gebiet is
+    /// can only be told from both, the server has not counted them yet. Not for somebody to whom nothing here is left ([`Device::leave`]).
     pub fn close(&mut self, blatt: &BlattId) -> Vec<Do> {
+        if self.door == Door::Open && self.overlay.marks.contains_key(blatt) && self.opened().contains(blatt) {
+            self.base.leaving.insert(blatt.clone());
+            return vec![Do::SaveBase];
+        }
+        self.let_go(blatt)
+    }
+
+    /// The sheets that were only waiting for what was done in them.
+    pub(crate) fn let_settled_go(&mut self) -> Vec<Do> {
+        let settled: Vec<_> = self.base.leaving.iter().filter(|b| !self.overlay.marks.contains_key(*b)).cloned().collect();
+        settled.iter().flat_map(|blatt| self.let_go(blatt)).collect()
+    }
+
+    pub(crate) fn let_go(&mut self, blatt: &BlattId) -> Vec<Do> {
+        self.base.leaving.remove(blatt);
         self.opening.remove(blatt);
         self.asked.remove(&Some(blatt.clone()));
         self.base.with_notes.remove(blatt);
-        if self.base.sheets.remove(blatt).is_some() {
-            self.turns.one(blatt);
-            return vec![Do::SaveBase];
+        if self.base.sheets.remove(blatt).is_none() {
+            return Vec::new();
         }
-        Vec::new()
+        self.turns.one(blatt);
+        vec![Do::SaveBase]
     }
 
     /// The host asked for a sheet (or, with `None`, the snapshot) and the server said no. A sheet the person may not read is no longer asked
