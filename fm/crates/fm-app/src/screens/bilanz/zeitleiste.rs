@@ -129,9 +129,9 @@ pub fn Zeitleiste(core: Core, ui: Ui, blatt: BlattId) -> impl IntoView {
 /// A Lauf opens its page.
 #[component]
 fn PunktRow(ui: Ui, punkt: Punkt) -> impl IntoView {
-    let Punkt { lauf, under_way, title, line, plus, houses } = punkt;
+    let Punkt { lauf, under_way, zurueck, title, line, plus, houses } = punkt;
     let inner = view! {
-        <span class="zeit-punkt" class:laeuft=under_way aria-hidden="true"></span>
+        <span class="zeit-punkt" class:laeuft=under_way class:zurueck=zurueck aria-hidden="true"></span>
         <span class="list-text">
             <span class="zeit-wann">{title}</span>
             {(!line.is_empty()).then(|| view! { <span class="list-support">{line}</span> })}

@@ -94,6 +94,7 @@ impl Ui {
         self.place.set(None);
         self.trail.set(Vec::new());
         self.scrolled.set_value(Vec::new());
+        self.draft.set_value(None);
         self.show(place);
     }
 
@@ -128,6 +129,7 @@ impl Ui {
         fm_diag::breadcrumb("close", None);
         self.trail.set(Vec::new());
         self.scrolled.set_value(Vec::new());
+        self.draft.set_value(None);
         self.place.set(None);
         self.selected.set(None);
     }

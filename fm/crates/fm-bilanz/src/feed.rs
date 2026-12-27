@@ -1,6 +1,6 @@
 //! Every Gebiet of a task with how far it is, who is out in it and the Läufe that ended there. It needs no sheet: the server says how many houses stand how
 //! in every Gebiet the person knows. Where it did not say (no map yet), that is said, and never shown as nothing done.
-use crate::{ended, houses, stand, Groesse, Progress};
+use crate::{ended, houses, stand, zurueckgenommen, Groesse, Progress};
 use fm_domain::{Aufgabe, BlattId, Fertig, Gebiet, GebietId, Lauf, LaufStatus, Tally, World};
 use std::collections::BTreeMap;
 
@@ -15,6 +15,8 @@ pub struct Zeile<'w> {
     pub gemeldet: Option<&'w Fertig>,
     /// Its ended Läufe, the latest first.
     pub laeufe: Vec<&'w Lauf>,
+    /// How many Läufe ended in it and were taken back.
+    pub zurueck: usize,
     /// How many are out in it now; `None`: no Lauf is under way that the person may know of.
     pub unterwegs: Option<u16>,
     /// The sub-areas of a main area.
@@ -35,10 +37,19 @@ pub struct Feed<'w> {
 impl<'w> Feed<'w> {
     /// Every ended Lauf that counts, with the Gebiet it was in, the latest first. (What is gone from the Aktion with its Gebiet is not in the feed.)
     pub fn laeufe(&self) -> Vec<(&'w Gebiet, &'w Lauf)> {
-        let zeilen = self.gebiete.iter().flat_map(|main| std::iter::once(main).chain(&main.teile));
-        let mut all: Vec<_> = zeilen.flat_map(|z| z.laeufe.iter().map(|lauf| (z.gebiet, *lauf))).collect();
+        let mut all: Vec<_> = self.zeilen().flat_map(|z| z.laeufe.iter().map(|lauf| (z.gebiet, *lauf))).collect();
         all.sort_by_key(|(_, lauf)| (std::cmp::Reverse(lauf.ended_at), &lauf.id));
         all
+    }
+
+    /// How many Läufe were taken back in all these Gebiete.
+    pub fn zurueck(&self) -> usize {
+        self.zeilen().map(|z| z.zurueck).sum()
+    }
+
+    /// Every Gebiet, each main area before its sub-areas.
+    fn zeilen(&self) -> impl Iterator<Item = &Zeile<'w>> {
+        self.gebiete.iter().flat_map(|main| std::iter::once(main).chain(&main.teile))
     }
 }
 
@@ -50,6 +61,8 @@ pub fn feed<'w>(world: &'w World, aufgabe: Aufgabe, tally: impl Fn(&BlattId) -> 
     for (lauf, _) in latest {
         laeufe.entry(&lauf.blatt).or_default().push(lauf);
     }
+    let mut zurueck: BTreeMap<&BlattId, usize> = BTreeMap::new();
+    zurueckgenommen(world, aufgabe).for_each(|lauf| *zurueck.entry(&lauf.blatt).or_default() += 1);
     let mut unterwegs: BTreeMap<&BlattId, u16> = BTreeMap::new();
     for lauf in world.laeufe.values().filter(|l| l.status == LaufStatus::Active) {
         let out = unterwegs.entry(&lauf.blatt).or_default();
@@ -62,7 +75,8 @@ pub fn feed<'w>(world: &'w World, aufgabe: Aufgabe, tally: impl Fn(&BlattId) -> 
         let stand = tally(&blatt).map(|tally| stand(world, &blatt, &tally, houses(gebiet))).filter(|stand| stand.houses > 0);
         let gemeldet = world.fertig.get(&blatt);
         let laeufe = laeufe.remove(&blatt).unwrap_or_default();
-        let zeile = Zeile { gebiet, stand, mindestens: false, gemeldet, laeufe, unterwegs: unterwegs.get(&blatt).copied(), teile: Vec::new() };
+        let zurueck = zurueck.get(&blatt).copied().unwrap_or(0);
+        let zeile = Zeile { gebiet, stand, mindestens: false, gemeldet, laeufe, zurueck, unterwegs: unterwegs.get(&blatt).copied(), teile: Vec::new() };
         match gebiet.parent.as_ref().filter(|main| world.gebiet(main).is_some()) {
             Some(main) => parts.entry(main).or_default().push(zeile),
             None => gebiete.push(zeile),
