@@ -3,6 +3,7 @@
 use crate::{
     app::state::{StudioTab, Ui},
     core::{missing, Core},
+    model::ausgang::Rest,
     text::t,
     ui::*,
 };
@@ -28,9 +29,9 @@ pub fn Missing(core: Core, ui: Ui) -> impl IntoView {
         }
     });
     let said = Memo::new(move |_| {
+        let live = ui.rest.get().is_some_and(Rest::is_open);
         let (g, what) = lacks.get().filter(|(g, _)| late.with(|l| l.as_ref() == Some(g)))?;
         core.read(|i| {
-            let live = i.device.is_live();
             Some(match what {
                 missing::Missing::Houses => {
                     let name = i.device.world().gebiet(&g)?.name.clone();
@@ -50,7 +51,7 @@ pub fn Missing(core: Core, ui: Ui) -> impl IntoView {
                         <span class="map-job-name">{what}</span>
                         <span class="map-job-step">{when}</span>
                     </div>
-                    <IconButton icon=IconName::MapPin label=t().navigation_gebiete() on_click=move |()| super::topbar::open_studio(ui, StudioTab::Gebiete) />
+                    <IconButton icon=IconName::MapPin label=t().navigation_gebiete() on_click=move |()| super::topbar::open_studio(core, ui, StudioTab::Gebiete) />
                 </div>
             }
         })

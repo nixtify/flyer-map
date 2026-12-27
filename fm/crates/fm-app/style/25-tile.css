@@ -31,3 +31,11 @@
   /* nor for another row: nine fill three as they are, a wide one would begin a fourth */
   .tile:first-child:nth-last-child(3n + 9), .tile:last-child:nth-child(3n + 9) { grid-column: auto; }
 }
+/* and where it is wide enough (43-map-corners.css), four columns: up to eleven in three rows. Again the first and the last fill what is left */
+@media (max-height: 28rem) and (min-width: 44rem) {
+  .tiles { grid-template-columns: repeat(4, minmax(min-content, 1fr)); }
+  .tile:first-child:nth-last-child(n) { grid-column: span 2; }
+  .tile:first-child:nth-last-child(4n), .tile:last-child:nth-child(n) { grid-column: auto; }
+  .tile:last-child:nth-child(4n + 2) { grid-column: span 2; }
+  .tile:last-child:nth-child(4n + 1) { grid-column: span 3; }
+}

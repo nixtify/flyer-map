@@ -2,6 +2,7 @@
 //! (`kacheln.rs`; the places are pages of their own).
 use crate::{
     app::state::{Place, StudioTab, Ui},
+    core::Core,
     text::t,
     ui::*,
 };
@@ -35,7 +36,7 @@ fn NavItem(#[prop(into)] icon: IconName, label: String, #[prop(into)] on: Signal
 
 /// The rail of a desktop. Choosing the section that is open closes its panel (the map gets the room).
 #[component]
-pub fn NavRail(ui: Ui) -> impl IntoView {
+pub fn NavRail(core: Core, ui: Ui) -> impl IntoView {
     let item = move |tab: StudioTab| {
         let on = Signal::derive(move || ui.list_shown() && ui.studio_tab.get() == tab);
         view! {
@@ -47,7 +48,7 @@ pub fn NavRail(ui: Ui) -> impl IntoView {
                     if on.get_untracked() {
                         ui.studio.set(false);
                     } else {
-                        crate::screens::topbar::open_studio(ui, tab);
+                        crate::screens::topbar::open_studio(core, ui, tab);
                     }
                 }
             />

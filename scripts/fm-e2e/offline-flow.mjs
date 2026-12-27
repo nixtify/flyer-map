@@ -186,6 +186,23 @@ await workIn(page, 'Westen');
 await hint(page).waitFor({ timeout: 10000 });
 ok(/Häuser in Westen fehlen/.test(await hint(page).innerText()), 'an empty map says what is missing');
 if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/offline-fehlt.png` });
+// on a phone the list is a page of its own: the button ends the marking and leads there, and the hint leaves the buttons of the map free
+await page.setViewportSize({ width: 360, height: 740 });
+await page.waitForSelector('.shell.phone');
+await sleep(500);
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/offline-fehlt-360.png` });
+const covered = await page.evaluate(() => {
+  const h = document.querySelector('.map-job.missing').getBoundingClientRect();
+  return [...document.querySelectorAll('.rail button')].filter((b) => b.checkVisibility()).filter((b) => { const r = b.getBoundingClientRect(); return r.left < h.right && r.right > h.left && r.top < h.bottom && r.bottom > h.top; }).map((b) => b.getAttribute('aria-label'));
+});
+assert.deepEqual(covered, [], 'the hint lies on no button of the map');
+await hint(page).getByRole('button', { name: 'Gebiete' }).click();
+await page.locator('.panel .list-item:has-text("Mitte")').waitFor({ timeout: 5000 });
+ok((await page.locator('.bench').count()) === 0, 'the hint leads to the other Gebiete, also on a phone');
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.waitForSelector('.shell.desktop');
+await workIn(page, 'Westen');
+await hint(page).waitFor({ timeout: 10000 });
 await mine.setOffline(false);
 await hint(page).waitFor({ state: 'detached', timeout: 60000 });
 await houses(page);

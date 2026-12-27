@@ -305,7 +305,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         >
             <MapView core=core ui=ui on_tap=on_tap on_stroke=on_stroke />
             <Show when=move || !phone.get()>
-                <NavRail ui=ui />
+                <NavRail core=core ui=ui />
                 <Show when=move || ui.list_shown()>
                     <aside class="panel" aria-label=t().navigation_liste()>
                         <Section core=core ui=ui />

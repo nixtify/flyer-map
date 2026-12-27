@@ -20,7 +20,7 @@ fn day(ms: u64) -> i64 {
 fn go(core: Core, ui: Ui, ziel: &Ziel) {
     ui.menu.set(false);
     match ziel {
-        Ziel::Liste(tab) => super::topbar::open_studio(ui, *tab),
+        Ziel::Liste(tab) => super::topbar::open_studio(core, ui, *tab),
         Ziel::Ort(place) => ui.enter(Place::clone(place)),
         Ziel::Idee => ui.enter(super::meldung::idea(core)),
     }

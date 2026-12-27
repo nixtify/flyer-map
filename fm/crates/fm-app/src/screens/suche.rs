@@ -124,7 +124,7 @@ fn go(core: Core, ui: Ui, entry: Entry) {
         // the team, with this person in its field
         Target::Person(p) => {
             finding::remember(core, Target::Person(p));
-            open_studio(ui, StudioTab::Personen);
+            open_studio(core, ui, StudioTab::Personen);
             ui.filter.set(entry.title);
         }
         Target::Cmd(cmd) => run_cmd(core, ui, cmd),

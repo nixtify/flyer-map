@@ -39,11 +39,11 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
             ui.to_map();
             marker::ask_start(core, ui);
         }
-        Cmd::Gebiete => open_studio(ui, StudioTab::Gebiete),
-        Cmd::Laeufe => open_studio(ui, StudioTab::Laeufe),
-        Cmd::Team => open_studio(ui, StudioTab::Personen),
+        Cmd::Gebiete => open_studio(core, ui, StudioTab::Gebiete),
+        Cmd::Laeufe => open_studio(core, ui, StudioTab::Laeufe),
+        Cmd::Team => open_studio(core, ui, StudioTab::Personen),
         Cmd::People => {
-            open_studio(ui, StudioTab::Personen);
+            open_studio(core, ui, StudioTab::Personen);
             crate::screens::access::open(ui);
         }
         Cmd::Join => ui.enter(Place::Join),
@@ -66,10 +66,13 @@ pub fn run_cmd(core: Core, ui: Ui, cmd: Cmd) {
     }
 }
 
-/// Open a list. On a phone it takes the place of whatever is open, on a desktop it stands beside it.
-pub fn open_studio(ui: Ui, tab: StudioTab) {
+/// Open a list. On a phone it takes the place of whatever is open, marking too; on a desktop it stands beside it.
+pub fn open_studio(core: Core, ui: Ui, tab: StudioTab) {
     if ui.form.get_untracked() == Form::Phone {
         ui.close();
+        if ui.working.with_untracked(Option::is_some) {
+            actions::stop_working(core, ui);
+        }
     }
     ui.filter.set(String::new());
     ui.studio_tab.set(tab);

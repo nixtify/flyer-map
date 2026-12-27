@@ -2,7 +2,7 @@
 use crate::{
     app::state::{Place, Ui},
     core::Core,
-    model::ausgang::{Rest, Way},
+    model::ausgang::Rest,
     screens::meldung,
     text::t,
     ui::*,
@@ -19,7 +19,7 @@ fn version() -> (String, String) {
 #[component]
 pub fn Geraet(core: Core, ui: Ui) -> impl IntoView {
     let t = t();
-    let live = move || ui.rest.get().is_some_and(|rest| rest.way == Way::Open);
+    let live = move || ui.rest.get().is_some_and(Rest::is_open);
     let connected = move || if live() { t.einstellungen_verbunden() } else { t.einstellungen_nicht_verbunden() };
     let sync_now = move || {
         fm_diag::breadcrumb("sync.now", None);

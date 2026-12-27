@@ -38,6 +38,11 @@ impl Rest {
         Rest { count: device.waiting(), way }
     }
 
+    /// There is a connection, as the settings and the map say it too.
+    pub fn is_open(self) -> bool {
+        self.way == Way::Open
+    }
+
     /// All of it in words, beside the word whether there is a connection.
     pub fn words(self) -> String {
         match (self.count, self.way) {

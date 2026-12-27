@@ -21,7 +21,7 @@ pub fn Stand(core: Core, ui: Ui) -> impl IntoView {
         let label = percent.as_ref().map_or(place.clone(), |percent| format!("{place}, {percent}"));
         let open = move |_| match &s.gebiet {
             Some((g, _)) => ui.show(Place::Gebiet(g.clone())),
-            None => super::topbar::open_studio(ui, StudioTab::Gebiete),
+            None => super::topbar::open_studio(core, ui, StudioTab::Gebiete),
         };
         view! {
             <button type="button" class="stand state" aria-label=label.clone() title=label on:click=open>
