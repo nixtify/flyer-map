@@ -457,6 +457,10 @@ Schutz. Wie viel Rechenzeit Cloudflare wirklich zählt, ist nicht gemessen.
 - **Der Weg** steht in `Ui::trail`: `ui.show(…)` öffnet als nächsten Schritt, `ui.enter(…)` beginnt neu (aus Leiste, Liste, Karte oder Suche
   gewählt), `ui.back()` geht einen Schritt zurück, `ui.close()` schließt den Bereich,
   `ui.to_map()` räumt auch die Liste weg, wenn es auf der Karte weitergeht. Ein Bereich baut keinen eigenen Zurück-Knopf.
+- **Zurück des Geräts** folgt demselben Weg. Den Verlauf des Browsers fasst nur `platform/back.rs` an: was sich über die Karte legt, meldet
+  mit `closes(tiefe, zurück)`, wie viele Schritte es offen ist. Bereiche, Liste, Suche, Kacheln, Markierkarte, Zeichnen und Markieren stehen in
+  `app/way_back.rs`, eine andere Adresse setzt `back::rename`,
+  `ui::Dialog` meldet sich selbst. Ein Bereich braucht dafür nichts.
 - **Aktionen sind `ui::Acts`**, irgendwo im Inhalt geschrieben, immer unten rechts zu sehen: höchstens drei, die letzte ist gefüllt und die
   Hauptaktion, Löschen (`danger`) ist rot und nie gefüllt. Was jemand nicht darf, fehlt. Dazwischen darf kein Vorfahr `position` oder
   `transform` haben, sonst hängen sie dort (`design-check.mjs` prüft es).

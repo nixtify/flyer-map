@@ -3,7 +3,7 @@
 use std::path::Path;
 
 /// Files whose words still stand in the code. A new file never joins this list.
-const NOT_YET: [&str; 39] = [
+const NOT_YET: [&str; 36] = [
     "app/actions.rs",
     "app/marking.rs",
     "app/reshape.rs",
@@ -39,19 +39,19 @@ const NOT_YET: [&str; 39] = [
     "screens/notes.rs",
     "screens/people.rs",
     "screens/pins.rs",
-    "screens/settings.rs",
     "screens/start.rs",
-    "screens/vorlage.rs",
-    "ui/theme.rs",
 ];
 
 /// Capitalised, but not for people: names of keys, fonts and things of the browser, what a browser calls its device.
-const NAMES: [&str; 16] = [
+const NAMES: [&str; 19] = [
     "NotAllowedError",
     "OpenFreeMap",
     "© OpenMapTiles",
     "© OpenStreetMap",
     "Android",
+    "ArrowDown",
+    "ArrowUp",
+    "Control+K Meta+K",
     "Macintosh",
     "Enter",
     "Escape",

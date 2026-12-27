@@ -17,7 +17,8 @@
 /* the narrowest phones: two columns, so the names fit in a wide typeface too, and rows a little lower. The first is wide
    only when that fills the rows: an odd one of its own would make the menu too high to see at once. */
 @media (max-width: 22rem) {
-  .tiles { --tile-h: 5rem; grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
+  .tiles { --tile-h: 4.25rem; grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
+  .tile { row-gap: 0; padding-block: 0.5rem; }
   .tile:last-child:nth-child(n), .tile:first-child:nth-last-child(even) { grid-column: auto; }
   .tile:only-child:nth-child(n) { grid-column: 1 / -1; }
 }

@@ -54,9 +54,7 @@ pub fn asked_for(core: Core, ui: Ui) {
     asked.delete(ASKED);
     let rest = String::from(asked.to_string());
     let clean = if rest.is_empty() { path } else { format!("{path}?{rest}") };
-    if let Ok(history) = window().history() {
-        let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&clean));
-    }
+    crate::platform::back::rename(&clean);
     if can_report(core) {
         ui.show(Place::Melden);
     }

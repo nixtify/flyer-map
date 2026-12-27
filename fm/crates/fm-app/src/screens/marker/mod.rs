@@ -12,7 +12,7 @@ mod spots;
 use crate::{
     app::{
         actions,
-        state::{Form, Place, Ui},
+        state::{Aim, Form, Picked, Place, Ui},
     },
     core::Core,
     model::uhr,
@@ -21,23 +21,14 @@ use crate::{
 };
 use fm_domain::{Action, GebietId};
 use leptos::prelude::*;
+pub use spots::startable;
 use spots::{spots, Spot};
-
-/// What the card asks for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Aim {
-    Mark,
-    Start,
-}
 
 /// The choice between a button and the map: what is wanted, and which Gebiet is taken already.
 #[derive(Clone, Copy)]
 struct Choosing {
     core: Core,
     ui: Ui,
-    aim: RwSignal<Aim>,
-    picked: RwSignal<Option<GebietId>>,
-    find: RwSignal<String>,
     /// There is something to mark. (All the card shows is only worked out while it is open.)
     any: Memo<bool>,
     may_draw: Memo<bool>,
@@ -53,23 +44,20 @@ impl Choosing {
         Choosing {
             core,
             ui,
-            aim: RwSignal::new(Aim::Mark),
-            picked: RwSignal::new(None),
-            find: RwSignal::new(String::new()),
             any: Memo::new(any),
             may_draw: Memo::new(move |_| core.read(|i| crate::app::rights::may_draw(&i.device, crate::core::now())).unwrap_or(false)),
-            may_start: Memo::new(move |_| spots::may_start(core)),
+            may_start: Memo::new(move |_| !startable(core).is_empty()),
         }
     }
 
     /// The card is open and asks for this.
     fn asks(self, aim: Aim) -> bool {
-        self.ui.choosing.get() && self.aim.get() == aim
+        self.ui.choosing.get() && self.ui.aim.get() == aim
     }
 
     /// A tap on a button: straight there when nothing is open, else the card at the first open question.
     fn press(self, aim: Aim) {
-        if self.ui.choosing.get_untracked() && self.aim.get_untracked() == aim {
+        if self.ui.choosing.get_untracked() && self.ui.aim.get_untracked() == aim {
             self.ui.choosing.set(false);
             return;
         }
@@ -81,34 +69,38 @@ impl Choosing {
             self.ui.choosing.set(false);
             return actions::go_out(self.core, self.ui, &gebiet, Some(lauf));
         }
-        self.aim.set(aim);
-        self.find.set(String::new());
-        self.picked.set(None);
-        let mut now = untrack(|| spots(self.core));
-        now.retain(|s| aim == Aim::Mark || s.startable());
-        match (now.as_slice(), aim) {
+        if aim == Aim::Start {
+            return ask_start(self.core, self.ui);
+        }
+        self.ui.ask(aim);
+        match untrack(|| spots(self.core)).as_slice() {
             // who may draw a new Gebiet has that to choose as well
-            ([one], _) if aim == Aim::Start || !self.may_draw.get_untracked() => {
-                self.take(one);
-                self.ui.choosing.set(self.picked.with_untracked(Option::is_some));
-            }
-            _ => self.ui.choosing.set(true),
+            [one] if !self.may_draw.get_untracked() => self.take(one, false),
+            _ => {}
         }
     }
 
-    /// This Gebiet: there, or on to how.
-    fn take(self, spot: &Spot) {
-        match self.aim.get_untracked() {
-            Aim::Start => self.start(&spot.id),
-            Aim::Mark if spot.has_choice() => self.picked.set(Some(spot.id.clone())),
+    /// This Gebiet: there, or on to how. `chosen` from several?
+    fn take(self, spot: &Spot, chosen: bool) {
+        match self.ui.aim.get_untracked() {
+            Aim::Start => start(self.ui, &spot.id),
+            Aim::Mark if spot.has_choice() => self.ui.picked.set(Some(Picked { gebiet: spot.id.clone(), chosen })),
             Aim::Mark => actions::go_out(self.core, self.ui, &spot.id, None),
         }
     }
+}
 
-    fn start(self, gebiet: &GebietId) {
-        self.ui.choosing.set(false);
-        self.ui.show(Place::StartLauf(gebiet.clone()));
+/// Start a Lauf: straight there when there is one Gebiet for it, else the card asks which.
+pub fn ask_start(core: Core, ui: Ui) {
+    match untrack(|| startable(core)).as_slice() {
+        [one] => start(ui, one),
+        _ => ui.ask(Aim::Start),
     }
+}
+
+fn start(ui: Ui, gebiet: &GebietId) {
+    ui.choosing.set(false);
+    ui.show(Place::StartLauf(gebiet.clone()));
 }
 
 #[component]

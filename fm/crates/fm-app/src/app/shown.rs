@@ -1,5 +1,8 @@
 //! What of the interface is on the screen: which part has room beside the map, and what lies over it.
-use super::state::{Form, Place, Ui};
+use super::{
+    places::Place,
+    state::{Form, Ui},
+};
 use leptos::prelude::*;
 
 impl Ui {
@@ -32,5 +35,10 @@ impl Ui {
     /// The open place lies over the whole screen: nothing under it can be reached.
     pub fn covered(self) -> bool {
         self.form.get() == Form::Phone && self.place.with(|p| p.as_ref().is_some_and(|p| !matches!(p, Place::House(..))))
+    }
+
+    /// On a phone a list is a page over the map; not while marking or drawing.
+    pub fn listed(self) -> bool {
+        self.form.get() == Form::Phone && self.studio.get() && !self.busy()
     }
 }

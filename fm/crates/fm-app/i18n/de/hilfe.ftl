@@ -115,7 +115,7 @@ hilfe-dazuholen = Wie kommt jemand dazu?
 hilfe-dazuholen-antwort = Einladen kann die Leitung, mit einem Link oder QR-Code.
 hilfe-dazuholen-auch = einladen freunde link qr scannen zugang
 hilfe-vorlage = Wie kopiere ich Gebiete?
-hilfe-vorlage-antwort = „Als Vorlage speichern“ in den Einstellungen sichert Gruppen und Gebiete als Datei. In der anderen Aktion nimmst du „Vorlage laden“. Markierungen kommen nicht mit.
+hilfe-vorlage-antwort = „Als Datei speichern“ auf der Seite „Aktion“ sichert Gruppen und Gebiete als Datei. In der anderen Aktion nimmst du „Aus Datei laden“. Markierungen kommen nicht mit.
 hilfe-vorlage-auch = vorlage aktion übertragen datei
 
 hilfe-netz = Was passiert ohne Netz?

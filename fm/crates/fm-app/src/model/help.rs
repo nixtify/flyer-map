@@ -1,6 +1,9 @@
 //! What the help says to whom. A question is there for who can do something with its answer: chosen by what the person may do, not by the name of
 //! their role, so that a new role or right needs no change here. Pure, tested without a browser; the words are in `i18n/<language>/hilfe.ftl`.
-use crate::{model::search::strength, text::t};
+use crate::{
+    model::search::{strength, Fit},
+    text::t,
+};
 use fm_rights::Capability;
 
 /// What is known about the person who asks.
@@ -194,14 +197,14 @@ pub fn fitting(who: &Reader) -> Vec<Topic> {
 /// Those that fit the words, the ones that ask for it before the ones that only mention it. With a slip of the finger only when nothing
 /// has the words as they were typed.
 pub fn found(topics: &[Topic], query: &str) -> Vec<Topic> {
-    let hits = |least: u8| {
-        let asks = move |x: &&Topic| strength(&format!("{} {}", x.question, x.also), query) >= least;
-        let says = move |x: &&Topic| !asks(x) && strength(&format!("{} {} {}", x.question, x.also, x.answer), query) >= least;
+    let hits = |least: Fit| {
+        let asks = move |x: &&Topic| strength(&format!("{} {}", x.question, x.also), query) <= least;
+        let says = move |x: &&Topic| !asks(x) && strength(&format!("{} {} {}", x.question, x.also, x.answer), query) <= least;
         topics.iter().filter(asks).chain(topics.iter().filter(says)).cloned().collect::<Vec<_>>()
     };
-    let exact = hits(2);
+    let exact = hits(Fit::Inside);
     if exact.is_empty() {
-        hits(1)
+        hits(Fit::Slip)
     } else {
         exact
     }
@@ -305,7 +308,7 @@ mod tests {
         assert_eq!(found(&topics, "").len(), topics.len());
         assert!(found(&topics, "xylophon").is_empty());
         // the question about it before those that only mention it
-        let run: Vec<bool> = found(&topics, "lauf").iter().map(|x| strength(&format!("{} {}", x.question, x.also), "lauf") >= 2).collect();
+        let run: Vec<bool> = found(&topics, "lauf").iter().map(|x| strength(&format!("{} {}", x.question, x.also), "lauf") <= Fit::Inside).collect();
         assert!(run.len() > 3 && run.contains(&false) && run.is_sorted_by(|a, b| a >= b), "{run:?}");
     }
 }

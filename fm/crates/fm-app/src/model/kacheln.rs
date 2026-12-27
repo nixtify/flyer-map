@@ -70,6 +70,13 @@ const KACHELN: &[Kachel] = &[
         ziel: |_| Ziel::Ort(Place::Invite),
         wer: |b| rights::may_manage_people(b.device, b.now),
     },
+    Kachel {
+        icon: IconName::Shield,
+        name: || t().navigation_aktion(),
+        wert: |_| None,
+        ziel: |_| Ziel::Ort(Place::Aktion),
+        wer: |b| rights::may_run_aktion(b.device, b.now),
+    },
     Kachel { icon: IconName::Message, name: || t().meldung_titel(), wert: |_| None, ziel: |_| Ziel::Ort(Place::MeldenBereich), wer: |b| b.melden },
     Kachel { icon: IconName::Help, name: || t().navigation_hilfe(), wert: |_| None, ziel: |_| Ziel::Ort(Place::Help), wer: |_| true },
     Kachel { icon: IconName::Settings, name: || t().navigation_einstellungen(), wert: |_| None, ziel: |_| Ziel::Ort(Place::Settings), wer: |_| true },
@@ -129,7 +136,7 @@ mod tests {
 
     #[test]
     fn each_role_sees_what_it_can_use() {
-        assert_eq!(names(Persona::Admin), "Läufe Gebiete Team Fortschritt Einladen Hilfe Einstellungen");
+        assert_eq!(names(Persona::Admin), "Läufe Gebiete Team Fortschritt Einladen Aktion Hilfe Einstellungen");
         assert_eq!(names(Persona::Lead), "Läufe Gebiete Team Fortschritt Einladen Hilfe Einstellungen");
         assert_eq!(names(Persona::Member), "Läufe Gebiete Team Fortschritt Hilfe Einstellungen", "a member invites nobody");
         assert_eq!(names(Persona::Helper), "Läufe Gebiete Fortschritt Hilfe Einstellungen", "a helper belongs to no Gruppe");

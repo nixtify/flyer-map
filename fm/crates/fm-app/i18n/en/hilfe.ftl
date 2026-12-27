@@ -114,7 +114,7 @@ hilfe-dazuholen = How can others join?
 hilfe-dazuholen-antwort = The lead can invite people, with a link or a QR code.
 hilfe-dazuholen-auch = invite friends link access qr scan
 hilfe-vorlage = How do I copy areas?
-hilfe-vorlage-antwort = “Save as template” in the settings puts groups and areas into a file. In the other campaign use “Load template”. Marks are not copied.
+hilfe-vorlage-antwort = “Save as file” on the page “Campaign” puts groups and areas into a file. In the other campaign use “Load from file”. Marks are not copied.
 hilfe-vorlage-auch = template campaign file
 
 hilfe-netz = What if there is no network?
@@ -127,7 +127,7 @@ hilfe-updates = How do I get updates?
 hilfe-updates-antwort = By themselves, when nobody is working. While you mark, the app asks first. To look yourself, use “Check for updates” in the settings.
 hilfe-updates-auch = version new
 hilfe-aussehen = How do I change the look?
-hilfe-aussehen-antwort = In the settings under “Theme” and “Accent colour”. “Left hand” moves the buttons for marking to the left.
+hilfe-aussehen-antwort = In the settings under “Design” and “Accent colour”. “Left hand” moves the buttons for marking to the left.
 hilfe-aussehen-auch = light dark color left-handed sound
 hilfe-abmelden = How do I switch campaigns?
 hilfe-abmelden-antwort = In the settings with “Choose another campaign”. You can also sign out there.

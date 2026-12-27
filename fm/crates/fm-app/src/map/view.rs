@@ -139,7 +139,9 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
             }
             let d = dark.get_untracked();
             let made = crate::diag::now();
-            let Ok(map) = bridge::create(&el, &layers::style(colors(d)), 13.006, 51.2015, 15.4) else { return };
+            // where the map of this Aktion was, before its screens were made anew
+            let [lng, lat, zoom, bearing] = ui.entry.get_value().view.unwrap_or([13.006, 51.2015, 15.4, 0.0]);
+            let Ok(map) = bridge::create(&el, &layers::style(colors(d)), lng, lat, zoom, bearing) else { return };
             super::watch::faults(&map, made);
             listen(&map, "style.load", move || {
                 with(|h| {
@@ -296,6 +298,12 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         ui.stroke.set(Vec::new());
         ui.gesture.set(false);
         if let Some(held) = MAP.with(|m| m.borrow_mut().take()) {
+            // (the Aktion goes on: the next map starts where this one was)
+            if core.running.get_untracked() {
+                if let Ok(view) = <[f64; 4]>::try_from(bridge::view(&held.map).to_vec()) {
+                    ui.entry.update_value(|e| e.view = Some(view));
+                }
+            }
             bridge::remove(&held.map);
         }
     });

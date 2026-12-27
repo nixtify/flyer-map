@@ -13,11 +13,12 @@ use crate::{
         directory::{self, AktionRow, Me},
         Core,
     },
-    platform,
+    platform::back,
     text::t,
     ui::Snack,
 };
 use fm_domain::{GebietId, LaufId, LaufStatus};
+use fm_protocol::code_in;
 use leptos::prelude::*;
 use std::time::Duration;
 
@@ -48,9 +49,9 @@ pub struct Arriving {
 
 /// Take in the link the app was opened with, and every one that comes while it is open.
 pub fn watch(core: Core, ui: Ui) {
-    ui.invited.set(platform::linked_code());
-    let _ = window_event_listener_untyped("hashchange", move |_| {
-        if let Some(code) = platform::linked_code() {
+    ui.invited.set(back::take_hash().and_then(|hash| code_in(&hash)));
+    back::on_link(move |hash| {
+        if let Some(code) = code_in(hash) {
             fm_diag::count("app.invited", 1);
             follow(core, ui, code);
         }

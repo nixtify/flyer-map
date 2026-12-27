@@ -4,7 +4,7 @@ use super::{
     button::{IconButton, Tone},
     icon::{Icon, IconName},
 };
-use crate::platform::focus;
+use crate::platform::{back::closes, focus};
 use crate::text::t;
 use leptos::{ev, prelude::*};
 use wasm_bindgen::JsCast;
@@ -119,6 +119,7 @@ pub fn Dialog(
         }
         open
     });
+    closes(Signal::derive(move || usize::from(open.get())), move || on_close.run(()));
     let made = view! {
         <Scrim open=open on_close=on_close />
         <div

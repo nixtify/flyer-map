@@ -11,10 +11,15 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 ## A. Was die App kann
 
 **Navigation (Telefon und Tablet; der Desktop hat Seitenleiste, Liste und Details rechts, N8)**
-- N1 Kachelmenü: der Knopf unten links klappt die Orte auf (Läufe, Gebiete, Team, Fortschritt, Einladen, Melden, Hilfe, Einstellungen; nur, was man darf), jeder mit der
-  Zahl, die zählt, darüber die Restzeit der Aktion. Suche: Straßen, Häuser, Gebiete, Personen, Befehle (leer: die Befehle); Umlaute und Groß/Klein
-  egal, ein Tippfehler verziehen.
-  Adressen findet sie in allen Gebieten der Aktion und sagt, wenn Karten dafür noch fehlen.
+- N1 Kachelmenü: der Knopf unten links klappt die Orte auf (Läufe, Gebiete, Team, Fortschritt, Einladen, Aktion, Melden, Hilfe, Einstellungen; nur, was man darf), jeder mit der
+  Zahl, die zählt, darüber die Restzeit der Aktion.
+- Suche: Gruppen, Gebiete, Läufe, Personen, Adressen und Befehle; der beste Treffer groß oben, der Rest nach Art, höchstens vier je Art.
+  Umlaute (ü, ue, u) und Groß/Klein egal, ein Tippfehler verziehen. Adressen findet sie in allen Gebieten der Aktion und sagt, wenn Karten
+  dafür noch fehlen. Vor dem Tippen das zuletzt Geöffnete (nur Kennungen, nur auf dem Gerät) und die häufigen Befehle, die man geben darf. Am
+  Handy eine Seite hinter der Leiste, die sich nicht bewegt; am Desktop ein Kasten darunter, Strg K, Pfeile, Enter.
+- Zurück des Geräts (Android-Geste, Browser-Pfeil) geht wie der Pfeil unten links Schritt für Schritt: Dialog, Kamera, Suche, Kacheln, Karte des
+  Markers (erst „Womit?“, dann „Wo?“), Seite, Liste. Beim Zeichnen nimmt es die letzte Ecke weg, ohne eigene Ecken endet das Zeichnen; beim
+  Markieren erst die aufgeklappte Leiste und die Punkte der Strecke, dann endet es wie mit „Fertig“. Erst auf der freien Karte verlässt es die App.
 - N2 Seiten: jeder Bereich ist am Handy Vollbild, unten links Zurück (Schritt für Schritt), unten rechts höchstens drei Aktionen; Listen mit Filter. U11: Suche in allen langen Listen.
 - N3 Stand: die Suchleiste nennt das Gebiet, um das es geht, und wie weit es ist (sonst alle zusammen), mit einer dünnen Linie am unteren Rand; ein Tipp
   öffnet es. N4: Wie viele Läufe laufen, steht auf der Kachel.
@@ -51,8 +56,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - P2 Gruppen: Seite aus der Überschrift, darin je eine für Personen, Rechte der Mitglieder, Gruppenlink, Gebiete, Name und Farbe (auch eigene),
   löschen wenn leer. U7: Gruppenwahl als Liste
   mit Suche. B8: Gruppen ohne Gebiet stehen in der Liste.
-- P3 Aktion umbenennen, neue Aktion anlegen.
-- P11 Vorlagen: Karte der Aktion als Datei speichern und laden (v5-Format), Plan als Liste vor dem Übernehmen.
+- P3 Aktion umbenennen (Seite „Aktion“), neue Aktion anlegen.
+- P11 Vorlagen (Seite „Aktion“): Karte der Aktion als Datei speichern und laden (v5-Format), Plan als Liste vor dem Übernehmen.
 
 **Läufe**
 - P6 Lauf-Seite: Gebiet, seit wann, Häuser, Personen, wer wie viel, Mitmachen, Link teilen und QR-Code zeigen (auch Mitglieder), wer
@@ -99,11 +104,13 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
   mit der neuen Oberfläche.
 - Verteilen und Einsammeln getrennt je Gebiet: eigene Markierungen, Läufe und Zuteilung. Kern, Server und Gerät; die Bedienung für das
   Einsammeln in einem Verteilgebiet kommt mit der neuen Oberfläche.
-- Zeitfenster der Aktion, Aufgaben einzeln planen, starten, abschließen und abschalten, Mitgliederzahl je Gruppe: Kern, Server und Gerät; die
-  Bedienung kommt mit der neuen Oberfläche.
+- Seite „Aktion“, nur für die Leitung: Zeitfenster, Aufgaben einzeln planen, starten, beenden und abschalten. Vor dem Speichern steht da, wie
+  viele Läufe damit enden.
+- Mitgliederzahl je Gruppe: Kern, Server und Gerät; die Bedienung kommt mit der neuen Oberfläche.
 
 **Einstellungen und Diagnose**
-- P1 Akzentfarbe (sieben und eine eigene), Design Hell/Dunkel/Wie Gerät, Straßenkarte ein/aus, Jetzt abgleichen, Version.
+- P1 Akzentfarbe (sechs und eine eigene), Design Hell/Dunkel/Gerät, OLED-Schwarz, mehr Kontrast, Strichbreite, Vibration, Ton, Bildschirm
+  bleibt an, Straßenkarte ein/aus, Sprache Deutsch/Englisch, Jetzt abgleichen, Version.
 - P1 „Linke Hand“ legt Marker und Werkbank nach links.
 - P1 Diagnose wie v5: Befunde in Worten, dann Engine, Sync, Netz, Karte (fps), Markieren, Log; Bericht kopieren oder herunterladen, ohne
   Namen, Orte oder Adressen. Diagnose-Modus mit `?diag=1`. Das Log bleibt bis 1 MB und sieben Tage auf dem Gerät, auch nach Neuladen und Absturz;
@@ -193,8 +200,8 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
 ## R. Umbau nach dem Technik-Manifest
 
 - **Texte nach Fluent**: Der Katalog steht (`fm-app/i18n/<sprache>/<bildschirm>.ftl`, Deutsch und Englisch, Aufruf `t().karte_naeher()`, ansehen mit
-  `?sprache=en`). Umgezogen sind Karte, Suche, Navigation und Listen. Es fehlen die Dateien, die `fm-app/src/text/fixed.rs` aufzählt; diese Liste wird
-  nur kürzer. Danach die Sprachwahl in den Einstellungen, ein Skill `texte` (Skill `skills-pflegen`) und Weblate.
+  `?sprache=en`). Umgezogen sind Karte, Suche, Navigation, Listen, Einstellungen und die Seite „Aktion“, die Sprache wählt man in den
+  Einstellungen. Es fehlen die Dateien, die `fm-app/src/text/fixed.rs` aufzählt; diese Liste wird nur kürzer. Danach ein Skill `texte` (Skill `skills-pflegen`) und Weblate.
 - **JS nach Rust** (neu entworfen, nicht übersetzt; `docs/MANIFEST-TECHNIK.md` §1):
   - `js/store.js` (IndexedDB): typisierte Schlüssel und Fehler; am wichtigsten, weil Ausgang und Kopie daran hängen.
   - `js/derive.js`: Auftragsliste zum Hintergrund-Thread; das Nachrichtenformat wird ein Rust-Typ, `derive-worker.js` bleibt nur Start.

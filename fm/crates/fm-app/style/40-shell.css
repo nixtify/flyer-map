@@ -48,7 +48,6 @@
 }
 .phone .top { width: calc(100% - 2 * var(--edge) - var(--safe-left) - var(--safe-right)); }
 .top > * { pointer-events: auto; }
-.top .searchbar { padding-inline: 1rem 0.25rem; }
 .avatar-btn { display: grid; place-items: center; flex: none; width: 3rem; height: 3rem; border-radius: 50%; --ink: var(--on-surface); }
 .avatar-btn .avatar { width: 2.25rem; height: 2.25rem; font: var(--type-label); }
 .search-results { border-radius: var(--shape-xl); background: var(--surface-container); box-shadow: var(--elev-3); padding: 0.5rem; max-height: min(60dvh, 30rem); overflow-y: auto; animation: rise var(--move-fast); }

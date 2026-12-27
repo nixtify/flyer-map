@@ -2,6 +2,7 @@
 pub mod back;
 pub mod bild;
 pub mod camera;
+pub mod day;
 pub mod focus;
 pub mod install;
 pub mod vibration;
@@ -79,15 +80,6 @@ pub fn on_put_away(f: impl Fn() + 'static) {
             g();
         }
     });
-}
-
-/// The invitation code a link brought along (`…#code=…`), once: it is taken out of the address, so that it is not kept in the history.
-pub fn linked_code() -> Option<String> {
-    let (at, history) = (window().location(), window().history().ok()?);
-    let code = fm_protocol::code_in(&at.hash().ok()?)?;
-    let without = format!("{}{}", at.pathname().ok()?, at.search().ok()?);
-    let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&without));
-    Some(code)
 }
 
 /// The address of the app with an invitation code: opening it fills in the code (after `#`, so it never reaches a server's log).

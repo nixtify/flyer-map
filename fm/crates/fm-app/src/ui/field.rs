@@ -95,12 +95,12 @@ pub fn SearchField(#[prop(into)] label: String, value: RwSignal<String>) -> impl
     }
 }
 
-/// On or off, with words in front of it. The whole line is the control.
+/// On or off, with words in front of it. The whole line is the control. In a place with several, each has its symbol, as the rows have.
 #[component]
 pub fn Switch(
     #[prop(into)] label: Signal<String>,
-    #[prop(optional, into)] support: Option<Signal<String>>,
     #[prop(optional, into)] icon: Option<IconName>,
+    #[prop(optional, into)] support: Option<Signal<String>>,
     #[prop(into)] on: Signal<bool>,
     #[prop(into)] on_change: Callback<bool>,
 ) -> impl IntoView {

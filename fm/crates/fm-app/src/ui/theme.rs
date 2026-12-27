@@ -63,15 +63,69 @@ pub fn apply(theme: Theme) -> bool {
     if let Some(root) = document().document_element() {
         let _ = root.set_attribute("data-theme", if dark { "dark" } else { "light" });
     }
+    colour_browser();
     dark
+}
+
+/// The bar of the browser (or of the phone, once installed) takes the colour of the page.
+fn colour_browser() {
+    let (Some(root), Ok(Some(meta))) = (document().document_element(), document().query_selector("meta[name='theme-color']")) else { return };
+    let surface = window().get_computed_style(&root).ok().flatten().and_then(|s| s.get_property_value("--surface").ok()).unwrap_or_default();
+    if !surface.trim().is_empty() {
+        let _ = meta.set_attribute("content", surface.trim());
+    }
+}
+
+/// What can be laid over either scheme, each an attribute on the root element and kept on the device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extra {
+    /// Black instead of dark grey in the dark scheme: an OLED screen leaves those pixels off.
+    Black,
+    /// Stronger words, symbols and lines.
+    Contrast,
+}
+
+impl Extra {
+    pub const ALL: [Extra; 2] = [Extra::Black, Extra::Contrast];
+
+    /// The key on the device and the attribute on the root element (`index.html` puts the black on before the first paint).
+    fn names(self) -> (&'static str, &'static str) {
+        match self {
+            Extra::Black => ("fm-black", "data-black"),
+            Extra::Contrast => ("fm-contrast", "data-contrast"),
+        }
+    }
+
+    /// As chosen on this device; more contrast also when the device asks for it and nobody chose here.
+    pub fn stored(self) -> bool {
+        let kept = window().local_storage().ok().flatten().and_then(|s| s.get_item(self.names().0).ok().flatten());
+        match (kept.as_deref(), self) {
+            (Some(v), _) => v == "on",
+            (None, Extra::Contrast) => window().match_media("(prefers-contrast: more)").ok().flatten().is_some_and(|m| m.matches()),
+            (None, Extra::Black) => false,
+        }
+    }
+
+    pub fn apply(self, on: bool) {
+        if let Some(root) = document().document_element() {
+            let _ = root.toggle_attribute_with_force(self.names().1, on);
+        }
+        colour_browser();
+    }
+
+    pub fn choose(self, on: bool) {
+        if let Ok(Some(store)) = window().local_storage() {
+            let _ = store.set_item(self.names().0, if on { "on" } else { "off" });
+        }
+        self.apply(on);
+    }
 }
 
 /// The accent colour (FEATURES.md P1, as v5): a hue, or the green of Flyer Map. Kept on the device.
 pub const ACCENT_KEY: &str = "fm-accent";
 
-/// The hues offered (name, hue); the first is the green of Flyer Map itself.
-pub const ACCENTS: [(&str, Option<u16>); 6] =
-    [("Grün", None), ("Blau", Some(218)), ("Violett", Some(272)), ("Pink", Some(330)), ("Rot", Some(356)), ("Orange", Some(26))];
+/// The hues offered; the first is the green of Flyer Map itself. Their names are the screen's.
+pub const ACCENTS: [Option<u16>; 6] = [None, Some(218), Some(272), Some(330), Some(356), Some(26)];
 
 pub fn stored_accent() -> Option<u16> {
     window().local_storage().ok().flatten().and_then(|s| s.get_item(ACCENT_KEY).ok().flatten()).and_then(|v| v.parse::<u16>().ok()).filter(|h| *h < 360)

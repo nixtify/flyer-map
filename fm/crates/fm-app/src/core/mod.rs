@@ -81,7 +81,7 @@ pub struct Core {
     /// Moves whenever anything the person can see may have changed, and with every new minute (what is shown can depend on the time: how long
     /// a Lauf has been going, a right that ends). While nothing happens it stands still, and with it every view.
     pub rev: RwSignal<u64>,
-    /// The last thing heard (for the snackbar and the banner).
+    /// The last thing heard (for the snackbar and the banner), and its number: the same words twice are two.
     pub heard: RwSignal<Option<(u64, Heard)>>,
     /// The persona the app is tried as (the try-out only).
     pub persona: RwSignal<Option<Persona>>,
@@ -197,9 +197,13 @@ impl Core {
         Some(value)
     }
 
+    fn hear(self, what: Heard) {
+        self.heard.update(|h| *h = Some((h.as_ref().map_or(1, |(number, _)| number + 1), what)));
+    }
+
     fn tell(self, heard: Vec<Heard>) {
         if let Some(last) = heard.into_iter().last() {
-            self.heard.set(Some((now(), last)));
+            self.hear(last);
         }
     }
 

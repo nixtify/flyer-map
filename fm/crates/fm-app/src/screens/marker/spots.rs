@@ -81,18 +81,17 @@ pub(super) fn spots(core: Core) -> Vec<Spot> {
     v
 }
 
-/// A Lauf can be started somewhere (as [`Spot::startable`], without all the card shows).
-pub(super) fn may_start(core: Core) -> bool {
+/// Where a Lauf can be started (as [`Spot::startable`], without all the card shows).
+pub fn startable(core: Core) -> Vec<GebietId> {
     let now = crate::core::now();
     core.read(|i| {
         let world = i.device.world();
         let busy: Vec<&BlattId> = overview::running(world).into_iter().map(|l| &l.blatt).collect();
-        world.gebiete.values().filter(|h| !h.deleted && h.value.art == Art::Austeilen).any(|h| {
-            let g = &h.value.id;
-            i.device.may(Action::StartRun, g, now) && i.device.may(Action::Mark, g, now) && !busy.contains(&&BlattId::own(g))
-        })
+        let austeilen = world.gebiete.values().filter(|h| !h.deleted && h.value.art == Art::Austeilen).map(|h| &h.value.id);
+        let may = |g: &&GebietId| i.device.may(Action::StartRun, g, now) && i.device.may(Action::Mark, g, now) && !busy.contains(&&BlattId::own(g));
+        austeilen.filter(may).cloned().collect()
     })
-    .unwrap_or(false)
+    .unwrap_or_default()
 }
 
 #[cfg(test)]

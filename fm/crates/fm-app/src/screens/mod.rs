@@ -1,6 +1,7 @@
 //! The places of the app.
 pub mod abholen;
 pub mod access;
+pub mod aktion;
 pub mod beitreten;
 pub mod bench;
 pub mod bilanz;
@@ -8,6 +9,7 @@ pub mod controls;
 pub mod credit;
 pub mod diag;
 pub mod einrichten;
+pub mod einstellungen;
 pub mod finding;
 pub mod forms;
 pub mod gallery;
@@ -29,10 +31,9 @@ pub mod nav;
 pub mod notes;
 pub mod people;
 pub mod pins;
-pub mod settings;
 pub mod shell;
 pub mod stand;
 pub mod start;
 pub mod studio;
+pub mod suche;
 pub mod topbar;
-pub mod vorlage;
