@@ -380,7 +380,7 @@ for (const [width, height, wide] of [[360, 740, false], [1440, 900, true]]) {
     await l.locator('.menu-tiles.open .tile', { hasText: 'Melden' }).waitFor();
     await l.waitForTimeout(400);
     if (SHOTS) await l.screenshot({ path: `${SHOTS}/meldung-menue-320.png` });
-    is(await l.locator('.menu-tiles .tile').count(), 8, 'all the tiles');
+    is(await l.locator('.menu-tiles .tile').count(), 9, 'all the tiles');
     is(await l.evaluate(() => [...document.querySelectorAll('.menu-tiles, .menu-tiles .tile')].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText)), [], 'the menu fits on the smallest phone');
     await l.keyboard.press('Escape');
     await l.setViewportSize({ width, height });
