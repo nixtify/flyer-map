@@ -3,6 +3,7 @@ pub mod activity;
 pub mod addresses;
 pub mod bilanz;
 pub mod einladen;
+pub mod gruppe;
 pub mod help;
 pub mod kacheln;
 pub mod lauf;

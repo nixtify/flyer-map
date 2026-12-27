@@ -402,3 +402,27 @@ fn how_large_all_is_together() {
     let main: f64 = ["a1", "a2", "h"].map(|id| one(&b, id).area_m2).iter().sum();
     assert!((collected - main).abs() < 1.0, "its sub-areas lie inside it");
 }
+
+/// A Lauf taken back is no work done: it neither drags the average down nor stands in the lists, until it counts again.
+#[test]
+fn a_lauf_taken_back_is_in_no_number() {
+    let mut b = known(&[("a1", 20)]);
+    start(&mut b, "l1", "a1", 3);
+    set(&mut b, "a1", "l1", 0..10, Status::Completed);
+    b.now += HOUR;
+    end(&mut b, "l1");
+    let seen = |b: &Bench| {
+        (
+            auswertung(&b.world, Aufgabe::Verteilen).gesamt.laeufe,
+            the_feed(b).gebiete.iter().map(|z| z.laeufe.len()).sum::<usize>(),
+            of(b, "a1", 20).eintraege.iter().map(|e| e.anteil.done).sum::<u32>(),
+        )
+    };
+    let before = seen(&b);
+    assert_eq!(before, (1, 1, 10));
+    b.ok(&admin(), Body::RunWithdraw { id: LaufId::new("l1"), gilt: false });
+    assert_eq!(seen(&b), (0, 0, 0));
+    assert!(of(&b, "a1", 20).eintraege[0].zurueck, "its timeline still tells of it: from there it is brought back");
+    b.ok(&admin(), Body::RunWithdraw { id: LaufId::new("l1"), gilt: true });
+    assert_eq!(seen(&b), before);
+}

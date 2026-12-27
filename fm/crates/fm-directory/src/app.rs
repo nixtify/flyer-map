@@ -160,6 +160,7 @@ impl<D: Db, A: Akteure> App<D, A> {
             (Route::Invites, "GET") => invites::list(c).await,
             (Route::Invite(id), "DELETE") => invites::revoke(c, &id).await,
             (Route::Invite(id), "PATCH") => invites::change(c, &id).await,
+            (Route::InviteRenew(id), "POST") => renew::renew(c, &self.akteure, &id).await,
             (Route::InviteRedeem, "POST") => invites::redeem(c, &self.akteure).await,
             (Route::Grant(id), "PATCH") => people::change(c, &id).await,
             (Route::Grant(id), "DELETE") => people::revoke(c, &id).await,

@@ -80,6 +80,8 @@ impl<J: Journal> Aktion<J> {
                 .collect(),
             laeufe,
             fertig: world.fertig.iter().filter(|(blatt, _)| cx.sees_progress(world, blatt)).map(|(blatt, fertig)| (blatt.clone(), fertig.clone())).collect(),
+            // (who starts one draws a fresh id; the server minds the rest)
+            laeufe_weg: Default::default(),
         };
         let blaetter = seen.gebiete.values().flat_map(|h| h.value.blaetter()).map(|(_, blatt)| blatt);
         let tallies: BTreeMap<_, _> = blaetter.filter(|blatt| cx.sees_progress(world, blatt)).map(|blatt| (blatt.clone(), self.state.tally(&blatt))).collect();

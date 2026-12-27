@@ -146,8 +146,11 @@ impl Phone {
         }
     }
 
-    /// The answers reach the phone.
+    /// The answers reach the phone. (A tab that leads no more takes no notice of them and tells the person nothing: whoever leads now asks again.)
     pub(crate) fn hears(&mut self, answers: &[Answer]) {
+        if !self.device.leads() {
+            return;
+        }
         self.heard_no.extend(answers.iter().filter(|a| is_no(&a.verdict)).map(|a| a.cid.clone()));
     }
 

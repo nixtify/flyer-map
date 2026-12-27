@@ -6,6 +6,7 @@ pub mod locate;
 pub mod marking;
 pub mod reshape;
 pub mod rights;
+mod shown;
 pub mod state;
 pub mod taken;
 pub mod tools;

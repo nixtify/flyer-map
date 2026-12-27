@@ -2,11 +2,12 @@
 //! (`fm_aktion`), and between them a network that loses connections and a storage that fails. Nothing here is a mock of our own code: only the
 //! sockets, the clock and the disk are played. Every choice comes from one seed.
 use fm_aktion::{Aktion, Channel, Config, ConnState, MemJournal};
-use fm_domain::{BlattId, Body, Caller, Frame, Limits, Reason, Sheet};
+use fm_domain::{BlattId, Body, Caller, Frame, Key, LaufId, Limits, OpId, Reason, Sheet};
 use fm_testkit::{admin, aktion, command, furniture, org, Rng, NOW};
 use std::collections::BTreeMap;
 
 pub mod einsatz;
+mod log;
 mod people;
 mod phone;
 mod proof;
@@ -32,6 +33,10 @@ pub struct Sim {
     /// Faults happen only while this is set.
     pub rough: bool,
     pub stats: BTreeMap<&'static str, u64>,
+    /// The Lauf each mark was put in when it took effect at the server.
+    counted: BTreeMap<(BlattId, Key), BTreeMap<OpId, Option<LaufId>>>,
+    /// The log is read up to this beat.
+    beat: u64,
 }
 
 const PACE_MS: u32 = 4_000;
@@ -72,6 +77,8 @@ impl Sim {
             phones,
             rough: true,
             stats: BTreeMap::new(),
+            counted: BTreeMap::new(),
+            beat: 0,
         }
     }
 

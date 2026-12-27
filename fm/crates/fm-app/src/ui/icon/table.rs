@@ -40,6 +40,7 @@ define_icons! {
     NoAds "noAds" => r#"<circle cx="12" cy="12" r="8.500"/><path d="M6 6l12 12M8.500 10.500h2.500M8.500 13.500h5"/>"#,
     Mailbox "mailbox" => r#"<path d="M4 18.500V10a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v8.500zM4 18.500h16M12 13V5M15 5h3"/>"#,
     Repeat "repeat" => r#"<path d="M4 12a6 6 0 0 1 6-6h8M15 3l3 3-3 3M20 12a6 6 0 0 1-6 6H6M9 21l-3-3 3-3"/>"#,
+    Image "image" => r#"<rect x="4" y="5" width="16" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="M5 17.5l4.500-4 3 2.500 3.500-4 3.500 4"/>"#,
     Info "info" => r#"<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.700v.1"/>"#,
     Send "send" => r#"<path d="M4 12L20 4l-4.500 16-3.500-6.500zM12 13.500L20 4"/>"#,
     Exit "exit" => r#"<path d="M10 4.500H6.500A1.500 1.500 0 0 0 5 6v12a1.500 1.500 0 0 0 1.500 1.500H10M14 8.500l3.500 3.500-3.500 3.500M17.500 12H9.500"/>"#,

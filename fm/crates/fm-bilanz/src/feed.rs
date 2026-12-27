@@ -33,7 +33,7 @@ pub struct Feed<'w> {
 }
 
 impl<'w> Feed<'w> {
-    /// Every ended Lauf with the Gebiet it was in, the latest first. (What is gone from the Aktion with its Gebiet is not in the feed.)
+    /// Every ended Lauf that counts, with the Gebiet it was in, the latest first. (What is gone from the Aktion with its Gebiet is not in the feed.)
     pub fn laeufe(&self) -> Vec<(&'w Gebiet, &'w Lauf)> {
         let zeilen = self.gebiete.iter().flat_map(|main| std::iter::once(main).chain(&main.teile));
         let mut all: Vec<_> = zeilen.flat_map(|z| z.laeufe.iter().map(|lauf| (z.gebiet, *lauf))).collect();

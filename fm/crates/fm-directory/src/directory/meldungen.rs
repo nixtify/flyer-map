@@ -12,6 +12,9 @@ pub const KEPT_MS: u64 = 90 * 86_400_000;
 pub const LOGS: u32 = 200;
 /// And so many of all Aktionen together. With the largest logs that is 200 MB of the 500 MB a free D1 holds, and signing in needs the same D1.
 pub const LOGS_OF_ALL: u32 = 1_000;
+/// The same for the pictures: with the largest that is 90 MB for all.
+pub const BILDER: u32 = 60;
+pub const BILDER_OF_ALL: u32 = 300;
 /// So many whose time is over are deleted when somebody signs in: they do not pay for all of them after a long pause.
 const SWEPT: u32 = 100;
 /// So many at once, and so often, by the clock.
@@ -57,7 +60,7 @@ const COLUMNS: &str = "id, aktion_id, at, written_at, art, text, version, geraet
 pub const BARE_OF_ALL: &str = "UPDATE meldungen SET log = NULL WHERE id = (SELECT id FROM meldungen ORDER BY at DESC, rowid DESC LIMIT 1 OFFSET ?)";
 
 /// Nothing changes when a Meldung with this id is there already.
-pub async fn insert<D: Db>(db: &D, row: &MeldungRow, log: Option<&str>) -> Result<(), DbError> {
+pub async fn insert<D: Db>(db: &D, row: &MeldungRow, log: Option<&str>, bild: Option<&str>) -> Result<(), DbError> {
     let sql =
         "INSERT INTO meldungen (id, aktion_id, at, written_at, art, text, version, geraet, log, bereich, schwer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING";
     let p = params![
@@ -74,7 +77,16 @@ pub async fn insert<D: Db>(db: &D, row: &MeldungRow, log: Option<&str>) -> Resul
         row.schwer
     ];
     let bare = "UPDATE meldungen SET log = NULL WHERE id = (SELECT id FROM meldungen WHERE aktion_id = ? ORDER BY at DESC, rowid DESC LIMIT 1 OFFSET ?)";
-    db.batch(&[stmt(sql, p), stmt(bare, params![row.aktion_id.as_str(), LOGS]), stmt(BARE_OF_ALL, params![LOGS_OF_ALL])]).await.map(|_| ())
+    let mut all = vec![stmt(sql, p), stmt(bare, params![row.aktion_id.as_str(), LOGS]), stmt(BARE_OF_ALL, params![LOGS_OF_ALL])];
+    if let Some(bild) = bild {
+        let sql = "INSERT INTO meldung_bilder (meldung_id, aktion_id, at, bild) VALUES (?, ?, ?, ?) ON CONFLICT(meldung_id) DO NOTHING";
+        let of_aktion = "DELETE FROM meldung_bilder WHERE meldung_id = (SELECT meldung_id FROM meldung_bilder WHERE aktion_id = ? ORDER BY at DESC, rowid DESC LIMIT 1 OFFSET ?)";
+        let of_all = "DELETE FROM meldung_bilder WHERE meldung_id = (SELECT meldung_id FROM meldung_bilder ORDER BY at DESC, rowid DESC LIMIT 1 OFFSET ?)";
+        all.push(stmt(sql, params![row.id.as_str(), row.aktion_id.as_str(), row.at, bild]));
+        all.push(stmt(of_aktion, params![row.aktion_id.as_str(), BILDER]));
+        all.push(stmt(of_all, params![BILDER_OF_ALL]));
+    }
+    db.batch(&all).await.map(|_| ())
 }
 
 /// `None` also for one whose time is over.
@@ -83,12 +95,26 @@ pub async fn get<D: Db>(db: &D, id: &str, now: u64) -> Result<Option<MeldungRow>
     decode_one(db.first(&stmt(sql, params![id, now.saturating_sub(KEPT_MS)])).await?)
 }
 
-pub async fn log_of<D: Db>(db: &D, id: &str) -> Result<Option<String>, DbError> {
+/// What came along with one: its log and its picture. One trip.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Along {
+    pub log: Option<String>,
+    pub bild: Option<String>,
+}
+
+pub async fn along<D: Db>(db: &D, id: &str) -> Result<Along, DbError> {
     #[derive(Deserialize)]
     struct L {
         log: Option<String>,
     }
-    Ok(decode_one::<L>(db.first(&stmt("SELECT log FROM meldungen WHERE id = ?", params![id])).await?)?.and_then(|l| l.log))
+    #[derive(Deserialize)]
+    struct B {
+        bild: String,
+    }
+    let log = stmt("SELECT log FROM meldungen WHERE id = ?", params![id]);
+    let bild = stmt("SELECT bild FROM meldung_bilder WHERE meldung_id = ?", params![id]);
+    let [log, bild] = db.read([log, bild]).await?;
+    Ok(Along { log: decode::<L>(log)?.pop().and_then(|l| l.log), bild: decode::<B>(bild)?.pop().map(|b| b.bild) })
 }
 
 /// A page of the list of an Aktion, from the place `(rang, at, id)` on. The `+` keeps SQLite on the index of the order: through the one of
@@ -137,6 +163,9 @@ pub async fn sweep_all<D: Db>(db: &D, now: u64) -> Result<u64, DbError> {
 
 async fn delete_over<D: Db>(db: &D, now: u64, most: u32) -> Result<u64, DbError> {
     let over = "DELETE FROM meldungen WHERE id IN (SELECT id FROM meldungen WHERE at < ? ORDER BY at LIMIT ?)";
-    let done = db.batch(&[stmt(over, params![now.saturating_sub(KEPT_MS), most]), quota::forget_earlier(COUNTED, now)]).await?;
+    // (all of them at once, there are few: none outlives its Meldung)
+    let bilder = "DELETE FROM meldung_bilder WHERE at < ?";
+    let before = now.saturating_sub(KEPT_MS);
+    let done = db.batch(&[stmt(over, params![before, most]), stmt(bilder, params![before]), quota::forget_earlier(COUNTED, now)]).await?;
     Ok(done.first().copied().unwrap_or(0))
 }

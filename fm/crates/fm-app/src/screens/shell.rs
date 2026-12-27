@@ -15,6 +15,7 @@ use super::{
     help::Help,
     house::HouseSheet,
     install::Install,
+    lauf_pflege::{LaufEdit, LaufRemove},
     marker::Marker,
     nav::NavRail,
     settings::Settings,
@@ -49,10 +50,13 @@ fn title(core: Core, place: &Place) -> String {
         Place::House(g, k) => {
             core.ground(g).and_then(|gr| gr.field.houses.iter().find(|h| &h.key == k).map(|h| gr.field.address(h))).unwrap_or_else(|| t().navigation_haus())
         }
+        Place::LaufEdit(_) => t().lauf_pflege_titel(),
+        Place::LaufRemove(_) => t().lauf_pflege_loeschen(),
         Place::Lauf(id) => core
             .read(|i| {
                 let w = i.device.world();
-                w.laeufe.get(id).and_then(|l| w.gebiet(&l.blatt.gebiet)).map(|g| t().navigation_lauf_in(&g.name))
+                let l = w.laeufe.get(id)?;
+                l.name.clone().or_else(|| w.gebiet(&l.blatt.gebiet).map(|g| t().navigation_lauf_in(&g.name)))
             })
             .flatten()
             .unwrap_or_else(|| t().navigation_lauf()),
@@ -68,9 +72,7 @@ fn title(core: Core, place: &Place) -> String {
         Place::Meldungen => t().meldung_liste(),
         Place::Meldung(_) => t().meldung_eine(),
         Place::Notes(_) => t().navigation_hinweise(),
-        Place::Gruppe(g) => {
-            core.read(|i| i.device.world().gruppe(g).map(|x| t().navigation_gruppe_name(&x.name))).flatten().unwrap_or_else(|| t().navigation_gruppe())
-        }
+        Place::Gruppe(g, teil) => super::gruppe::title(core, g, teil),
         Place::Invite | Place::InviteQr => t().allgemein_einladen(),
         Place::Join => t().beitreten_titel(),
         Place::SaveDrawing => t().navigation_neues_gebiet(),
@@ -87,6 +89,8 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
     match place {
         Place::Gebiet(g) => view! { <GebietSheet core=core ui=ui gebiet=g /> }.into_any(),
         Place::Lauf(l) => view! { <crate::screens::lauf::LaufSheet core=core ui=ui lauf=l /> }.into_any(),
+        Place::LaufEdit(l) => view! { <LaufEdit core=core ui=ui lauf=l /> }.into_any(),
+        Place::LaufRemove(l) => view! { <LaufRemove core=core ui=ui lauf=l /> }.into_any(),
         Place::House(g, k) => view! { <HouseSheet core=core ui=ui gebiet=g key=k /> }.into_any(),
         Place::Settings => view! { <Settings core=core ui=ui /> }.into_any(),
         Place::Help => view! { <Help core=core ui=ui /> }.into_any(),
@@ -100,7 +104,7 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::Meldung(id) => view! { <crate::screens::meldung::Meldung core=core ui=ui id=id /> }.into_any(),
         Place::MeldungLog(id) => view! { <crate::screens::meldung::MeldungLog core=core ui=ui id=id /> }.into_any(),
         Place::Notes(g) => view! { <crate::screens::notes::NotesSheet core=core ui=ui gebiet=g /> }.into_any(),
-        Place::Gruppe(g) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g /> }.into_any(),
+        Place::Gruppe(g, teil) => view! { <crate::screens::gruppe::GruppeSheet core=core ui=ui gruppe=g teil=teil /> }.into_any(),
         Place::Invite => view! { <Einladen core=core ui=ui /> }.into_any(),
         Place::Join => view! { <JoinPage core=core ui=ui /> }.into_any(),
         Place::InviteQr => view! { <EinladenQr core=core ui=ui /> }.into_any(),

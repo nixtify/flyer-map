@@ -41,7 +41,7 @@ fn open_to(lauf: &Lauf, resource: &Resource, cx: &Ctx) -> Result<(), Reason> {
 
 /// The Lauf and the place it is in, as the thing the right is asked about. A Lauf the caller may not know of is not there, nor is one in a Gebiet they may
 /// not know of.
-fn find<'w>(world: &'w World, cx: &Ctx, id: &LaufId) -> Result<(&'w Lauf, Resource), Reason> {
+pub(super) fn find<'w>(world: &'w World, cx: &Ctx, id: &LaufId) -> Result<(&'w Lauf, Resource), Reason> {
     validate::id(id.as_str())?;
     let lauf = world.laeufe.get(id).ok_or(Reason::NotFound)?;
     let (_, resource) = cx.sheet(world, &lauf.blatt)?;
@@ -75,14 +75,23 @@ pub fn guest(world: &World, cx: &Ctx, id: &LaufId) -> Result<Grant, Reason> {
     let_in(&cx.access, cx.now, place, &resource).map_err(|denial| Reason::Forbidden { why: why(denial) })
 }
 
-/// May the caller add houses to an ended Lauf, and say how long that took? Whoever may start one there; while its task runs, as for any mark.
+/// May the caller add houses to an ended Lauf, and say how long that took? Whoever may start one there; while its task runs, as for any mark. Not to one
+/// that is taken back.
 pub fn may_add(world: &World, cx: &Ctx, id: &LaufId) -> Result<(), Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     if active(lauf) {
         return Err(Reason::RunActive);
     }
-    open_to(lauf, &resource, cx)?;
-    cx.require(Action::StartRun, &resource)
+    if lauf.zurueck.is_some() {
+        return Err(Reason::RunEnded);
+    }
+    adds_to(lauf, &resource, cx)
+}
+
+/// The right to that, whatever has become of the Lauf since.
+fn adds_to(lauf: &Lauf, resource: &Resource, cx: &Ctx) -> Result<(), Reason> {
+    open_to(lauf, resource, cx)?;
+    cx.require(Action::StartRun, resource)
 }
 
 pub(super) fn estimate(world: &World, cx: &Ctx, id: &LaufId, ran: u64) -> Result<Judged, Reason> {
@@ -105,7 +114,8 @@ pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resou
     let here = |lauf: &&Lauf| lauf.blatt == *blatt;
     let along = || {
         let at = mark.op.decode()?.wall;
-        world.laeufe.values().filter(here).find(|l| l.was_dabei(cx.principal, at))
+        // (at two at once: rather the one that counts)
+        world.laeufe.values().filter(here).filter(|l| l.was_dabei(cx.principal, at)).min_by_key(|l| l.zurueck.is_some())
     };
     let lauf = mark.lauf.as_ref().and_then(|id| world.laeufe.get(id)).filter(here).or_else(along)?;
     let before_its_end = lauf.ended_at.is_none_or(|end| mark.op.decode().is_some_and(|c| c.wall <= end));
@@ -116,7 +126,8 @@ pub(super) fn of_mark(world: &World, cx: &Ctx, blatt: &BlattId, resource: &Resou
     } else if before_its_end {
         open_to(lauf, resource, cx)
     } else {
-        may_add(world, cx, &lauf.id)
+        // (taken back meanwhile: it is in it all the same, and hidden with it)
+        adds_to(lauf, resource, cx)
     };
     (counts.is_ok() && (before_its_end || mark.nachtrag)).then(|| lauf.id.clone())
 }
@@ -179,7 +190,7 @@ pub(super) fn start(world: &World, cx: &Ctx, input: &LaufIn) -> Result<Judged, R
 
 /// A new Lauf there, by somebody who may ([`start`], or taking the Gebiet over to collect). Whoever begins to collect is the first of those at it.
 pub(super) fn begin(world: &World, cx: &Ctx, input: &LaufIn, resource: &Resource) -> Result<Judged, Reason> {
-    if world.laeufe.contains_key(&input.id) {
+    if world.laeufe.contains_key(&input.id) || world.laeufe_weg.contains(&input.id) {
         return Err(Reason::Exists);
     }
     room_for_one_more(world, cx)?;
@@ -195,6 +206,7 @@ pub(super) fn begin(world: &World, cx: &Ctx, input: &LaufIn, resource: &Resource
     let first = Mitwirkend::new(cx.principal, input.persons, at);
     let lauf = Lauf {
         id: input.id.clone(),
+        name: None,
         blatt: input.blatt.clone(),
         gruppe: resource.gruppe.clone(),
         persons: input.persons,
@@ -207,6 +219,8 @@ pub(super) fn begin(world: &World, cx: &Ctx, input: &LaufIn, resource: &Resource
         regung: (!sammelt).then(|| Regung::new(at)),
         mit: sammelt.then_some(first).into_iter().collect(),
         geschaetzt: 0,
+        zurueck: None,
+        auch: Default::default(),
         houses: 0,
         by: cx.principal.to_string(),
         rev: 0,
@@ -322,7 +336,7 @@ pub(super) fn go_on(world: &World, cx: &Ctx, lauf: &Lauf, resource: &Resource, a
     let Some(ended_at) = lauf.ended_at else { return Err(Reason::RunActive) };
     // the device cannot say "long ago": then a Lauf of last year could be gone on with
     let at = moment(at, ended_at.max(cx.now.saturating_sub(RESUME_WITHIN_MS)), cx);
-    if at - ended_at > RESUME_WITHIN_MS {
+    if at - ended_at > RESUME_WITHIN_MS || lauf.zurueck.is_some() {
         return Err(Reason::RunEnded);
     }
     room_for_one_more(world, cx)?;
@@ -349,9 +363,9 @@ pub(super) fn go_on(world: &World, cx: &Ctx, lauf: &Lauf, resource: &Resource, a
     Ok(set(under_way(world, resource, at, going)?))
 }
 
-/// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead (and once it has ended, Members where that is switched on)
-/// gives the whole clock anew,
-/// and the one they saw: what somebody has said since is not lost unseen. It cannot begin more than a day before it was started. Which marks count stays as it was: they say themselves which Lauf they were made in.
+/// Put the times right afterwards (somebody forgot to stop the clock, or to say who left): the lead (and once it has ended,
+/// Members where that is switched on) gives the whole clock anew, and the one they saw: what somebody has said since is not lost unseen. It cannot begin
+/// more than a day before it was started. Which marks count stays as it was: they say themselves which Lauf they were made in.
 pub(super) fn correct(world: &World, cx: &Ctx, id: &LaufId, seen: &[Change], changes: &[Change], ended_at: Option<u64>) -> Result<Judged, Reason> {
     let (lauf, resource) = find(world, cx, id)?;
     cx.require(if active(lauf) { Action::ManageGroup } else { Action::EditEnded }, &resource)?;
