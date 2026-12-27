@@ -189,7 +189,7 @@ pub fn Bench(core: Core, ui: Ui) -> impl IntoView {
                                 class="state bench-btn"
                                 aria-label="Zurück"
                                 title=move || if desktop() { "Zurück (Strg+Z)" } else { "Zurück" }
-                                disabled=move || ui.undo.with(Vec::is_empty)
+                                disabled=move || !actions::can_undo(ui)
                                 on:click=move |_| actions::undo(core, ui)
                             >
                                 <Icon name=IconName::Undo />

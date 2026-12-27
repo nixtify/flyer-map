@@ -147,6 +147,13 @@ await mark(alma);
 ok(await button(alma, 'Zurück').isEnabled(), 'what is marked in it can be');
 await button(alma, 'Zurück').click();
 ok((await marks('nordstadt')) === 4, 'and the Gebiet before keeps its marks');
+await button(alma, 'Fertig').click();
+await work(alma, 'Nordstadt');
+await button(alma, 'Zurück').click();
+await button(alma, 'Fertig').click();
+const steppedBack = await percent(alma, 'Nordstadt');
+ok(steppedBack < shown[0], `back in it, its own last step can be taken back (${steppedBack} %)`);
+await work(alma, 'Oststadt');
 
 // somebody deletes the Gebiet the person is marking in
 const { rev } = await atServer('oststadt');

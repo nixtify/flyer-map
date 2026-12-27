@@ -41,8 +41,6 @@ pub fn work_in(core: Core, ui: Ui, gebiet: &GebietId) {
         core.open(gebiet);
         old.iter().for_each(|old| core.close(old));
     }
-    // a step back is taken where the person sees it: those in another Gebiet are over
-    ui.undo.update(|steps| steps.retain(|step| step.gebiet == *gebiet));
     ui.working.set(Some(gebiet.clone()));
     ui.searching.set(false);
     ui.choosing.set(false);
@@ -123,15 +121,12 @@ pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle:
     fm_diag::breadcrumb(&format!("mark.{tool}"), Some(change.keys.len() as i64));
     match marked {
         Ok(()) => {
-            // (what is done on the page of another Gebiet is not what "Zurück" stands for on the bench)
-            if ui.working.with_untracked(|w| w.as_ref() == Some(gebiet)) {
-                ui.undo.update(|u| {
-                    u.push(change.undo);
-                    if u.len() > 50 {
-                        u.remove(0);
-                    }
-                });
-            }
+            ui.undo.update(|u| {
+                u.push(change.undo);
+                if u.len() > 50 {
+                    u.remove(0);
+                }
+            });
             // more than one house: the count rises over the bar (one house is told by its colour on the map)
             let houses = change.keys.iter().filter(|k| k.kind() == Some(fm_domain::EntityKind::House)).count();
             if houses > 1 {
@@ -148,8 +143,15 @@ pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle:
     }
 }
 
+/// Is there a step to take back in the Gebiet worked in?
+pub fn can_undo(ui: Ui) -> bool {
+    ui.working.with(|w| w.as_ref().is_some_and(|gebiet| ui.undo.with(|steps| tools::last_step(steps, gebiet).is_some())))
+}
+
+/// Take back the last step in the Gebiet worked in, where the person sees it. Those made in another wait until they are back there.
 pub fn undo(core: Core, ui: Ui) {
-    let Some(step) = ui.undo.try_update(Vec::pop).flatten() else { return };
+    let Some(gebiet) = ui.working.get_untracked() else { return };
+    let Some(step) = ui.undo.try_update(|steps| tools::last_step(steps, &gebiet).map(|at| steps.remove(at))).flatten() else { return };
     fm_diag::count("marking.undo", 1);
     fm_diag::breadcrumb("undo", Some(step.before.len() as i64));
     for (status, keys) in tools::undo_groups(&step) {

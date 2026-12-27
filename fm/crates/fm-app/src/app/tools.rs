@@ -75,6 +75,11 @@ pub fn change(gebiet: &GebietId, keys: &[Key], paint: Status, toggle: bool, now:
     Some(Change { status, keys: before.iter().map(|(k, _)| k.clone()).collect(), undo: Undo { gebiet: gebiet.clone(), before } })
 }
 
+/// Which of the steps is the last one made in this Gebiet.
+pub fn last_step(steps: &[Undo], gebiet: &GebietId) -> Option<usize> {
+    steps.iter().rposition(|step| step.gebiet == *gebiet)
+}
+
 /// Taking a step back: per status the keys to set.
 pub fn undo_groups(undo: &Undo) -> Vec<(Status, Vec<Key>)> {
     Status::ALL
@@ -117,6 +122,13 @@ mod tests {
         let now: HashMap<Key, Status> = [(a.clone(), Status::Completed), (b.clone(), Status::Open)].into();
         let c = change(&g(), &[a.clone(), b.clone()], Status::Completed, true, |k| now[k]).unwrap();
         assert_eq!((c.status, c.keys.clone()), (Status::Completed, vec![b]));
+    }
+
+    #[test]
+    fn a_step_back_is_the_last_one_in_the_gebiet() {
+        let step = |gebiet: &str, key: &str| Undo { gebiet: GebietId::new(gebiet), before: vec![(Key::house(key), Status::Open)] };
+        let steps = [step("a", "1"), step("a", "2"), step("b", "3")];
+        assert_eq!(["a", "b", "c"].map(|g| last_step(&steps, &GebietId::new(g))), [Some(1), Some(2), None]);
     }
 
     #[test]

@@ -332,12 +332,12 @@ impl Device {
     }
 
     pub(crate) fn let_go(&mut self, blatt: &BlattId) -> Vec<Do> {
-        let left = self.base.leaving.remove(blatt);
+        self.base.leaving.remove(blatt);
         self.opening.remove(blatt);
         self.asked.remove(&Some(blatt.clone()));
         self.base.with_notes.remove(blatt);
         if self.base.sheets.remove(blatt).is_none() {
-            return if left { vec![Do::SaveBase] } else { Vec::new() };
+            return Vec::new();
         }
         self.turns.one(blatt);
         vec![Do::SaveBase]

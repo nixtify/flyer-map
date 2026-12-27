@@ -2,7 +2,7 @@
 //! ended. The bench goes with it, and they are told why: what they would tap from then on is refused.
 use super::{actions, state::Ui};
 use crate::{core::Core, text::t};
-use fm_domain::{Action, GebietId};
+use fm_domain::{Action, BlattId, GebietId};
 use leptos::prelude::*;
 
 /// How it is with the Gebiet the person works in.
@@ -39,6 +39,11 @@ fn look(core: Core, gebiet: &GebietId, before: Option<&Stand>) -> Option<Stand> 
         // (an app that only is too old is shut as well, and what is marked in it goes out after the update)
         if device.is_shut() && !readable {
             return Stand::Shut;
+        }
+        // (a snapshot from before the Gebiet, or before the server's word on it: the device still waits to hear of it; one that is
+        // deleted stays known as such)
+        if !device.world().gebiete.contains_key(gebiet) && device.opened().contains(&BlattId::own(gebiet)) {
+            return before.cloned().unwrap_or(Stand::Drawn);
         }
         let named = device.world().gebiet(gebiet).map(|g| g.name.as_str());
         stand(before, named, device.base().world.gebiet(gebiet).is_some(), readable)
