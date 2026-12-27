@@ -41,6 +41,7 @@ bilanz-laeuft-seit = Under way since { $uhrzeit }
 bilanz-etwa = about { $dauer }
 bilanz-plus = +{ $prozent }%
 bilanz-unter-eins = under 1%
+bilanz-auf-der-karte = Runs on the map
 bilanz-ohne-lauf = Without a run
 bilanz-verlauf-leer = No run here yet
 bilanz-laeufe-titel = Runs

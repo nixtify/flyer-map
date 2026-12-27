@@ -59,6 +59,8 @@ bilanz-etwa = etwa { $dauer }
 # $prozent (Number) - ganze Prozent
 bilanz-plus = +{ $prozent } %
 bilanz-unter-eins = unter 1 %
+# Knopf neben dem Balken: jeder Lauf bekommt eine Farbe, im Verlauf und auf der Karte
+bilanz-auf-der-karte = Läufe auf der Karte
 bilanz-ohne-lauf = Ohne Lauf
 bilanz-verlauf-leer = Hier war noch kein Lauf
 bilanz-laeufe-titel = Läufe

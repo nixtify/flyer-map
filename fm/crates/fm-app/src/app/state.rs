@@ -137,6 +137,8 @@ pub struct Ui {
     pub marking: RwSignal<super::marking::Marking>,
     pub place: RwSignal<Option<Place>>,
     pub feeding: RwSignal<Option<Feeding>>,
+    /// The Gebiet the map shows in the colours of its Läufe.
+    pub laeufe: RwSignal<Option<crate::model::lauffarben::Gefaerbt>>,
     /// The places that led to the open one, the nearest last: the way back goes through them one by one.
     pub trail: RwSignal<Vec<Place>>,
     /// How far down the places of the way were scrolled, and how far the open one starts.
@@ -228,6 +230,7 @@ impl Ui {
             marking: RwSignal::new(super::marking::Marking::kept()),
             place: RwSignal::new(None),
             feeding: RwSignal::new(None),
+            laeufe: RwSignal::new(None),
             trail: RwSignal::new(Vec::new()),
             scrolled: StoredValue::new(Vec::new()),
             draft: StoredValue::new(None),

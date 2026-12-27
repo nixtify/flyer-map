@@ -163,7 +163,10 @@ Reihenfolge und Umfang klärt der Entwicklungsplan. Hier steht nur, was gewünsc
   Fortschritt und Zeitleiste sagen auch, wie lang die Straßen und wie groß die Fläche sind. Gezählt werden die Straßen beim Anheften der Karte
   (`MapPins.streets_m`): Gebiete von vorher sagen nur ihre Fläche, bis ihre Karte neu gemacht wird,
   also bis ihr Umriss sich ändert. Eine Straße auf der Grenze zählt in beiden Gebieten, wenn in beiden Häuser daran stehen.
-  Es fehlen Sonderänderungen, die Karte mit einer Farbe je Lauf, am PC Liste und Verlauf nebeneinander und der genaue Stand
+  „Läufe auf der Karte“ (Knopf neben dem Balken) gibt jedem Lauf eine Farbe, seinem Punkt und seinen Häusern: am PC auf der Karte daneben, auf dem Handy
+  mit der Karte oben und der Zeitleiste als Blatt darunter. Ein Lauf lässt sich allein zeigen (PC: Zeiger oder Tastatur, Handy: antippen). Die sechs
+  neuesten Läufe haben eine eigene Farbe (`model/lauffarben.rs`), die ein neuer Lauf nicht ändert, ältere teilen sich das Grau von „Ohne Lauf“.
+  Es fehlen Sonderänderungen und der genaue Stand
   eines Sammelgebiets: Häuser, die in ihm und in einem Teilgebiet erledigt sind, lassen sich nicht unterscheiden. Gezählt wird der höhere Stand, der Fortschritt
   sagt dann „mindestens“, und die Zeitleiste kennt nur die Häuser des Gebiets selbst.
 

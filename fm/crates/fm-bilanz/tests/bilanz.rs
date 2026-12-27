@@ -2,8 +2,8 @@
 #[path = "../../fm-domain/tests/support/mod.rs"]
 mod support;
 
-use fm_bilanz::{auswertung, feed, laeufe_csv, vergessen, verlauf, Anteil, Basis, Feed, Groesse, Koepfe, Meldung, Progress, Verlauf, SPALTEN};
-use fm_domain::{map::MapPins, Aufgabe, Body, Change, LaufId, Status, Tally};
+use fm_bilanz::{auswertung, feed, laeufe_csv, vergessen, verlauf, Anteil, Basis, Feed, Groesse, Koepfe, Meldung, Progress, Reihe, Verlauf, SPALTEN};
+use fm_domain::{map::MapPins, Aufgabe, Body, Change, LaufId, Status, Tally, World};
 use support::*;
 
 const MIN: u64 = 60_000;
@@ -88,6 +88,38 @@ fn what_no_lauf_here_did_is_said_as_the_rest() {
     sheet.marks.insert(house(9), bare);
     let v = verlauf(&b.world, &blatt("a1"), &sheet, 10, b.now);
     assert_eq!((percents(&v), v.uebrige.done, v.stand.percent()), (vec![20, 40], 4, 60));
+}
+
+/// What the map says of single houses is what the timeline counts.
+#[test]
+fn a_house_is_settled_by_the_lauf_its_share_counts_for() {
+    let mut b = known(&[]);
+    start(&mut b, "l1", "a1", 3);
+    set(&mut b, "a1", "l1", 0..4, Status::Completed);
+    end(&mut b, "l1");
+    b.now += MIN;
+    start(&mut b, "l2", "a1", 3);
+    set(&mut b, "a1", "l2", 3..5, Status::NotDeliverable);
+    set(&mut b, "a1", "l2", 5..6, Status::Later);
+    set(&mut b, "a1", "l2", 0..1, Status::Open);
+    let mut sheet = b.sheet("a1").clone();
+    let mut bare = sheet.marks[&house(1)].clone();
+    bare.lauf = Some(LaufId::new("somebody else's"));
+    sheet.marks.insert(house(6), bare);
+    let settled = |world: &World| {
+        let reihe = Reihe::of(world, &blatt("a1"));
+        (0..8).map(|i| reihe.settled_by(sheet.marks.get(&house(i)))).collect::<Vec<_>>()
+    };
+    let (first, second) = (Some(Some(0)), Some(Some(1)));
+    let by = settled(&b.world);
+    assert_eq!(by, [None, first, first, second, second, None, Some(None), None]);
+    let v = verlauf(&b.world, &blatt("a1"), &sheet, 8, b.now);
+    let count = |who| by.iter().filter(|s| **s == who).count() as u32;
+    assert_eq!([count(first), count(second), count(Some(None))], [v.eintraege[0].anteil.done, v.eintraege[1].anteil.nope, v.uebrige.done]);
+
+    // the word that all is done settles the others, by no Lauf
+    b.world.fertig.insert(blatt("a1"), fm_domain::Fertig { at: b.now, laeufe: Vec::new(), geschaetzt: 0 });
+    assert_eq!(settled(&b.world), [Some(None), first, first, second, second, Some(None), Some(None), Some(None)]);
 }
 
 /// Two hours with three people and one with four are ten hours of work; a Lauf somebody forgot counts to its last house.

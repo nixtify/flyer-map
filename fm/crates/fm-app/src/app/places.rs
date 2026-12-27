@@ -69,8 +69,17 @@ pub enum Place {
     Fortschritt,
     /// How one Gebiet got there, in one task.
     Verlauf(fm_domain::BlattId),
+    /// The same on a phone with the map over it, where every Lauf has its colour.
+    VerlaufKarte(fm_domain::BlattId),
     /// What the Läufe took, for the Leitung.
     Auswertung,
+}
+
+impl Place {
+    /// It is looked at on the map: also on a phone it leaves that in view.
+    pub fn on_map(&self) -> bool {
+        matches!(self, Place::House(..) | Place::VerlaufKarte(_))
+    }
 }
 
 impl Ui {

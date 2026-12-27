@@ -210,6 +210,16 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
 
     // the Gebiete whose houses are shown besides those of the one worked in
     let city = super::city::follow(core, ui, screen);
+    // (and the one whose Läufe are shown, wherever the person works)
+    let of_laeufe = Memo::new(move |_| {
+        core.rev.track();
+        ui.laeufe.get().map(|l| l.blatt.gebiet).filter(|g| core.ground(g).is_some())
+    });
+    let city = Signal::derive(move || {
+        let (mut all, more) = (city.get(), of_laeufe.get());
+        all.extend(more.filter(|g| !city.with(|all| all.contains(g))));
+        all
+    });
     super::areas::follow(core, ui, epoch, city);
 
     // the houses and streets on the map and their colours, those of the Gebiet being worked in and of the others that are shown: every change
@@ -243,6 +253,8 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         style
     });
 
+    super::laeufe::follow(core, ui, epoch);
+
     // "Nur Straßen mit Häusern" (P10): streets without houses are not drawn either
     let houses_only = Memo::new(move |_| ui.marking.with(|m| m.houses_only));
     Effect::new(move |_| {
@@ -258,7 +270,7 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         let sel: Vec<_> = ui.selected.get().into_iter().collect();
         // Wischen shows what the stroke takes while the finger is still on it (as in v5); else the Strecke being put together
         let line = stroke.get();
-        let hint = if ui.tool.get() == crate::app::state::Tool::Brush && !line.is_empty() {
+        let hint = if ui.hand() == crate::app::state::Tool::Brush && !line.is_empty() {
             crate::app::actions::stroke_keys(core, ui, &line, view_scale())
         } else {
             crate::app::walk::plan(core, ui).shown
@@ -316,11 +328,15 @@ pub fn MapView(core: Core, ui: Ui, #[prop(into)] on_tap: Callback<(LngLat, f64)>
         }
         // keep what is shown clear of the bars, the rail, the list panel and a sheet
         let (form, list, sheet, busy) = (ui.form.get_untracked(), untrack(|| ui.list_shown()), ui.sheet_open(), ui.working.with_untracked(Option::is_some));
+        // (the timeline under the map takes half of the screen, see `.verlauf-karte`)
+        let half = ui.place.with_untracked(|p| matches!(p, Some(crate::app::state::Place::VerlaufKarte(_))));
         let (left, right, bottom) = match form {
             crate::app::state::Form::Phone => (
                 16.0,
                 16.0,
-                if sheet {
+                if half {
+                    with(|h| bridge::size(&h.map).get_index(1)).map_or(400.0, |height| height * 0.5 + 24.0)
+                } else if sheet {
                     400.0
                 } else if busy {
                     88.0
