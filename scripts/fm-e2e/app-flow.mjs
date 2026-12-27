@@ -1,6 +1,7 @@
 // The app in a browser against the real server on workerd (run by scripts/fm-edge-local.sh after the edge flow): sign in, choose the
 // Aktion, the houses come from KV, a mark reaches a second device that joined with a code, and a device that is offline for a while
 // keeps its edits and delivers them when it is back.
+import { audit } from './audit.mjs';
 import { readField } from './field.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -259,9 +260,35 @@ const kept = await mio.page.evaluate(() => Object.keys(localStorage).filter((k) 
 ok(kept.some((o) => Object.values(o.marks ?? {}).some((m) => Object.keys(m).length > 0) || (o.inflight ?? []).length > 0), 'the edit is kept on the phone while offline');
 await sleep(6000);
 ok((await houseState(lea.page, second)) !== 1, 'and has not reached the other device');
+// the search bar says so, and what a tap on it says is true; seen on the narrowest phone and a desktop, light and dark
+const outgoing = mio.page.locator('.outgoing');
+await outgoing.waitFor({ timeout: 15000 });
+ok((await outgoing.locator('.outgoing-count').textContent()) === '1', 'the search bar counts the one edit that waits');
+const size = mio.page.viewportSize();
+for (const width of [360, 1280]) {
+  for (const colorScheme of ['light', 'dark']) {
+    await mio.page.setViewportSize({ width, height: 800 });
+    await mio.page.emulateMedia({ colorScheme });
+    await sleep(700);
+    const breaches = await mio.page.evaluate(audit, '.top');
+    ok(breaches.length === 0, `the sign keeps to the manifest at ${width} px, ${colorScheme} (${breaches.join('; ')})`);
+    if (process.env.SHOTS) await mio.page.screenshot({ path: `${process.env.SHOTS}/ausgang-${width}-${colorScheme}.png` });
+  }
+}
+await mio.page.setViewportSize(size);
+await mio.page.emulateMedia({ colorScheme: 'light' });
+await outgoing.click();
+await mio.page.locator('.snackbar.open', { hasText: '1 Änderung wartet auf diesem Gerät' }).waitFor();
+if (process.env.SHOTS) await mio.page.screenshot({ path: `${process.env.SHOTS}/ausgang-tipp.png` });
+await mio.page.locator('.snackbar.open').getByRole('button', { name: 'Schließen' }).click();
+// (it is there for a moment only: watched from before the network is back)
+const arrives = mio.page.locator('.outgoing.arrived').waitFor({ timeout: 90000 });
 await mio.context.setOffline(false);
 await lea.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, second, { timeout: 90000 });
 ok(true, 'back online, the edit arrives');
+await arrives;
+await outgoing.waitFor({ state: 'detached', timeout: 10000 });
+ok(true, 'the search bar says that the server has it, and then nothing more');
 
 // 4. what a start without network rests on: the service worker holds the page, the app's files and the pieces of map seen
 await mio.page.reload();

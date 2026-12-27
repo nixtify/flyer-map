@@ -23,6 +23,8 @@ Ziel von Version 8: Version 7 poliert, dazu mindestens der Umfang von v5 (Branch
 - N2 Seiten: jeder Bereich ist am Handy Vollbild, unten links Zurück (Schritt für Schritt), unten rechts höchstens drei Aktionen; Listen mit Filter. U11: Suche in allen langen Listen.
 - N3 Stand: die Suchleiste nennt das Gebiet, um das es geht, und wie weit es ist (sonst alle zusammen), mit einer dünnen Linie am unteren Rand; ein Tipp
   öffnet es. N4: Wie viele Läufe laufen, steht auf der Kachel.
+- N3b Beim Server angekommen: liegt Eigenes noch auf dem Gerät (ohne Verbindung sofort, mit Verbindung nach 8 Sekunden ohne Antwort), steht die Zahl mit
+  einer Wolke in der Suchleiste, danach kurz ein Haken. Ob andere Geräte es schon haben, weiß die App nicht und sagt es nicht.
 - N5 Knöpfe unten rechts: Mein Standort, Lauf starten (im eigenen Lauf seine Uhr), Markieren; nur, was man darf. Markieren führt im eigenen Lauf direkt hinein;
   sonst wählt es das Gebiet (nur bei mehreren), dann Mitmachen, Lauf starten, Weitermachen oder Ohne Lauf, und wird zur Werkbank. „Neues Gebiet zeichnen“ ist seine letzte Zeile.
 - N6 Kartenknöpfe rechts: Näher, Weiter weg, Alle Gebiete zeigen, beim Markieren auch Mein Standort; Kompass nur bei gedrehter Karte. Mein Standort verlässt das Gerät nie.

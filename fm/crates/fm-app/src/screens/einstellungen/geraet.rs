@@ -2,6 +2,7 @@
 use crate::{
     app::state::{Place, Ui},
     core::Core,
+    model::ausgang::{Rest, Way},
     screens::meldung,
     text::t,
     ui::*,
@@ -18,12 +19,8 @@ fn version() -> (String, String) {
 #[component]
 pub fn Geraet(core: Core, ui: Ui) -> impl IntoView {
     let t = t();
-    let sync = Memo::new(move |_| core.read(|i| (i.device.is_live(), i.device.waiting())).unwrap_or_default());
-    let connected = move || if sync.get().0 { t.einstellungen_verbunden() } else { t.einstellungen_nicht_verbunden() };
-    let waiting = move || match sync.get().1 {
-        0 => t.einstellungen_alles_gesendet(),
-        n => t.einstellungen_warten(n),
-    };
+    let live = move || ui.rest.get().is_some_and(|rest| rest.way == Way::Open);
+    let connected = move || if live() { t.einstellungen_verbunden() } else { t.einstellungen_nicht_verbunden() };
     let sync_now = move || {
         fm_diag::breadcrumb("sync.now", None);
         core.with_remote(|r| r.connect(core));
@@ -32,12 +29,12 @@ pub fn Geraet(core: Core, ui: Ui) -> impl IntoView {
     let (build, from) = version();
     view! {
         <Block heading=t.einstellungen_geraet()>
-            <ul class="list">
+            <ul class="list full">
                 <li class="list-item two">
-                    <span class="list-lead"><Icon name=Signal::derive(move || if sync.get().0 { IconName::CloudOk } else { IconName::CloudOff }) /></span>
+                    <span class="list-lead"><Icon name=Signal::derive(move || if live() { IconName::CloudOk } else { IconName::CloudOff }) /></span>
                     <span class="list-text">
                         <span class="list-headline">{connected}</span>
-                        <span class="list-support">{waiting}</span>
+                        <span class="list-support">{move || ui.rest.get().map(Rest::words)}</span>
                     </span>
                     {core.is_remote().then(|| view! {
                         <span class="list-trail">

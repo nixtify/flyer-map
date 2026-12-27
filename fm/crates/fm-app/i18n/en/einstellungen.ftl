@@ -35,11 +35,6 @@ einstellungen-englisch = English
 einstellungen-geraet = Device
 einstellungen-verbunden = Connected
 einstellungen-nicht-verbunden = Not connected
-einstellungen-alles-gesendet = Everything sent
-einstellungen-warten = { $n ->
-    [one] { $n } change waiting
-   *[other] { $n } changes waiting
-}
 einstellungen-abgleichen = Sync now
 einstellungen-abgleich-laeuft = Sync started
 

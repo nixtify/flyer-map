@@ -35,12 +35,6 @@ einstellungen-englisch = English
 einstellungen-geraet = Gerät
 einstellungen-verbunden = Verbunden
 einstellungen-nicht-verbunden = Nicht verbunden
-einstellungen-alles-gesendet = Alles gesendet
-# $n (Number) - wie viele Änderungen auf dem Gerät warten
-einstellungen-warten = { $n ->
-    [one] { $n } Änderung wartet
-   *[other] { $n } Änderungen warten
-}
 einstellungen-abgleichen = Jetzt abgleichen
 einstellungen-abgleich-laeuft = Abgleich gestartet
 
