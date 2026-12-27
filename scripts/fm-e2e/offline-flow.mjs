@@ -197,7 +197,8 @@ const covered = await page.evaluate(() => {
 });
 assert.deepEqual(covered, [], 'the hint lies on no button of the map');
 await hint(page).getByRole('button', { name: 'Gebiete' }).click();
-await page.locator('.panel .list-item:has-text("Mitte")').waitFor({ timeout: 5000 });
+await page.locator('.page-title', { hasText: 'Gebiete' }).waitFor({ timeout: 5000 });
+await page.locator('.list-item:has-text("Mitte")').waitFor({ timeout: 5000 });
 ok((await page.locator('.bench').count()) === 0, 'the hint leads to the other Gebiete, also on a phone');
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.waitForSelector('.shell.desktop');
