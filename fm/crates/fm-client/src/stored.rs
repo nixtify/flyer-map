@@ -1,7 +1,7 @@
 //! What a device keeps across restarts, in two pieces with different urgency. The outbox is written at once whenever it changes: an edit the
 //! person has seen take effect must survive the app being killed. The base is written now and then: losing some of it only means catching up
 //! from a little further back.
-use fm_domain::{BlattId, Command, Key, LaufId, MarkIn, NoteId, NoteIn, OpId, Sheet, Tally, World};
+use fm_domain::{BlattId, Body, Command, Key, LaufId, MarkIn, NoteId, NoteIn, OpId, Sheet, Tally, World};
 use fm_rights::AccessSet;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -93,9 +93,10 @@ impl StoredBase {
 pub const HOLD_MAX: usize = 1000;
 
 impl StoredOutbox {
-    /// How many edits the server has not answered.
+    /// How many edits the server has not answered. Every mark is one, also once many of them went out as one command.
     pub fn waiting(&self) -> usize {
-        self.marks.values().map(BTreeMap::len).sum::<usize>() + self.notes.len() + self.queue.len() + self.inflight.len()
+        let edits = |c: &Command| if let Body::Marks { marks, .. } = &c.body { marks.len() } else { 1 };
+        self.marks.values().map(BTreeMap::len).sum::<usize>() + self.notes.len() + self.queue.iter().chain(&self.inflight).map(edits).sum::<usize>()
     }
 
     /// What to store of the outbox while the stored copy reaches only `stored_cursor`. The device drops an edit answered with yes once its

@@ -3,6 +3,7 @@
 //! - [`stand`]: how far a Gebiet is ([`Progress`]), the one rule for it.
 //! - [`Groesse`]: how much ground and how many streets.
 //! - [`verlauf`]: how one Gebiet got there, Lauf by Lauf. The shares always add up to the progress shown.
+//! - [`Reihe`]: the Läufe of one Gebiet in their order, and which of them settled a house.
 //! - [`feed`]: every Gebiet of a task with its ended Läufe, and all of them together.
 //! - [`auswertung`]: what the ended Läufe took, together, per Gruppe and per Gebiet. It knows Läufe and Gruppen, never single people.
 //! - [`laeufe_csv`]: the same Läufe as a table for a spreadsheet.
@@ -18,7 +19,7 @@ pub use csv::{laeufe_csv, Koepfe, SPALTEN};
 pub use feed::{feed, Feed, Zeile};
 pub use groesse::Groesse;
 pub use stand::{stand, Progress};
-pub use verlauf::{verlauf, Anteil, Eintrag, Meldung, Verlauf};
+pub use verlauf::{verlauf, Anteil, Eintrag, Meldung, Reihe, Verlauf};
 
 use fm_domain::{Aufgabe, Gebiet, Lauf, LaufStatus, World};
 
@@ -59,6 +60,15 @@ pub fn vergessen(lauf: &Lauf) -> bool {
 
 /// The ended Läufe of a task that count (none that was taken back), each with its end; also those in a Gebiet that has been deleted since: the work was done.
 fn ended(world: &World, aufgabe: Aufgabe) -> impl Iterator<Item = (&Lauf, u64)> {
-    let over = |l: &'_ Lauf| l.ended_at.filter(|_| l.status == LaufStatus::Ended && l.zurueck.is_none());
-    world.laeufe.values().filter_map(move |l| Some((l, over(l)?))).filter(move |(l, _)| world.aufgabe(&l.blatt) == Some(aufgabe))
+    over(world, aufgabe).filter(|(l, _)| l.zurueck.is_none())
+}
+
+/// The ended Läufe of a task that were taken back. No number has them; where they were the only ones, that is something else than that none was there.
+pub fn zurueckgenommen(world: &World, aufgabe: Aufgabe) -> impl Iterator<Item = &Lauf> {
+    over(world, aufgabe).map(|(l, _)| l).filter(|l| l.zurueck.is_some())
+}
+
+fn over(world: &World, aufgabe: Aufgabe) -> impl Iterator<Item = (&Lauf, u64)> {
+    let end = |l: &'_ Lauf| l.ended_at.filter(|_| l.status == LaufStatus::Ended);
+    world.laeufe.values().filter_map(move |l| Some((l, end(l)?))).filter(move |(l, _)| world.aufgabe(&l.blatt) == Some(aufgabe))
 }

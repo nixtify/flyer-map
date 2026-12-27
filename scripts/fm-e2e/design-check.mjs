@@ -117,16 +117,18 @@ async function check(page, where) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/design-${where.replace(/[^a-z0-9]+/gi, '-')}.png` });
 }
 
+// (the others of the try-out mark as the dice fall: now and then nobody has yet, and the page says so where the list of who marked is to be judged)
+const marked = (page) => page.locator('ul[aria-label="Wer hat wie viel"] .list-item').first().waitFor();
 const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click();
 async function menu(page) { await page.locator('.menu-btn').click(); await page.locator('.menu-tiles.open').waitFor(); }
 async function place(page, label) { await menu(page); await page.locator('.tile', { hasText: label }).click(); }
-async function fortschritt(page) { const search = page.locator('.top .searchbar input'); await search.click(); await search.fill('Fortschritt'); await page.locator('.search-results .list-item', { hasText: 'Fortschritt' }).first().click(); await page.locator('.bilanz-stand').first().waitFor(); }
+async function fortschritt(page) { const search = page.locator('.top .searchbar input'); await search.click(); await search.fill('Fortschritt'); await page.locator('.hits .list-item', { hasText: 'Fortschritt' }).first().click(); await page.locator('.bilanz-stand').first().waitFor(); }
 async function close(page) { for (let i = 0; i < 8 && (i === 0 || await page.locator(':is(.sheet.open, .page, .search-page)').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } }
 
 /** The help (closed, a question open, searched, nothing found) and the way to install on each device; ends in the settings again. */
 async function helpViews(page, tag, words) {
   const sheet = page.locator(':is(.sheet.open, .shell ~ .page)');
-  await step(page, `${tag} help`, async () => { await sheet.locator('ul.list').last().getByRole('button').first().click(); await sheet.locator('.disclosures').first().waitFor(); });
+  await step(page, `${tag} help`, async () => { await sheet.getByRole('button', { name: words.help ?? 'Hilfe', exact: true }).click(); await sheet.locator('.disclosures').first().waitFor(); });
   // every question, further down than the screen reaches too
   for (const s of await sheet.locator('summary').all()) {
     const box = await s.evaluate((el) => ({ high: el.getBoundingClientRect().height, wide: el.scrollWidth > el.clientWidth + 1, text: el.textContent }));
@@ -153,7 +155,7 @@ for (const [width, height, letters] of [[320, 568, 16], [360, 780, 24], [320, 64
   await close(page);
   await page.getByRole('button', { name: 'Zurück' }).click({ timeout: 2000 }).catch(() => {});
   await step(page, `${tag} laeufe`, () => place(page, 'Läufe'));
-  await step(page, `${tag} lauf`, () => page.locator('ul[aria-label="Gerade unterwegs"] .list-text').first().click());
+  await step(page, `${tag} lauf`, async () => { await page.locator('ul[aria-label="Gerade unterwegs"] .list-text').first().click(); await marked(page); });
   await step(page, `${tag} lauf qr`, () => page.locator('.lauf-join button:not([aria-busy])', { hasText: 'QR-Code zeigen' }).click());
   await context.close();
 }
@@ -185,6 +187,7 @@ for (const [width, height] of SIZES) {
       await step(page, `${tag} lauf`, async () => {
         await place(page, 'Läufe');
         await page.locator('.page .list-item').first().click();
+        await marked(page);
       });
       await close(page);
     } else {
@@ -197,6 +200,12 @@ for (const [width, height] of SIZES) {
       await step(page, `${tag} invite`, () => page.locator('.panel').getByRole('button', { name: 'Einladen' }).click());
       await close(page);
     }
+    // the search: before anything is typed (with something opened last), what it finds, and nothing
+    const field = page.getByRole('searchbox', { name: 'Suchen oder Befehl' });
+    await step(page, `${tag} search recent`, async () => { await field.click(); await page.locator('.hits').waitFor(); });
+    for (const words of ['nord', 'weg 1', 'xyzzy']) await step(page, `${tag} search ${words}`, () => field.fill(words));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
     // correcting an ended Lauf, and the parts of the page of a Gruppe
     const list = async (label) => { if (phone) await place(page, label); else { const b = page.locator('.rail-nav').getByRole('button', { name: label }); if (await b.getAttribute('aria-current') !== 'page') await b.click(); await page.locator('.panel').waitFor(); } };
     await step(page, `${tag} lauf edit`, async () => { await list('Läufe'); await page.locator('ul[aria-label="Beendet"] .list-item').first().click(); await press(page, 'Lauf bearbeiten'); });
@@ -226,6 +235,12 @@ for (const [width, height] of SIZES) {
       await page.locator('.bilanz .list-item', { hasText: 'Nordstadt' }).first().click();
       await page.locator('.zeit-plus').first().waitFor();
     });
+    await step(page, `${tag} läufe auf der karte`, async () => {
+      await page.getByRole('button', { name: 'Läufe auf der Karte' }).click();
+      await page.locator('.farbig .zeitleiste').waitFor();
+    });
+    if (phone) await step(page, `${tag} ein lauf auf der karte`, () => page.locator('.zeitleiste button.zeit').nth(1).click());
+    else await page.getByRole('button', { name: 'Läufe auf der Karte' }).click();
     await step(page, `${tag} auswertung`, async () => {
       await close(page);
       await fortschritt(page);
@@ -243,6 +258,32 @@ for (const [width, height] of SIZES) {
     await close(page);
     await step(page, `${tag} settings`, () => (phone ? place(page, 'Einstellungen') : page.getByRole('button', { name: 'Einstellungen' }).first().click()));
     await helpViews(page, tag, { question: 'Wie fange ich an?', field: 'Hilfe durchsuchen', nothing: 'xylophon', install: 'Als App installieren', back: 'Zurück' });
+    await step(page, `${tag} settings low`, () => page.getByRole('region', { name: 'Konto' }).locator('li').last().scrollIntoViewIfNeeded());
+    if (dark) {
+      await step(page, `${tag} settings black contrast`, async () => {
+        await page.getByRole('switch', { name: 'OLED-Schwarz' }).click();
+        await page.getByRole('switch', { name: 'Mehr Kontrast' }).click();
+      });
+      await page.getByRole('switch', { name: 'OLED-Schwarz' }).click();
+      await page.getByRole('switch', { name: 'Mehr Kontrast' }).click();
+    }
+    // a phone has a tile for the Aktion, a desktop the row in the settings
+    await step(page, `${tag} aktion`, async () => {
+      if (!phone) return page.getByRole('button', { name: 'Aktion', exact: true }).click();
+      await close(page);
+      await place(page, 'Aktion');
+    });
+    await step(page, `${tag} aktion changed`, async () => {
+      await page.getByRole('radiogroup', { name: 'Verteilen' }).getByRole('radio', { name: 'Beendet' }).click();
+      await page.getByLabel('Anfang').fill('2026-12-29');
+      await page.getByLabel('Ende', { exact: true }).fill('2026-12-10');
+    });
+    // (by the way back: Escape in a date field is the field's)
+    await page.getByRole('button', { name: 'Zurück' }).click();
+    await page.waitForTimeout(300);
+    await close(page);
+    if (phone) await place(page, 'Einstellungen');
+    else await page.getByRole('button', { name: 'Einstellungen' }).first().click();
     await step(page, `${tag} diag Status`, () => page.locator(':is(.sheet.open, .shell ~ .page)').getByRole('button', { name: /^Diagnose/ }).first().click());
     for (const tab of ['Engine', 'Sync', 'Netz', 'Karte', 'Markieren', 'Log']) await step(page, `${tag} diag ${tab}`, () => page.locator('.diag-tabs').getByRole('tab', { name: tab }).click());
     await close(page);
@@ -293,8 +334,26 @@ if (!process.env.ONLY || process.env.ONLY === '360') {
     await page.locator('.page-back').click();
     await page.waitForTimeout(300);
   }
-  await step(page, '360-en settings', async () => { await menu(page); await page.locator('.tile', { hasText: 'Settings' }).click(); });
-  await helpViews(page, '360-en', { question: 'How do I start?', field: 'Search help', nothing: 'xylophone', install: 'Install as an app', back: 'Back' });
+  await step(page, '360-en search', async () => {
+    await page.locator('.top .searchbar input').click();
+    await said('360-en search', '.hits ul[aria-label="Commands"] .list-headline', 'Start run');
+    await page.locator('.top .searchbar input').fill('nord');
+  });
+  await close(page);
+  await step(page, '360-en settings', async () => {
+    await menu(page);
+    await page.locator('.tile', { hasText: 'Settings' }).click();
+    await said('360-en settings', '.page-title', 'Settings');
+  });
+  await step(page, '360-en settings low', () => page.getByRole('region', { name: 'Account' }).locator('li').last().scrollIntoViewIfNeeded());
+  await close(page);
+  await step(page, '360-en aktion', async () => {
+    await place(page, 'Campaign');
+    await said('360-en aktion', '.page-title', 'Campaign');
+  });
+  await close(page);
+  await place(page, 'Settings');
+  await helpViews(page, '360-en', { help: 'Help', question: 'How do I start?', field: 'Search help', nothing: 'xylophone', install: 'Install as an app', back: 'Back' });
   await context.close();
   await joining(360, 780, false, '360-en', 'en');
 }

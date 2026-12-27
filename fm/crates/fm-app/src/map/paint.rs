@@ -9,8 +9,8 @@ use std::{collections::HashMap, rc::Rc};
 use wasm_bindgen::JsValue;
 
 /// The layers a house is drawn in, and a street piece.
-const HOUSE_IN: &[&str] = &[HOUSES, DOTS];
-const STREET_IN: &[&str] = &[STREETS];
+pub(super) const HOUSE_IN: &[&str] = &[HOUSES, DOTS];
+pub(super) const STREET_IN: &[&str] = &[STREETS];
 
 /// A Gebiet to be shown: the sheet its colours come from, and what lies in it.
 pub type Shown = (BlattId, Rc<Ground>);
@@ -76,7 +76,7 @@ impl Laid {
     }
 }
 
-fn tell(map: &bridge::MlMap, layers: &[&str], ids: &[f64], name: &str, value: &JsValue) {
+pub(super) fn tell(map: &bridge::MlMap, layers: &[&str], ids: &[f64], name: &str, value: &JsValue) {
     if !ids.is_empty() {
         layers.iter().for_each(|layer| bridge::set_state(map, layers::FIELD, layer, ids, name, value));
     }

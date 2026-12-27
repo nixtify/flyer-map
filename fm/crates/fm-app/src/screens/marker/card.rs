@@ -1,7 +1,7 @@
 //! The card over the buttons: which Gebiet, then with which Lauf. It grows out of them and folds back into them.
-use super::{spots::spots, Aim, Choosing, Spot};
+use super::{spots::spots, start, Choosing, Spot};
 use crate::{
-    app::actions,
+    app::{actions, state::Aim},
     model::search::{self, Cmd},
     text::t,
     ui::*,
@@ -13,9 +13,11 @@ const FIELD_FROM: usize = 6;
 
 #[component]
 pub(super) fn Card(choosing: Choosing) -> impl IntoView {
-    let Choosing { core, ui, aim, picked, .. } = choosing;
+    let Choosing { core, ui, .. } = choosing;
+    let aim = ui.aim;
     // the card keeps its lines until it has folded away into the button (else it shrinks empty: a line at the bottom); then they go
     let filled = RwSignal::new(false);
+    let find = RwSignal::new(String::new());
     Effect::new(move |_| {
         if ui.choosing.get() {
             filled.set(true);
@@ -24,6 +26,7 @@ pub(super) fn Card(choosing: Choosing) -> impl IntoView {
                 move || {
                     if ui.choosing.try_get_untracked() == Some(false) {
                         filled.try_set(false);
+                        find.try_set(String::new());
                     }
                 },
                 std::time::Duration::from_millis(450),
@@ -35,13 +38,13 @@ pub(super) fn Card(choosing: Choosing) -> impl IntoView {
         all.retain(|s| aim.get() == Aim::Mark || s.startable());
         all
     });
-    let spot = Memo::new(move |_| picked.get().and_then(|g| all.with(|a| a.iter().find(|s| s.id == g).cloned())));
+    let spot = Memo::new(move |_| ui.picked.get().and_then(|p| all.with(|a| a.iter().find(|s| s.id == p.gebiet).cloned())));
     let heading = move || if aim.get() == Aim::Start { t().marker_lauf_starten() } else { t().marker_markieren() };
     view! {
         <div class="marker-card" role="dialog" aria-label=heading inert=move || (!ui.choosing.get()).then_some("")>
             {move || filled.get().then(|| match spot.get() {
-                None => view! { <Where choosing=choosing all=all /> }.into_any(),
-                Some(s) => view! { <How choosing=choosing all=all spot=s /> }.into_any(),
+                None => view! { <Where choosing=choosing all=all find=find /> }.into_any(),
+                Some(s) => view! { <How choosing=choosing spot=s /> }.into_any(),
             })}
         </div>
     }
@@ -49,8 +52,9 @@ pub(super) fn Card(choosing: Choosing) -> impl IntoView {
 
 /// Which Gebiet. Drawing a new one is the last line for those who may.
 #[component]
-fn Where(choosing: Choosing, all: Memo<Vec<Spot>>) -> impl IntoView {
-    let Choosing { core, ui, aim, find, may_draw, .. } = choosing;
+fn Where(choosing: Choosing, all: Memo<Vec<Spot>>, find: RwSignal<String>) -> impl IntoView {
+    let Choosing { core, ui, may_draw, .. } = choosing;
+    let aim = ui.aim;
     let shown = Memo::new(move |_| {
         let q = find.get();
         all.with(|a| a.iter().filter(|s| search::fits(&s.name, &q)).cloned().collect::<Vec<_>>())
@@ -75,7 +79,7 @@ fn Where(choosing: Choosing, all: Memo<Vec<Spot>>) -> impl IntoView {
             <For each=move || shown.get() key=|s| s.clone() let:s>
                 {
                     let s2 = s.clone();
-                    let take = move |()| choosing.take(&s2);
+                    let take = move |()| choosing.take(&s2, true);
                     // how far it is says the ring; a second line only where a Lauf is under way
                     match &s.run {
                         Some(r) => view! {
@@ -100,16 +104,15 @@ fn Where(choosing: Choosing, all: Memo<Vec<Spot>>) -> impl IntoView {
 
 /// With the Lauf under way, on with the one of today, a new one, or none.
 #[component]
-fn How(choosing: Choosing, all: Memo<Vec<Spot>>, spot: Spot) -> impl IntoView {
-    let Choosing { core, ui, picked, may_draw, .. } = choosing;
-    let several = move || all.with(|a| a.len() > 1) || may_draw.get();
+fn How(choosing: Choosing, spot: Spot) -> impl IntoView {
+    let Choosing { core, ui, .. } = choosing;
     let startable = spot.startable();
     let g = StoredValue::new(spot.id);
     let out = move |lauf| actions::go_out(core, ui, &g.get_value(), lauf);
     view! {
         <header class="marker-head">
-            <Show when=several>
-                <IconButton icon=IconName::Back label=t().marker_anderes_gebiet() on_click=move |()| picked.set(None) />
+            <Show when=move || ui.at_second()>
+                <IconButton icon=IconName::Back label=t().marker_anderes_gebiet() on_click=move |()| ui.back_in_card() />
             </Show>
             <span class="title-s grow">{spot.name}</span>
         </header>
@@ -135,7 +138,7 @@ fn How(choosing: Choosing, all: Memo<Vec<Spot>>, spot: Spot) -> impl IntoView {
                 />
             })}
             {startable.then(|| view! {
-                <Row headline=t().marker_lauf_starten() lead=Lead::Primary(IconName::Flag) on_click=move |()| choosing.start(&g.get_value()) />
+                <Row headline=t().marker_lauf_starten() lead=Lead::Primary(IconName::Flag) on_click=move |()| start(ui, &g.get_value()) />
             })}
             <Row headline=t().marker_ohne_lauf() lead=Lead::Icon(IconName::Tap) on_click=move |()| out(None) />
         </ul>

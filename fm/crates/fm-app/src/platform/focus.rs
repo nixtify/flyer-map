@@ -59,6 +59,11 @@ impl Spot {
         let page = on.closest(".page").ok().flatten().and_then(|el| el.dyn_into().ok());
         Spot { on, page }
     }
+
+    /// In the bar of the search over the map.
+    pub fn in_the_search(&self) -> bool {
+        self.on.closest(".top .searchbar").ok().flatten().is_some()
+    }
 }
 
 /// It closed: go on where the person was. Never into a text field, that would open the keyboard of a phone.

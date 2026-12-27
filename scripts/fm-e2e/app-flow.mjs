@@ -1,6 +1,7 @@
 // The app in a browser against the real server on workerd (run by scripts/fm-edge-local.sh after the edge flow): sign in, choose the
 // Aktion, the houses come from KV, a mark reaches a second device that joined with a code, and a device that is offline for a while
 // keeps its edits and delivers them when it is back.
+import { audit } from './audit.mjs';
 import { readField } from './field.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -189,7 +190,7 @@ await none.filter({ hasText: 'fehlen hier die Adressen' }).waitFor({ timeout: 15
 const missing = await none.textContent();
 ok(missing.includes('fehlen hier die Adressen'), `the search says that addresses are still missing (${missing.trim()})`);
 give();
-const turned = await mio.page.waitForSelector('.search-results li:has-text("Lindenweg")', { timeout: 15000 }).then(() => true, () => false);
+const turned = await mio.page.waitForSelector('.hits li:has-text("Lindenweg")', { timeout: 15000 }).then(() => true, () => false);
 ok(turned, 'the address turns up once its map is there');
 await looked.fill('Xqzzw');
 ok(await mio.page.locator('.search-none').textContent().then((t) => t.trim()) === 'Nichts gefunden.', 'with every map there, nothing found is all it says');
@@ -197,7 +198,7 @@ await mio.context.unroute(/\/v7\/pieces\//);
 // a Gebiet his Gruppe collects in, and then no longer: its addresses leave the open search and its sign the map, without a reload
 const lager = { id: 'lager', art: 'abholen', einsammeln: 'nord', name: 'Lager', ring: PIECE.beside, base_rev: 0 };
 const edited = async (...bodies) => assert.ok((await call('POST', `/v6/aktionen/${aktion}/push`, { cookie: owner, body: { commands: bodies.map(command) } })).json.answers.every((a) => a.verdict.t === 'accepted'), 'the edit is taken');
-const sight = () => mio.page.evaluate(() => ({ found: document.querySelectorAll('.search-results li').length, signs: (window.__fmMap.getSource('fm-signs')?.serialize().data.features ?? []).map((f) => f.properties.key).sort().join() }));
+const sight = () => mio.page.evaluate(() => ({ found: document.querySelectorAll('.hits li').length, signs: (window.__fmMap.getSource('fm-signs')?.serialize().data.features ?? []).map((f) => f.properties.key).sort().join() }));
 const comes = async (right) => { let s; for (let i = 0; i < 75; i++) { s = await sight(); if (right(s)) break; await sleep(200); } return [right(s), JSON.stringify(s)]; };
 await looked.fill('Lager 1');
 await edited({ t: 'gebiet', gebiet: lager }, { t: 'map-pin', gebiet: 'lager', base_rev: 1, map: { pins: [{ cell: PIECE.cell, name: PIECE.name }], engine: 'e2e', houses: 0 } });
@@ -259,9 +260,35 @@ const kept = await mio.page.evaluate(() => Object.keys(localStorage).filter((k) 
 ok(kept.some((o) => Object.values(o.marks ?? {}).some((m) => Object.keys(m).length > 0) || (o.inflight ?? []).length > 0), 'the edit is kept on the phone while offline');
 await sleep(6000);
 ok((await houseState(lea.page, second)) !== 1, 'and has not reached the other device');
+// the search bar says so, and what a tap on it says is true; seen on the narrowest phone and a desktop, light and dark
+const outgoing = mio.page.locator('.outgoing');
+await outgoing.waitFor({ timeout: 15000 });
+ok((await outgoing.locator('.outgoing-count').textContent()) === '1', 'the search bar counts the one edit that waits');
+const size = mio.page.viewportSize();
+for (const width of [360, 1280]) {
+  for (const colorScheme of ['light', 'dark']) {
+    await mio.page.setViewportSize({ width, height: 800 });
+    await mio.page.emulateMedia({ colorScheme });
+    await sleep(700);
+    const breaches = await mio.page.evaluate(audit, '.top');
+    ok(breaches.length === 0, `the sign keeps to the manifest at ${width} px, ${colorScheme} (${breaches.join('; ')})`);
+    if (process.env.SHOTS) await mio.page.screenshot({ path: `${process.env.SHOTS}/ausgang-${width}-${colorScheme}.png` });
+  }
+}
+await mio.page.setViewportSize(size);
+await mio.page.emulateMedia({ colorScheme: 'light' });
+await outgoing.click();
+await mio.page.locator('.snackbar.open', { hasText: '1 Änderung wartet auf diesem Gerät' }).waitFor();
+if (process.env.SHOTS) await mio.page.screenshot({ path: `${process.env.SHOTS}/ausgang-tipp.png` });
+await mio.page.locator('.snackbar.open').getByRole('button', { name: 'Schließen' }).click();
+// (it is there for a moment only: watched from before the network is back)
+const arrives = mio.page.locator('.outgoing.arrived').waitFor({ timeout: 90000 });
 await mio.context.setOffline(false);
 await lea.page.waitForFunction((k) => window.__field.state('houses', k).s === 1, second, { timeout: 90000 });
 ok(true, 'back online, the edit arrives');
+await arrives;
+await outgoing.waitFor({ state: 'detached', timeout: 10000 });
+ok(true, 'the search bar says that the server has it, and then nothing more');
 
 // 4. what a start without network rests on: the service worker holds the page, the app's files and the pieces of map seen
 await mio.page.reload();
@@ -382,7 +409,7 @@ errors.splice(0, errors.length, ...errors.filter((e) => !refusals.includes(e)));
 // template, with no id of the Aktion in it
 // (by the command: he goes on marking, and what a device holds without network is the Gebiet that was open)
 await mio.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).click();
-await mio.page.locator('.search-results').getByRole('button', { name: 'Einstellungen' }).click();
+await mio.page.locator('.hits').getByRole('button', { name: 'Einstellungen' }).click();
 await mio.page.getByRole('button', { name: 'Jetzt abgleichen' }).click();
 await mio.page.waitForTimeout(1500);
 await mio.page.getByRole('button', { name: 'Diagnose' }).click();
@@ -400,7 +427,7 @@ await mio.page.waitForTimeout(300);
 // of all, but not over something begun
 const typeCode = async (page, code) => {
   await page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Beitreten');
-  await page.locator('.search-results .list-item', { hasText: 'Beitreten' }).first().click();
+  await page.locator('.hits .list-item', { hasText: 'Beitreten' }).first().click();
   await page.getByLabel('Einladungscode').fill(code);
   if (process.env.SHOTS) await page.waitForTimeout(500); // the page has come in
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/join-page-${page.viewportSize().width}.png` });
@@ -415,14 +442,14 @@ await typeCode(lea.page, await codeFor({ kind: 'aktion', org, aktion: autumn.id 
 const inAutumn = await lea.page.waitForFunction(() => !document.querySelector('.start, .join-card') && !!document.querySelector('.top .searchbar'), null, { timeout: 10000 }).then(() => true, () => false);
 await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Nordstadt');
 await lea.page.waitForTimeout(500);
-ok(inAutumn && !(await lea.page.locator('.search-results .list-item', { hasText: 'Nordstadt' }).count()) && !(await lea.page.locator('.snackbar.open').count()), 'a code for another Aktion leads right into it');
+ok(inAutumn && !(await lea.page.locator('.hits .list-item', { hasText: 'Nordstadt' }).count()) && !(await lea.page.locator('.snackbar.open').count()), 'a code for another Aktion leads right into it');
 ok(!(await lea.page.locator('.note.open').count()), 'and what was said in the one before is not said again');
 await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Aktion verlassen');
-await lea.page.locator('.search-results .list-item', { hasText: 'Aktion verlassen' }).first().click();
+await lea.page.locator('.hits .list-item', { hasText: 'Aktion verlassen' }).first().click();
 await lea.page.locator('.start .list-item:has-text("Frühjahr")').click();
 await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).waitFor();
 await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).fill('Neues Gebiet');
-await lea.page.locator('.search-results .list-item', { hasText: 'Neues Gebiet' }).first().click();
+await lea.page.locator('.hits .list-item', { hasText: 'Neues Gebiet' }).first().click();
 await lea.page.mouse.click(900, 400);
 await typeCode(lea.page, await codeFor({ kind: 'organisation', org }));
 const heldUp = lea.page.locator('.snackbar.open', { hasText: 'Eine Einladung wartet' });
@@ -440,21 +467,37 @@ ok(await lea.page.locator('.start .list-item:has-text("Frühjahr")').waitFor({ t
 await lea.page.locator('.start .list-item:has-text("Frühjahr")').click();
 await lea.page.getByRole('searchbox', { name: 'Suchen oder Befehl' }).waitFor();
 
-// renaming the Aktion, from the settings (FEATURES.md P3), and back
+// renaming the Aktion, on its page (FEATURES.md P3), and back
 const renameTo = async (name) => {
   await lea.page.getByRole('button', { name: 'Einstellungen' }).first().click();
-  await lea.page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Aktion"]').getByRole('button').click();
-  await lea.page.locator('.dialog.open input').fill(name);
-  await lea.page.locator('.dialog.open').getByRole('button', { name: 'Speichern' }).click();
-  await sleep(800);
-  const shown = await lea.page.locator(':is(.sheet.open, .shell ~ .page) ul[aria-label="Aktion"] .list-support').textContent();
+  await lea.page.getByRole('button', { name: 'Aktion', exact: true }).click();
+  await lea.page.locator('.sheet.open').getByLabel('Name').fill(name);
+  await lea.page.locator('.sheet.open').getByRole('button', { name: 'Speichern', exact: true }).click();
+  // saved: nothing is left to save
+  await lea.page.locator('.sheet.open').getByRole('button', { name: 'Speichern', exact: true }).waitFor({ state: 'detached', timeout: 8000 });
+  await lea.page.locator('.sheet.open').getByRole('button', { name: 'Zurück' }).click();
+  const account = lea.page.getByRole('region', { name: 'Konto' });
+  // the name the person signed in with (the device itself knows only an id)
+  assert.equal(await account.locator('.list-headline').first().textContent(), 'Lea');
+  const shown = await account.locator('.list-support').textContent();
   await lea.page.keyboard.press('Escape');
-  return shown;
+  return shown.split(' · ')[1];
 };
-ok(await renameTo('Frühling') === 'Frühling', 'the Aktion is renamed in the settings');
+ok(await renameTo('Frühling') === 'Frühling', 'the Aktion is renamed, and the settings say so');
 const listed = (await call('GET', '/v6/aktionen', { cookie: owner })).json.aktionen.find((a) => a.id === aktion)?.name;
 ok(listed === 'Frühling', `and the directory has the new name (${listed})`);
 await renameTo('Frühjahr');
+// a task planned on that page reaches the server, and the other task goes on
+await lea.page.getByRole('button', { name: 'Einstellungen' }).first().click();
+ok(await lea.page.getByRole('switch', { name: 'Straßenkarte' }).count() === 1, 'the street map can be switched in a real Aktion');
+await lea.page.getByRole('button', { name: 'Aktion', exact: true }).click();
+await lea.page.getByRole('radiogroup', { name: 'Einsammeln' }).getByRole('radio', { name: 'Geplant' }).click();
+await lea.page.locator('.sheet.open').getByRole('button', { name: 'Speichern', exact: true }).click();
+const frame = async () => (await call('GET', `/v6/aktionen/${aktion}/snapshot`, { cookie: owner })).json.world.rahmen;
+await until('the task at the server', async () => (await frame())?.einsammeln.stand === 'geplant');
+ok((await frame()).verteilen.stand === 'laeuft', 'a task is planned, the other goes on');
+await lea.page.keyboard.press('Escape');
+await lea.page.keyboard.press('Escape');
 
 // an invitation renamed from the team list (FEATURES.md P5): the directory keeps the new name
 const named = await call('POST', '/v6/invites', { body: { role: 'viewer', scope: { kind: 'gruppe', org, aktion, gruppe: 'nord' }, label: 'Flur' }, cookie: owner });
@@ -671,7 +714,7 @@ const cdp = await lea.context.newCDPSession(lea.page);
 await cdp.send('WebAuthn.enable');
 await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
 await lea.page.getByRole('button', { name: 'Konto und Einstellungen' }).click();
-await lea.page.getByText('Passkey für dieses Gerät anlegen').click();
+await lea.page.getByRole('button', { name: 'Passkey anlegen' }).click();
 await lea.page.waitForFunction(() => document.querySelector('.note.open, .bench-flash.quiet')?.textContent.includes('Passkey angelegt'), null, { timeout: 15000 });
 ok(true, 'a passkey is added');
 await lea.page.getByText('Andere Aktion wählen').click();

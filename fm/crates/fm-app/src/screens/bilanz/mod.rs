@@ -2,11 +2,13 @@
 //! come from `fm-bilanz`, their words from `model/bilanz.rs`. No view here says who did how much.
 mod auswertung;
 mod fortschritt;
+mod karte;
 mod tage;
 mod zeitleiste;
 
 pub use auswertung::Auswertung;
 pub use fortschritt::Fortschritt;
+pub use karte::VerlaufKarte;
 pub use zeitleiste::{hold, Zeitleiste};
 
 use crate::{model::bilanz::Moment, text::t, ui::*};

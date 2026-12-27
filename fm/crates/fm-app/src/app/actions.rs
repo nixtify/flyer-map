@@ -107,7 +107,9 @@ pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle:
     let paint = ui.paint.get_untracked();
     let started = crate::diag::now();
     let blatt = BlattId::own(gebiet);
-    let Some(change) = core.peek(|i| tools::change(gebiet, keys, paint, toggle, |k| i.device.status(&blatt, k))).flatten() else { return };
+    // (a second tap takes back only what the device can judge: without the marks of the Gebiet, "open" might wipe out what others did)
+    let change = |i: &crate::core::Inner| tools::change(gebiet, keys, paint, toggle && i.device.holds_sheet(&blatt), |k| i.device.known_status(&blatt, k));
+    let Some(change) = core.peek(change).flatten() else { return };
     if toggle {
         crate::map::measure::tap_marks();
     }
@@ -120,12 +122,14 @@ pub(crate) fn apply(core: Core, ui: Ui, gebiet: &GebietId, keys: &[Key], toggle:
     fm_diag::breadcrumb(&format!("mark.{tool}"), Some(change.keys.len() as i64));
     match marked {
         Ok(()) => {
-            ui.undo.update(|u| {
-                u.push(change.undo);
-                if u.len() > 50 {
-                    u.remove(0);
-                }
-            });
+            if !change.undo.before.is_empty() {
+                ui.undo.update(|u| {
+                    u.push(change.undo);
+                    if u.len() > 50 {
+                        u.remove(0);
+                    }
+                });
+            }
             // more than one house: the count rises over the bar (one house is told by its colour on the map)
             let houses = change.keys.iter().filter(|k| k.kind() == Some(fm_domain::EntityKind::House)).count();
             if houses > 1 {
@@ -160,7 +164,6 @@ pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
     // an open search, menu or card or an unfolded bar folds back first; the tap that does it marks nothing
     if ui.searching.get_untracked() {
         ui.searching.set(false);
-        ui.search.set(String::new());
         return;
     }
     if ui.menu.get_untracked() {
@@ -181,7 +184,7 @@ pub fn tap(core: Core, ui: Ui, at: LngLat, m_per_px: f64) {
     let reach = tools::TAP_REACH_PX * m_per_px;
     if let Some(gebiet) = ui.working.get_untracked() {
         if let Some(ground) = core.ground(&gebiet) {
-            let tool = ui.tool.get_untracked();
+            let tool = untrack(|| ui.hand());
             // Strecke only cares for streets: a tap close to one takes the street, not a house beside it (as in v5)
             let street_first = (tool == Tool::Walk).then(|| ground.index.street_at(at, tools::STREET_FIRST_PX * m_per_px)).flatten().map(Hit::Street);
             let hit = street_first.unwrap_or_else(|| tools::hit(&ground.index, &ground.field, at, reach));
@@ -281,7 +284,7 @@ pub fn stroke_keys(core: Core, ui: Ui, line: &[LngLat], m_per_px: f64) -> Vec<Ke
 /// A stroke of a finger, ended: what it takes is set.
 pub fn stroke(core: Core, ui: Ui, line: Vec<LngLat>, m_per_px: f64) {
     let Some(gebiet) = ui.working.get_untracked() else { return };
-    if !matches!(ui.tool.get_untracked(), Tool::Brush | Tool::Lasso) {
+    if !matches!(untrack(|| ui.hand()), Tool::Brush | Tool::Lasso) {
         return;
     }
     let keys = stroke_keys(core, ui, &line, m_per_px);
@@ -294,8 +297,9 @@ pub fn stroke(core: Core, ui: Ui, line: Vec<LngLat>, m_per_px: f64) {
 
 /// Set one house from its sheet.
 pub fn set_house(core: Core, ui: Ui, gebiet: &GebietId, key: &Key, status: Status) {
-    let now = core.peek(|i| i.device.status(&BlattId::own(gebiet), key)).unwrap_or(Status::Open);
-    let status = if now == status { Status::Open } else { status };
+    let blatt = BlattId::own(gebiet);
+    let again = core.peek(|i| i.device.holds_sheet(&blatt) && i.device.status(&blatt, key) == status).unwrap_or(false);
+    let status = if again { Status::Open } else { status };
     let before = ui.paint.get_untracked();
     ui.paint.set(status);
     apply(core, ui, gebiet, std::slice::from_ref(key), false);

@@ -35,10 +35,6 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
         let open = move || ui.show(Place::Join);
         can_join(core).then(|| Act::new(IconName::Enter, t().beitreten_titel(), open)).into_iter().collect::<Vec<_>>()
     });
-    let back = move || {
-        ui.filter.set(String::new());
-        ui.studio.set(false);
-    };
     let field = move || {
         view! {
             <input
@@ -51,7 +47,7 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
                     if e.key() == "Escape" {
                         // the first Escape empties the field, the next one goes back to the map
                         if ui.filter.with_untracked(String::is_empty) && phone.get_untracked() {
-                            back();
+                            ui.close_list();
                         } else {
                             ui.filter.set(String::new());
                         }
@@ -80,12 +76,12 @@ pub fn Section(core: Core, ui: Ui) -> impl IntoView {
     };
     move || {
         if phone.get() {
-            view! { <Page title=title on_back=move |()| back()>{filter()} {list}</Page> }.into_any()
+            view! { <Page title=title on_back=move |()| ui.close_list()>{filter()} {list}</Page> }.into_any()
         } else {
             view! {
                 <header class="section-head">
                     <h2 class="headline grow">{move || title.get()}</h2>
-                    <IconButton icon=IconName::Close label=t().gebiete_liste_schliessen() on_click=move |()| back() />
+                    <IconButton icon=IconName::Close label=t().gebiete_liste_schliessen() on_click=move |()| ui.close_list() />
                 </header>
                 {filter()}
                 <div class="studio-body">{list}</div>

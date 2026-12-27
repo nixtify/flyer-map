@@ -141,8 +141,8 @@ for (const key of 'ferweg 12') {
   await page.waitForTimeout(1200);
   keys.push(((await metrics()).ScriptDuration - a.ScriptDuration) * 1000);
 }
-const results = await page.locator('.search-results li').allTextContents();
-assert.ok(results.length === 8 && results.every((r) => r.startsWith('Uferweg 12')), `the address is found in every part of the city (${results.join(', ')})`);
+const results = await page.locator('.hits li').allTextContents();
+assert.ok(results.length === 5 && results.every((r) => r.startsWith('Uferweg 12')), `the address is found in every part of the city (${results.join(', ')})`);
 const key = { ms: +median(keys).toFixed(0), worst: +Math.max(...keys).toFixed(0) };
 console.log(`a key in the search over all addresses: scripts ${key.ms} ms (worst ${key.worst} ms)`);
 

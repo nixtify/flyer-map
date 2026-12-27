@@ -35,6 +35,13 @@ button.list-text { text-align: start; }
 .list-item[aria-selected="true"] .list-support, .list-item[aria-current="true"] .list-support { color: inherit; opacity: 0.8; }
 .list-trail { flex: none; display: flex; align-items: center; gap: 0.5rem; color: var(--on-surface-variant); font: var(--type-label-l); }
 .list-heading { font: var(--type-label-l); color: var(--on-surface-variant); padding: 1rem 1rem 0.5rem; }
+/* a part of a page: the heading near what it names, far from what was before (manifest §5.1) */
+.block { display: flex; flex-direction: column; gap: 0.5rem; }
+.stack > * + .block { margin-block-start: 1rem; }
+.block > h3 { padding-inline: 0.25rem; font: var(--type-label-l); color: var(--on-surface-variant); }
+/* (the ring of the chosen one reaches out of its circle) */
+.block > .accents { margin-block: 0.25rem; }
+.block > .label { padding-inline: 0.25rem; margin-block-start: 0.25rem; }
 
 .divider { height: 1px; border: 0; margin: 0; background: var(--outline-variant); }
 
@@ -57,5 +64,6 @@ button.list-text { text-align: start; }
 .badge.primary { background: var(--primary); color: var(--on-primary); }
 .avatar { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 50%; background: var(--tertiary-container); color: var(--on-tertiary-container); font: var(--type-title-s); }
 .btn > .badge.corner { position: absolute; top: 0.25rem; inset-inline-end: 0.25rem; }
-.list.full .list-support { white-space: normal; }
-.list.full .list-item { align-items: flex-start; padding-block: 0.75rem; }
+/* where a word too few would hide what follows from a tap, the words take as many lines as they need */
+.list.full :is(.list-headline, .list-support) { white-space: normal; overflow-wrap: anywhere; }
+.list.full .list-item { padding-block: 0.75rem; }

@@ -75,6 +75,7 @@ fn the_feed_puts_what_is_open_first_and_says_what_it_does_not_know() {
         mindestens,
         gemeldet: None,
         laeufe: Vec::new(),
+        zurueck: usize::from(i == 2),
         unterwegs: (i == 0).then_some(3),
         teile,
     };
@@ -94,7 +95,7 @@ fn the_feed_puts_what_is_open_first_and_says_what_it_does_not_know() {
         said(&rows.open),
         [
             "alt: Häuser noch nicht ermittelt · Noch kein Lauf (None)",
-            "Ost: mindestens 1.000 von 1.300 Häusern · Noch kein Lauf (Some(76))",
+            "Ost: mindestens 1.000 von 1.300 Häusern · 1 Lauf, zählt nicht mit (Some(76))",
             "Teil: in Ost · Stand nicht bekannt · Noch kein Lauf (None)",
         ]
     );
@@ -130,8 +131,9 @@ fn by_day_the_latest_lauf_comes_first() {
         by: String::new(),
         rev: 1,
     };
-    let (a, b, c) = (lauf("a", &west, 1, 1_041), lauf("b", &ost, 3, 0), lauf("c", &west, 3, 7));
-    let zeile = |gebiet, laeufe| Zeile { gebiet, stand: None, mindestens: false, gemeldet: None, laeufe, unterwegs: None, teile: Vec::new() };
+    let (a, b, mut c) = (lauf("a", &west, 1, 1_041), lauf("b", &ost, 3, 0), lauf("c", &west, 3, 7));
+    c.name = Some("Samstagsrunde".into());
+    let zeile = |gebiet, laeufe| Zeile { gebiet, stand: None, mindestens: false, gemeldet: None, laeufe, zurueck: 0, unterwegs: None, teile: Vec::new() };
     let feed = Feed { gebiete: vec![zeile(&west, vec![&c, &a]), zeile(&ost, vec![&b])], ..Feed::default() };
     assert_eq!(lately(&feed), Some(ost.id.clone()), "the latest Lauf");
     let mut out = feed.clone();
@@ -142,6 +144,7 @@ fn by_day_the_latest_lauf_comes_first() {
     let said: Vec<_> = rows.iter().map(|r| (r.tag.as_str(), r.name.as_str(), r.lauf.as_str(), r.houses)).collect();
     assert_eq!(said, [("Heute", "Ost", "b", 0), ("Heute", "West", "c", 7), ("2.12.", "West", "a", 1_041)]);
     assert!(rows[0].line.starts_with("2 Personen · "), "{}", rows[0].line);
+    assert!(rows[1].line.starts_with("Samstagsrunde · 2 Personen · "), "its name in front: {}", rows[1].line);
 }
 
 #[test]
@@ -184,6 +187,17 @@ fn the_timeline_says_what_is_no_ordinary_lauf() {
         ]
     );
     assert!(said(at(3))[1].starts_with("Läuft seit 09:05"), "today needs no day");
+}
+
+#[test]
+fn the_bar_and_the_points_have_the_same_colours() {
+    let v = Verlauf {
+        eintraege: vec![eintrag("a", 0, 10, 10, 0), eintrag("b", 1, 0, 0, 0), eintrag("c", 2, 20, 20, 0)],
+        uebrige: Anteil { done: 5, nope: 0, percent: 5 },
+        ..Verlauf::default()
+    };
+    assert_eq!(teile(&v), [(10, 1), (20, 3), (5, NEUTRAL)], "one that settled nothing has no part");
+    assert_eq!(punkte(&v, true, at(3), at).iter().map(|p| p.farbe).collect::<Vec<_>>(), [3, 2, 1, NEUTRAL]);
 }
 
 #[test]

@@ -4,6 +4,7 @@ mod basemap;
 pub mod bridge;
 mod city;
 mod ink;
+mod laeufe;
 pub mod layers;
 pub mod measure;
 mod paint;

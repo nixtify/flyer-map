@@ -30,7 +30,7 @@ fn a_mark_shows_at_once_goes_out_with_the_beat_and_stays_shown_until_it_is_confi
         matches!(rig.sent.last(), Some(ClientMsg::Commands { commands }) if matches!(&commands[..], [c] if matches!(&c.body, Body::Marks { marks, .. } if marks.len() == 2))),
         "two keys, the newest edit of each"
     );
-    assert_eq!((rig.status("a1", 1), rig.device.waiting()), (Status::Later, 1), "sent, not yet answered: still shown, still waiting");
+    assert_eq!((rig.status("a1", 1), rig.device.waiting()), (Status::Later, 2), "sent as one, not yet answered: still shown, both still waiting");
     rig.beat();
     assert_eq!((rig.status("a1", 1), rig.device.waiting(), rig.stored("a1", 1)), (Status::Later, 0, Some(Status::Later)));
     assert!(rig.device.outbox().settling.is_empty() && rig.device.cursor() == rig.server.head());

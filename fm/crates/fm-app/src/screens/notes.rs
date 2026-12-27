@@ -55,9 +55,9 @@ fn place_of(core: Core, g: &GebietId, key: &Key) -> String {
 #[component]
 pub fn NotesSheet(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     // the marks and notes of the Gebiet while the window is open
-    core.open(&gebiet);
-    let held = gebiet.clone();
-    on_cleanup(move || core.close(&held));
+    let held = BlattId::own(&gebiet);
+    core.open_page(&held);
+    on_cleanup(move || core.close_page(&held));
     let g = StoredValue::new(gebiet);
     let kind = RwSignal::new(String::new());
     let text = RwSignal::new(String::new());

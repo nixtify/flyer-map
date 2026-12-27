@@ -71,9 +71,9 @@ fn all_done(core: Core, ui: Ui, g: &GebietId) {
 #[component]
 pub fn Abholen(core: Core, ui: Ui, gebiet: GebietId) -> impl IntoView {
     // the marks of the part while its sheet is open (how far it is, and "Gebiet erledigt" sets what is still open)
-    core.open(&gebiet);
-    let held = gebiet.clone();
-    on_cleanup(move || core.close(&held));
+    let held = BlattId::own(&gebiet);
+    core.open_page(&held);
+    on_cleanup(move || core.close_page(&held));
     let g = StoredValue::new(gebiet);
     let facts = Memo::new(move |_| {
         core.rev.track();

@@ -4,10 +4,26 @@ suche-feld = Suchen oder Befehl
 suche-feld-kurz = Suchen
 suche-schliessen = Suche schließen
 suche-adressen-fehlen = Nichts gefunden. Aus manchen Gebieten fehlen hier die Adressen.
+suche-oeffnen = Suche öffnen
+suche-leeren = Leeren
+suche-treffer = Treffer
+suche-zuletzt = Zuletzt geöffnet
+suche-gruppen = Gruppen
+suche-personen = Personen
+suche-adressen = Adressen
+suche-befehle = Befehle
+# $n (Number) - wie viele Gebiete die Gruppe hat
+suche-gruppe-mit = { $n ->
+    [one] Gruppe · { $n } Gebiet
+   *[other] Gruppe · { $n } Gebiete
+}
 suche-person = Person
+suche-lauf-starten-auch = losgehen beginnen verteilen
 suche-neues-gebiet = Neues Gebiet zeichnen
 suche-neues-gebiet-auch = anlegen erstellen umriss
 suche-gebiete-auch = liste übersicht studio verwalten
+suche-laeufe-auch = unterwegs verlauf
+suche-team-auch = personen leute gruppe
 suche-einladen-auch = leute einladung code zugang personen
 suche-beitreten-auch = code qr scannen link lauf mitmachen
 suche-einstellungen-auch = vibration design

@@ -14,6 +14,8 @@
   --inverse-surface: #2b3230; --inverse-on-surface: #ecf2ef; --inverse-primary: #84d6bd; --scrim: rgb(0 0 0 / 40%);
   /* what the map means: done, later, not deliverable. Fixed meanings, so they do not follow the seed colour. */
   --done: #2a7d3b; --on-done: #ffffff; --done-container: #c5f0cb; --on-done-container: #0b4a1b;
+  /* the Läufe of a Gebiet, apart from each other also for the colour-blind (the same in src/map/layers.rs); 0: no Lauf, or one of long ago */
+  --lauf-0: #4a5551; --lauf-1: #1244d0; --lauf-2: #b77114; --lauf-3: #2b8fb4; --lauf-4: #ed3b87; --lauf-5: #a361fb; --lauf-6: #881f92;
   --later: #8a6100; --on-later: #ffffff; --later-container: #ffe2a3; --on-later-container: #5c4000;
   --nope: #b3261e; --on-nope: #ffffff; --nope-container: #ffdad6; --on-nope-container: #8c1d18;
   --shadow-color: 30 50 45;
@@ -75,6 +77,8 @@
   --inverse-surface: #dee4e1; --inverse-on-surface: #2b3230; --inverse-primary: #006b56; --scrim: rgb(0 0 0 / 55%);
   --done: #8bd896; --on-done: #00390f; --done-container: #0b5220; --on-done-container: #c5f0cb;
   --later: #f1c04c; --on-later: #402d00; --later-container: #5c4200; --on-later-container: #ffe2a3;
+  /* the Läufe of a Gebiet, apart from each other also for the colour-blind (the same in src/map/layers.rs); 0: no Lauf, or one of long ago */
+  --lauf-0: #c3cdc8; --lauf-1: #285fec; --lauf-2: #a9531e; --lauf-3: #3babc5; --lauf-4: #f95e7c; --lauf-5: #af7afe; --lauf-6: #c02ca7;
   --nope: #ffb4ab; --on-nope: #690005; --nope-container: #8c1d18; --on-nope-container: #ffdad6;
   --shadow-color: 0 0 0;
   --elev-1: 0 1px 2px rgb(0 0 0 / 45%), 0 1px 3px 1px rgb(0 0 0 / 22%);
@@ -100,3 +104,21 @@
   --inverse-primary: hsl(var(--ah) 80% 30%);
   --secondary-container: hsl(var(--ah) 25% 26%); --on-secondary-container: hsl(var(--ah) 35% 88%);
 }
+
+/* black instead of dark grey (settings, "OLED-Schwarz"): the page itself is off, what lies on it keeps its steps */
+:root[data-theme="dark"][data-black] {
+  --surface: #000000; --surface-dim: #000000; --surface-bright: #2a302e;
+  --surface-lowest: #000000; --surface-low: #0a0e0d; --surface-container: #101514; --surface-high: #181d1b; --surface-highest: #212725;
+}
+
+/* more contrast (settings, or what the device asks for): words, symbols and lines step away from their ground, the grounds stay */
+:root[data-contrast]:not([data-theme="dark"]) {
+  --primary: #003a2d; --on-primary-container: #002018; --on-secondary-container: #0b1f19; --on-tertiary-container: #261900;
+  --error: #8c0009; --on-error-container: #410002; --on-surface: #000000; --on-surface-variant: #1f2825; --outline: #3f4945; --outline-variant: #6f7975;
+}
+:root[data-theme="dark"][data-contrast] {
+  --primary: #b6ffe8; --on-primary-container: #dcfff3; --on-secondary-container: #f0fff9; --on-tertiary-container: #fff4e2;
+  --error: #ffdad6; --on-error-container: #fff5f4; --on-surface: #ffffff; --on-surface-variant: #e6efeb; --outline: #bfc9c4; --outline-variant: #89938f;
+}
+:root[data-contrast][data-accent]:not([data-theme="dark"]) { --primary: hsl(var(--ah) 90% 19%); --on-primary-container: hsl(var(--ah) 90% 9%); --on-secondary-container: hsl(var(--ah) 50% 9%); }
+:root[data-theme="dark"][data-contrast][data-accent] { --primary: hsl(var(--ah) 90% 86%); --on-primary-container: hsl(var(--ah) 90% 95%); --on-secondary-container: hsl(var(--ah) 60% 96%); }

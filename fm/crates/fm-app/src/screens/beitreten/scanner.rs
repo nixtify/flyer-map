@@ -3,7 +3,7 @@
 use crate::{
     core::scan,
     platform::{
-        back::Step,
+        back::closes,
         camera::{Camera, Refused},
         vibration,
     },
@@ -87,8 +87,10 @@ pub fn Scanner(#[prop(into)] on_code: Callback<String>, #[prop(into)] on_type: C
     let eye = RwSignal::new(Eye::Opening);
     let camera = StoredValue::new_local(None::<Camera>);
     // a dialog of the browser: what lies behind it can be neither tapped nor reached, and closing it gives the focus back
+    let open = RwSignal::new(true);
     let close = move || {
         camera.try_set_value(None);
+        open.try_set(false);
         if let Some(window) = dialog.get_untracked() {
             window.close();
         }
@@ -119,7 +121,7 @@ pub fn Scanner(#[prop(into)] on_code: Callback<String>, #[prop(into)] on_type: C
             }
         });
     });
-    let _step = StoredValue::new_local(Step::new(close));
+    closes(Signal::derive(move || usize::from(open.get())), close);
     let hidden = window_event_listener_untyped("visibilitychange", move |_| {
         if document().hidden() {
             close();

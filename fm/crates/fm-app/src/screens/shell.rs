@@ -7,9 +7,10 @@ use super::{
         JoinPage,
     },
     bench::{Bench, DrawBench},
-    bilanz::{Auswertung, Fortschritt, Zeitleiste},
+    bilanz::{Auswertung, Fortschritt, VerlaufKarte, Zeitleiste},
     controls::Rail,
     credit::Credit,
+    einstellungen::Settings,
     forms::{SaveDrawing, StartLauf},
     gebiet::GebietSheet,
     help::Help,
@@ -18,16 +19,15 @@ use super::{
     lauf_pflege::{LaufEdit, LaufRemove},
     marker::Marker,
     nav::NavRail,
-    settings::Settings,
     studio::Section,
     topbar::TopBar,
 };
 use crate::{
     app::{
         actions,
-        state::{Camera, Form, Place, Tool, Ui},
+        state::{Form, Place, Tool, Ui},
     },
-    core::{snack_of, Core, Heard},
+    core::Core,
     map::MapView,
     model::uhr,
     platform::focus::{arrive, focus_back, Spot},
@@ -61,6 +61,7 @@ fn title(core: Core, place: &Place) -> String {
             .flatten()
             .unwrap_or_else(|| t().navigation_lauf()),
         Place::Settings => t().navigation_einstellungen(),
+        Place::Aktion => t().navigation_aktion(),
         Place::Help => t().navigation_hilfe(),
         Place::Install => t().installieren_titel(),
         Place::Diagnose => t().navigation_diagnose(),
@@ -77,7 +78,7 @@ fn title(core: Core, place: &Place) -> String {
         Place::Join => t().beitreten_titel(),
         Place::SaveDrawing => t().navigation_neues_gebiet(),
         Place::Fortschritt => t().bilanz_fortschritt(),
-        Place::Verlauf(blatt) => {
+        Place::Verlauf(blatt) | Place::VerlaufKarte(blatt) => {
             core.read(|i| i.device.world().gebiet(&blatt.gebiet).map(|g| g.name.clone())).flatten().unwrap_or_else(|| t().bilanz_verlauf())
         }
         Place::Auswertung => t().bilanz_auswertung(),
@@ -93,6 +94,7 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::LaufRemove(l) => view! { <LaufRemove core=core ui=ui lauf=l /> }.into_any(),
         Place::House(g, k) => view! { <HouseSheet core=core ui=ui gebiet=g key=k /> }.into_any(),
         Place::Settings => view! { <Settings core=core ui=ui /> }.into_any(),
+        Place::Aktion => view! { <crate::screens::aktion::AktionSheet core=core ui=ui /> }.into_any(),
         Place::Help => view! { <Help core=core ui=ui /> }.into_any(),
         Place::Install => view! { <Install /> }.into_any(),
         Place::Diagnose => view! { <crate::screens::diag::Diagnose core=core ui=ui /> }.into_any(),
@@ -112,6 +114,7 @@ fn body(core: Core, ui: Ui, place: Place) -> AnyView {
         Place::StartLauf(g) => view! { <StartLauf core=core ui=ui gebiet=g /> }.into_any(),
         Place::Fortschritt => view! { <Fortschritt core=core ui=ui /> }.into_any(),
         Place::Verlauf(blatt) => view! { <Zeitleiste core=core ui=ui blatt=blatt /> }.into_any(),
+        Place::VerlaufKarte(blatt) => view! { <VerlaufKarte core=core ui=ui blatt=blatt /> }.into_any(),
         Place::Auswertung => view! { <Auswertung core=core /> }.into_any(),
     }
 }
@@ -121,15 +124,16 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     // a new outline of a Gebiet ends with the drawing (P4)
     crate::app::reshape::watch(ui);
     crate::app::inviting::watch(ui);
+    crate::app::way_back::watch(core, ui);
     // the screen stays on while marking, as long as that is wanted (P1, as v5)
     Effect::new(move |_| crate::platform::keep_awake(ui.awake.get() && ui.working.with(Option::is_some)));
-    // diagnose mode (`?diag=1` or kept on): the readout on the map, and with `?diag=1` the panel once at the start (as v5)
+    // diagnose mode (`?diag=1` or kept on): the readout on the map
     let diag_mode = crate::diag::mode();
-    if web_sys::window().and_then(|w| w.location().search().ok()).is_some_and(|s| s.contains("diag=1")) {
-        ui.show(Place::Diagnose);
-    }
+    crate::app::entry::watch(core, ui);
     crate::screens::meldung::asked_for(core, ui);
     // the device's clock: it sends on its beat, and the try-out server stores on its own
+    let look = crate::screens::ausgang::watch(core, ui);
+    look();
     let pulse = set_interval_with_handle(
         move || {
             core.pulse();
@@ -137,6 +141,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             if ui.second.get_untracked() != second {
                 ui.second.set(second);
             }
+            look();
         },
         std::time::Duration::from_millis(250),
     )
@@ -144,35 +149,6 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     on_cleanup(move || {
         if let Some(h) = pulse {
             h.clear();
-        }
-    });
-    Effect::new(move |_| {
-        if let Some((_, heard)) = core.heard.get() {
-            // what went well is said quietly; a message is for what went wrong (FEATURES.md U9)
-            match heard {
-                Heard::Done(text) => ui.note(text),
-                other => {
-                    if other == Heard::Update {
-                        crate::platform::worker::look();
-                    }
-                    ui.snack.set(Some(snack_of(&other)))
-                }
-            }
-        }
-    });
-    // the first time the world is there: show all of it
-    let shown = StoredValue::new(false);
-    Effect::new(move |_| {
-        if shown.get_value() {
-            return;
-        }
-        let rings: Vec<[f64; 2]> =
-            core.read(|i| i.device.world().gebiete.values().filter(|h| !h.deleted).flat_map(|h| h.value.ring.clone()).collect()).unwrap_or_default();
-        let b = fm_field::geo::Bounds::of(&rings);
-        if !b.is_empty() {
-            shown.set_value(true);
-            ui.camera.set(Some(Camera::Fit([b.min[0], b.min[1], b.max[0], b.max[1]])));
-            crate::app::actions::back_out(core, ui);
         }
     });
     // the keys of a desktop: Escape closes what is on top (and lets a Strecke go), Enter sets a Strecke; while working, 1 2 3 choose the status, A T W S L the tool, Ctrl+Z goes back
@@ -189,11 +165,10 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             }
             if ui.searching.get_untracked() {
                 ui.searching.set(false);
-                ui.search.set(String::new());
             } else if ui.menu.get_untracked() {
                 ui.menu.set(false);
             } else if ui.choosing.get_untracked() {
-                ui.choosing.set(false);
+                ui.back_in_card();
             } else if ui.picker.with_untracked(Option::is_some) {
                 ui.pick(None);
             } else if ui.walk.with_untracked(|w| !w.is_empty()) && ui.place.with_untracked(Option::is_none) {
@@ -201,7 +176,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             } else if ui.drawing.with_untracked(Option::is_some) && ui.place.with_untracked(Option::is_none) {
                 ui.drawing.set(None);
             } else if ui.place.with_untracked(Option::is_none) && ui.studio.get_untracked() && ui.form.get_untracked() == Form::Phone {
-                ui.studio.set(false);
+                ui.close_list();
             } else if ui.bare.get_untracked() && ui.place.with_untracked(Option::is_none) {
                 ui.bare.set(false);
             } else {
@@ -272,8 +247,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         }
     });
     let sheet_was = StoredValue::new(false);
-    // on a phone a list is a page over the map
-    let listed = Memo::new(move |_| phone.get() && ui.studio.get() && !ui.busy());
+    let listed = Memo::new(move |_| ui.listed());
     // where the keyboard was before a place opened: there it goes on when the place is gone
     let came_from = StoredValue::new_local(None);
     // and where it was on the map: there it goes on when a list is gone too
@@ -282,6 +256,10 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
     let remember = move |e: leptos::ev::FocusEvent| came_from.set_value(spot(e));
     let remember_on_map = move |e: leptos::ev::FocusEvent| {
         let spot = spot(e);
+        // (not the search: it is on the way to somewhere, and closed it leads back to where one was before)
+        if spot.as_ref().is_some_and(Spot::in_the_search) {
+            return;
+        }
         on_map.set_value(spot.clone());
         came_from.set_value(spot);
     };
@@ -300,13 +278,13 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
         open
     });
     Effect::new(move |was: Option<bool>| {
-        let listed = listed.get();
-        if was == Some(true) && !listed && !ui.covered() {
+        let away = listed.get() || ui.searching.get();
+        if was == Some(true) && !away && !ui.covered() {
             if let Some(spot) = on_map.get_value() {
                 focus_back(spot);
             }
         }
-        listed
+        away
     });
     view! {
         <div
@@ -320,13 +298,14 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             class:working=move || ui.working.with(Option::is_some)
             class:left-hand=move || ui.left_hand.get()
             class:bare=move || ui.bare.get()
+            class:unter-verlauf=move || ui.place.with(|p| matches!(p, Some(Place::VerlaufKarte(_))))
             inert=move || ui.covered() || listed.get() && !open.get()
             on:focusin=remember_on_map
             class:moving=move || ui.gesture.get() && ui.working.with(Option::is_none)
         >
             <MapView core=core ui=ui on_tap=on_tap on_stroke=on_stroke />
             <Show when=move || !phone.get()>
-                <NavRail ui=ui />
+                <NavRail core=core ui=ui />
                 <Show when=move || ui.list_shown()>
                     <aside class="panel" aria-label=t().navigation_liste()>
                         <Section core=core ui=ui />
@@ -347,7 +326,7 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
             }}
         </div>
         <Show when=move || listed.get()>
-            // under an open place it waits as it is, scrolled where it was; a house is looked at on the map, so there it steps aside
+            // under an open place it waits as it is, scrolled where it was; for what is looked at on the map it steps aside
             <div class="under" inert=move || open.get() class:aside=move || open.get() && !ui.covered() on:focusin=remember>
                 <Section core=core ui=ui />
             </div>
@@ -366,9 +345,9 @@ pub fn Shell(core: Core, ui: Ui) -> impl IntoView {
                 move || title(core, &place)
             });
             let side = sheet_side.get();
-            // a house is looked at on the map: a sheet leaves it in view. Everything else has the whole screen of a phone
-            sheet_was.set_value(side || matches!(place, Place::House(..)));
-            if !side && !matches!(place, Place::House(..)) {
+            // what is looked at on the map: a sheet leaves it in view. Everything else has the whole screen of a phone
+            sheet_was.set_value(side || place.on_map());
+            if !side && !place.on_map() {
                 return view! { <Page title=heading on_back=move |()| ui.back()>{body(core, ui, place)}</Page> }.into_any();
             }
             let body = body(core, ui, place);

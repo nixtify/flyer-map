@@ -41,6 +41,7 @@ impl Core {
                 device.step_back(remote.stored.clone(), remote.stored.clone(), at);
                 remote.notes().iter().for_each(|(_, note)| device.heed(note));
             }
+            let holds = super::holds::Holds::left(device.base().sheets.keys());
             INNER.with(|i| {
                 *i.borrow_mut() = Some(Inner {
                     server: Server::Remote(Box::new(remote)),
@@ -48,7 +49,7 @@ impl Core {
                     grounds: HashMap::new(),
                     grounding: Default::default(),
                     unusable: HashMap::new(),
-                    holds: Default::default(),
+                    holds,
                     next_beat: at,
                     minute: at / super::MINUTE_MS,
                 })
@@ -124,11 +125,11 @@ impl Core {
     }
 
     pub fn say(self, text: &str) {
-        self.heard.set(Some((now(), Heard::Said(text.to_string()))));
+        self.hear(Heard::Said(text.to_string()));
     }
 
     /// Something went well: said quietly, not as a message (FEATURES.md U9).
     pub fn say_done(self, text: &str) {
-        self.heard.set(Some((now(), Heard::Done(text.to_string()))));
+        self.hear(Heard::Done(text.to_string()));
     }
 }

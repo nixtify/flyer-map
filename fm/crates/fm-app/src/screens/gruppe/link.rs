@@ -110,7 +110,7 @@ pub fn Erneuern(seite: Seite) -> impl IntoView {
     });
     view! {
         <div class="stack">
-            <ul class="list">
+            <ul class="list full">
                 <Row headline=t().gruppe_alter_link() lead=Lead::Icon(IconName::Link) />
                 {seite.may_manage().then(|| view! {
                     <Switch label=t().gruppe_alle_neu() support=Signal::derive(move || t().gruppe_alle_neu_wer(members())) icon=IconName::Users on=rejoin on_change=move |v| rejoin.set(v) />

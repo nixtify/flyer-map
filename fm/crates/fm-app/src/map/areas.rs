@@ -180,7 +180,7 @@ pub fn follow(core: Core, ui: Ui, epoch: RwSignal<u32>, city: Signal<Vec<GebietI
     Effect::new(move |told: Option<Told>| {
         let at = (epoch.get(), drawn.get());
         let on = ui.working.get();
-        let chosen = ui.feeding.with(|f| f.as_ref().and_then(|f| f.gebiet.clone()));
+        let chosen = ui.feeding.with(|f| f.as_ref().and_then(|f| f.gebiet.clone())).or_else(|| ui.laeufe.with(|l| l.as_ref().map(|l| l.blatt.gebiet.clone())));
         let open = Open { seen: city.get().into_iter().chain(on.clone()).collect(), on, chosen };
         let told = told.unwrap_or_default();
         // (no map yet, or it is in use: `epoch` moves when it is there)

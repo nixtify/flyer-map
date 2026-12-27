@@ -3,6 +3,7 @@ use crate::{
     app::{actions, state::Ui},
     core::Core,
     model::words,
+    text::t,
     ui::*,
 };
 use fm_domain::{note::Flag, Action, BlattId, GebietId, Key, NoteId, Notiz, Status};
@@ -13,7 +14,7 @@ use crate::screens::notes::flag_icon;
 #[component]
 pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoView {
     let (g, k) = (BlattId::own(&gebiet), key.clone());
-    let status = Memo::new(move |_| core.read(|i| i.device.status(&g, &k)).unwrap_or(Status::Open));
+    let status = Memo::new(move |_| core.read(|i| i.device.known_status(&g, &k)).flatten());
     let g = gebiet.clone();
     let may = Memo::new(move |_| {
         core.read(|i| (i.device.may(Action::Mark, &g, crate::core::now()), i.device.may(Action::Annotate, &g, crate::core::now()))).unwrap_or((false, false))
@@ -50,7 +51,7 @@ pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoVi
                 icon=icon
                 tone=tone
                 size=Size::M
-                pressed=Signal::derive(move || status.get() == s)
+                pressed=Signal::derive(move || status.get() == Some(s))
                 disabled=Signal::derive(move || !may.get().0)
                 on_click=move |()| set.with_value(|f| f(s))
             />
@@ -58,7 +59,7 @@ pub fn HouseSheet(core: Core, ui: Ui, gebiet: GebietId, key: Key) -> impl IntoVi
     };
     view! {
         <div class="stack">
-            <p class="body muted">{move || format!("Jetzt: {}", words::status(status.get()))}</p>
+            <p class="body muted">{move || status.get().map_or_else(|| t().karte_stand_unbekannt(), |s| format!("Jetzt: {}", words::status(s)))}</p>
             <ButtonGroup label="Status">
                 {big(Status::Completed, "Erledigt", IconName::Check, Tone::Done)}
                 {big(Status::Later, "Später", IconName::Later, Tone::Later)}

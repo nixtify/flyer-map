@@ -1,7 +1,10 @@
 //! Name and colour of a Gruppe (twelve to choose from, or one of one's own), and deleting it, once no Gebiet is left in it.
 use super::{gebiete, Seite};
 use crate::{
-    app::state::{Place, Teil},
+    app::{
+        draft::Draft,
+        state::{Place, Teil},
+    },
     map::layers::{gruppe_color, own_color, OWN_COLORS_FROM},
     text::t,
     ui::*,
@@ -12,7 +15,9 @@ use leptos::prelude::*;
 #[component]
 pub fn Bearbeiten(seite: Seite) -> impl IntoView {
     let held = seite.held;
-    let (name, color) = untrack(|| held.with(|g| g.as_ref().map(|g| (g.name.clone(), g.color)))).unwrap_or_default();
+    let typed = seite.ui.resume(&Place::Gruppe(seite.id.get_value(), Teil::Bearbeiten));
+    let Draft { name, color } =
+        typed.or_else(|| untrack(|| held.with(|g| g.as_ref().map(|g| Draft { name: g.name.clone(), color: g.color })))).unwrap_or_default();
     let (name, color) = (RwSignal::new(name), RwSignal::new(color));
     let may_delete = Memo::new(move |_| {
         let Some(g) = held.get() else { return false };
@@ -27,7 +32,11 @@ pub fn Bearbeiten(seite: Seite) -> impl IntoView {
         }
     };
     let acts = Signal::derive(move || {
-        let delete = || Act::new(IconName::Trash, t().gruppe_loeschen(), move || seite.show(Teil::Loeschen)).danger();
+        let to_delete = move || {
+            let draft = Draft { name: name.get_untracked(), color: color.get_untracked() };
+            seite.ui.show_keeping(Place::Gruppe(seite.id.get_value(), Teil::Loeschen), draft);
+        };
+        let delete = || Act::new(IconName::Trash, t().gruppe_loeschen(), to_delete).danger();
         let save = Act::new(IconName::Check, t().gruppe_speichern(), save).disabled(nameless);
         may_delete.get().then(delete).into_iter().chain([save]).collect::<Vec<_>>()
     });

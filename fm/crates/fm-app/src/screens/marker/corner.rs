@@ -1,8 +1,8 @@
 //! The corner of the map on a phone: where I am, start a Lauf or the clock of the own one, and mark, the main one. In the look of [`Acts`];
 //! its buttons live (the clock counts, the position is followed), so they are drawn here.
-use super::{Aim, Choosing};
+use super::Choosing;
 use crate::{
-    app::state::Place,
+    app::state::{Aim, Place},
     screens::{controls::Here, live},
     text::t,
     ui::*,

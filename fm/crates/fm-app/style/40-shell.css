@@ -48,7 +48,6 @@
 }
 .phone .top { width: calc(100% - 2 * var(--edge) - var(--safe-left) - var(--safe-right)); }
 .top > * { pointer-events: auto; }
-.top .searchbar { padding-inline: 1rem 0.25rem; }
 .avatar-btn { display: grid; place-items: center; flex: none; width: 3rem; height: 3rem; border-radius: 50%; --ink: var(--on-surface); }
 .avatar-btn .avatar { width: 2.25rem; height: 2.25rem; font: var(--type-label); }
 .search-results { border-radius: var(--shape-xl); background: var(--surface-container); box-shadow: var(--elev-3); padding: 0.5rem; max-height: min(60dvh, 30rem); overflow-y: auto; animation: rise var(--move-fast); }
@@ -59,6 +58,11 @@
 .searchbar:has(.stand) input { flex-basis: 4.5rem; }
 .stand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--on-surface-variant); }
 .stand-percent { flex: none; font-variant-numeric: tabular-nums; }
+/* how much of what was done here the server has not confirmed, before it (src/screens/ausgang.rs) */
+.outgoing { display: flex; align-items: center; justify-content: center; gap: 0.25rem; flex: none; min-width: 3rem; height: 3rem; padding-inline: 0.5rem; border-radius: var(--shape-full); --ink: var(--on-surface); color: var(--later); font: var(--type-label-l); animation: outgoing-in var(--move-fast); }
+.outgoing.arrived { color: var(--done); }
+.outgoing-count { font-variant-numeric: tabular-nums; }
+@keyframes outgoing-in { from { opacity: 0; transform: scale(0.8); } }
 .top .searchbar { position: relative; }
 .stand-line { --value: 0; position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
 .stand-line::after {
@@ -139,7 +143,8 @@
 .shell .rail { transition: inset-inline-end var(--move), top var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s; }
 .shell .workbar.idle { transition: inset-inline var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s; }
 .shell.bare .top { opacity: 0; transform: translateY(-1.5rem); visibility: hidden; transition: inset-inline-start var(--move), width var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s linear 200ms; }
-.shell.bare .rail { opacity: 0; transform: translateX(1.5rem); visibility: hidden; transition: inset-inline-end var(--move), top var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s linear 200ms; }
+/* (over the timeline the narrow map belongs to the houses: two fingers move it) */
+.shell.bare .rail, .shell.unter-verlauf .rail { opacity: 0; transform: translateX(1.5rem); visibility: hidden; transition: inset-inline-end var(--move), top var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s linear 200ms; }
 .shell.bare .workbar.idle { opacity: 0; transform: translateY(1.5rem); visibility: hidden; transition: inset-inline var(--move), opacity var(--fade-fast), transform var(--move-fast), visibility 0s linear 200ms; }
 .shell.moving .rail { opacity: 0; transform: translateX(0.75rem); }
 .shell.moving .workbar.idle { opacity: 0; transform: translateY(0.75rem); }
@@ -262,4 +267,6 @@ body:has(:is(.marker, .menu-tiles).open) :is(.snackbar, .note) { bottom: auto; t
 .map-job-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .map-job-name { font: var(--type-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-job-step { font: var(--type-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-job.failed .map-job-step { white-space: normal; }
+/* it stays as long as there is no network: on a phone beside the buttons of the map, not on them */
+.phone .map-job.missing { margin-inline-end: 4rem; }
+.map-job.failed .map-job-step, .map-job.missing :is(.map-job-name, .map-job-step) { white-space: normal; }

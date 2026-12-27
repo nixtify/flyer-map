@@ -1,6 +1,9 @@
 //! What the help says to whom. A question is there for who can do something with its answer: chosen by what the person may do, not by the name of
 //! their role, so that a new role or right needs no change here. Pure, tested without a browser; the words are in `i18n/<language>/hilfe.ftl`.
-use crate::{model::search::strength, text::t};
+use crate::{
+    model::search::{strength, Fit},
+    text::t,
+};
 use fm_rights::Capability;
 
 /// What is known about the person who asks.
@@ -15,6 +18,8 @@ pub struct Reader {
     draws: bool,
     manages: bool,
     invites: bool,
+    /// Leads a Gruppe: names its Läufe, takes them back and deletes them.
+    leads: bool,
     /// Opens a Lauf for people from outside: by a link, which is for who invites people.
     lets_in: bool,
     /// Came by the link of a Lauf: here until it ends.
@@ -38,6 +43,7 @@ impl Reader {
             draws: holds(Capability::DrawArea),
             manages: holds(Capability::ManageAktion),
             invites: holds(Capability::ManagePeople),
+            leads: holds(Capability::ManageGroup),
             lets_in: [Capability::StartRun, Capability::LetIn, Capability::ManagePeople].into_iter().all(&holds),
             guest,
             remote,
@@ -59,6 +65,7 @@ enum For {
     /// Marks with a mouse, and has keys.
     Mouse,
     Runs,
+    Leads,
     LetsIn,
     Guest,
     Collects,
@@ -84,6 +91,7 @@ impl For {
             For::Fingers => who.marks && !who.mouse,
             For::Mouse => who.marks && who.mouse,
             For::Runs => who.runs,
+            For::Leads => who.leads,
             For::LetsIn => who.lets_in,
             For::Guest => who.guest,
             For::Collects => who.collects,
@@ -159,6 +167,7 @@ fn all() -> Vec<Topic> {
         topic!(Runs, Runs, hilfe_lauf_starten, hilfe_lauf_starten_antwort, hilfe_lauf_starten_auch),
         topic!(Runs, LetsIn, hilfe_lauf_gaeste, hilfe_lauf_gaeste_antwort, hilfe_lauf_gaeste_auch),
         topic!(Runs, Runs, hilfe_lauf_beenden, hilfe_lauf_beenden_antwort, hilfe_lauf_beenden_auch),
+        topic!(Runs, Leads, hilfe_lauf_bearbeiten, hilfe_lauf_bearbeiten_antwort, hilfe_lauf_bearbeiten_auch),
         topic!(Runs, Guest, hilfe_gast, hilfe_gast_antwort, hilfe_gast_auch),
         topic!(Collecting, Collects, hilfe_abholen, hilfe_abholen_antwort, hilfe_abholen_auch),
         topic!(Collecting, Collects, hilfe_abholen_fertig, hilfe_abholen_fertig_antwort, hilfe_abholen_fertig_auch),
@@ -173,6 +182,7 @@ fn all() -> Vec<Topic> {
         topic!(Leading, Draws, hilfe_kartendaten, hilfe_kartendaten_antwort, hilfe_kartendaten_auch),
         topic!(Leading, Manages, hilfe_gruppe, hilfe_gruppe_antwort, hilfe_gruppe_auch),
         topic!(Leading, Invites, hilfe_einladen, hilfe_einladen_antwort, hilfe_einladen_auch),
+        topic!(Leading, Invites, hilfe_link_erneuern, hilfe_link_erneuern_antwort, hilfe_link_erneuern_auch),
         topic!(Leading, Invites, hilfe_entziehen, hilfe_entziehen_antwort, hilfe_entziehen_auch),
         topic!(Leading, Invites, hilfe_wer_was, hilfe_wer_was_antwort, hilfe_wer_was_auch),
         topic!(Leading, Led, hilfe_dazuholen, hilfe_dazuholen_antwort, hilfe_dazuholen_auch),
@@ -194,14 +204,14 @@ pub fn fitting(who: &Reader) -> Vec<Topic> {
 /// Those that fit the words, the ones that ask for it before the ones that only mention it. With a slip of the finger only when nothing
 /// has the words as they were typed.
 pub fn found(topics: &[Topic], query: &str) -> Vec<Topic> {
-    let hits = |least: u8| {
-        let asks = move |x: &&Topic| strength(&format!("{} {}", x.question, x.also), query) >= least;
-        let says = move |x: &&Topic| !asks(x) && strength(&format!("{} {} {}", x.question, x.also, x.answer), query) >= least;
+    let hits = |least: Fit| {
+        let asks = move |x: &&Topic| strength(&format!("{} {}", x.question, x.also), query) <= least;
+        let says = move |x: &&Topic| !asks(x) && strength(&format!("{} {} {}", x.question, x.also, x.answer), query) <= least;
         topics.iter().filter(asks).chain(topics.iter().filter(says)).cloned().collect::<Vec<_>>()
     };
-    let exact = hits(2);
+    let exact = hits(Fit::Inside);
     if exact.is_empty() {
-        hits(1)
+        hits(Fit::Slip)
     } else {
         exact
     }
@@ -224,11 +234,12 @@ mod tests {
     #[test]
     fn everybody_gets_the_questions_for_what_they_may_do() {
         let (draw, invite, join) = (t().hilfe_gebiet_anlegen(), t().hilfe_einladen(), t().hilfe_dazuholen());
+        let (edit, renew) = (t().hilfe_lauf_bearbeiten(), t().hilfe_link_erneuern());
         let (mark, run, take, stay) = (t().hilfe_tippen(), t().hilfe_lauf_starten(), t().hilfe_abholen(), t().hilfe_gast());
         let table = [
-            (Role::Admin, vec![&draw, &invite, &mark, &run, &take], vec![&join, &stay]),
-            (Role::Lead, vec![&draw, &invite, &mark, &run], vec![&join, &take, &stay]),
-            (Role::Member, vec![&mark, &run, &join], vec![&draw, &invite, &take, &stay]),
+            (Role::Admin, vec![&draw, &invite, &mark, &run, &take, &edit, &renew], vec![&join, &stay]),
+            (Role::Lead, vec![&draw, &invite, &mark, &run, &edit, &renew], vec![&join, &take, &stay]),
+            (Role::Member, vec![&mark, &run, &join], vec![&draw, &invite, &take, &stay, &edit, &renew]),
             (Role::Helper, vec![&mark, &take, &join], vec![&draw, &invite, &run, &stay]),
             (Role::Viewer, vec![&join], vec![&draw, &invite, &mark, &run, &take, &stay]),
             (Role::Guest, vec![&mark, &stay], vec![&draw, &invite, &run, &take]),
@@ -242,6 +253,13 @@ mod tests {
                 assert!(!asked.contains(q), "{role:?} cannot do anything with {q}");
             }
         }
+    }
+
+    /// The switch „Läufe berichtigen“ lets a Member correct times and people, not name, take back or delete: that button they do not have.
+    #[test]
+    fn a_member_who_corrects_times_is_not_sent_to_a_button_that_is_not_there() {
+        let holds = |c| c == Capability::EditEnded || Role::Member.capabilities_at(1).contains(&c);
+        assert!(!asked(Reader::of(holds, false, false, true, false)).contains(&t().hilfe_lauf_bearbeiten()));
     }
 
     /// (when a Gebiet to collect in is given to their Gruppe: `fm_domain::judge::takes_over`)
@@ -305,7 +323,7 @@ mod tests {
         assert_eq!(found(&topics, "").len(), topics.len());
         assert!(found(&topics, "xylophon").is_empty());
         // the question about it before those that only mention it
-        let run: Vec<bool> = found(&topics, "lauf").iter().map(|x| strength(&format!("{} {}", x.question, x.also), "lauf") >= 2).collect();
+        let run: Vec<bool> = found(&topics, "lauf").iter().map(|x| strength(&format!("{} {}", x.question, x.also), "lauf") <= Fit::Inside).collect();
         assert!(run.len() > 3 && run.contains(&false) && run.is_sorted_by(|a, b| a >= b), "{run:?}");
     }
 }

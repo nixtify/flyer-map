@@ -365,11 +365,14 @@ Gerät (Browser)                                       Cloudflare
 - **Gezeichnet wird nur der Ausschnitt** (`fm-tiles`): Der Hintergrund-Thread hält jedes ausgelegte Gebiet und macht daraus die Kacheln,
   nach denen die Karte fragt (`fm://z/x/y`): bis Zoom 15 Punkte, ab 16 Umrisse, Straßen ab 14. Ein Haus hat auf der Karte eine Zahl: Platz
   des Gebiets mal 2^20 plus Stelle im `Field`. Die Kachel trägt den Status, den es beim Auslegen hatte; was sich danach ändert, sagt die App
-  der Karte je Haus (`fm-app/src/map/paint.rs`), ohne dass eine Kachel neu gemacht wird.
+  der Karte je Haus (`fm-app/src/map/paint.rs`), ohne dass eine Kachel neu gemacht wird. Ebenso die Farben der Läufe: solange ein Verlauf sie
+  zeigen will, steht je Haus ein zweiter Wert über dem Status (`map/laeufe.rs`), danach gilt wieder der Status.
 - **Häuser aller Gebiete** (`fm-app/src/map/city.rs`): Geladen wird nur, was im Bild ist, bei mehr als 40 Gebieten oder unter Zoom 12 nichts; 60
   bleiben für den Weg zurück. `Device::turn` sagt je Blatt, ob sich ein Status geändert haben kann, also sieht die Karte bei einer Markierung nur
   ein Gebiet durch. Wer ein Blatt braucht, hält es (`core/holds.rs`), es geht mit dem Letzten. Was nur zum Ansehen da ist, kommt nicht in die Kopie
-  auf dem Gerät: eine beendete App sagt niemandem, dass sie fertig ist, und die Blätter blieben für immer.
+  auf dem Gerät: eine beendete App sagt niemandem, dass sie fertig ist, und die Blätter blieben für immer. Die drei Gebiete, in denen zuletzt
+  gearbeitet wurde (das offene eingerechnet), behalten ihr Blatt, damit ihr Stand ohne Netz da ist; Platz macht eins erst, wenn ein neueres da ist. Fehlt ein Blatt, ist der Stand eines Hauses unbekannt
+  (`Device::known_status`), nicht offen: ein Tipp setzt dann nur den gewählten Status, und zurücknehmen lässt sich nur, was das Gerät kannte.
 - **Ein Haus ist ein Gebäude**, mit einem Schlüssel und einem Status, auch wenn mehrere Adressen darin liegen: die erste ist seine Adresse, die
   übrigen stehen in `more`. Ein Gebäude, das OpenStreetMap als Relation führt (Block mit Innenhof), hat den Schlüssel `h:r<Relation>`; ist
   sein ganzer Umriss ein Weg, der selbst schon Gebäude ist, zählt nur dieser und übernimmt Adresse, Art und Innenhöfe. Innenhöfe (`holes`)
@@ -457,6 +460,10 @@ Schutz. Wie viel Rechenzeit Cloudflare wirklich zählt, ist nicht gemessen.
 - **Der Weg** steht in `Ui::trail`: `ui.show(…)` öffnet als nächsten Schritt, `ui.enter(…)` beginnt neu (aus Leiste, Liste, Karte oder Suche
   gewählt), `ui.back()` geht einen Schritt zurück, `ui.close()` schließt den Bereich,
   `ui.to_map()` räumt auch die Liste weg, wenn es auf der Karte weitergeht. Ein Bereich baut keinen eigenen Zurück-Knopf.
+- **Zurück des Geräts** folgt demselben Weg. Den Verlauf des Browsers fasst nur `platform/back.rs` an: was sich über die Karte legt, meldet
+  mit `closes(tiefe, zurück)`, wie viele Schritte es offen ist. Bereiche, Liste, Suche, Kacheln, Markierkarte, Zeichnen und Markieren stehen in
+  `app/way_back.rs`, eine andere Adresse setzt `back::rename`,
+  `ui::Dialog` meldet sich selbst. Ein Bereich braucht dafür nichts.
 - **Aktionen sind `ui::Acts`**, irgendwo im Inhalt geschrieben, immer unten rechts zu sehen: höchstens drei, die letzte ist gefüllt und die
   Hauptaktion, Löschen (`danger`) ist rot und nie gefüllt. Was jemand nicht darf, fehlt. Dazwischen darf kein Vorfahr `position` oder
   `transform` haben, sonst hängen sie dort (`design-check.mjs` prüft es).
