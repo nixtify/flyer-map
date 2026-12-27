@@ -4109,10 +4109,10 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   }
   // (each with a status of its own: a house that has it already is not set again)
   // (counted by the strokes that set something: the number over the bar comes from two houses on, and here it may be one)
-  for (const [key, name, status, tool] of [['w', 'Wischen', '2', 'brush'], ['l', 'Lasso', '3', 'lasso']]) {
+  for (const [key, name, status, counter] of [['w', 'Wischen', '2', 'brush'], ['l', 'Lasso', '3', 'lasso']]) {
     await page.keyboard.press(key);
     await page.keyboard.press(status);
-    const [was, strokes, taps] = [await centre(), await count(`marking.${tool}`), await count('marking.tap')];
+    const [was, before, strokes, taps] = [await centre(), await states(), await count(`marking.${counter}`), await count('marking.tap')];
     const loop = Array.from({ length: 30 }, (_, i) => [mx + 110 * Math.cos((i / 29) * 2 * Math.PI), my + 110 * Math.sin((i / 29) * 2 * Math.PI)]);
     await page.mouse.move(...loop[0]);
     await page.mouse.down();
@@ -4121,7 +4121,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
     for (const p of loop.slice(1)) await page.mouse.move(...p);
     await page.mouse.up();
     await page.waitForTimeout(500);
-    const [stays, sets, tapped] = [await centre() === was, await count(`marking.${tool}`) - strokes === 1, await count('marking.tap') - taps];
+    const [stays, sets, tapped] = [await centre() === was, await count(`marking.${counter}`) - strokes === 1 && await states() !== before, await count('marking.tap') - taps];
     ok(stays && sets && tapped === 0, `mouse: ${name}: then it draws and sets, the map stays (stays ${stays}, sets ${sets}, taps ${tapped})`);
     await drag(50, 30);
     ok(await centre() !== was, `mouse: ${name}: after that it moves the map again`);
@@ -4158,8 +4158,9 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.mouse.move(...row);
   await page.mouse.down();
   await page.waitForTimeout(260);
+  ok(await page.locator('.map .fm-arm.on').count() === 1, 'mouse: beside the row of houses, the tool has it');
   await page.mouse.move(list.x + list.w / 2, row[1], { steps: 10 });
-  const strokes = await count('marking.brush');
+  const [before, strokes] = [await states(), await count('marking.brush')];
   await page.mouse.up();
   await page.waitForTimeout(400);
   const over = await count('marking.brush') - strokes;
@@ -4167,7 +4168,7 @@ for (const persona of ['Leitung der Aktion', 'Mitglied']) {
   await page.mouse.move(...row, { steps: 6 });
   await page.waitForTimeout(300);
   const back = await count('marking.brush') - strokes;
-  ok(over === 1 && back === 1 && await states() === set && await page.locator('.bench.away').count() === 0, `mouse: let go beside the map, the stroke is over (${over} set, ${back} after the way back)`);
+  ok(over === 1 && set !== before && back === 1 && await states() === set && await page.locator('.bench.away').count() === 0, `mouse: let go beside the map, the stroke is over (${over} set, ${back} after the way back)`);
   ok(errors.length === 0, `mouse: no errors: ${errors.join(' | ')}`);
   await context.close();
 }

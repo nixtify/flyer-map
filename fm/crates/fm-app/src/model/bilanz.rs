@@ -341,7 +341,16 @@ pub fn punkte(verlauf: &Verlauf, held: bool, today: Moment, moment: impl Fn(u64)
     let rest = verlauf.uebrige.done + verlauf.uebrige.nope;
     if held && rest > 0 {
         let plus = Some(plus(verlauf.uebrige.percent, rest));
-        all.push(Punkt { lauf: None, under_way: false, zurueck: false, title: t().bilanz_ohne_lauf(), line: String::new(), plus, houses: rest, farbe: NEUTRAL });
+        all.push(Punkt {
+            lauf: None,
+            under_way: false,
+            zurueck: false,
+            title: t().bilanz_ohne_lauf(),
+            line: String::new(),
+            plus,
+            houses: rest,
+            farbe: NEUTRAL,
+        });
     }
     all
 }
