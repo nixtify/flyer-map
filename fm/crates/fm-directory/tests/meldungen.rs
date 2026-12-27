@@ -110,7 +110,7 @@ fn what_is_malformed_or_too_large_is_refused_and_costs_nothing() {
     ] {
         assert_eq!(w.post("/v6/meldungen", with(good(), key, value), Some(&owner)).status, 400, "{key}");
     }
-    assert_eq!(w.post("/v6/meldungen", with(good(), "log", json!("x".repeat(3 * api::MAX_LOG))), Some(&owner)).status, 413);
+    assert_eq!(w.post("/v6/meldungen", with(good(), "log", json!("x".repeat(2 * api::MAX_LOG + api::MAX_BILD + 10_000))), Some(&owner)).status, 413);
     assert_eq!(rows(&w), 0);
     // a log of nothing but quotation marks is twice as long on its way and still fits
     let largest = with(with(good(), "log", json!("\"".repeat(api::MAX_LOG))), "text", json!("ü".repeat(api::MAX_TEXT)));
@@ -214,9 +214,9 @@ fn only_the_newest_keep_their_log_and_the_list_goes_on_page_by_page() {
     for n in 0..kept + 5 {
         // several at the same moment: the pages must not lose one between them
         let row = row(format!("m{n:03}"), &aktion, w.clock.get() - 1000 + (n / 7) as u64);
-        block_on(table::insert(&w.app.db, &row, Some("{}"))).unwrap();
+        block_on(table::insert(&w.app.db, &row, Some("{}"), None)).unwrap();
     }
-    let log = |n: usize| block_on(table::log_of(&w.app.db, &format!("m{n:03}"))).unwrap();
+    let log = |n: usize| block_on(table::along(&w.app.db, &format!("m{n:03}"))).unwrap().log;
     assert!((0..5).all(|n| log(n).is_none()) && (5..kept + 5).all(|n| log(n).is_some()));
     let (mut all, mut next) = (Vec::new(), String::new());
     loop {
@@ -237,7 +237,7 @@ fn all_aktionen_together_keep_only_so_many_logs() {
     let all = table::LOGS_OF_ALL as usize;
     for n in 0..all + 5 {
         let row = row(format!("m{n:04}"), &format!("a{}", n % 10), n as u64);
-        block_on(table::insert(&w.app.db, &row, Some("{}"))).unwrap();
+        block_on(table::insert(&w.app.db, &row, Some("{}"), None)).unwrap();
     }
     let plan = block_on(w.app.db.all(&stmt(format!("EXPLAIN QUERY PLAN {}", table::BARE_OF_ALL), params![table::LOGS_OF_ALL]))).unwrap();
     let plan = serde_json::to_string(&plan).unwrap();
@@ -268,7 +268,7 @@ fn signing_in_does_not_depend_on_the_sweep() {
     let (owner, org) = w.organisation("anna");
     let aktion = w.aktion(&owner, &org);
     for n in 0..150 {
-        block_on(table::insert(&w.app.db, &row(format!("m{n}"), &aktion, 0), None)).unwrap();
+        block_on(table::insert(&w.app.db, &row(format!("m{n}"), &aktion, 0), None, None)).unwrap();
     }
     w.guest(&owner, "viewer", gruppe(&org, &aktion));
     assert_eq!(rows(&w), 50, "a long pause is not paid for by one person");
@@ -299,9 +299,9 @@ fn once_a_day_all_that_is_over_goes_without_anybody_signing_in() {
     let aktion = w.aktion(&owner, &org);
     let now = w.clock.get();
     for n in 0..1_200 {
-        block_on(table::insert(&w.app.db, &row(format!("old{n}"), &aktion, now - table::KEPT_MS - 1), None)).unwrap();
+        block_on(table::insert(&w.app.db, &row(format!("old{n}"), &aktion, now - table::KEPT_MS - 1), None, None)).unwrap();
     }
-    block_on(table::insert(&w.app.db, &row("new".into(), &aktion, now - table::KEPT_MS), None)).unwrap();
+    block_on(table::insert(&w.app.db, &row("new".into(), &aktion, now - table::KEPT_MS), None, None)).unwrap();
     block_on(w.app.daily());
     assert_eq!((rows(&w), count(&w, "meldungen WHERE id = 'new'")), (1, 1));
     assert!(w.logs.borrow().last().unwrap().contains("\"meldungen\":1200"), "the log says how many, and nothing about them");

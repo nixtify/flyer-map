@@ -41,6 +41,7 @@ impl World {
             let id = LaufId::new(format!("{}-{:x}", blatt.gebiet, old.at));
             let lauf = Lauf {
                 id: id.clone(),
+                name: None,
                 blatt: blatt.clone(),
                 gruppe: gruppe.clone(),
                 persons: 1,
@@ -54,6 +55,8 @@ impl World {
                 geschaetzt: 0,
                 houses: 0,
                 mit: vec![Mitwirkend::new(&old.by, 1, old.at)],
+                zurueck: None,
+                auch: Default::default(),
                 by: old.by.clone(),
                 rev: 1,
             };

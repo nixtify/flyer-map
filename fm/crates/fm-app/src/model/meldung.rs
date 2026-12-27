@@ -23,9 +23,9 @@ pub fn headline(text: &str) -> String {
     text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default().to_string()
 }
 
-/// What the list calls one: its first words, or where it hurts when nothing was written.
+/// What the list calls one: its first words, or where it hurts when nothing was written, or that there is a picture.
 pub fn title(m: &Reported) -> String {
-    Some(headline(&m.text)).filter(|h| !h.is_empty()).unwrap_or_else(|| bereich(m.bereich.unwrap_or(Bereich::Sonst)))
+    Some(headline(&m.text)).filter(|h| !h.is_empty()).unwrap_or_else(|| m.bereich.map_or_else(|| t().meldung_screenshot(), bereich))
 }
 
 pub fn bereich(b: Bereich) -> String {

@@ -13,7 +13,7 @@ use crate::{
     },
     error::{fail, Code, Done},
 };
-use fm_host::{db::Db, http::response::Response};
+use fm_host::{db::Db, http::response::Response, params};
 use fm_identity::{hand_out, invite, AccessSet, Action, Denial, Grant, Resource, Role, Scope};
 use serde_json::{json, Value};
 
@@ -116,6 +116,15 @@ pub(super) fn new_row<D: Db>(c: &Ctx<'_, D>, me: &Caller, grant: &Grant, code: &
     }
 }
 
+/// [`handed_out`] for a link that outlives the day and is everybody's: a right that ends does not hand it out.
+pub(super) async fn handed_out_for_good<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A, by: (&str, &AccessSet), wanted: Grant) -> Done<Grant> {
+    let given = handed_out(c, akteure, by, wanted).await?;
+    if given.not_after.is_some() {
+        return Err(fail(Code::Forbidden, "not allowed"));
+    }
+    Ok(given)
+}
+
 /// What the log says of a new invitation.
 pub(super) fn made<'a>(me: &'a Caller, row: &'a InviteRow) -> Event<'a> {
     Event {
@@ -145,7 +154,7 @@ pub async fn list<D: Db>(c: &Ctx<'_, D>) -> Done {
 }
 
 /// The invitation, if `me` may withdraw or change it: their own, or one into a place whose people they manage.
-async fn managed<D: Db>(c: &Ctx<'_, D>, me: &Caller, id: &str) -> Done<InviteRow> {
+pub(super) async fn managed<D: Db>(c: &Ctx<'_, D>, me: &Caller, id: &str) -> Done<InviteRow> {
     let row = invites::get(c.db, id).await?.ok_or_else(|| fail(Code::NotFound, "not found"))?;
     let scope = row.invite().map(|i| i.scope).ok_or_else(|| fail(Code::Internal, "invitation unreadable"))?;
     if row.created_by != me.person.id {
@@ -194,7 +203,7 @@ pub async fn change<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
         Some(n) => Some(n as u32),
         None => row.max_uses,
     };
-    if !invites::change(c.db, id, &label, not_after, max_uses).await? {
+    if !invites::change(c.db, &row, &label, not_after, max_uses).await? {
         return Err(fail(Code::NotFound, "not found"));
     }
     audit::record(
@@ -269,7 +278,7 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
     if let Some(e) = existing.filter(|e| holds(&e.access, now, &grant)) {
         return Ok(Response::json(200, &redeemed(c, &row, (&e.person, &e.session), None).await?));
     }
-    if !invites::take_place(c.db, &row.id, now).await? {
+    if !invites::take_place(c.db, &row, now).await? {
         return Err(invalid());
     }
     // a signed-in device keeps its person and session; a device without account becomes a guest with a new session
@@ -286,21 +295,23 @@ pub async fn redeem<D: Db, A: Akteure>(c: &Ctx<'_, D>, akteure: &A) -> Done {
         }
     };
     let grant_id = c.env.id("g");
+    let event = Event {
+        actor: Some(&person.id),
+        org: Some(&row.org_id),
+        aktion: row.aktion_id.as_deref(),
+        action: "invite.redeem",
+        target: Some(&row.id),
+        detail: Some(&row.role),
+    };
+    let of_grant = writes.len();
     writes.extend([
-        grants::insert_stmt(&grant_id, &person.id, &grant, Some(&row.created_by), Some(&row.id), now),
-        audit::record_stmt(
-            now,
-            &Event {
-                actor: Some(&person.id),
-                org: Some(&row.org_id),
-                aktion: row.aktion_id.as_deref(),
-                action: "invite.redeem",
-                target: Some(&row.id),
-                detail: Some(&row.role),
-            },
-        ),
+        grants::insert_stmt(&grant_id, &person.id, &grant, Some(&row.created_by), Some(&row), now),
+        audit::record_if_stmt(now, &event, "EXISTS (SELECT 1 FROM grants WHERE id = ?)", params![grant_id.as_str()]),
     ]);
-    c.db.batch(&writes).await?;
+    // (renewed at this very moment: the code was worth nothing any more. A guest made for it has no right and nobody holds their session.)
+    if c.db.batch(&writes).await?.get(of_grant) != Some(&1) {
+        return Err(invalid());
+    }
     if set_cookie.is_some() {
         session::opened(c.db, c.env).await;
     } else {

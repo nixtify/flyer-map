@@ -15,6 +15,8 @@ fn eintrag(lauf: &str, started_at: u64, houses: u32, percent: u32, geschaetzt: u
         under_way: false,
         time: LaufTime { ran: 95 * 60_000, persons: 0, geschaetzt },
         vergessen: false,
+        name: None,
+        zurueck: false,
         persons: 3,
         anteil: Anteil { done: houses, nope: 0, percent },
     }
@@ -111,6 +113,7 @@ fn by_day_the_latest_lauf_comes_first() {
     let lauf = |id: &str, gebiet: &Gebiet, ended_at: u64, houses: u32| Lauf {
         id: LaufId::new(id),
         blatt: BlattId::own(&gebiet.id),
+        name: None,
         gruppe: None,
         persons: 2,
         join: Join::Team,
@@ -120,6 +123,8 @@ fn by_day_the_latest_lauf_comes_first() {
         uhr: Vec::new(),
         regung: None,
         geschaetzt: 0,
+        zurueck: None,
+        auch: Default::default(),
         houses,
         mit: Vec::new(),
         by: String::new(),

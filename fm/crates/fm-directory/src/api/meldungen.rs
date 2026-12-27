@@ -12,11 +12,11 @@ use crate::{
 };
 use fm_host::{db::Db, http::response::Response};
 use fm_identity::{Action, AktionId, OrgId, Resource};
-pub use fm_protocol::meldung::{BEREICHE, MAX_LOG, MAX_TEXT, PER_DEVICE};
+pub use fm_protocol::meldung::{BEREICHE, MAX_BILD, MAX_LOG, MAX_TEXT, PER_DEVICE};
 use serde_json::json;
 
 /// A log is JSON inside JSON: every quotation mark in it is escaped on the way.
-const MAX_BODY: usize = 2 * MAX_LOG + 10_000;
+const MAX_BODY: usize = 2 * MAX_LOG + MAX_BILD + 10_000;
 /// How many a day, besides those of one device.
 pub const PER_PERSON: u32 = 10;
 pub const PER_AKTION: u32 = 50;
@@ -31,6 +31,11 @@ fn one_of(key: &str, value: Option<&str>, known: &[&str]) -> Done<()> {
     }
 }
 
+/// A picture is a JPEG in base64 and nothing else: who reads the Meldung is shown it.
+fn is_jpeg(bild: &str) -> bool {
+    bild.starts_with("/9j/") && bild.trim_end_matches('=').bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/'))
+}
+
 /// May the caller do this in the Aktion? Somebody who may not even enter it does not learn that it exists.
 async fn allowed<D: Db>(c: &Ctx<'_, D>, action: Action, aktion_id: &str) -> Done<()> {
     c.me()?;
@@ -38,7 +43,7 @@ async fn allowed<D: Db>(c: &Ctx<'_, D>, action: Action, aktion_id: &str) -> Done
     c.allow(action, &Resource::aktion(&OrgId::new(&row.org_id), &AktionId::new(&row.id)))
 }
 
-/// `POST /v6/meldungen` `{id, aktion_id, art, text, version, geraet, written_at?, log?, bereich?, schwer?}`. The device chooses the id, so that sending it again after a lost
+/// `POST /v6/meldungen` `{id, aktion_id, art, text, version, geraet, written_at?, log?, bereich?, schwer?, bild?}`. The device chooses the id, so that sending it again after a lost
 /// answer reports nothing twice.
 pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
     let me = c.me()?;
@@ -55,9 +60,13 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
         None | Some(serde_json::Value::Null) => false,
         Some(v) => v.as_bool().ok_or_else(|| fail(Code::InvalidRequest, "schwer: true or false"))?,
     };
-    // who says where it hurts may leave it at that
+    let bild = opt_text(&body, "bild", MAX_BILD)?;
+    if bild.as_ref().is_some_and(|b| !is_jpeg(b)) {
+        return Err(fail(Code::InvalidRequest, "bild: a JPEG in base64"));
+    }
+    // who says where it hurts, or shows it, may leave it at that
     let words = match body.get("text").and_then(serde_json::Value::as_str) {
-        Some("") if bereich.is_some() => String::new(),
+        Some("") if bereich.is_some() || bild.is_some() => String::new(),
         _ => text(&body, "text", MAX_TEXT)?,
     };
     let now = c.now();
@@ -91,7 +100,7 @@ pub async fn create<D: Db>(c: &Ctx<'_, D>) -> Done {
             if !quota::take_all(c.db, &[(&device, PER_DEVICE), (&person, PER_PERSON), (&aktion, PER_AKTION)], now).await? {
                 return Err(fail(Code::RateLimited, "enough reports for today"));
             }
-            meldungen::insert(c.db, &row, log.as_deref()).await?;
+            meldungen::insert(c.db, &row, log.as_deref(), bild.as_deref()).await?;
         }
     }
     Ok(Response::json(201, &json!({ "ok": true })))
@@ -136,11 +145,11 @@ async fn managed<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done<MeldungRow> {
     Ok(row)
 }
 
-/// `GET /v6/meldungen/:id`: one with its log.
+/// `GET /v6/meldungen/:id`: one with its log and its picture.
 pub async fn get<D: Db>(c: &Ctx<'_, D>, id: &str) -> Done {
     let row = managed(c, id).await?;
-    let log = meldungen::log_of(c.db, id).await?;
-    Ok(Response::json(200, &json!({ "meldung": row, "log": log })))
+    let meldungen::Along { log, bild } = meldungen::along(c.db, id).await?;
+    Ok(Response::json(200, &json!({ "meldung": row, "log": log, "bild": bild })))
 }
 
 /// `PATCH /v6/meldungen/:id` `{done}`: tick it off, or open it again.

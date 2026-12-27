@@ -320,7 +320,7 @@ impl<'a> Ctx<'a> {
             // (long part of what a snapshot shows)
             return false;
         }
-        if let Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } = event {
+        if let Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } | Event::LaufRemoved { lauf } = event {
             return self.sees_lauf(world, lauf);
         }
         if let Event::FertigSet { blatt, .. } = event {

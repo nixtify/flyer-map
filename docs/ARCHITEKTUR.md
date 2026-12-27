@@ -138,6 +138,23 @@ Gerät (Browser)                                       Cloudflare
 - **Welcher Lauf**: jede Markierung trägt den Lauf, in dem sie entstand. Passt die Angabe nicht (anderes Gebiet, geschlossen, nach dem Ende), gilt
   die Markierung trotzdem, nur ohne Lauf. Eine von vor dem Beginn zählt mit, denn der Beginn lässt sich nachträglich
   berichtigen. Die Häuser eines Laufs zählt `handle` beim Anwenden der Ereignisse mit, über alle Blätter.
+- **Schichten einer Markierung** (`schicht.rs`): Was ein Lauf überschreibt, bleibt darunter liegen, je Lauf eine Schicht, höchstens fünf je Haus. Es gilt die
+  neueste, deren Lauf nicht zurückgenommen ist. Was in keinem Lauf gesagt wurde (auch jedes Entfernen), lässt sich nicht zurücknehmen, also liegt darunter nichts
+  mehr. Eine Markierung, die gegen die eines anderen Laufs verliert, kommt deshalb trotzdem ins Protokoll.
+- **Einen Lauf zurücknehmen, wieder zählen lassen, löschen** (`judge/lauf_pflege.rs`, nur beendet, nur die Leitung): Ein einziges Ereignis (`LaufGilt`) sagt
+  dem Blatt, ob der Lauf zählt, egal wie viele Häuser er hat. Auch das ist ein Register, das spätere Wort gilt, also bleibt verspätet Eintreffendes eines
+  zurückgenommenen Laufs verdeckt. Der Lauf bleibt mit `zurueck` in der Welt. Der Befehl zum Löschen sagt selbst, ob die Häuser stehen
+  bleiben oder mitgehen, egal was vorher umgeschaltet war, und nennt das Ende, das die Leitung gesehen hat (ging der Lauf inzwischen weiter, wird er
+  abgelehnt). Gehen sie mit, sind sie endgültig weg (`LaufVerworfen`), auch die, die erst später eintreffen. Mit ihm gehen alle Häuser, die der Server
+  ihm beim Eintreffen zugeordnet hat; ein nachträglich früher gesetztes Ende ändert die Zuordnung nicht, auch ein zweites Eintreffen derselben Markierung nicht. Was erst nach dem Löschen
+  eintrifft und nach seinem Ende markiert wurde, zählt ohne Lauf. Die Statistik lässt zurückgenommene Läufe aus. Zieht ein Haus in ein anderes Gebiet um,
+  nimmt es seine Schichten mit. Der Lauf merkt sich das Blatt (`Lauf.auch`) und wird auch dort zurückgenommen. Aufräumen entfernt auch, was gerade nicht
+  zählt. Die Grenze der Markierungen je Gebiet zählt jede Schicht. Grenzen: Markiert ein Gerät dasselbe Haus ohne Netz in zwei Läufen, kommt nur die letzte
+  Markierung an. Lagen auf einem Haus schon fünf Schichten, ist vergessen, was darunter war. Ist ein Lauf gelöscht, können seine Gäste und die Helfer, die
+  darin gesammelt haben, nichts mehr nachreichen. Hatte ein Gerät dem Sammel-Lauf ohne Netz eine eigene Kennung gegeben, zählt nach dem Löschen Eintreffendes
+  ohne Lauf. „Gebiet fertig“ bleibt stehen, auch wenn der Lauf dazu zurückgenommen oder gelöscht wird. Eine doppelt zugestellte Markierung erkennt der Server
+  an den Antworten, die er sich je Gerät merkt, danach nur noch, solange sie auf dem Blatt liegt. Ist sie dort ersetzt oder mit ihrem Lauf gelöscht, kann sie
+  ein zweites Mal ohne Lauf zählen. Häuser, die vor Einführung der Schichten umgezogen sind, kennt ihr Lauf im neuen Gebiet nicht.
 - **Speicher des Akteurs**: eine Tabelle aus Namen und Binärblock hinter dem Trait `Journal`. Das Log ist ein Ring fester Größe, **eine
   Zeile je Takt** mit allen Ereignissen des Takts; Welt und Blätter werden nur beim Sichern geschrieben, ein Blatt in Teilen, damit eine
   Änderung einen kleinen Block neu schreibt. Keine Zeile je Markierung, keine Indexe, keine Regeln in SQL. Blöcke sind kompaktes JSON; ein
@@ -161,6 +178,13 @@ Gerät (Browser)                                       Cloudflare
   dieser Fähigkeiten nur weiter, wenn sie ihm selbst einzeln gegeben wurde. Grenzen: Wer Läufe startet, nennt auch die Personenzahl am Anfang. Was vor dem Ende
   eines Laufs war (Personenzahl, Pause), darf ein Gerät noch einen Tag nachliefern, denn es kann ohne Netz gewesen sein. Nachtragen hängt am Starten von Läufen.
   Ausgeschaltetes gilt auch für Markierungen, die noch auf einem Gerät ohne Netz liegen. Wer schon als Gast in einem Lauf ist, bleibt es bis zu dessen Ende.
+- **Link erneuern** (`POST /v6/invites/:id/renew`): Dieselbe Einladung bekommt einen neuen Code, der alte gilt sofort nicht mehr. Ihr Ende bleibt, außer
+  ein neues wird genannt. Sie gehört dann dem, der sie erneuert hat, also muss er sie selbst vergeben dürfen, den Abhol-Link ohne Ende. Wer schon da ist,
+  bleibt. Mit `rejoin` sind alle draußen, die an genau diesem Ort in dieser Rolle über irgendeinen Link kamen, außer dem Aufrufer (`may_put_out`). Andere
+  offene Links dorthin gelten weiter; wer sie kennt, kommt damit zurück.
+- **Wer zuletzt da war**: Die Personenliste nennt je Person, wann zuletzt ein Gerät das Verzeichnis gefragt hat (App geöffnet, wieder Netz, etwas geladen),
+  auf die Stunde genau. Was über die offene Live-Verbindung läuft, zählt nicht mit; wann jemand zuletzt markiert hat, weiß die Aktion. Die Zeit gilt für
+  die Person, nicht für die Aktion. Wer ohne Konto beitritt, ist mit jedem Gerät eine eigene Person.
 - **Abhol-Link** (`GET` und `POST /v6/aktionen/:id/abhollink`): ein Link je Aktion für alle, die einsammeln, ohne Gruppe (Rolle Helfer am Ort Aktion). Wer
   Helfer für die ganze Aktion ohne Ende vergeben darf (ein befristetes Recht reicht nicht), bekommt immer denselben, auf jedem Gerät. Darum liegt sein Code
   verschlüsselt im Verzeichnis (`code_sealed`, `seal.rs`), als einziger, und höchstens einer je Aktion (Index); zurückgezogen wird er gelöscht. Er gilt
@@ -276,6 +300,9 @@ Gerät (Browser)                                       Cloudflare
   Eine Meldung sagt nicht, von wem sie ist. Am Tag höchstens 5 je Gerät, 10 je Person, 50 je Aktion, ein Text bis 1 000 Zeichen und ein Log bis 200 kB
   (`fm-protocol/src/meldung.rs`, für App und Server). Wer meldet, kann dazu sagen, wo es hakt. Ob ein Fehler schwer wiegt, entscheidet die App beim Senden aus Bereich und Log (`model/meldung.rs`).
   Die Liste beginnt mit dem offenen Schweren, dann kommt das übrige Offene, auch wenn es alt ist. Sie lässt sich nach Art und Bereich filtern.
+  Ein Screenshot liegt als JPEG in Base64 (höchstens 300 kB) in einer eigenen Tabelle derselben Datenbank, nicht bei einem fremden Dienst. Das Gerät zeichnet ihn
+  neu und klein (`platform/bild.rs`), damit fallen Ort und Zeit eines Fotos weg. Sehen kann ihn nur, wer die Meldung lesen darf; er wird mit ihr gelöscht.
+  Behalten werden die neuesten 60 einer Aktion und 300 aller Aktionen.
   Nur die neuesten 200 einer Aktion und 1 000 aller Aktionen behalten ihr Log, viele Meldungen verdrängen also die Logs der anderen. Nach 90 Tagen zeigt der Server eine Meldung nicht mehr. Gelöscht wird sie
   einmal am Tag nach der Uhr (`App::daily`, Cron in `scripts/fm-edge-deploy.sh`; ein kostenloses Konto hat fünf davon), ein Teil schon, wenn sich jemand
   anmeldet oder etwas meldet. Dabei verschwinden auch die Tageszähler früherer Tage. Bis dahin
@@ -295,6 +322,9 @@ Gerät (Browser)                                       Cloudflare
 - **Zurück**: GitHub Actions, „Zurück zu einer früheren Version“, Link wählen, Commit oder Tag angeben (leer: die Version davor). Es wird nichts
   gebaut, Cloudflare hält die letzten 100 Versionen vor. Der nächste Merge liefert wieder die neueste aus: den Fehler vorher in `main`
   zurücknehmen.
+- **Hinter das Zurücknehmen von Läufen führt kein Weg zurück.** Sobald in einer Aktion ein Lauf zurückgenommen, wieder gezählt oder gelöscht wurde,
+  stehen `lauf-gilt`, `lauf-verworfen` oder `lauf-removed` in ihrem Log. Ein Server vor Protokoll 14 kennt diese Ereignisse nicht und kann die Aktion
+  dann nicht mehr laden (`OpenError::Unreadable`). Also nicht auf eine Version davor zurückgehen, sondern nach vorn berichtigen.
 - **Daten gehen nicht mit zurück.** Migrationen ergänzen deshalb nur, damit ein älterer Worker weiterläuft. Über eine Änderung an den Secrets oder
   den Durable-Object-Klassen hinweg verweigert Cloudflare den Schritt.
 - **Ein neues Format der Kartenstücke geht auch nicht mit zurück.** Eine App von vor Format 2 (§5) öffnet kein Gebiet, das inzwischen damit
@@ -385,11 +415,12 @@ sie überschreitet, bekommt Fehler statt Antworten. Vor einer Änderung, die dav
 | Rechenzeit je Anfrage oder Nachricht, Durable Objects | 30 s | kein Engpass |
 | Zeilen gelesen, D1 | 5 Mio. | der Akteur fragt einmal je Minute nach allen Verbundenen (§4.3), nur solange er wach ist; ohne Antwort enden Live-Verbindungen nach fünf Minuten, die Geräte arbeiten offline weiter |
 | Zeilen geschrieben, D1 | 100 000 | keine Schreibzugriffe im Normalbetrieb einer Sitzung |
-| Speicher, D1 | 500 MB je Datenbank | nur kleine Zeilen; allein Logs von Meldungen sind groß und zusammen auf 200 MB begrenzt (§4.4) |
+| Speicher, D1 | 500 MB je Datenbank | nur kleine Zeilen; groß sind allein Logs und Screenshots von Meldungen, zusammen auf 200 MB und 90 MB begrenzt (§4.4) |
 | Workers KV | 1 000 geschriebene, 100 000 gelesene Schlüssel, 1 GB, 25 MiB je Wert | ein Stück nur einmal hochladen, auf dem Gerät für immer cachen |
 | Größe des Workers | 3 MB gepackt | wird beim Bau gemessen |
 
-Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei Personen ist eine Zeile; ein Aufwachen mitten in der Arbeit
+Gemessen im Test, nicht auf Cloudflare: ein Takt mit 200 Markierungen von drei Personen ist eine Zeile, ebenso das Zurücknehmen eines Laufs mit 1 000 Häusern
+(das nächste Sichern schreibt Welt und einen Teil des Blatts); ein Aufwachen mitten in der Arbeit
 liest drei Zeilen. In workerd zählt `rowsWritten` genau eine Zeile je geschriebenem Block; `scripts/fm-edge-local.sh` bricht ab, wenn es mehr
 sind. Das sind bei 8 Stunden Dauerbetrieb 7 200 Zeilen für die Takte, dazu alle 32 Takte eine Sicherung aus wenigen Blöcken. Nicht im Takt
 liegen Schnappschüsse, die einen offenen Takt sofort speichern (§4.3), und Änderungen über HTTP: sie kosten je eine eigene Zeile. Im simulierten Tag mit

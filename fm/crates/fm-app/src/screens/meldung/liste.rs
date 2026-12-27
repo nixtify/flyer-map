@@ -178,7 +178,7 @@ pub fn Meldungen(core: Core, ui: Ui) -> impl IntoView {
                         let one = board.with_value(Clone::clone);
                         let what = if is_log {
                             let text = open.with_untracked(|o| match o.as_ref().and_then(|o| o.got.as_ref()) {
-                                Some(Ok((_, log))) => log.clone().unwrap_or_default(),
+                                Some(Ok(whole)) => whole.log.clone().unwrap_or_default(),
                                 _ => String::new(),
                             });
                             view! {

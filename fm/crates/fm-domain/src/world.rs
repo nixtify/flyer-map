@@ -10,7 +10,7 @@ use crate::{
 };
 use fm_rights::{Aufgabe, GebietId, GruppeId};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn is_false(flag: &bool) -> bool {
     !*flag
@@ -31,6 +31,9 @@ pub struct World {
     pub gruppen: BTreeMap<GruppeId, Held<Gruppe>>,
     pub gebiete: BTreeMap<GebietId, Held<Gebiet>>,
     pub laeufe: BTreeMap<LaufId, Lauf>,
+    /// The ids of deleted Läufe: none is used again.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub laeufe_weg: BTreeSet<LaufId>,
     /// What somebody said is done as a whole, per task.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fertig: BTreeMap<BlattId, Fertig>,
@@ -89,11 +92,21 @@ impl World {
                 }
             }
             Event::LaufSet { lauf, .. } | Event::LaufEnded { lauf } => {
-                if self.laeufe.get(&lauf.id).is_none_or(|old| old.rev <= lauf.rev) {
+                if !self.laeufe_weg.contains(&lauf.id) && self.laeufe.get(&lauf.id).is_none_or(|old| old.rev <= lauf.rev) {
                     self.laeufe.insert(lauf.id.clone(), lauf.clone());
                 }
             }
-            Event::MarkSet { .. } | Event::MarksRemoved { .. } | Event::NoteSet { .. } | Event::NotesRemoved { .. } | Event::HandedOver { .. } => return false,
+            Event::LaufRemoved { lauf } => {
+                self.laeufe.remove(&lauf.id);
+                self.laeufe_weg.insert(lauf.id.clone());
+            }
+            Event::MarkSet { .. }
+            | Event::MarksRemoved { .. }
+            | Event::NoteSet { .. }
+            | Event::NotesRemoved { .. }
+            | Event::HandedOver { .. }
+            | Event::LaufGilt { .. }
+            | Event::LaufVerworfen { .. } => return false,
         }
         true
     }

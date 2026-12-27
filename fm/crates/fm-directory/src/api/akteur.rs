@@ -105,7 +105,7 @@ pub async fn live_link<D: Db>(c: &Ctx<'_, D>, aktion: &str) -> Done<Link> {
 }
 
 /// Every Aktion of `org`, or just `aktion` when the grant was for one.
-async fn aktionen_of<D: Db>(c: &Ctx<'_, D>, org: &str, aktion: Option<&str>) -> Done<Vec<String>> {
+pub(super) async fn aktionen_of<D: Db>(c: &Ctx<'_, D>, org: &str, aktion: Option<&str>) -> Done<Vec<String>> {
     Ok(match aktion {
         Some(a) => vec![a.to_string()],
         None => aktionen::of_org(c.db, org).await?.into_iter().map(|a| a.id).collect(),

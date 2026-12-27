@@ -197,6 +197,48 @@ await page.locator('.snackbar.open').getByRole('button', { name: 'Jetzt aktualis
 await within('C2', async () => await build() === 'C2' && await inAktion());
 ok(true, 'and it changes on their tap');
 
+// 5c. somebody reports a fault and picks a picture: the phone shows its own chooser, the app is out of sight, and is the same when they come back
+const sheet = page.locator(':is(.sheet.open, .shell ~ .page)');
+const hide = (yes) => page.evaluate((y) => { if (y) sessionStorage.setItem('test-hidden', '1'); else sessionStorage.removeItem('test-hidden'); dispatchEvent(new Event('visibilitychange')); }, yes);
+const report = async () => { await settings(); await sheet.getByText('Problem melden').click(); await sheet.locator('.meldung-form').waitFor(); };
+const title = async () => await sheet.count() ? sheet.first().getAttribute('aria-label') : null;
+const leave = async () => {
+  for (let now = await title(); now; now = await title()) {
+    await sheet.getByRole('button', { name: 'Zurück', exact: true }).click();
+    await within(`"${now}" to be left`, async () => await title() !== now);
+  }
+};
+await report();
+const chooser = page.waitForEvent('filechooser');
+await sheet.locator('.list-item', { hasText: 'Screenshot' }).click();
+const chosen = await chooser;
+host.publish('C3');
+await comeBack();
+await within('C3 to wait', waiting);
+await hide(true);
+await page.waitForTimeout(6000);
+ok(await build() === 'C2' && await sheet.locator('.meldung-form').isVisible(), 'a new build does not come while a picture is picked');
+await hide(false);
+await chosen.setFiles({ name: 'bild.png', mimeType: 'image/png', buffer: await page.screenshot() });
+await sheet.locator('.meldung-bild img').waitFor();
+await leave();
+await hide(true);
+await page.waitForTimeout(6000);
+await hide(false);
+ok(await build() === 'C2', 'nor after the page was left with a picture and no word');
+await settings();
+await search();
+await within('the word about the Meldung', () => says('Wartet: Eine Meldung ist noch nicht gesendet'));
+await leave();
+await report();
+await sheet.getByRole('button', { name: 'Screenshot entfernen' }).click();
+await leave();
+await hide(true);
+await within('C3', async () => await build() === 'C3', 15000);
+await hide(false);
+await within('the Aktion again', inAktion);
+ok(true, 'the picture was still there, and once it is taken out the build comes by itself');
+
 // 6. two builds shortly after one another: the first takes over while the second is still loading, and the second is whole all the same
 const files = () => page.evaluate(async () => Promise.all((await caches.keys()).filter((k) => k.startsWith('fm-app-')).map(async (k) => (await (await caches.open(k)).keys()).length)));
 const whole = Math.max(...await files());

@@ -15,3 +15,4 @@ laeufe-laufen = { $n ->
 }
 laeufe-eigener = My run
 laeufe-eigener-pause = My run, paused
+laeufe-zurueck = does not count

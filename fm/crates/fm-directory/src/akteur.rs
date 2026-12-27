@@ -29,12 +29,15 @@ impl Akteure for NoAkteure {
     }
 }
 
-/// Whom to drop when rights end: a person (all their devices), one session, or all of a person's sessions but one (signing the other
+/// Whom to drop when rights end: a person or several (all their devices), one session, or all of a person's sessions but one (signing the other
 /// devices out). The directory sends it when a grant or a session is revoked.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kick {
     #[serde(default)]
     pub principal: Option<String>,
+    /// Any of these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<String>,
     #[serde(default)]
     pub session: Option<String>,
     #[serde(default)]
@@ -44,6 +47,11 @@ pub struct Kick {
 impl Kick {
     pub fn person(principal: &str) -> Kick {
         Kick { principal: Some(principal.into()), ..Kick::default() }
+    }
+
+    /// Several at once: one message to the Aktion, however many they are.
+    pub fn people(principals: &[String]) -> Kick {
+        Kick { people: principals.to_vec(), ..Kick::default() }
     }
 
     pub fn session(principal: &str, session: &str) -> Kick {
@@ -57,7 +65,8 @@ impl Kick {
     /// Does it hit the connection of `principal` in `session`? Everything it names must match, and a kick that names neither a person nor a
     /// session hits nobody (never everybody).
     pub fn hits_one(&self, principal: &str, session: &str) -> bool {
-        (self.principal.is_some() || self.session.is_some())
+        (self.principal.is_some() || self.session.is_some() || !self.people.is_empty())
+            && (self.people.is_empty() || self.people.iter().any(|p| p == principal))
             && self.principal.as_deref().is_none_or(|p| p == principal)
             && self.session.as_deref().is_none_or(|s| s == session)
             && self.except_session.as_deref().is_none_or(|s| s != session)
@@ -79,6 +88,7 @@ mod tests {
         let link = Link::new("o1", "a1", "per_1", "ses_1", &AccessSet::new(grants));
         assert!(!Kick::default().hits(&link), "nothing named, nobody hit");
         assert!(Kick::person("per_1").hits(&link));
+        assert!(Kick::people(&["per_2".into(), "per_1".into()]).hits(&link) && !Kick::people(&["per_2".into()]).hits(&link) && !Kick::people(&[]).hits(&link));
         assert!(Kick { session: Some("ses_1".into()), ..Kick::default() }.hits(&link));
         assert!(!Kick::session("per_1", "ses_2").hits(&link), "both must match");
         assert!(!Kick { principal: Some("per_2".into()), ..Kick::default() }.hits(&link));

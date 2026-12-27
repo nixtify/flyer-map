@@ -4,7 +4,9 @@
 //! written meanwhile. Only what the server refused, or what could be neither sent nor kept, comes back.
 use super::{
     bereich::{sign, Bereiche},
+    bild::{Bild, BildWahl, Gewaehlt},
     entwurf::Draft,
+    is_reporting,
     log::LogView,
     may_read, offset,
 };
@@ -32,8 +34,14 @@ thread_local! {
     static DRAFTS: RefCell<HashMap<(String, String), ArcRwSignal<Draft>>> = RefCell::default();
 }
 
-fn draft(core: Core) -> ArcRwSignal<Draft> {
+pub(super) fn draft(core: Core) -> ArcRwSignal<Draft> {
     DRAFTS.with_borrow_mut(|d| d.entry(whose(core).unwrap_or_default()).or_default().clone())
+}
+
+/// Is there something that was not sent yet? It is only here, and gone when the app starts anew. That of another Aktion or person counts too: it
+/// is as much lost.
+pub fn unsent() -> bool {
+    DRAFTS.with_borrow(|d| d.values().any(|d| !d.with_untracked(Draft::is_blank)))
 }
 
 fn whose(core: Core) -> Option<(String, String)> {
@@ -51,12 +59,12 @@ fn forget_the_log_on_leaving(core: Core, ui: Ui) {
     // (taken now: when the Aktion itself is left, it is not the open one any more by then)
     let draft = draft(core);
     on_cleanup(move || {
-        if !matches!(ui.place.get_untracked(), Some(Place::Melden | Place::MeldenBereich | Place::MeldenLog)) {
+        if !ui.place.with_untracked(is_reporting) {
             draft.update_untracked(|d| {
                 d.read = None;
                 d.unquote();
-                // nothing was written: the next one begins anew (unless this one came back unsent)
-                if d.text.trim().is_empty() && d.id.is_none() {
+                // nothing was written: the next one begins anew
+                if !d.is_worth_keeping() {
                     *d = Draft::default();
                 }
             });
@@ -155,6 +163,7 @@ pub fn Melden(core: Core, ui: Ui) -> impl IntoView {
                 bad=Signal::derive(move || { length.get() > MAX_TEXT })
                 on_input=move |v: String| draft.update(|d| d.change(|d| d.text = v))
             />
+            <Gewaehlt draft=draft />
             <ul class="list">
                 <Show when=move || !idee.get()>
                     {move || {
@@ -177,6 +186,7 @@ pub fn Melden(core: Core, ui: Ui) -> impl IntoView {
                         on_change=move |on: bool| draft.update(|d| d.change(|d| d.log = Some(on)))
                     />
                 </Show>
+                <BildWahl core=core ui=ui />
                 <Row headline=t().meldung_was_gesendet_wird() lead=Lead::Icon(IconName::Eye) on_click=move |()| ui.show(Place::MeldenLog)>
                     <Icon name=IconName::Chevron />
                 </Row>
@@ -219,10 +229,12 @@ pub fn MeldenLog(core: Core, ui: Ui) -> impl IntoView {
             draft.try_update(|d| d.read = Some(found));
         });
     }
-    let read = Memo::new(move |_| draft.with(|d| d.read.clone()));
-    move || match read.get() {
-        None if with_log => view! { <Loading label=t().allgemein_laedt() /> }.into_any(),
-        log => {
+    let state = Memo::new(move |_| draft.with(|d| (d.read.clone(), d.picking)));
+    move || match state.get() {
+        // (what is shown is all that goes: so the picture is waited for too)
+        (_, true) => view! { <Loading label=t().allgemein_laedt() /> }.into_any(),
+        (None, _) if with_log => view! { <Loading label=t().allgemein_laedt() /> }.into_any(),
+        (log, _) => {
             let log = log.filter(|l| with_log && !l.is_empty());
             all_of(draft.with_untracked(|d| d.meldung(String::new(), String::new(), crate::core::now(), log))).into_any()
         }
@@ -237,6 +249,7 @@ fn all_of(m: Meldung) -> impl IntoView {
     view! {
         <div class="stack meldung-eine">
             {(!m.text.is_empty()).then(|| view! { <p class="meldung-text">{m.text}</p> })}
+            {m.bild.map(|jpeg| view! { <Bild jpeg=jpeg /> })}
             <ul class="list">
                 <Row headline=art lead=Lead::Icon(icon) />
                 <Row headline=when(m.written_at, m.written_at, offset()) lead=Lead::Icon(IconName::Later) />
